@@ -2,6 +2,7 @@
 # Flight rules live in core/, not here.
 extends Node3D
 
+const ShipNode := preload("res://ship_node.gd")
 const THROTTLE_PER_SECOND := 0.5
 const MARKER_COUNT := 400
 const MARKER_RANGE := 600.0

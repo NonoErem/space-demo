@@ -1,9 +1,0 @@
-[configuration]
-
-entry_symbol = "space_bridge_init"
-compatibility_minimum = "4.6"
-reloadable = false
-
-[libraries]
-
-windows.debug.x86_64 = "res://bin/space_bridge.dll"

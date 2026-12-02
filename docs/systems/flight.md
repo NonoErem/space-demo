@@ -4,7 +4,8 @@ Handling is **arcade**: the ship goes where its nose points.
 
 ## Now
 
-- State: position (m), orientation (quaternion), speed along the nose (m/s).
+- State: position (m, double precision), orientation (quaternion, single
+  precision), speed along the nose (m/s).
   There is no separate velocity, so there is no sideways drift.
 - Controls: throttle 0 to 1, and pitch, yaw, roll -1 to 1. Out-of-range values
   are clamped, NaN counts as 0.
@@ -21,14 +22,15 @@ Handling is **arcade**: the ship goes where its nose points.
 
 ## In Godot
 
-`ShipNode` (in `bridge/`) steps the model on each physics frame. The test scene
+The model is `godot/core/ship.gd`. `godot/ship_node.gd` steps it on each physics
+frame. The test scene
 `godot/main.tscn` reads the keyboard, by physical key position (QWERTY names):
 W/S throttle up/down, X cuts it, A/D yaw, Q/E roll, Down/Up arrows nose up/down.
 Ship limits can be tuned in the inspector on the `Ship` node.
 
 The `Ship` transform is read once at start, then overwritten every physics
 frame. Scale the child meshes, not `Ship`, and move the ship only through the
-bridge. An unusable start transform is reported and replaced by the origin.
+model. An unusable start transform is reported and replaced by the origin.
 
 ## Later
 

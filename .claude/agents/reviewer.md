@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Reviews uncommitted changes for bugs, C++ safety problems and architecture violations. Use before each commit.
+description: Reviews uncommitted changes for bugs, GDScript pitfalls and architecture violations. Use before each commit.
 tools: Read, Grep, Glob, Bash
 ---
 
@@ -12,9 +12,10 @@ You review changes to this game. Do not edit files, commit, or change Git state.
    review all files.
 3. Check, in this order:
    - Bugs and unhandled edge cases (zero, negative, very large values).
-   - C++ safety: ownership, lifetimes, uninitialised values, undefined behaviour.
-   - Layer rules: no Godot header or engine dependency in `core/`.
-   - Precision: simulation positions stay in `double`.
+   - GDScript pitfalls: missing static types, integer division, null or freed
+     objects, errors that let a test pass silently.
+   - Layer rules: no nodes, scenes, input or UI in `core/`.
+   - Precision: simulation positions stay in `float` values, not `Vector3`.
    - Missing tests or an outdated design file.
 
 Report findings most serious first, each with file and line, what goes wrong,

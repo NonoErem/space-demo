@@ -9,63 +9,43 @@ see `docs/roadmap.md` for what is in scope now.
 Junior software engineer who knows C++. Before a non-trivial change, propose a
 plan and wait for agreement. Explain unfamiliar techniques briefly.
 
+## Language
+
+GDScript. Use C++ (GDExtension) only after measuring a real performance problem
+that cannot be fixed in GDScript, and agree it with the developer first. An
+earlier C++ core and bridge are in Git history (commit `473620a`).
+
 ## Layout
 
-- `core/`: game simulation in plain C++17 (standard library only)
-- `tests/`: tests for `core/`, run without the engine
-- `godot/`: Godot project (rendering, input, UI)
-- `bridge/`: GDExtension code connecting `core/` to Godot, plus the `godot-cpp` submodule
-- `data/`: ships, planets, items
+- `godot/`: the Godot 4.6 project
+  - `core/`: game rules, in plain classes (`RefCounted` or `Resource`)
+  - `data/`: ships, planets, items
+  - `tests/`: headless tests
+  - everything else: scenes, rendering, input, UI
 - `docs/`: roadmap, and one design file per system in `docs/systems/`
 
 ## Rules
 
-- `core/` never includes a Godot header or depends on `godot/` or `bridge/`.
-  This keeps a later move to another engine possible.
-- The engine sends commands to the core and reads state back. Game rules live
-  in `core/`, not in scripts.
-- Simulation positions use `double`, in metres. Time is in seconds.
-- GDScript is only for UI and engine glue.
+- `core/` has no nodes, scenes, input or UI, and never loads a file from
+  outside `core/` and `data/`. Godot value types such as `Quaternion` are fine.
+- Scenes send commands to the core and read state back. Game rules live in
+  `core/`.
+- Simulation positions are separate `float` values (double precision), not
+  `Vector3` (single precision). Distances are in metres, time in seconds.
+- Use static types in GDScript. Refer to scripts with `preload`, so that tests
+  run on a fresh clone without opening the editor.
 - New logic in `core/` comes with a test.
 - Update the system's design file when its behaviour changes.
 - Run the `reviewer` subagent before committing. Commit only when asked.
 
-## Build and test
+## Run the tests
+
+Godot is installed in `D:\SDK\Godot`.
 
 ```powershell
-cmake -S . -B build
-```
-
-```powershell
-cmake --build build --config Debug
-```
-
-```powershell
-ctest --test-dir build -C Debug --output-on-failure
-```
-
-### Godot extension
-
-Godot 4.6, installed in `D:\SDK\Godot`. Close Godot before rebuilding if the DLL
-is locked. The build needs Python (to generate bindings). The first build compiles
-`godot-cpp` and takes several minutes. On a fresh clone, open the project in the
-editor once before running the game.
-
-```powershell
-git submodule update --init
-```
-
-```powershell
-cmake -S . -B build -DBUILD_GODOT_BRIDGE=ON
-```
-
-```powershell
-cmake --build build --config Debug --parallel
+& "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --script res://tests/flight_test.gd
 ```
 
 ```powershell
 & "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --script res://tests/smoke_test.gd
 ```
-
-Known issue: `--headless --import` crashes (signal 11) on a project with no
-`godot/.godot` folder. Opening the editor normally works.

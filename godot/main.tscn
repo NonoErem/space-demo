@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://main.gd" id="1"]
+[ext_resource type="Script" path="res://ship_node.gd" id="2"]
 
 [sub_resource type="Environment" id="Environment_space"]
 background_mode = 1
@@ -30,7 +31,8 @@ environment = SubResource("Environment_space")
 [node name="Sun" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 0, 0)
 
-[node name="Ship" type="ShipNode" parent="."]
+[node name="Ship" type="Node3D" parent="."]
+script = ExtResource("2")
 
 [node name="Hull" type="MeshInstance3D" parent="Ship"]
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0, 0)

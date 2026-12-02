@@ -1,21 +1,25 @@
-# Checks that the extension loads and that ShipNode passes state both ways.
+# Checks that the ship node passes state both ways.
 # Run: godot --headless --path godot --script res://tests/smoke_test.gd
 extends SceneTree
 
+const ErrorCounter := preload("res://tests/error_counter.gd")
 const FRAMES := 60
 
 var _straight: Node3D
 var _yawing: Node3D
 var _rotated: Node3D
 var _frames := 0
+var _errors := ErrorCounter.new()
+var _ship_script: GDScript
 
 
 func _initialize() -> void:
-	# Without the editor's cache (fresh clone) the extension is not loaded yet.
-	if not ClassDB.class_exists("ShipNode"):
-		GDExtensionManager.load_extension("res://space_bridge.gdextension")
-	if not ClassDB.class_exists("ShipNode"):
-		printerr("FAIL: ShipNode is not registered. Build the bridge first.")
+	OS.add_logger(_errors)
+	# Loaded here instead of with preload: if the ship scripts do not compile,
+	# this test must still run, so that it can fail instead of hanging.
+	_ship_script = load("res://ship_node.gd")
+	if _ship_script == null or not _ship_script.can_instantiate() or _errors.count > 0:
+		printerr("FAIL: the ship scripts do not load")
 		quit(1)
 		return
 	_straight = _spawn(Transform3D.IDENTITY, 0.0)
@@ -25,7 +29,7 @@ func _initialize() -> void:
 
 
 func _spawn(start: Transform3D, yaw: float) -> Node3D:
-	var ship: Node3D = ClassDB.instantiate("ShipNode")
+	var ship: Node3D = _ship_script.new()
 	ship.transform = start
 	root.add_child(ship)
 	ship.set_controls(1.0, 0.0, yaw, 0.0)
@@ -33,6 +37,11 @@ func _spawn(start: Transform3D, yaw: float) -> Node3D:
 
 
 func _physics_process(_delta: float) -> bool:
+	# Also ends the run if an error stops it from reaching the checks below.
+	if _errors.count > 0:
+		printerr("FAIL: engine or script error, see above")
+		quit(1)
+		return true
 	_frames += 1
 	if _frames < FRAMES:
 		return false
