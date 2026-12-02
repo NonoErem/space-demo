@@ -1,0 +1,10 @@
+build/
+godot/.godot/
+*.obj
+*.o
+*.pdb
+*.dll
+*.so
+*.dylib
+.vs/
+.claude/settings.local.json
