@@ -19,6 +19,17 @@ Handling is **arcade**: the ship goes where its nose points.
 - Ship state set from outside `step` must be finite, with a unit orientation.
 - A turning path is approximate: call `step` with a small, fixed `dt`.
 
+## In Godot
+
+`ShipNode` (in `bridge/`) steps the model on each physics frame. The test scene
+`godot/main.tscn` reads the keyboard, by physical key position (QWERTY names):
+W/S throttle up/down, X cuts it, A/D yaw, Q/E roll, Down/Up arrows nose up/down.
+Ship limits can be tuned in the inspector on the `Ship` node.
+
+The `Ship` transform is read once at start, then overwritten every physics
+frame. Scale the child meshes, not `Ship`, and move the ship only through the
+bridge. An unusable start transform is reported and replaced by the origin.
+
 ## Later
 
 Boost, strafing, reverse, collisions.

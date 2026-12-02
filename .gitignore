@@ -1,5 +1,6 @@
 build/
 godot/.godot/
+godot/bin/
 *.obj
 *.o
 *.pdb

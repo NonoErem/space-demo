@@ -14,7 +14,7 @@ plan and wait for agreement. Explain unfamiliar techniques briefly.
 - `core/`: game simulation in plain C++17 (standard library only)
 - `tests/`: tests for `core/`, run without the engine
 - `godot/`: Godot project (rendering, input, UI)
-- `bridge/`: GDExtension code connecting `core/` to Godot (not started)
+- `bridge/`: GDExtension code connecting `core/` to Godot, plus the `godot-cpp` submodule
 - `data/`: ships, planets, items
 - `docs/`: roadmap, and one design file per system in `docs/systems/`
 
@@ -43,3 +43,29 @@ cmake --build build --config Debug
 ```powershell
 ctest --test-dir build -C Debug --output-on-failure
 ```
+
+### Godot extension
+
+Godot 4.6, installed in `D:\SDK\Godot`. Close Godot before rebuilding if the DLL
+is locked. The build needs Python (to generate bindings). The first build compiles
+`godot-cpp` and takes several minutes. On a fresh clone, open the project in the
+editor once before running the game.
+
+```powershell
+git submodule update --init
+```
+
+```powershell
+cmake -S . -B build -DBUILD_GODOT_BRIDGE=ON
+```
+
+```powershell
+cmake --build build --config Debug --parallel
+```
+
+```powershell
+& "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --script res://tests/smoke_test.gd
+```
+
+Known issue: `--headless --import` crashes (signal 11) on a project with no
+`godot/.godot` folder. Opening the editor normally works.
