@@ -5,9 +5,9 @@
 #   points, and the engines cancel gravity and any sideways drift.
 # - Unassisted: Newtonian. Throttle is thrust, and gravity and air do the rest.
 #
-# Near a moon everything above happens relative to the moon, which carries the
-# ship with it. vx, vy, vz are always the velocity in the world; use
-# relative_velocity() for what the pilot sees. The caller moves the moons
+# Near an orbiting planet or moon everything above happens relative to it, and
+# it carries the ship with it. vx, vy, vz are always the velocity in the world;
+# use relative_velocity() for what the pilot sees. The caller moves the bodies
 # (Planet.advance) after stepping the ship.
 #
 # step() expects valid state: finite values and a unit-length orientation. Code
@@ -37,7 +37,7 @@ var landed_on: Planet                   # null unless standing on its gear
 var landing_fault := Fault.NONE         # cleared on leaving the ground
 # True in cruise, and afterwards until the ship is back to normal top speed.
 var drive_active := false
-# The acceleration of the frame being flown in: a moon's, during its step.
+# The acceleration of the frame being flown in: a body's, during its step.
 var _frame_pull := PackedFloat64Array([0.0, 0.0, 0.0])
 
 # Length of the velocity. Setting it points the velocity along the nose.
@@ -67,44 +67,67 @@ var speed: float:
 func step(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLimits, dt: float,
 		cruise := false, planets: Array[Planet] = [], stations: Array[Station] = [],
 		assist := true, lift := 0.0) -> void:
-	if docked_at != null or not is_finite(dt) or dt <= 0.0:
+	if not is_finite(dt) or dt <= 0.0:
 		return
-	var moon := reference_body(planets)
-	if moon == null:
+	if docked_at != null:
+		if docked_at.body != null:
+			_carry(docked_at.body.motion(dt), 0.0, 0.0, 0.0)  # with the station
+		return
+	var body := reference_body(planets)
+	if body == null:
 		_fly(throttle, pitch, yaw, roll, limits, dt, cruise, planets, stations, assist, lift)
 		return
-	# Fly in the moon's frame, where it stands still, then move along with it.
-	var motion := moon.motion(dt)
-	_set_velocity(vx - moon.vx, vy - moon.vy, vz - moon.vz)
-	_frame_pull = moon.acceleration()
+	# Fly in the body's frame, where it stands still, then move along with it.
+	var motion := body.motion(dt)
+	_set_velocity(vx - body.vx, vy - body.vy, vz - body.vz)
+	# The body falls freely, so what pulls it is not felt beside it (only the
+	# difference, the tide, is). Its own pull on its centre is zero.
+	_frame_pull = _gravity_at(body.x, body.y, body.z, planets)
 	_fly(throttle, pitch, yaw, roll, limits, dt, cruise, planets, stations, assist, lift)
 	_frame_pull = PackedFloat64Array([0.0, 0.0, 0.0])
+	_carry(motion, vx, vy, vz)
+
+
+# Moves along with a body: its motion(), plus the velocity relative to it.
+func _carry(motion: PackedFloat64Array, own_vx: float, own_vy: float, own_vz: float) -> void:
 	if is_finite(x + motion[0]) and is_finite(y + motion[1]) and is_finite(z + motion[2]):
 		x += motion[0]
 		y += motion[1]
 		z += motion[2]
-	_set_velocity(vx + motion[3], vy + motion[4], vz + motion[5])
+	_set_velocity(own_vx + motion[3], own_vy + motion[4], own_vz + motion[5])
 
 
-# The moon the ship is flying relative to, or null.
+# The orbiting body the ship is flying relative to, or null (the world, where
+# the sun is). Inside a planet's influence a moon's is smaller, and wins.
 func reference_body(planets: Array[Planet]) -> Planet:
+	var found: Planet = null
 	for planet in planets:
-		if planet.parent != null and planet.altitude(x, y, z) + planet.radius <= planet.influence:
-			return planet
-	return null
+		if planet.parent != null and planet.altitude(x, y, z) + planet.radius <= planet.influence \
+				and (found == null or planet.influence < found.influence):
+			found = planet
+	return found
 
 
 # Velocity relative to the reference body, as [x, y, z].
 func relative_velocity(planets: Array[Planet]) -> PackedFloat64Array:
-	var moon := reference_body(planets)
-	if moon == null:
+	var body := reference_body(planets)
+	if body == null:
 		return PackedFloat64Array([vx, vy, vz])
-	return PackedFloat64Array([vx - moon.vx, vy - moon.vy, vz - moon.vz])
+	return PackedFloat64Array([vx - body.vx, vy - body.vy, vz - body.vz])
 
 
 func relative_speed(planets: Array[Planet]) -> float:
 	var v := relative_velocity(planets)
 	return _length(v[0], v[1], v[2])
+
+
+# Sets the ship at rest relative to where it is, such as at the start of a game.
+func match_reference(planets: Array[Planet]) -> void:
+	var body := reference_body(planets)
+	if body == null:
+		_set_velocity(0.0, 0.0, 0.0)
+	else:
+		_set_velocity(body.vx, body.vy, body.vz)
 
 
 # step() in a frame where the reference body stands still.
@@ -167,19 +190,19 @@ func _felt_gravity(planets: Array[Planet]) -> PackedFloat64Array:
 	return PackedFloat64Array([g[0] - _frame_pull[0], g[1] - _frame_pull[1], g[2] - _frame_pull[2]])
 
 
-# What a pilot needs to know about the reference moon or, away from moons, the
-# planet pulling hardest, or {} if none pulls: planet, gravity (m/s^2, its own),
+# What a pilot needs to know about the reference body or, away from any, the
+# one pulling hardest, or {} if none pulls: planet, gravity (m/s^2, its own),
 # vertical and horizontal speed relative to it (m/s, vertical is positive going
 # up) and orbital, the speed of a circular orbit here.
 func flight_data(planets: Array[Planet]) -> Dictionary:
 	var strongest: Planet = null
 	var pull := 0.0
-	var moon := reference_body(planets)
+	var reference := reference_body(planets)
 	for planet in planets:
 		var only: Array[Planet] = [planet]
 		var g := gravity(only)
 		var strength := _length(g[0], g[1], g[2])
-		if planet == moon or (moon == null and strength > pull):
+		if planet == reference or (reference == null and strength > pull):
 			strongest = planet
 			pull = strength
 	if strongest == null or pull == 0.0:
@@ -274,6 +297,9 @@ func _settle(planets: Array[Planet], limits: ShipLimits, vertical_input: float) 
 	if height > 1.0:
 		landing_fault = Fault.NONE
 	if height > GROUND_TOLERANCE or vertical_input > 0.0 or _surface_motion(planet)[0] < -0.01:
+		return
+	# Not where no engine could lift it off again (the sun): cruise must stay usable.
+	if planet.surface_gravity > maxf(_limit(limits.acceleration), _limit(limits.lift_acceleration)):
 		return
 	if _contact_fault(planet, limits) == Fault.NONE:
 		if landing_fault == Fault.TILTED:
@@ -537,12 +563,15 @@ func _free_fraction(planet: Planet, sphere: float, dx: float, dy: float, dz: flo
 func dockable_station(stations: Array[Station]) -> Station:
 	if docked_at == null:
 		for station in stations:
-			if station.can_dock(x, y, z, speed):
+			var body := station.body
+			var past := speed if body == null else _length(vx - body.vx, vy - body.vy, vz - body.vz)
+			if station.can_dock(x, y, z, past):
 				return station
 	return null
 
 
-# Docks if a station allows it, which stops the ship. Returns whether it did.
+# Docks if a station allows it, which stops the ship beside it. Returns whether
+# it did.
 func dock(stations: Array[Station]) -> bool:
 	var station := dockable_station(stations)
 	if station == null:
@@ -550,7 +579,10 @@ func dock(stations: Array[Station]) -> bool:
 	docked_at = station
 	landed_on = null
 	drive_active = false
-	_set_velocity(0.0, 0.0, 0.0)
+	if station.body == null:
+		_set_velocity(0.0, 0.0, 0.0)
+	else:
+		_set_velocity(station.body.vx, station.body.vy, station.body.vz)
 	return true
 
 

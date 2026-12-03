@@ -45,7 +45,7 @@ func _initialize() -> void:
 
 func _reset() -> void:
 	_planets = PlanetList.load_file("res://data/planets.json")
-	_moon = _planets[2]
+	_moon = _planets[3]
 
 
 func _check(passed: bool, what: String) -> void:
@@ -61,6 +61,7 @@ func _ship_over_moon(altitude: float) -> Ship:
 	ship.y = _moon.y + _moon.radius + altitude
 	ship.z = _moon.z
 	ship.vx = _moon.vx
+	ship.vy = _moon.vy
 	ship.vz = _moon.vz
 	return ship
 
@@ -87,20 +88,21 @@ func _distance_between(a: Array[float], b: Array[float]) -> float:
 
 
 func _test_orbit_of_the_moon() -> bool:
-	var cradle := _planets[0]
+	var cradle := _planets[1]
 	var start := [_moon.x, _moon.y, _moon.z]
-	var speed := sqrt(_moon.vx * _moon.vx + _moon.vz * _moon.vz)
+	var speed := sqrt(pow(_moon.vx - cradle.vx, 2) + pow(_moon.vy - cradle.vy, 2) + pow(_moon.vz - cradle.vz, 2))
 	_check(absf(speed - sqrt(9.8e10 / 6e5)) < 1e-6, "moves at circular orbit speed: %f" % speed)
 	var predicted := _moon.motion(100.0)
+	cradle.advance(100.0)
 	_moon.advance(100.0)
 	_check(absf(_moon.x - start[0] - predicted[0]) < 1e-6 and absf(_moon.z - start[2] - predicted[2]) < 1e-6
 			and absf(_moon.vx - predicted[3]) < 1e-9, "motion() matches advance()")
-	_moon.advance(TAU / _moon.orbit_rate - 100.0)
-	_check(absf(_moon.x - start[0]) < 1e-3 and absf(_moon.z - start[2]) < 1e-3, "comes back after a period")
+	var offset := [_moon.x - cradle.x, _moon.z - cradle.z]
+	_moon.advance(TAU / _moon.orbit_rate)
+	_check(absf(_moon.x - cradle.x - offset[0]) < 1e-3 and absf(_moon.z - cradle.z - offset[1]) < 1e-3,
+			"comes back after a period")
 	_check(absf(_moon.altitude(cradle.x, cradle.y, cradle.z) + _moon.radius - 6e5) < 1e-3, "at its distance")
 	_check(_moon.influence > 75000.0 and _moon.influence < 80000.0, "influence: %f" % _moon.influence)
-	cradle.advance(100.0)
-	_check(cradle.x == 0.0 and cradle.y == -115000.0, "planets stay put")
 	return true
 
 
@@ -170,11 +172,13 @@ func _test_crossing_the_edge() -> bool:
 	# Waiting still in space, in the moon's path.
 	var ship := Ship.new()
 	var ahead := Planet.new("x", _moon.x, _moon.y, _moon.z, _moon.radius, 1.6)
-	ahead.orbit(_planets[0], 6e5, _moon.orbit_angle + (_moon.influence + 2000.0) / 6e5)
+	ahead.orbit(_planets[1], 6e5, _moon.orbit_angle + (_moon.influence + 2000.0) / 6e5)
 	ship.x = ahead.x
 	ship.y = ahead.y
 	ship.z = ahead.z
-	_check(ship.reference_body(_planets) == null and ship.speed == 0.0, "starts outside, at rest")
+	ship.match_reference(_planets)
+	_check(ship.reference_body(_planets) == _planets[1] and ship.relative_speed(_planets) < 1e-9,
+			"starts outside, at rest over Cradle")
 	var closest := INF
 	for i in roundi(60.0 / DT):
 		_tick(ship)
@@ -187,6 +191,7 @@ func _test_crossing_the_edge() -> bool:
 
 func _test_cruise_there() -> bool:
 	var ship := Ship.new()
+	ship.match_reference(_planets)
 	var seconds := 0.0
 	while seconds < 300.0 and _moon.altitude(ship.x, ship.y, ship.z) > 2000.0:
 		var toward := Vector3(_moon.x - ship.x, _moon.y - ship.y, _moon.z - ship.z).normalized()

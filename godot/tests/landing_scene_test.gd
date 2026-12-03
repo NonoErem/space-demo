@@ -64,7 +64,7 @@ func _physics_process(_delta: float) -> bool:
 			if elapsed < 5:
 				return false
 			_check(_sky().b < 0.05, "black sky above the air")
-			var planet: RefCounted = ship.planets[0]
+			var planet: RefCounted = ship.planets[1]
 			state.y = planet.y + planet.radius + ship.ground_clearance + 8.0
 			_main.call("_set_seated", true)
 			_hold(KEY_CTRL, true)
@@ -73,13 +73,13 @@ func _physics_process(_delta: float) -> bool:
 			if state.landed_on == null and elapsed < 600:
 				return false
 			_hold(KEY_CTRL, false)
-			_check(state.landed_on == ship.planets[0], "Ctrl lands the ship")
+			_check(state.landed_on == ship.planets[1], "Ctrl lands the ship")
 			_next()
 		2:
 			if elapsed < 5:
 				return false
 			_check(ground.visible, "the detailed ground is drawn")
-			_check(not (_main.get("_planet_meshes")[0] as Node3D).visible, "instead of the plain sphere")
+			_check(not (_main.get("_planet_meshes")[1] as Node3D).visible, "instead of the plain sphere")
 			_check(label.text.contains("LANDED"), "the screen says so")
 			_check(_sky().b > 0.5, "blue sky on the ground: %s" % _sky())
 			_check(label.text.contains("Air 100%"), "and the screen shows the air")
@@ -90,7 +90,7 @@ func _physics_process(_delta: float) -> bool:
 			if elapsed < 30:
 				return false
 			_hold(KEY_UP, false)
-			_check(not ship.cruising and _main.get("_throttle") == 0.0 and ship.get_speed() == 0.0,
+			_check(not ship.cruising and _main.get("_throttle") == 0.0 and ship.get_speed() < 1e-6,
 					"no cruise or throttle while landed")
 			_tap(KEY_R)
 			_check(not _main.get("_seated"), "can stand up while landed")
@@ -109,16 +109,16 @@ func _physics_process(_delta: float) -> bool:
 			if elapsed < 120:
 				return false
 			_hold(KEY_SHIFT, false)
-			_check(state.landed_on == null and state.height_above(ship.planets[0], ship.get_limits()) > 10.0,
+			_check(state.landed_on == null and state.height_above(ship.planets[1], ship.get_limits()) > 10.0,
 					"Shift takes off")
 			state.y += 30000.0
 			_next()
 		6:
 			if elapsed < 5:
 				return false
-			_check(not ground.visible and (_main.get("_planet_meshes")[0] as Node3D).visible,
+			_check(not ground.visible and (_main.get("_planet_meshes")[1] as Node3D).visible,
 					"high up the plain sphere returns")
-			state.speed = 0.0
+			ship.match_reference()
 			_tap(KEY_G)
 			_next()
 		7:
@@ -132,11 +132,11 @@ func _physics_process(_delta: float) -> bool:
 			_check(label.text.contains("level the wings first") and not label.text.contains("Nose: hold"),
 					"upside down, only the wings are advised")
 			state.orientation = level
-			var planet: RefCounted = ship.planets[0]
+			var planet: RefCounted = ship.planets[1]
 			var r: float = planet.radius + planet.altitude(state.x, state.y, state.z)
-			state.vx = 0.0
-			state.vy = 0.0
-			state.vz = -sqrt(planet.surface_gravity * planet.radius * planet.radius / r)
+			state.vx = planet.vx
+			state.vy = planet.vy
+			state.vz = planet.vz - sqrt(planet.surface_gravity * planet.radius * planet.radius / r)
 			_next()
 		8:
 			if elapsed < 5:
@@ -145,12 +145,12 @@ func _physics_process(_delta: float) -> bool:
 			ship.assisted = true
 			_main.call("_draw_hud")
 			_check(label.text.contains("Assist is braking"), "assist on in orbit warns instead")
-			var moon: RefCounted = ship.planets[2]
+			var moon: RefCounted = ship.planets[3]
 			state.x = moon.x
 			state.y = moon.y + moon.radius + 3000.0
 			state.z = moon.z
 			state.vx = moon.vx
-			state.vy = 0.0
+			state.vy = moon.vy
 			state.vz = moon.vz
 			_main.set("_throttle", 0.0)
 			_moon_start = Vector3(moon.x, moon.y, moon.z)
@@ -158,7 +158,7 @@ func _physics_process(_delta: float) -> bool:
 		9:
 			if elapsed < 120:
 				return false
-			var moon: RefCounted = ship.planets[2]
+			var moon: RefCounted = ship.planets[3]
 			var offset := Vector3(state.x - moon.x, state.y - moon.y, state.z - moon.z)
 			_check(Vector3(moon.x, moon.y, moon.z).distance_to(_moon_start) > 700.0, "the game moves the moon")
 			_check(offset.distance_to(Vector3(0, moon.radius + 3000.0, 0)) < 1.0,

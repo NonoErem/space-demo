@@ -47,7 +47,7 @@ static func read(ship: Ship, planet: Planet, thrust_acceleration: float) -> Dict
 	var right := ship.orientation * Vector3.RIGHT
 	var roof := ship.orientation * Vector3.UP
 
-	# Relative to the planet, which moves if it is a moon.
+	# Relative to the planet, which moves if it orbits something.
 	var vx := ship.vx - planet.vx
 	var vy := ship.vy - planet.vy
 	var vz := ship.vz - planet.vz
@@ -70,7 +70,7 @@ static func read(ship: Ship, planet: Planet, thrust_acceleration: float) -> Dict
 		nearest = r  # leaving: it will not come back down
 	var lowest := nearest - planet.radius
 	if planet.influence > 0.0 and farthest > planet.influence:
-		farthest = INF  # the path leaves the moon
+		farthest = INF  # the path leaves its influence
 
 	var level_nose := nose - up * nose.dot(up)
 	var velocity := Vector3(vx, vy, vz)

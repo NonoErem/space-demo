@@ -1,22 +1,40 @@
-# A station the ship can dock at. It does not move.
+# A station the ship can dock at. It stays at a fixed point, or keeps a fixed
+# offset from a body and travels with it.
 extends RefCounted
+
+const Planet := preload("res://core/planet.gd")
 
 const DOCK_RANGE := 500.0  # m
 const DOCK_SPEED := 20.0   # m/s
 
 var name := ""
-var x := 0.0  # metres, double precision, like the ship
-var y := 0.0
-var z := 0.0
+var body: Planet  # the body it travels with, or null
+# Metres, double precision, like the ship. Read only.
+var x: float:
+	get:
+		return _x if body == null else body.x + _x
+var y: float:
+	get:
+		return _y if body == null else body.y + _y
+var z: float:
+	get:
+		return _z if body == null else body.z + _z
+# The position, or the offset from the body.
+var _x := 0.0
+var _y := 0.0
+var _z := 0.0
 var dialogue_path := ""  # conversation with the character aboard
 
 
-func _init(station_name := "", px := 0.0, py := 0.0, pz := 0.0, dialogue := "") -> void:
+# With a body, px, py and pz are the offset from its centre.
+func _init(station_name := "", px := 0.0, py := 0.0, pz := 0.0, dialogue := "",
+		around: Planet = null) -> void:
 	name = station_name
-	x = px
-	y = py
-	z = pz
+	_x = px
+	_y = py
+	_z = pz
 	dialogue_path = dialogue
+	body = around
 
 
 func distance(px: float, py: float, pz: float) -> float:

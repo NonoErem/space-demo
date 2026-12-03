@@ -129,26 +129,37 @@ func _test_can_leave_and_pass_by() -> bool:
 	return true
 
 
+# From the starting point to Ember, steering at it, with the game's cruise drive.
 func _test_whole_trip() -> bool:
 	var planets := PlanetList.load_file("res://data/planets.json")
-	var goal := planets[1]
+	var goal := planets[2]
+	var limits := ShipLimits.new(100.0, 25.0, 1.0, 1.0, 1.0)
+	limits.cruise_speed = 500000.0
+	limits.cruise_acceleration = 50000.0
+	limits.min_altitude = 1000.0
+	limits.approach_rate = 0.5
 	var ship := Ship.new()
-	ship.orientation = Quaternion(Vector3.FORWARD, Vector3(goal.x, goal.y, goal.z).normalized())
+	ship.match_reference(planets)
 	var seconds := 0.0
-	while seconds < 300.0 and goal.altitude(ship.x, ship.y, ship.z) > 2000.0:
-		ship.step(1, 0, 0, 0, _limits, DT, true, planets)
+	while seconds < 600.0 and goal.altitude(ship.x, ship.y, ship.z) > 2000.0:
+		ship.orientation = Quaternion(Vector3.FORWARD,
+				Vector3(goal.x - ship.x, goal.y - ship.y, goal.z - ship.z).normalized())
+		ship.step(1, 0, 0, 0, limits, DT, true, planets)
+		for planet in planets:
+			planet.advance(DT)
 		seconds += DT
 	var altitude := goal.altitude(ship.x, ship.y, ship.z)
-	_check(altitude <= 2000.0 and altitude >= 999.9, "arrives at the second planet: %f" % altitude)
-	_check(seconds > 60.0 and seconds < 150.0, "trip time is reasonable: %f s" % seconds)
-	_check(ship.speed <= 600.0, "arrives slowly: %f" % ship.speed)
-	print("trip: %.0f s, arriving at %.0f m/s" % [seconds, ship.speed])
+	_check(altitude <= 2000.0 and altitude >= 999.9, "arrives at Ember: %f" % altitude)
+	_check(seconds > 30.0 and seconds < 200.0, "trip time is reasonable: %f s" % seconds)
+	_check(ship.relative_speed(planets) <= 600.0, "arrives slowly: %f" % ship.relative_speed(planets))
+	_check(ship.reference_body(planets) == goal, "and moving with it")
+	print("trip: %.0f s, arriving at %.0f m/s" % [seconds, ship.relative_speed(planets)])
 	return true
 
 
 func _test_data_file() -> bool:
 	var planets := PlanetList.load_file("res://data/planets.json")
-	_check(planets.size() == 3, "two planets and a moon are defined")
+	_check(planets.size() == 4, "a sun, two planets and a moon are defined")
 	for planet in planets:
 		_check(planet.altitude(0, 0, 0) > _limits.min_altitude, "the ship starts clear of %s" % planet.name)
 	return true

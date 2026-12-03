@@ -37,7 +37,9 @@ const DRIFT_MARGIN := 10.0
 const ORBIT_START_ALTITUDE := 5000.0
 const SKY_COLOR := Color(0.35, 0.58, 0.9)
 const NIGHT_LIGHT := 0.05  # how much of the sky colour is left at night
-const PLANET_COLORS: Array[Color] = [Color(0.2, 0.45, 0.8), Color(0.8, 0.35, 0.2), Color(0.55, 0.55, 0.57)]
+# In the order of data/planets.json: sun, Cradle, Ember, Thimble.
+const PLANET_COLORS: Array[Color] = [Color(1.0, 0.93, 0.65), Color(0.2, 0.45, 0.8),
+		Color(0.8, 0.35, 0.2), Color(0.55, 0.55, 0.57)]
 
 var _throttle := 0.0
 var _planets: Array[Planet] = []
@@ -73,7 +75,8 @@ var _outside := false  # the seated player looks from outside the ship
 func _ready() -> void:
 	_planets = PlanetList.load_file("res://data/planets.json")
 	_ship.planets = _planets
-	_stations = StationList.load_file("res://data/stations.json")
+	_ship.match_reference()
+	_stations = StationList.load_file("res://data/stations.json", _planets)
 	_ship.stations = _stations
 	# The first station is the starting destination.
 	_target = _planets.size() if not _stations.is_empty() else maxi(_planets.size() - 1, 0)
@@ -87,6 +90,7 @@ func _ready() -> void:
 	$Hud.add_child(_prompt)
 	_add_dust()
 	_turn_world()
+	_aim_sunlight()
 	_ship.add_child(_interior)
 	_character.position = Vector3(0.0, Interior.FLOOR + 0.01, 2.0)
 	_interior.add_child(_character)
@@ -155,6 +159,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	_turn_world()
+	_aim_sunlight()
 	_draw_planets()
 	_draw_ground()
 	_draw_sky()
@@ -226,6 +231,8 @@ func _add_planets() -> void:
 	for i in _planets.size():
 		var material := StandardMaterial3D.new()
 		material.albedo_color = PLANET_COLORS[i % PLANET_COLORS.size()]
+		if _planets[i].parent == null:
+			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED  # the sun glows
 		var mesh := MeshInstance3D.new()
 		mesh.mesh = sphere
 		mesh.material_override = material
@@ -265,13 +272,27 @@ func _draw_planets() -> void:
 			shell.visible = strength > 0.0
 
 
+# The light comes from where the sun is: the body that orbits nothing.
+func _aim_sunlight() -> void:
+	for planet in _planets:
+		if planet.parent != null:
+			continue
+		var toward := _offset_to(planet).normalized()
+		if toward != Vector3.ZERO:
+			var up := Vector3.UP if absf(toward.y) < 0.99 else Vector3.RIGHT
+			_sun.basis = Basis.looking_at(-toward, up)  # light travels along -Z
+		return
+
+
 # Close to a planet, a detailed surface replaces its sphere.
 func _draw_ground() -> void:
 	var state := _ship.get_state()
 	var planet := state.nearest_planet(_planets)
 	var index := _planets.find(planet)
 	var color := PLANET_COLORS[maxi(index, 0) % PLANET_COLORS.size()]
-	var shown := _ground.update(planet, color, state.x, state.y, state.z)
+	# The sun has no ground to draw.
+	var shown := _ground.update(planet if planet != null and planet.parent != null else null,
+			color, state.x, state.y, state.z)
 	for i in _planet_meshes.size():
 		_planet_meshes[i].visible = not (shown and i == index)
 	_dust_instance.visible = planet == null \
@@ -373,9 +394,13 @@ func _draw_hud() -> void:
 	]
 	_label.text += "\n%s cockpit or outside view, %s stand up" % [_key_name(KEY_V), _key_name(KEY_R)]
 	_label.text += "\n" + _gravity_text()
-	var moon := _ship.get_state().reference_body(_planets)
-	if moon != null:
-		_label.text += "\nSpeeds are relative to %s" % moon.name
+	var reference := _ship.get_state().reference_body(_planets)
+	if reference == null:
+		for planet in _planets:
+			if planet.parent == null:
+				reference = planet
+	if reference != null:
+		_label.text += "\nSpeeds are relative to %s" % reference.name
 	_label.text += "\n" + _landing_text()
 	_label.text += _orbit_text()
 	if not _seated:
@@ -424,6 +449,8 @@ func _landing_text() -> String:
 	var limits := _ship.get_limits()
 	var height := state.height_above(planet, limits)
 	var text := "Height above %s %s" % [planet.name, _distance_text(maxf(height, 0.0))]
+	if planet.surface_gravity > limits.acceleration and height < planet.radius:
+		text += "\n%s pulls harder than the engines: Space cruises away" % planet.name
 	if state.landed_on != null:
 		text += "   LANDED (Shift to take off)"
 	elif height < LANDING_HELP_BELOW:
@@ -578,9 +605,11 @@ func _draw_marker(speed: float) -> void:
 	var heading := Vector3(v[0], v[1], v[2]).normalized()
 	# Above top speed with assist on, the ship is braking: no estimate then.
 	var steady: bool = _ship.cruising or (_ship.assisted and speed <= _ship.get_limits().max_speed * 1.001)
-	# A moon's own movement only matters little in cruise or close to it.
-	if _target < _planets.size() and _planets[_target].parent != null:
-		steady = steady and (_ship.cruising or state.reference_body(_planets) == _planets[_target])
+	# A target's own movement only matters little in cruise or close to it.
+	var moving := _planets[_target] if _target < _planets.size() \
+			else _stations[_target - _planets.size()].body
+	if moving != null and moving.parent != null:
+		steady = steady and (_ship.cruising or state.reference_body(_planets) == moving)
 	if speed > 1.0 and steady and heading.dot(offset.normalized()) > 0.95:
 		var seconds := ceili(Ship.seconds_to_arrive(travel, speed, _ship.get_limits()))
 		eta = "~%d:%02d" % [floori(seconds / 60.0), seconds % 60]

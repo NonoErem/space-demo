@@ -1,7 +1,8 @@
 [
 	{
 		"name": "Lantern Station",
-		"position": [195479, 97740, -2932188],
+		"body": "Ember",
+		"offset": [-4521, -2260, 67812],
 		"dialogue": "res://data/dialogue/station_master.json"
 	}
 ]

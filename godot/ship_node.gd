@@ -21,8 +21,8 @@ const Station := preload("res://core/station.gd")
 @export_range(0.0, 10.0, 0.01, "or_greater") var max_pitch_rate := 1.2
 @export_range(0.0, 10.0, 0.01, "or_greater") var max_yaw_rate := 0.8
 @export_range(0.0, 10.0, 0.01, "or_greater") var max_roll_rate := 2.0
-@export_range(0.0, 100000.0, 100.0, "or_greater") var cruise_speed := 50000.0
-@export_range(0.0, 20000.0, 100.0, "or_greater") var cruise_acceleration := 5000.0
+@export_range(0.0, 1000000.0, 1000.0, "or_greater") var cruise_speed := 500000.0
+@export_range(0.0, 200000.0, 1000.0, "or_greater") var cruise_acceleration := 50000.0
 @export_range(0.0, 1.0, 0.01) var cruise_turn_factor := 0.35
 @export_range(0.0, 10000.0, 10.0, "or_greater") var min_altitude := 1000.0
 # At 0 the cap would hold cruise to normal speed, so the minimum is above it.
@@ -67,7 +67,7 @@ func _physics_process(delta: float) -> void:
 	var limits := get_limits()
 	_ship.step(_throttle, _pitch, _yaw, _roll, limits, delta, cruising, planets, stations, assisted, _lift)
 	for planet in planets:
-		planet.advance(delta)  # moons move after the ship, which expects it
+		planet.advance(delta)  # bodies move after the ship, which expects it
 
 
 func set_controls(throttle: float, pitch: float, yaw: float, roll: float, lift := 0.0) -> void:
@@ -110,8 +110,14 @@ func get_limits() -> ShipLimits:
 	return limits
 
 
+# As the pilot sees it: relative to the nearby planet or moon.
 func get_speed() -> float:
-	return _ship.speed
+	return _ship.relative_speed(planets)
+
+
+# Call once the planets are set: the ship starts at rest where it is.
+func match_reference() -> void:
+	_ship.match_reference(planets)
 
 
 # The model's state. Read it, do not change it.

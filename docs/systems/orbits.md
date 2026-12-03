@@ -1,0 +1,79 @@
+# The sun and orbits
+
+The sun stays put. Planets circle it, and a moon circles a planet.
+
+| | Radius | Surface gravity | Orbits | At | Speed, time to go round |
+|---|---|---|---|---|---|
+| Sun | 1,000 km | 98 m/s^2 | | | |
+| Cradle | 100 km | 9.8 | Sun | 30,000 km | 1.8 km/s, 29 h |
+| Ember | 60 km | 6.0 | Sun | 45,000 km | 1.5 km/s, 53 h |
+| Thimble | 20 km | 1.6 | Cradle | 600 km | 400 m/s, 2 h 36 min |
+
+Values are in `godot/data/planets.json`. The planets' orbits are tilted by 40
+degrees, so that the sun is well up in the sky where the game starts. Ember
+starts about 29,000 km from Cradle; the distance changes as both move.
+
+## Motion
+
+A body with a parent follows a fixed circle at the speed the parent's gravity
+requires, carried along with the parent. It does not pull its parent and does
+not spin, so a place on a planet sees the sun move only as the planet goes
+round.
+
+## Frames: what speeds are measured against
+
+Each orbiting body has an influence: `orbit distance x (mu / (3 x parent
+mu))^(1/3)`. About 2,100 km for Cradle, 1,900 km for Ember, 78 km for Thimble.
+Inside one, everything is measured relative to that body (the smallest, if
+inside two), and it carries the ship along: assist hovers over it, cruise,
+landing, instruments and the orbit guide use it, and a landed ship rides it.
+Outside them all, speeds are relative to the sun.
+
+With assist on, entering an influence makes the engines match that body's
+speed: about 70 s for a planet, 20 s for the moon. Leaving a planet's influence
+on any side starts the same long change back to the sun.
+
+Unassisted flight feels the pull of every body. Beside a moving body, the pull
+on the body itself is subtracted, which leaves the tide. Crossing an edge changes
+nothing physically.
+
+**Known problem:** these bodies are faster than assisted top speed. Flying out
+of the front of an influence with assist on, the ship brakes, the body catches it
+again, and this repeats. Thimble's edge is close enough to meet this; a
+planet's is some 2,000 km out. Cruise or unassisted flight gets away. Left as it
+is for now.
+
+An orbit reaching beyond the influence is shown as an escape.
+
+## The sun
+
+Its light comes from where it is, as seen from the ship, so a distant planet's
+day side can look somewhat off. It does not burn and cannot be landed on: within
+about 1,000 km of its surface its pull beats the engines, and only cruise (which
+still works on its surface) gets away.
+
+## Rules for data
+
+An orbiting body has `parent` (listed earlier, with gravity), `orbit_distance`,
+`orbit_angle` and optionally `orbit_tilt` (degrees), and may have air. It is
+rejected if its influence reaches its parent (or the parent's air), reaches
+beyond the parent's influence, or is too small to carry a ship near it (less
+than twice its radius, or inside its own air), or overlaps that of another body
+with the same parent.
+
+A station gives `body` and `offset`, and travels with that body. The offset must
+be outside the body and inside its influence.
+
+## In code
+
+- `godot/core/planet.gd`: `orbit()`, `advance(dt)`, `motion(dt)`. List and
+  advance a parent before its children.
+- `godot/core/ship.gd` flies each step in the reference body's frame, then adds
+  the body's movement. `vx, vy, vz` are world velocities; `relative_velocity()`
+  is what the pilot sees. `match_reference()` puts a ship at rest where it is.
+- The caller advances the bodies after stepping the ship (`ship_node.gd`).
+
+## Later
+
+Spinning planets, elliptical orbits, stations in orbit, heat near the sun, other
+star systems.

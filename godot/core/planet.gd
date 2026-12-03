@@ -1,6 +1,7 @@
-# A planet or moon: a sphere. A planet stays in place. A moon follows a fixed
-# circle around its parent, as fast as the parent's gravity requires, and does
-# not pull the parent. Neither spins.
+# A sun, planet or moon: a sphere. A body with a parent follows a fixed circle
+# around it, as fast as the parent's gravity requires, and is carried along if
+# the parent moves. It does not pull the parent. A body without a parent stays
+# in place. None of them spins.
 extends RefCounted
 
 var name := ""
@@ -13,16 +14,17 @@ var surface_gravity := 0.0  # m/s^2 at the surface
 var atmosphere_height := 0.0  # m above the surface
 var drag := 0.0  # 1/m: air at ground density slows by drag x speed^2
 
-# Moons only. The parent is a planet that does not move.
+# Orbiting bodies only.
 var parent: RefCounted
 var orbit_distance := 0.0  # from the parent's centre
 var orbit_angle := 0.0     # rad, from +X towards -Z
+var orbit_tilt := 0.0      # rad, the orbit's plane turned about the X axis
 var orbit_rate := 0.0      # rad/s
-var vx := 0.0              # m/s, zero for a planet
+var vx := 0.0              # m/s, zero without a parent
 var vy := 0.0
 var vz := 0.0
-# Within this distance the moon's gravity dominates, and a ship's speed is
-# measured relative to the moon. 0 for a planet.
+# Within this distance this body's gravity dominates its parent's, and a ship's
+# speed is measured relative to it. 0 without a parent.
 var influence := 0.0
 
 
@@ -36,11 +38,13 @@ func _init(planet_name := "", px := 0.0, py := 0.0, pz := 0.0, planet_radius := 
 	surface_gravity = gravity
 
 
-# Makes this a moon of the given planet. Call once, after construction.
-func orbit(around: RefCounted, distance: float, angle: float) -> void:
+# Puts this body in orbit around another. Call once, after construction, and
+# after the parent has been put in its own orbit.
+func orbit(around: RefCounted, distance: float, angle: float, tilt := 0.0) -> void:
 	parent = around
 	orbit_distance = distance
 	orbit_angle = angle
+	orbit_tilt = tilt
 	var parent_mu: float = around.surface_gravity * around.radius * around.radius
 	orbit_rate = sqrt(parent_mu / (distance * distance * distance))
 	var mu := surface_gravity * radius * radius
@@ -48,37 +52,51 @@ func orbit(around: RefCounted, distance: float, angle: float) -> void:
 	advance(0.0)
 
 
-# Moves a moon along its orbit by dt seconds. Does nothing for a planet.
+# Moves along the orbit by dt seconds. Does nothing without a parent. Advance a
+# parent before the bodies that orbit it.
 func advance(dt: float) -> void:
 	if parent == null or not is_finite(dt):
 		return
 	orbit_angle = fposmod(orbit_angle + orbit_rate * dt, TAU)
-	x = parent.x + orbit_distance * cos(orbit_angle)
-	y = parent.y
-	z = parent.z - orbit_distance * sin(orbit_angle)
-	vx = -orbit_distance * orbit_rate * sin(orbit_angle)
-	vz = -orbit_distance * orbit_rate * cos(orbit_angle)
+	var offset := _offset(orbit_angle)
+	var velocity := _orbit_velocity(orbit_angle)
+	x = parent.x + offset[0]
+	y = parent.y + offset[1]
+	z = parent.z + offset[2]
+	vx = parent.vx + velocity[0]
+	vy = parent.vy + velocity[1]
+	vz = parent.vz + velocity[2]
 
 
-# What advance(dt) would do, without doing it: [dx, dy, dz, vx, vy, vz].
+# What advance(dt) on this body and its parents would do, without doing it:
+# [dx, dy, dz, vx, vy, vz].
 func motion(dt: float) -> PackedFloat64Array:
 	if parent == null:
 		return PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+	var of_parent: PackedFloat64Array = parent.motion(dt)
 	var next := orbit_angle + orbit_rate * dt
-	var speed := orbit_distance * orbit_rate
+	var from := _offset(orbit_angle)
+	var to := _offset(next)
+	var velocity := _orbit_velocity(next)
 	return PackedFloat64Array([
-		orbit_distance * (cos(next) - cos(orbit_angle)), 0.0,
-		-orbit_distance * (sin(next) - sin(orbit_angle)),
-		-speed * sin(next), 0.0, -speed * cos(next),
+		of_parent[0] + to[0] - from[0], of_parent[1] + to[1] - from[1], of_parent[2] + to[2] - from[2],
+		of_parent[3] + velocity[0], of_parent[4] + velocity[1], of_parent[5] + velocity[2],
 	])
 
 
-# The acceleration of a moon on its orbit, as [x, y, z].
-func acceleration() -> PackedFloat64Array:
-	if parent == null:
-		return PackedFloat64Array([0.0, 0.0, 0.0])
-	var pull := -orbit_rate * orbit_rate
-	return PackedFloat64Array([pull * (x - parent.x), pull * (y - parent.y), pull * (z - parent.z)])
+# From the parent to this body at an orbit angle. At no tilt the orbit lies in
+# the XZ plane, going from +X towards -Z.
+func _offset(angle: float) -> PackedFloat64Array:
+	var along := orbit_distance * cos(angle)
+	var across := orbit_distance * sin(angle)
+	return PackedFloat64Array([along, across * sin(orbit_tilt), -across * cos(orbit_tilt)])
+
+
+# Velocity around the parent at an orbit angle.
+func _orbit_velocity(angle: float) -> PackedFloat64Array:
+	var speed := orbit_distance * orbit_rate
+	return PackedFloat64Array([-speed * sin(angle), speed * cos(angle) * sin(orbit_tilt),
+			-speed * cos(angle) * cos(orbit_tilt)])
 
 
 # Gives the planet air. terminal_speed (m/s) is the speed at which drag at ground

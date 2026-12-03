@@ -44,9 +44,8 @@ The ship has a real velocity. A **flight assist** (G) chooses how it is flown.
 
 - Each planet pulls with `surface gravity x (radius / distance)^2`, and the
   pulls add up. Values are in `godot/data/planets.json` (Cradle 9.8, Ember 6.0).
-- Planets do not move, and stations are fixed in place: they do not orbit.
-  Moons do move: see `moons.md`, which also explains when speeds are relative
-  to a moon.
+- Planets orbit the sun and the moon orbits Cradle: see `orbits.md`, which
+  also explains what speeds are relative to.
 - The display shows the strongest pull, vertical and horizontal speed, and the
   speed of a circular orbit at the current distance.
 
@@ -75,7 +74,7 @@ pass through a planet.
 ## Cruise drive
 
 - A faster mode for travel between planets, whatever the assist setting.
-  Throttle is then a fraction of cruise speed (50 km/s). Gravity is ignored.
+  Throttle is then a fraction of cruise speed (500 km/s). Gravity is ignored.
 - Above normal top speed (in cruise or just after), turn rates are reduced.
 - The cruise acceleration applies when the speed or the target speed is above
   normal top speed. Near a planet, acceleration is therefore normal.
@@ -111,7 +110,7 @@ through the model. An unusable start transform is reported and replaced by the o
 
 ## Later
 
-Orbiting stations and moving planets, boost, strafing, reverse, collisions
+Stations in orbit, boost, strafing, reverse, collisions
 between ships. Docking is described in `docking.md`.
 
 ## Open questions

@@ -55,6 +55,7 @@ func _process(_delta: float) -> bool:
 			state.x = station.x
 			state.y = station.y
 			state.z = station.z + 300.0
+			ship.match_reference()
 			ship.cruising = true
 		5:
 			_key(KEY_F)
@@ -101,7 +102,7 @@ func _process(_delta: float) -> bool:
 			_check(not ship.cruising and _main.get("_throttle") == 0.0,
 					"leaving cruise without assist cuts the thrust")
 			ship.get_state().drive_active = false
-			ship.get_state().speed = 0.0
+			ship.match_reference()
 			ship.get_state().y += 5000.0  # clear of the station, still near Ember
 		40:
 			_check(ship.get_speed() > 0.1, "the node passes assist off to the model: it falls")

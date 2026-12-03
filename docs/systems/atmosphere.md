@@ -9,8 +9,8 @@ Cradle has air. Ember and Thimble do not.
 | Fall from high up, near the ground | about 150 m/s |
 
 Values are in `godot/data/planets.json`: `atmosphere_height` and
-`terminal_speed`, given together, on a planet with gravity. Moons cannot have
-air yet.
+`terminal_speed`, given together, on a body with gravity. An orbiting body's air
+must fit inside its influence (`orbits.md`).
 
 ## Rules
 

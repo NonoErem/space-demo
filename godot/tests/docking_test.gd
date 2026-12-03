@@ -67,9 +67,9 @@ func _test_cruise_slows_for_station() -> bool:
 
 
 func _test_game_data() -> bool:
-	var stations := StationList.load_file("res://data/stations.json")
-	_check(stations.size() == 1, "one station is defined")
 	var planets := PlanetList.load_file("res://data/planets.json")
+	var stations := StationList.load_file("res://data/stations.json", planets)
+	_check(stations.size() == 1, "one station is defined")
 	for station in stations:
 		for planet in planets:
 			_check(planet.altitude(station.x, station.y, station.z) > 2000.0,

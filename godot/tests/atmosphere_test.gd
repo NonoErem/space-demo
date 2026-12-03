@@ -69,9 +69,10 @@ func _same(a: Ship, b: Ship) -> bool:
 
 func _test_data() -> bool:
 	var planets := PlanetList.load_file("res://data/planets.json")
-	_check(planets[0].atmosphere_height == TOP and absf(planets[0].drag - 9.8 / 16900.0) < 1e-12,
+	_check(planets[1].atmosphere_height == TOP and absf(planets[1].drag - 9.8 / 16900.0) < 1e-12,
 			"Cradle has air")
-	_check(planets[1].atmosphere_height == 0.0 and planets[2].atmosphere_height == 0.0, "the others have none")
+	_check(planets[0].atmosphere_height == 0.0 and planets[2].atmosphere_height == 0.0
+			and planets[3].atmosphere_height == 0.0, "the others have none")
 	_check(_air.air_density(0, RADIUS, 0) == 1.0, "thickest at the ground")
 	_check(absf(_air.air_density(0, RADIUS + TOP / 2.0, 0) - 0.25) < 1e-9, "thinner half way up")
 	_check(_air.air_density(0, RADIUS + TOP, 0) == 0.0 and _air.air_density(0, RADIUS + 20000.0, 0) == 0.0,
@@ -206,7 +207,8 @@ func _test_bad_air() -> bool:
 	var weightless := '{"name": "p", "position": [0, 0, 0], "radius": 100, "atmosphere_height": 10, "terminal_speed": 10}'
 	_expect_rejected(path, "[%s]" % weightless, 0, "air without gravity")
 	var moon := '{"name": "m", "parent": "p", "orbit_distance": 500, "orbit_angle": 0, "radius": 5, "gravity": 5, "atmosphere_height": 10, "terminal_speed": 10}'
-	_expect_rejected(path, "[%s, %s]" % [planet % "", moon], 1, "a moon with air")
+	_expect_rejected(path, "[%s, %s]" % [planet % "", moon.replace('"atmosphere_height": 10', '"atmosphere_height": 100')],
+			1, "air reaching beyond a moon's influence")
 	var near := moon.replace(', "atmosphere_height": 10, "terminal_speed": 10', "")
 	var tall := planet % ', "atmosphere_height": 400, "terminal_speed": 10'
 	_expect_rejected(path, "[%s, %s]" % [tall, near], 1, "a moon reaching into the air")
