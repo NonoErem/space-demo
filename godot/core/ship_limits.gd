@@ -6,6 +6,11 @@ var acceleration := 0.0    # m/s^2, used for speeding up and braking
 var max_pitch_rate := 0.0  # rad/s
 var max_yaw_rate := 0.0    # rad/s
 var max_roll_rate := 0.0   # rad/s
+# How fast the turn rates change, in rad/s^2. 0: that axis starts and stops
+# instantly. Set these after construction.
+var pitch_acceleration := 0.0
+var yaw_acceleration := 0.0
+var roll_acceleration := 0.0
 
 
 func _init(speed := 0.0, accel := 0.0, pitch_rate := 0.0, yaw_rate := 0.0, roll_rate := 0.0) -> void:

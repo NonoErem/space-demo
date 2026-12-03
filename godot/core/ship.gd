@@ -35,6 +35,11 @@ var vx := 0.0
 var vy := 0.0
 var vz := 0.0
 var orientation := Quaternion.IDENTITY  # ship space to world space
+# Angular velocity in rad/s, about the ship's own axes: +X pitches the nose up,
+# +Y turns it left, +Z raises the right wing.
+var turn_x := 0.0
+var turn_y := 0.0
+var turn_z := 0.0
 var docked_at: Station                  # null when flying
 var landed_on: Planet                   # null unless standing on its gear
 var landing_fault := Fault.NONE         # cleared on leaving the ground
@@ -69,9 +74,13 @@ var speed: float:
 #
 # lift is -1 to 1, the vertical thrusters (positive is up); ignored in cruise.
 # A landed ship stays put until lift is positive.
+#
+# With assist (and in cruise), the steering sets the turn rate and the ship
+# stops turning when released. Without it, the steering pushes the turn rate and
+# the ship keeps turning until pushed back, or stop_turning is true.
 func step(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLimits, dt: float,
 		cruise := false, planets: Array[Planet] = [], stations: Array[Station] = [],
-		assist := true, lift := 0.0) -> void:
+		assist := true, lift := 0.0, stop_turning := false) -> void:
 	if not is_finite(dt) or dt <= 0.0:
 		return
 	if docked_at != null:
@@ -80,7 +89,7 @@ func step(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLi
 		return
 	var body := reference_body(planets)
 	if body == null:
-		_fly(throttle, pitch, yaw, roll, limits, dt, cruise, planets, stations, assist, lift)
+		_fly(throttle, pitch, yaw, roll, limits, dt, cruise, planets, stations, assist, lift, stop_turning)
 		return
 	# Fly in the body's frame, where it stands still, then move along with it.
 	var motion := body.motion(dt)
@@ -88,7 +97,7 @@ func step(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLi
 	# The body falls freely, so what pulls it is not felt beside it (only the
 	# difference, the tide, is). Its own pull on its centre is zero.
 	_frame_pull = _gravity_at(body.x, body.y, body.z, planets)
-	_fly(throttle, pitch, yaw, roll, limits, dt, cruise, planets, stations, assist, lift)
+	_fly(throttle, pitch, yaw, roll, limits, dt, cruise, planets, stations, assist, lift, stop_turning)
 	_frame_pull = PackedFloat64Array([0.0, 0.0, 0.0])
 	_carry(motion, vx, vy, vz)
 
@@ -157,9 +166,10 @@ func match_reference(planets: Array[Planet]) -> void:
 # step() in a frame where the reference body stands still.
 func _fly(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLimits, dt: float,
 		cruise: bool, planets: Array[Planet], stations: Array[Station],
-		assist: bool, lift: float) -> void:
+		assist: bool, lift: float, stop_turning: bool) -> void:
 	var vertical_input := _input(lift, -1.0)
 	if landed_on != null:
+		_stop_dead()
 		if vertical_input <= 0.0:
 			_level(landed_on, _limit(limits.level_rate) * dt)  # settles on the gear
 			_ride(landed_on, dt)
@@ -182,19 +192,34 @@ func _fly(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLi
 	if drive_active and past > normal_limit:
 		agility = minf(_limit(limits.cruise_turn_factor), 1.0)
 
-	# Turn rates in ship space. Positive yaw and roll are negative rotations
-	# about +Y and +Z.
-	var rate_x := _input(pitch, -1.0) * _limit(limits.max_pitch_rate) * agility
-	var rate_y := -_input(yaw, -1.0) * _limit(limits.max_yaw_rate) * agility
-	var rate_z := -_input(roll, -1.0) * _limit(limits.max_roll_rate) * agility
+	# In ship space, positive yaw and roll are negative rotations about +Y and
+	# +Z. Each axis is [rate, steering, highest rate, acceleration].
+	var axes := [
+		[turn_x, _input(pitch, -1.0), _limit(limits.max_pitch_rate) * agility, _limit(limits.pitch_acceleration)],
+		[turn_y, -_input(yaw, -1.0), _limit(limits.max_yaw_rate) * agility, _limit(limits.yaw_acceleration)],
+		[turn_z, -_input(roll, -1.0), _limit(limits.max_roll_rate) * agility, _limit(limits.roll_acceleration)],
+	]
+	var held := assist or drive_active
+	var first := PackedFloat64Array()  # angles turned by half the step
+	var whole := PackedFloat64Array()  # and by all of it
+	var rates := PackedFloat64Array()
+	for axis: Array in axes:
+		first.append(_spun(axis[0], axis[1], axis[2], axis[3], held, stop_turning, dt / 2.0)[1])
+		var after := _spun(axis[0], axis[1], axis[2], axis[3], held, stop_turning, dt)
+		rates.append(after[0])
+		whole.append(after[1])
+	turn_x = rates[0]
+	turn_y = rates[1]
+	turn_z = rates[2]
 
 	# Move along the heading halfway through the step, which follows a curve
 	# more closely than the heading at either end.
 	var before := _forward(orientation)
-	var halfway := _forward(_turned(orientation, rate_x, rate_y, rate_z, dt / 2.0))
-	orientation = _turned(orientation, rate_x, rate_y, rate_z, dt)
+	var halfway := _forward(_turned(orientation, first[0], first[1], first[2], 1.0))
+	orientation = _turned(orientation, whole[0], whole[1], whole[2], 1.0)
 	# Near the ground, assist keeps the ship level unless the pilot steers.
-	if assist and not drive_active and _input(pitch, -1.0) == 0.0 and _input(roll, -1.0) == 0.0:
+	if assist and not drive_active and _input(pitch, -1.0) == 0.0 and _input(roll, -1.0) == 0.0 \
+			and turn_x == 0.0 and turn_z == 0.0:
 		var ground := nearest_planet(planets)
 		if ground != null and height_above(ground, limits) <= _limit(limits.level_altitude):
 			_level(ground, _limit(limits.level_rate) * dt)
@@ -214,6 +239,42 @@ func _fly(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLi
 	else:
 		_step_newtonian(_input(throttle, 0.0), vertical_input, limits, dt, planets, halfway)
 	_settle(planets, limits, vertical_input)
+
+
+# One axis of turning over t seconds: [rate at the end, angle turned]. input is
+# -1 to 1, in the direction of the rate. held: the flight computer flies.
+static func _spun(rate: float, input: float, top: float, acceleration: float, held: bool,
+		stop: bool, t: float) -> PackedFloat64Array:
+	var target := 0.0 if stop else input * top
+	if acceleration == 0.0:
+		return PackedFloat64Array([target, target * t])
+	var strength := acceleration
+	if not stop and not held:
+		# The steering is a push: nothing changes when it is released.
+		target = rate if input == 0.0 else signf(input) * top
+		strength = acceleration * absf(input)
+	var gap := target - rate
+	if gap == 0.0:
+		return PackedFloat64Array([rate, rate * t])
+	# The rate changes for ramp seconds, then holds for the rest.
+	var ramp := minf(t, absf(gap) / strength)
+	var end := target
+	if ramp >= t:
+		var changed := rate + signf(gap) * strength * t
+		end = minf(changed, target) if gap > 0.0 else maxf(changed, target)
+	return PackedFloat64Array([end, (0.5 * rate + 0.5 * end) * ramp + end * (t - ramp)])
+
+
+# How fast the ship is turning, in rad/s.
+func turn_speed() -> float:
+	return _length(turn_x, turn_y, turn_z)
+
+
+# Ends any turning at once, as the ground or a dock does.
+func _stop_dead() -> void:
+	turn_x = 0.0
+	turn_y = 0.0
+	turn_z = 0.0
 
 
 # The pull of all planets here, in m/s^2, as [x, y, z].
@@ -349,6 +410,8 @@ func _touch_ground(planet: Planet, limits: ShipLimits) -> void:
 	if fault == Fault.NONE:
 		_remove_inward_velocity(planet)
 		return
+	if landing_fault == Fault.NONE:
+		_stop_dead()  # only on arrival, so that a tilted ship can still be turned
 	# Resting tilted must not hide why the arrival was bad.
 	if landing_fault == Fault.NONE or fault != Fault.TILTED:
 		landing_fault = fault
@@ -376,6 +439,7 @@ func _settle(planets: Array[Planet], limits: ShipLimits, vertical_input: float) 
 		if landing_fault == Fault.TILTED:
 			landing_fault = Fault.NONE  # no longer true; the others describe the arrival
 		landed_on = planet
+		_stop_dead()
 		var ground := _ground_velocity(planet)
 		_set_velocity(ground[0], ground[1], ground[2])
 
@@ -653,6 +717,7 @@ func dock(stations: Array[Station]) -> bool:
 	if station == null:
 		return false
 	docked_at = station
+	_stop_dead()
 	landed_on = null
 	drive_active = false
 	if station.body == null:

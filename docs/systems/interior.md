@@ -10,8 +10,10 @@ The player walks inside the ship in first person, and flies it from the seat.
 - R sits down when within 1.5 m of the seat. R stands up again, except while
   docked.
 - Flight keys, docking and target selection work only from the seat.
-- On standing up, the ship keeps its throttle, cruise and assist settings and
-  stops turning. With assist off and throttle on, it keeps accelerating.
+- On standing up, the ship keeps its throttle, cruise and assist settings, and
+  the steering is released. With assist off it therefore keeps any turn it had
+  (the screen says to sit down to stop it) and, with throttle on, keeps
+  accelerating.
 - Seated, V switches between the cockpit window and the outside view. The choice
   is remembered.
 

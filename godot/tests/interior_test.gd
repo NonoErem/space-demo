@@ -121,7 +121,10 @@ func _physics_process(_delta: float) -> bool:
 			if elapsed < 60:
 				return false
 			_check(_main.get("_throttle") > 0.4 and ship.get_speed() > 20.0, "the ship keeps flying")
-			_check(ship.get_state().orientation.angle_to(_heading) < 0.01, "without turning")
+			# Released at full roll rate, the ship carries on for 2^2 / (2 x 4) rad.
+			var rolled: float = ship.get_state().orientation.angle_to(_heading)
+			_check(ship.get_state().turn_speed() == 0.0 and absf(rolled - 0.5) < 0.05,
+					"the roll runs out: %f" % rolled)
 			_check(world.basis.is_equal_approx(Basis(ship.get_state().orientation.inverse())),
 					"the world is turned instead")
 			_check(character.is_on_floor() and absf(character.position.x) < 0.05,
@@ -169,5 +172,17 @@ func _physics_process(_delta: float) -> bool:
 			_hold(KEY_W, false)
 			_check(character.position.z < -4.0 and character.position.z > -5.0, "the front wall stops")
 			_check(character.is_on_floor(), "still on the floor")
+			# Left turning with assist off, nobody stops the ship.
+			var state: RefCounted = ship.get_state()
+			ship.cruising = false
+			ship.assisted = false
+			state.drive_active = false
+			state.turn_y = 0.5
+			_next()
+		9:
+			if elapsed < 60:
+				return false
+			_check(is_equal_approx(ship.get_state().turn_speed(), 0.5), "standing, a turn goes on")
+			_check("sit down and hold" in _main.get_node("Hud/Label").text, "and the screen says what to do")
 			quit(0 if _failures == 0 else 1)
 	return false

@@ -41,7 +41,8 @@ up thrust.
 
 ## Help with assist on
 
-Below 100 m, the ship levels itself while the pilot is not pitching or rolling.
+Below 100 m, the ship levels itself while the pilot is not pitching or rolling,
+once it has stopped turning in those directions.
 Releasing the controls therefore also cancels a nose-up or nose-down attitude
 there.
 

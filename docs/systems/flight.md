@@ -14,16 +14,35 @@ The ship has a real velocity. A **flight assist** (G) chooses how it is flown.
 
 - Position (m) and velocity (m/s) in double precision, orientation (quaternion,
   single precision).
-- Controls: throttle 0 to 1, and pitch, yaw, roll -1 to 1. Out-of-range values
-  are clamped, NaN counts as 0.
-- Steering sets a turn rate, relative to the ship, in both modes. Turning starts
-  and stops instantly (rotation is not Newtonian).
+- Controls: throttle 0 to 1, pitch, yaw, roll -1 to 1, and "stop turning".
+  Out-of-range values are clamped, NaN counts as 0.
+- The ship has an angular velocity, relative to itself: see Turning.
 - Axes follow Godot: +X right, +Y up, -Z forward.
 - Negative or non-finite ship limits count as 0. A zero, negative or non-finite
   time step does nothing.
 - A step that would overflow leaves the position unchanged.
 - Ship state set from outside `step` must be finite, with a unit orientation.
 - Paths are approximate: call `step` with a small, fixed `dt`.
+
+## Turning
+
+Thrusters change the turn rate at a limited angular acceleration (pitch 2.4,
+yaw 1.6, roll 4 rad/s^2), up to a highest rate (1.2, 0.8, 2 rad/s). An
+acceleration of 0 means that axis starts and stops instantly.
+
+| | Assist on, or cruise | Assist off |
+|---|---|---|
+| Steering held | Sets the turn rate | Raises it, up to the highest rate |
+| Released | The ship stops turning | The ship keeps turning |
+| Stop key (C) | Stops all turning | Stops all turning |
+
+- Switching assist on, or cruising, brakes a spin at the same acceleration.
+- Landing, docking and the first contact of a hard landing end all turning. A
+  landed ship does not turn.
+- Self-levelling near the ground waits until pitch and roll have stopped.
+- The three axes are independent. A real body's axes disturb each other,
+  depending on how its mass is spread.
+- The screen shows the turn rate with assist off above 1 degree per second.
 
 ## Assisted flight
 
@@ -58,7 +77,8 @@ only). A path staying above 1 km, and above any air, counts as being in orbit.
 
 With assist off, a guide lists what to correct: wings (within 10 degrees), nose
 (within 4), heading against the direction of travel, spin aside (within 10), throttle and
-the speed still needed. While the wings are off, only they are advised, since
+the speed still needed. A roll, nose or
+heading correction ends with C, since the ship would otherwise keep turning. While the wings are off, only they are advised, since
 the pitch and yaw keys turn the ship about its own axes. The advised nose angle assumes full throttle. It is the
 one at which thrust holds up what sideways speed does not yet, and removes
 vertical speed over about 4 s, so it starts high and ends level. Below 3 km, and
@@ -96,7 +116,7 @@ The model is `godot/core/ship.gd`. `godot/ship_node.gd` steps it on each physics
 frame. The test scene `godot/main.tscn` reads the keyboard, by physical key
 position (QWERTY names), while the player sits in the pilot seat (see
 `interior.md`): Up/Down arrows throttle, A/D yaw, Q/E roll, S/W nose
-up/down, Left Shift/Ctrl thrust up/down, Space cruise, G flight assist, X throttle off and leave cruise, T
+up/down, C stop turning, Left Shift/Ctrl thrust up/down, Space cruise, G flight assist, X throttle off and leave cruise, T
 target marker, F dock and undock, number keys choose dialogue replies.
 Switching assist sets the throttle to zero and leaves cruise. Ship limits can be
 tuned in the inspector on the `Ship` node.
@@ -115,4 +135,5 @@ between ships. Docking is described in `docking.md`.
 
 ## Open questions
 
-- Should turn rates ramp up and down for a heavier feel?
+- Is holding an attitude by hand with assist off too hard? An attitude hold
+  switch would help.

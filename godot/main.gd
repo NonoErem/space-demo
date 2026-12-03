@@ -33,6 +33,9 @@ const LANDING_HELP_BELOW := 200.0  # m of height
 # below which it first suggests climbing.
 const PITCH_MARGIN := 4.0
 const BANK_MARGIN := 10.0
+# Turn rates below this (deg/s) are not worth warning about: an orbit alone
+# needs about 0.5.
+const TURN_SHOWN := 1.0
 const DRIFT_MARGIN := 10.0
 const ORBIT_START_ALTITUDE := 5000.0
 const SKY_COLOR := Color(0.35, 0.58, 0.9)
@@ -114,7 +117,7 @@ func _physics_process(delta: float) -> void:
 		_ship.cruising = false
 
 	_ship.set_controls(_throttle, _axis(KEY_W, KEY_S), _axis(KEY_A, KEY_D), _axis(KEY_Q, KEY_E),
-			_axis(KEY_CTRL, KEY_SHIFT))
+			_axis(KEY_CTRL, KEY_SHIFT), Input.is_physical_key_pressed(KEY_C))
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -412,11 +415,11 @@ func _wrapped(point: Vector3) -> Vector3:
 
 func _draw_hud() -> void:
 	var speed := _ship.get_state().relative_speed(_planets)
-	_label.text = "Throttle %d%%   Speed %s/s   Cruise %s\nUp/Down arrows throttle, %s stop, Space cruise, %s target, %s dock, %s assist\n%s/%s yaw, %s/%s roll, %s/%s nose up/down, Shift/Ctrl thrust up/down" % [
+	_label.text = "Throttle %d%%   Speed %s/s   Cruise %s\nUp/Down arrows throttle, %s stop, Space cruise, %s target, %s dock, %s assist\n%s/%s yaw, %s/%s roll, %s/%s nose up/down, Shift/Ctrl thrust up/down, %s stop turning" % [
 		roundi(_throttle * 100.0), _distance_text(speed), "ON" if _ship.cruising else "off",
 		_key_name(KEY_X), _key_name(KEY_T), _key_name(KEY_F), _key_name(KEY_G),
 		_key_name(KEY_A), _key_name(KEY_D), _key_name(KEY_Q), _key_name(KEY_E),
-		_key_name(KEY_S), _key_name(KEY_W),
+		_key_name(KEY_S), _key_name(KEY_W), _key_name(KEY_C),
 	]
 	_label.text += "\n%s cockpit or outside view, %s stand up" % [_key_name(KEY_V), _key_name(KEY_R)]
 	_label.text += "\n" + _gravity_text()
@@ -428,6 +431,7 @@ func _draw_hud() -> void:
 	if reference != null:
 		_label.text += "\nSpeeds are relative to %s%s" % [reference.name, _frame_text()]
 	_label.text += "\n" + _landing_text()
+	_label.text += _turning_text()
 	_label.text += _orbit_text()
 	if not _seated:
 		_label.text = _walking_text(speed)
@@ -445,7 +449,17 @@ func _walking_text(speed: float) -> String:
 		_key_name(KEY_W), _key_name(KEY_A), _key_name(KEY_S), _key_name(KEY_D),
 		_distance_text(speed), roundi(_throttle * 100.0), "ON" if _ship.cruising else "off",
 		"ON" if _ship.assisted else "OFF", where,
-	]
+	] + _turning_text()
+
+
+# Warns of a turn that will not stop by itself. Starts with a line break.
+func _turning_text() -> String:
+	var state := _ship.get_state()
+	var rate := rad_to_deg(state.turn_speed())
+	if _ship.assisted or _ship.cruising or state.drive_active or rate < TURN_SHOWN:
+		return ""
+	var how := "hold" if _seated else "sit down and hold"
+	return "\nTurning %d deg/s: %s %s to stop" % [ceili(rate), how, _key_name(KEY_C)]
 
 
 # Whether the speeds follow the turning ground of the planet below.
@@ -565,23 +579,24 @@ func _orbit_text() -> String:
 	if _throttle < 1.0:
 		power = "%d%%, raise to 100%% (Up arrow)" % roundi(_throttle * 100.0)
 	if absf(bank) > BANK_MARGIN:
-		var roll := "roll %s %d deg (%s)" % ["right" if bank > 0.0 else "left", roundi(absf(bank)),
-				_key_name(KEY_E if bank > 0.0 else KEY_Q)]
+		var roll := "roll %s %d deg (%s), then %s" % ["right" if bank > 0.0 else "left", roundi(absf(bank)),
+				_key_name(KEY_E if bank > 0.0 else KEY_Q), _key_name(KEY_C)]
 		if absf(bank) > 170.0:
-			roll = "upside down, roll over either way (%s or %s)" % [_key_name(KEY_Q), _key_name(KEY_E)]
+			roll = "upside down, roll over either way (%s or %s), then %s" % [
+				_key_name(KEY_Q), _key_name(KEY_E), _key_name(KEY_C)]
 		return text + "\n  Wings: %s\n  Nose and heading: level the wings first\n  Throttle: %s" % [
 			roll, power]
 	var aim := rad_to_deg(orbit["aim"])
 	var error := aim - pitch
 	var nose := "ok"
 	if absf(error) > PITCH_MARGIN:
-		nose = "tap nose %s %d deg (%s)" % ["up" if error > 0.0 else "down", roundi(absf(error)),
-				_key_name(KEY_S if error > 0.0 else KEY_W)]
+		nose = "tap nose %s %d deg (%s), then %s" % ["up" if error > 0.0 else "down", roundi(absf(error)),
+				_key_name(KEY_S if error > 0.0 else KEY_W), _key_name(KEY_C)]
 	var drift := rad_to_deg(orbit["drift"])
 	var heading := "ok"
 	if absf(drift) > DRIFT_MARGIN:
-		heading = "yaw %s %d deg (%s)" % ["right" if drift > 0.0 else "left", roundi(absf(drift)),
-				_key_name(KEY_D if drift > 0.0 else KEY_A)]
+		heading = "yaw %s %d deg (%s), then %s" % ["right" if drift > 0.0 else "left", roundi(absf(drift)),
+				_key_name(KEY_D if drift > 0.0 else KEY_A), _key_name(KEY_C)]
 	if absf(drift) > DRIFT_MARGIN and orbit["eastward"]:
 		heading += " to head east, with the spin"
 	text += "\n  Wings: level, ok\n  Nose: hold %+d deg, now %+d: %s\n  Heading: %s\n  Throttle: %s" % [

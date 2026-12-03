@@ -62,8 +62,9 @@ func _ship(altitude: float) -> Ship:
 	return ship
 
 
-func _tick(ship: Ship, throttle := 0.0, assist := true, lift := 0.0, pitch := 0.0) -> void:
-	ship.step(throttle, pitch, 0, 0, _limits, DT, false, _planets(), [], assist, lift)
+func _tick(ship: Ship, throttle := 0.0, assist := true, lift := 0.0, pitch := 0.0,
+		stop := false) -> void:
+	ship.step(throttle, pitch, 0, 0, _limits, DT, false, _planets(), [], assist, lift, stop)
 	_planet.advance(DT)
 
 
@@ -289,6 +290,9 @@ func _test_axis() -> bool:
 
 # A clumsy pilot following the guide from the ground, as in atmosphere_test.
 func _launch(heading: float) -> Array:
+	_limits.pitch_acceleration = 2.4  # as in the game
+	_limits.yaw_acceleration = 1.6
+	_limits.roll_acceleration = 4.0
 	_planet = Planet.new("p", 0, 0, 0, RADIUS, 9.8)
 	_planet.set_spin(PERIOD, -1, 0, 0)
 	_planet.set_atmosphere(12000.0, 130.0)
@@ -304,8 +308,9 @@ func _launch(heading: float) -> Array:
 		if fmod(seconds, 0.5) < DT:
 			var error: float = data["aim"] - data["pitch"]
 			tap = signf(error) if absf(error) > deg_to_rad(4.0) else 0.0
-		var pitch := tap if fmod(seconds, 0.5) < 0.07 else 0.0
-		_tick(ship, throttle, false, 1.0 if seconds < 5.0 else 0.0, pitch)
+		var pitch := tap if fmod(seconds, 0.5) < 0.09 else 0.0
+		var stop := fmod(seconds, 0.5) >= 0.4  # then stops the turn (C)
+		_tick(ship, throttle, false, 1.0 if seconds < 5.0 else 0.0, pitch, stop)
 		thrust += throttle * _limits.acceleration * DT
 		data = OrbitGuide.read(ship, _planet, _limits.acceleration)
 		seconds += DT

@@ -122,8 +122,11 @@ func _test_aim() -> bool:
 
 
 # A clumsy pilot: looks twice a second and gives one short tap when the nose is
-# more than 4 degrees off.
+# more than 4 degrees off. Before looking again, it stops the turn.
 func _test_following_the_advice() -> bool:
+	_limits.pitch_acceleration = 2.4  # as in the game
+	_limits.yaw_acceleration = 1.6
+	_limits.roll_acceleration = 4.0
 	var planets: Array[Planet] = [_planet]
 	for altitude: float in [200.0, 900.0, 2000.0, 5000.0, 15000.0, 30000.0]:
 		var ship := Ship.new()
@@ -138,8 +141,9 @@ func _test_following_the_advice() -> bool:
 			if fmod(seconds, 0.5) < DT:
 				var error: float = data["aim"] - data["pitch"]
 				tap = signf(error) if absf(error) > deg_to_rad(4.0) else 0.0
-			var pitch := tap if fmod(seconds, 0.5) < 0.07 else 0.0
-			ship.step(throttle, pitch, 0, 0, _limits, DT, false, planets, [], false)
+			var pitch := tap if fmod(seconds, 0.5) < 0.09 else 0.0
+			var stop := fmod(seconds, 0.5) >= 0.4  # then stops the turn (C)
+			ship.step(throttle, pitch, 0, 0, _limits, DT, false, planets, [], false, 0.0, stop)
 			data = _read(ship)
 			lowest = minf(lowest, _planet.altitude(ship.x, ship.y, ship.z))
 			seconds += DT

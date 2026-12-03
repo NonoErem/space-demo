@@ -21,6 +21,10 @@ const Station := preload("res://core/station.gd")
 @export_range(0.0, 10.0, 0.01, "or_greater") var max_pitch_rate := 1.2
 @export_range(0.0, 10.0, 0.01, "or_greater") var max_yaw_rate := 0.8
 @export_range(0.0, 10.0, 0.01, "or_greater") var max_roll_rate := 2.0
+# How fast the turn rates change (rad/s^2). 0 turns instantly.
+@export_range(0.0, 20.0, 0.1, "or_greater") var pitch_acceleration := 2.4
+@export_range(0.0, 20.0, 0.1, "or_greater") var yaw_acceleration := 1.6
+@export_range(0.0, 20.0, 0.1, "or_greater") var roll_acceleration := 4.0
 @export_range(0.0, 1000000.0, 1000.0, "or_greater") var cruise_speed := 500000.0
 @export_range(0.0, 200000.0, 1000.0, "or_greater") var cruise_acceleration := 50000.0
 @export_range(0.0, 1.0, 0.01) var cruise_turn_factor := 0.35
@@ -49,6 +53,7 @@ var _pitch := 0.0
 var _yaw := 0.0
 var _roll := 0.0
 var _lift := 0.0
+var _stop_turning := false
 
 
 func _ready() -> void:
@@ -65,17 +70,20 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	var limits := get_limits()
-	_ship.step(_throttle, _pitch, _yaw, _roll, limits, delta, cruising, planets, stations, assisted, _lift)
+	_ship.step(_throttle, _pitch, _yaw, _roll, limits, delta, cruising, planets, stations, assisted, _lift,
+			_stop_turning)
 	for planet in planets:
 		planet.advance(delta)  # bodies move after the ship, which expects it
 
 
-func set_controls(throttle: float, pitch: float, yaw: float, roll: float, lift := 0.0) -> void:
+func set_controls(throttle: float, pitch: float, yaw: float, roll: float, lift := 0.0,
+		stop_turning := false) -> void:
 	_throttle = throttle
 	_pitch = pitch
 	_yaw = yaw
 	_roll = roll
 	_lift = lift
+	_stop_turning = stop_turning
 
 
 func dockable_station() -> Station:
@@ -97,6 +105,9 @@ func undock() -> void:
 
 func get_limits() -> ShipLimits:
 	var limits := ShipLimits.new(max_speed, acceleration, max_pitch_rate, max_yaw_rate, max_roll_rate)
+	limits.pitch_acceleration = pitch_acceleration
+	limits.yaw_acceleration = yaw_acceleration
+	limits.roll_acceleration = roll_acceleration
 	limits.cruise_speed = cruise_speed
 	limits.cruise_acceleration = cruise_acceleration
 	limits.cruise_turn_factor = cruise_turn_factor

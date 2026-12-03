@@ -166,6 +166,9 @@ func _test_advice() -> bool:
 # A clumsy pilot, as in orbit_test: looks twice a second and gives one short tap
 # when the nose is more than 4 degrees off. Gives up when the screen says to.
 func _test_reaching_orbit() -> bool:
+	_limits.pitch_acceleration = 2.4  # as in the game
+	_limits.yaw_acceleration = 1.6
+	_limits.roll_acceleration = 4.0
 	var planets: Array[Planet] = [_air]
 	# Altitude, sideways speed, vertical speed.
 	for start: Array in [[4, 0, 0], [2000, 0, 0], [8000, 0, 0], [11900, 0, 0], [15000, 0, 0],
@@ -184,10 +187,11 @@ func _test_reaching_orbit() -> bool:
 			if fmod(seconds, 0.5) < DT:
 				var error: float = data["aim"] - data["pitch"]
 				tap = signf(error) if absf(error) > deg_to_rad(4.0) else 0.0
-			var pitch := tap if fmod(seconds, 0.5) < 0.07 else 0.0
+			var pitch := tap if fmod(seconds, 0.5) < 0.09 else 0.0
 			# From the ground, lift off with the vertical thrusters first.
 			var lift := 1.0 if altitude < 100.0 and seconds < 5.0 else 0.0
-			ship.step(throttle, pitch, 0, 0, _limits, DT, false, planets, [], false, lift)
+			var stop := fmod(seconds, 0.5) >= 0.4  # then stops the turn (C)
+			ship.step(throttle, pitch, 0, 0, _limits, DT, false, planets, [], false, lift, stop)
 			data = OrbitGuide.read(ship, _air, _limits.acceleration)
 			seconds += DT
 		_check(data["in_orbit"], "from %s: path %f to %f after %f s" % [start, data["lowest"],
