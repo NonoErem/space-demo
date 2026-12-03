@@ -27,7 +27,7 @@
 			]
 		},
 		"work": {
-			"text": "Not yet. Once the market opens there will be cargo to haul. I will remember that you asked.",
+			"text": "Not yet. I have nothing for a face I do not know. I will remember that you asked.",
 			"replies": [
 				{ "text": "Tell me about the station.", "next": "place" },
 				{ "text": "Thanks. Until then.", "next": "bye" }
