@@ -2,8 +2,9 @@
 
 1. [x] Fly one ship in empty space
 2. [x] Travel between two planets (large distances). Godot confirmed
-3. [ ] Dock and talk to one character
-4. [ ] A simple market, with its logic in `core/`
+3. [x] Dock and talk to one character
+4. [x] Realistic gravity, with a flight assist
+5. [ ] A simple market, with its logic in `core/` (postponed)
 
 Later, not in scope yet: organisation management, politics, planet exploration,
 tactical combat, RPG progression.

@@ -29,9 +29,10 @@ func _initialize() -> void:
 			_test_arrival_estimate, _test_bad_data_files]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
-		if _errors.count > 0:
+		if _errors.count > 0 or _errors.script_count > 0:
 			break
-	_check(_errors.count == 0, "%d engine or script error(s)" % _errors.count)
+	_check(_errors.count == 0 and _errors.script_count == 0,
+			"%d engine error(s), %d script error(s)" % [_errors.count, _errors.script_count])
 	print("PASS: cruise tests" if _failures == 0 else "FAIL: %d check(s)" % _failures)
 	quit(0 if _failures == 0 else 1)
 
@@ -59,6 +60,7 @@ func _test_cruise_speed() -> bool:
 func _test_leaving_cruise() -> bool:
 	var ship := Ship.new()
 	ship.speed = 50000.0
+	ship.drive_active = true  # as left by cruise
 	_fly(ship, 5.0, false)
 	_check(ship.speed > 100.0 and ship.speed < 26000.0, "slows quickly after cruise: %f" % ship.speed)
 	_fly(ship, 6.0, false)
@@ -73,6 +75,7 @@ func _test_turning() -> bool:
 	normal.step(0, 0, 1, 0, _limits, 1.0)
 	var cruising := Ship.new()
 	cruising.speed = 1000.0
+	cruising.drive_active = true
 	cruising.step(0, 0, 1, 0, _limits, 1.0, true)
 	var difference := cruising.orientation.get_angle() - normal.orientation.get_angle() * 0.5
 	_check(absf(difference) < 1e-4, "steering is gentler when fast: %f" % difference)
@@ -196,6 +199,9 @@ func _test_bad_data_files() -> bool:
 		'[{"name": "a", "position": [1, "2", 3], "radius": 5}]': 0,
 		'[{"name": "a", "position": [1, 2, 3], "radius": 0}]': 0,
 		'[{"position": [1, 2, 3], "radius": 5}]': 0,
+		'[{"name": "a", "position": [1, 2, 3], "radius": 5, "gravity": -1}]': 0,
+		'[{"name": "a", "position": [1, 2, 3], "radius": 5, "gravity": "1"}]': 0,
+		'[{"name": "a", "position": [1, 2, 3], "radius": 5, "gravity": 1e999}]': 0,
 	}
 	for text: String in cases:
 		var file := FileAccess.open(path, FileAccess.WRITE)

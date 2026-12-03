@@ -14,7 +14,8 @@ static func load_file(path: String) -> Array[Planet]:
 	for entry: Variant in data:
 		if _is_valid(entry):
 			var position: Array = entry["position"]
-			planets.append(Planet.new(entry["name"], position[0], position[1], position[2], entry["radius"]))
+			planets.append(Planet.new(entry["name"], position[0], position[1], position[2], entry["radius"],
+					entry.get("gravity", 0.0)))
 		else:
 			push_error("%s: invalid planet %s" % [path, entry])
 	return planets
@@ -30,4 +31,8 @@ static func _is_valid(entry: Variant) -> bool:
 	for value: Variant in position:
 		if not value is float or not is_finite(value):
 			return false
+	# "gravity" is optional: without it the planet does not pull.
+	var gravity: Variant = entry.get("gravity", 0.0)
+	if not gravity is float or not is_finite(gravity) or gravity < 0.0:
+		return false
 	return is_finite(radius) and radius > 0.0

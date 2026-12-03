@@ -7,6 +7,11 @@ const Ship := preload("res://core/ship.gd")
 const Planet := preload("res://core/planet.gd")
 const PlanetList := preload("res://core/planet_list.gd")
 const ViewMath := preload("res://view_math.gd")
+const Station := preload("res://core/station.gd")
+const StationList := preload("res://core/station_list.gd")
+const Dialogue := preload("res://core/dialogue.gd")
+const Relations := preload("res://core/relations.gd")
+const DockScreen := preload("res://dock_screen.gd")
 
 const THROTTLE_PER_SECOND := 0.5
 const DUST_COUNT := 400
@@ -18,7 +23,11 @@ const PLANET_COLORS: Array[Color] = [Color(0.2, 0.45, 0.8), Color(0.8, 0.35, 0.2
 var _throttle := 0.0
 var _planets: Array[Planet] = []
 var _planet_meshes: Array[MeshInstance3D] = []
-var _target := 0
+var _stations: Array[Station] = []
+var _station_meshes: Array[Node3D] = []
+var _relations := Relations.new()
+var _dock_screen := DockScreen.new()
+var _target := 0  # planets first, then stations
 var _dust := MultiMesh.new()
 var _dust_points: PackedVector3Array = []
 var _dust_offset := Vector3.ZERO
@@ -27,43 +36,83 @@ var _dust_offset := Vector3.ZERO
 @onready var _camera: Camera3D = $Ship/Camera
 @onready var _label: Label = $Hud/Label
 @onready var _marker: Label = $Hud/Marker
+@onready var _prompt := Label.new()
 
 
 func _ready() -> void:
 	_planets = PlanetList.load_file("res://data/planets.json")
 	_ship.planets = _planets
-	_target = maxi(_planets.size() - 1, 0)
+	_stations = StationList.load_file("res://data/stations.json")
+	_ship.stations = _stations
+	# The first station is the starting destination.
+	_target = _planets.size() if not _stations.is_empty() else maxi(_planets.size() - 1, 0)
 	_add_planets()
+	_add_stations()
+	add_child(_dock_screen)
+	_dock_screen.undock_requested.connect(_undock)
+	$Hud.add_child(_prompt)
 	_add_dust()
 
 
 # A parent is processed before its children, so the ship gets this frame's input.
 func _physics_process(delta: float) -> void:
-	_throttle += _axis(KEY_S, KEY_W) * THROTTLE_PER_SECOND * delta
+	if _ship.docked_at != null:
+		return
+	_throttle += _axis(KEY_DOWN, KEY_UP) * THROTTLE_PER_SECOND * delta
 	if Input.is_physical_key_pressed(KEY_X):
 		_throttle = 0.0
 		_ship.cruising = false
 	_throttle = clampf(_throttle, 0.0, 1.0)
 
-	_ship.set_controls(_throttle, _axis(KEY_UP, KEY_DOWN), _axis(KEY_A, KEY_D), _axis(KEY_Q, KEY_E))
+	_ship.set_controls(_throttle, _axis(KEY_W, KEY_S), _axis(KEY_A, KEY_D), _axis(KEY_Q, KEY_E))
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if not key.pressed or key.echo:
 		return
-	if key.physical_keycode == KEY_SPACE:
+	if _ship.docked_at != null:
+		if key.physical_keycode == KEY_F:
+			_undock()
+		elif key.physical_keycode >= KEY_1 and key.physical_keycode <= KEY_9:
+			_dock_screen.press(key.physical_keycode - KEY_1)
+		return
+	if key.physical_keycode == KEY_F:
+		_dock()
+	elif key.physical_keycode == KEY_SPACE:
 		_ship.cruising = not _ship.cruising
 		if _ship.cruising and _throttle == 0.0:
 			_throttle = 1.0
-	elif key.physical_keycode == KEY_T and not _planets.is_empty():
-		_target = (_target + 1) % _planets.size()
+		elif not _ship.cruising and not _ship.assisted:
+			_throttle = 0.0  # it would otherwise become full thrust
+	elif key.physical_keycode == KEY_G:
+		# Throttle means something else in each mode, so start again from zero:
+		# without assist the ship coasts, with it the ship brakes.
+		_ship.assisted = not _ship.assisted
+		_ship.cruising = false
+		_throttle = 0.0
+	elif key.physical_keycode == KEY_T and _planets.size() + _stations.size() > 0:
+		_target = (_target + 1) % (_planets.size() + _stations.size())
 
 
 func _process(delta: float) -> void:
 	_draw_planets()
+	_draw_stations()
 	_draw_dust(delta)
 	_draw_hud()
+
+
+func _dock() -> void:
+	if not _ship.dock():
+		return
+	_throttle = 0.0
+	var station := _ship.docked_at
+	_dock_screen.open(station.name, Dialogue.load_file(station.dialogue_path), _relations, _key_name(KEY_F))
+
+
+func _undock() -> void:
+	_dock_screen.close()
+	_ship.undock()
 
 
 # -1, 0 or 1. Physical keys keep the same positions on any keyboard layout.
@@ -111,6 +160,37 @@ func _draw_planets() -> void:
 		_planet_meshes[i].scale = Vector3.ONE * (_planets[i].radius * ratio)
 
 
+# A ring around a hub: a placeholder shape.
+func _add_stations() -> void:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.75, 0.78, 0.8)
+	var ring := TorusMesh.new()
+	ring.inner_radius = 50.0
+	ring.outer_radius = 65.0
+	var hub := BoxMesh.new()
+	hub.size = Vector3(20, 60, 20)
+	for station in _stations:
+		var node := Node3D.new()
+		for shape: Mesh in [ring, hub]:
+			var part := MeshInstance3D.new()
+			part.mesh = shape
+			part.material_override = material
+			node.add_child(part)
+		add_child(node)
+		_station_meshes.append(node)
+
+
+func _draw_stations() -> void:
+	var state := _ship.get_state()
+	for i in _stations.size():
+		var station := _stations[i]
+		var offset := Vector3(station.x - state.x, station.y - state.y, station.z - state.z)
+		var distance := offset.length()
+		var ratio := 1.0 if distance == 0.0 else ViewMath.drawn_distance(distance) / distance
+		_station_meshes[i].position = offset * ratio
+		_station_meshes[i].scale = Vector3.ONE * ratio
+
+
 func _add_dust() -> void:
 	var cube := BoxMesh.new()
 	cube.size = Vector3.ONE * 0.5
@@ -135,7 +215,7 @@ func _add_dust() -> void:
 # on the other.
 func _draw_dust(delta: float) -> void:
 	var state := _ship.get_state()
-	var velocity := state.orientation * Vector3.FORWARD * minf(state.speed, DUST_MAX_SPEED)
+	var velocity := Vector3(state.vx, state.vy, state.vz).limit_length(DUST_MAX_SPEED)
 	_dust_offset = _wrapped(_dust_offset - velocity * delta)
 	for i in DUST_COUNT:
 		_dust.set_instance_transform(i, Transform3D(Basis.IDENTITY, _wrapped(_dust_points[i] + _dust_offset)))
@@ -150,32 +230,84 @@ func _wrapped(point: Vector3) -> Vector3:
 
 func _draw_hud() -> void:
 	var speed := _ship.get_speed()
-	_label.text = "Throttle %d%%   Speed %s/s   Cruise %s\n%s/%s throttle, %s stop, Space cruise, %s target\n%s/%s yaw, %s/%s roll, Down/Up arrows nose up/down" % [
+	_label.text = "Throttle %d%%   Speed %s/s   Cruise %s\nUp/Down arrows throttle, %s stop, Space cruise, %s target, %s dock, %s assist\n%s/%s yaw, %s/%s roll, %s/%s nose up/down" % [
 		roundi(_throttle * 100.0), _distance_text(speed), "ON" if _ship.cruising else "off",
-		_key_name(KEY_W), _key_name(KEY_S), _key_name(KEY_X), _key_name(KEY_T),
+		_key_name(KEY_X), _key_name(KEY_T), _key_name(KEY_F), _key_name(KEY_G),
 		_key_name(KEY_A), _key_name(KEY_D), _key_name(KEY_Q), _key_name(KEY_E),
+		_key_name(KEY_S), _key_name(KEY_W),
 	]
+	_label.text += "\n" + _gravity_text()
+	var flying := _ship.docked_at == null
+	_label.visible = flying
 	_draw_marker(speed)
+	_marker.visible = _marker.visible and flying
+	_draw_prompt()
 
 
-# Name, distance to the surface and rough time left, placed over the target planet.
-func _draw_marker(speed: float) -> void:
-	_marker.visible = not _planets.is_empty()
-	if _planets.is_empty():
-		return
-	var planet := _planets[_target]
+# What a pilot needs to fly by hand around the planet pulling hardest.
+func _gravity_text() -> String:
+	var text := "Assist %s" % ("ON" if _ship.assisted else "OFF")
+	var data := _ship.get_state().flight_data(_planets)
+	if data.is_empty():
+		return text
+	var planet: Planet = data["planet"]
+	return "%s   %s gravity %.1f m/s2   Vertical %+d m/s   Horizontal %d m/s   Orbit needs %d m/s" % [
+		text, planet.name, data["gravity"], roundi(data["vertical"]), roundi(data["horizontal"]),
+		roundi(data["orbital"]),
+	]
+
+
+# Tells the player when they can dock, or why not yet.
+func _draw_prompt() -> void:
 	var state := _ship.get_state()
-	var altitude := planet.altitude(state.x, state.y, state.z)
-	# A time only makes sense when moving, with the nose roughly on the planet.
+	_prompt.text = ""
+	if _ship.docked_at == null:
+		for station in _stations:
+			if station.distance(state.x, state.y, state.z) > Station.DOCK_RANGE:
+				continue
+			if _ship.dockable_station() == station:
+				_prompt.text = "Press %s to dock at %s" % [_key_name(KEY_F), station.name]
+			else:
+				_prompt.text = "Slow below %d m/s to dock at %s" % [int(Station.DOCK_SPEED), station.name]
+	var screen := get_viewport().get_visible_rect().size
+	_prompt.position = Vector2((screen.x - _prompt.get_minimum_size().x) / 2.0, screen.y * 0.7)
+
+
+# Name, distance and rough time left, placed over the target.
+func _draw_marker(speed: float) -> void:
+	_marker.visible = _planets.size() + _stations.size() > 0
+	if not _marker.visible:
+		return
+	var state := _ship.get_state()
+	var target_name: String
+	var offset: Vector3
+	var remaining: float  # distance to show
+	var travel: float     # the same, as an altitude, for the time estimate
+	if _target < _planets.size():
+		var planet := _planets[_target]
+		target_name = planet.name
+		offset = _offset_to(planet)
+		remaining = planet.altitude(state.x, state.y, state.z)
+		travel = remaining
+	else:
+		var station := _stations[_target - _planets.size()]
+		target_name = station.name
+		offset = Vector3(station.x - state.x, station.y - state.y, station.z - state.z)
+		remaining = station.distance(state.x, state.y, state.z)
+		travel = remaining + _ship.min_altitude
+	# A time only makes sense when heading roughly at the target, and not while
+	# gravity is bending the path.
 	var eta := "--"
-	var heading := state.orientation * Vector3.FORWARD
-	if speed > 1.0 and heading.dot(_offset_to(planet).normalized()) > 0.95:
-		var seconds := ceili(Ship.seconds_to_arrive(altitude, speed, _ship.get_limits()))
+	var heading := Vector3(state.vx, state.vy, state.vz).normalized()
+	# Above top speed with assist on, the ship is braking: no estimate then.
+	var steady: bool = _ship.cruising or (_ship.assisted and speed <= _ship.get_limits().max_speed * 1.001)
+	if speed > 1.0 and steady and heading.dot(offset.normalized()) > 0.95:
+		var seconds := ceili(Ship.seconds_to_arrive(travel, speed, _ship.get_limits()))
 		eta = "~%d:%02d" % [floori(seconds / 60.0), seconds % 60]
-	var details := "%s  %s  %s" % [planet.name, _distance_text(altitude), eta]
+	var details := "%s  %s  %s" % [target_name, _distance_text(remaining), eta]
 
 	var screen := get_viewport().get_visible_rect().size
-	var point := _offset_to(planet).normalized() * 1000.0
+	var point := offset.normalized() * 1000.0
 	if not _camera.is_position_behind(point):
 		var place := _camera.unproject_position(point)
 		if Rect2(Vector2.ZERO, screen).has_point(place):

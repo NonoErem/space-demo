@@ -1,0 +1,7 @@
+[
+	{
+		"name": "Lantern Station",
+		"position": [195479, 97740, -2932188],
+		"dialogue": "res://data/dialogue/station_master.json"
+	}
+]

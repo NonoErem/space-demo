@@ -13,6 +13,7 @@ extends Node3D
 const Ship := preload("res://core/ship.gd")
 const ShipLimits := preload("res://core/ship_limits.gd")
 const Planet := preload("res://core/planet.gd")
+const Station := preload("res://core/station.gd")
 
 # Temporary values, to move to data/ later.
 @export_range(0.0, 1000.0, 0.1, "or_greater") var max_speed := 100.0
@@ -28,7 +29,13 @@ const Planet := preload("res://core/planet.gd")
 @export_range(0.01, 2.0, 0.01, "or_greater") var approach_rate := 0.5
 
 var planets: Array[Planet] = []
+var stations: Array[Station] = []
 var cruising := false
+var assisted := true  # flight assist
+# The station the ship is docked at, or null.
+var docked_at: Station:
+	get:
+		return _ship.docked_at
 
 var _ship := Ship.new()
 var _throttle := 0.0
@@ -51,7 +58,7 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	var limits := get_limits()
-	_ship.step(_throttle, _pitch, _yaw, _roll, limits, delta, cruising, planets)
+	_ship.step(_throttle, _pitch, _yaw, _roll, limits, delta, cruising, planets, stations, assisted)
 	global_transform = Transform3D(Basis(_ship.orientation), Vector3.ZERO)
 
 
@@ -60,6 +67,23 @@ func set_controls(throttle: float, pitch: float, yaw: float, roll: float) -> voi
 	_pitch = pitch
 	_yaw = yaw
 	_roll = roll
+
+
+func dockable_station() -> Station:
+	return _ship.dockable_station(stations)
+
+
+# Docks if the model allows it. Returns whether it did.
+func dock() -> bool:
+	if not _ship.dock(stations):
+		return false
+	cruising = false
+	set_controls(0.0, 0.0, 0.0, 0.0)
+	return true
+
+
+func undock() -> void:
+	_ship.undock()
 
 
 func get_limits() -> ShipLimits:
