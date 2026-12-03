@@ -5,6 +5,9 @@
 #   points, and the engines cancel gravity and any sideways drift.
 # - Unassisted: Newtonian. Throttle is thrust, and gravity and air do the rest.
 #
+# Low over a spinning body, assist and cruise hold the ship to its turning
+# ground. Unassisted physics is unchanged, but air and ground move.
+#
 # Near an orbiting planet or moon everything above happens relative to it, and
 # it carries the ship with it. vx, vy, vz are always the velocity in the world;
 # use relative_velocity() for what the pilot sees. The caller moves the bodies
@@ -39,6 +42,8 @@ var landing_fault := Fault.NONE         # cleared on leaving the ground
 var drive_active := false
 # The acceleration of the frame being flown in: a body's, during its step.
 var _frame_pull := PackedFloat64Array([0.0, 0.0, 0.0])
+# True while velocity is being measured against the turning ground.
+var _in_ground_frame := false
 
 # Length of the velocity. Setting it points the velocity along the nose.
 var speed: float:
@@ -108,12 +113,30 @@ func reference_body(planets: Array[Planet]) -> Planet:
 	return found
 
 
-# Velocity relative to the reference body, as [x, y, z].
+# Velocity as the pilot sees it and assist holds it, as [x, y, z]: relative to
+# the reference body and, low over a spinning one, to its turning ground.
 func relative_velocity(planets: Array[Planet]) -> PackedFloat64Array:
+	var v := orbital_velocity(planets)
+	var ground := _frame_velocity(nearest_planet(planets))
+	return PackedFloat64Array([v[0] - ground[0], v[1] - ground[1], v[2] - ground[2]])
+
+
+# Velocity relative to the reference body's centre, whatever it spins: what
+# decides an orbit.
+func orbital_velocity(planets: Array[Planet]) -> PackedFloat64Array:
 	var body := reference_body(planets)
 	if body == null:
 		return PackedFloat64Array([vx, vy, vz])
 	return PackedFloat64Array([vx - body.vx, vy - body.vy, vz - body.vz])
+
+
+# The velocity of the frame assist uses near a planet, around its centre.
+func _frame_velocity(planet: Planet) -> PackedFloat64Array:
+	if planet == null:
+		return PackedFloat64Array([0.0, 0.0, 0.0])
+	var share := planet.corotation(x, y, z)
+	var ground := planet.surface_velocity(x, y, z)
+	return PackedFloat64Array([ground[0] * share, ground[1] * share, ground[2] * share])
 
 
 func relative_speed(planets: Array[Planet]) -> float:
@@ -121,13 +144,14 @@ func relative_speed(planets: Array[Planet]) -> float:
 	return _length(v[0], v[1], v[2])
 
 
-# Sets the ship at rest relative to where it is, such as at the start of a game.
+# Sets the ship at rest as the pilot sees it, such as at the start of a game.
 func match_reference(planets: Array[Planet]) -> void:
 	var body := reference_body(planets)
+	var ground := _frame_velocity(nearest_planet(planets))
 	if body == null:
-		_set_velocity(0.0, 0.0, 0.0)
+		_set_velocity(ground[0], ground[1], ground[2])
 	else:
-		_set_velocity(body.vx, body.vy, body.vz)
+		_set_velocity(body.vx + ground[0], body.vy + ground[1], body.vz + ground[2])
 
 
 # step() in a frame where the reference body stands still.
@@ -138,6 +162,7 @@ func _fly(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLi
 	if landed_on != null:
 		if vertical_input <= 0.0:
 			_level(landed_on, _limit(limits.level_rate) * dt)  # settles on the gear
+			_ride(landed_on, dt)
 			return
 		landed_on = null
 		landing_fault = Fault.NONE
@@ -145,13 +170,16 @@ func _fly(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLi
 
 	var max_speed := _limit(limits.max_speed)
 	var normal_limit := max_speed * (1.0 + 1e-9)  # allows for rounding
+	var near := nearest_planet(planets)
+	var frame := _frame_velocity(near)
+	var past := _length(vx - frame[0], vy - frame[1], vz - frame[2])
 	if cruise:
 		drive_active = true
-	elif speed <= normal_limit:
+	elif past <= normal_limit:
 		drive_active = false
 	# Steering is gentler above normal top speed, in cruise or just after it.
 	var agility := 1.0
-	if drive_active and speed > normal_limit:
+	if drive_active and past > normal_limit:
 		agility = minf(_limit(limits.cruise_turn_factor), 1.0)
 
 	# Turn rates in ship space. Positive yaw and roll are negative rotations
@@ -172,8 +200,17 @@ func _fly(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLi
 			_level(ground, _limit(limits.level_rate) * dt)
 
 	if assist or drive_active:
+		# Fly in the turning frame, then turn the ship along with it.
+		var share := 0.0 if near == null else near.corotation(x, y, z)
+		_set_velocity(vx - frame[0], vy - frame[1], vz - frame[2])
+		_in_ground_frame = true
 		_step_assisted(_input(throttle, 0.0), vertical_input, limits, dt, cruise, planets, stations,
 				before, halfway)
+		_in_ground_frame = false
+		if share > 0.0:
+			_turn_about(near, share * near.spin_rate * dt)
+			var now := _frame_velocity(near)
+			_set_velocity(vx + now[0], vy + now[1], vz + now[2])
 	else:
 		_step_newtonian(_input(throttle, 0.0), vertical_input, limits, dt, planets, halfway)
 	_settle(planets, limits, vertical_input)
@@ -192,8 +229,8 @@ func _felt_gravity(planets: Array[Planet]) -> PackedFloat64Array:
 
 # What a pilot needs to know about the reference body or, away from any, the
 # one pulling hardest, or {} if none pulls: planet, gravity (m/s^2, its own),
-# vertical and horizontal speed relative to it (m/s, vertical is positive going
-# up) and orbital, the speed of a circular orbit here.
+# vertical and horizontal speed relative to its centre, spin aside (m/s, vertical
+# is positive going up), and orbital, the speed of a circular orbit here.
 func flight_data(planets: Array[Planet]) -> Dictionary:
 	var strongest: Planet = null
 	var pull := 0.0
@@ -208,7 +245,7 @@ func flight_data(planets: Array[Planet]) -> Dictionary:
 	if strongest == null or pull == 0.0:
 		return {}
 	var distance := _length(x - strongest.x, y - strongest.y, z - strongest.z)
-	var v := relative_velocity(planets)
+	var v := orbital_velocity(planets)
 	var vertical := 0.0
 	if distance > 0.0:
 		vertical = (v[0] * (x - strongest.x) + v[1] * (y - strongest.y) + v[2] * (z - strongest.z)) / distance
@@ -256,9 +293,41 @@ func _normal(planet: Planet) -> PackedFloat64Array:
 # Speed downwards (negative when climbing) and sideways over the surface.
 func _surface_motion(planet: Planet) -> PackedFloat64Array:
 	var n := _normal(planet)
-	var radial := vx * n[0] + vy * n[1] + vz * n[2]
-	return PackedFloat64Array([-radial,
-			_length(vx - n[0] * radial, vy - n[1] * radial, vz - n[2] * radial)])
+	var ground := _ground_velocity(planet)
+	var a := vx - ground[0]
+	var b := vy - ground[1]
+	var c := vz - ground[2]
+	var radial := a * n[0] + b * n[1] + c * n[2]
+	return PackedFloat64Array([-radial, _length(a - n[0] * radial, b - n[1] * radial, c - n[2] * radial)])
+
+
+# The velocity of the ground below, in the terms vx, vy, vz are in right now.
+func _ground_velocity(planet: Planet) -> PackedFloat64Array:
+	if _in_ground_frame:
+		return PackedFloat64Array([0.0, 0.0, 0.0])
+	return planet.surface_velocity(x, y, z)
+
+
+# Turns the ship about a body's spin axis: position, velocity and heading.
+func _turn_about(planet: Planet, angle: float) -> void:
+	if angle == 0.0:
+		return
+	var at := planet.turned(x - planet.x, y - planet.y, z - planet.z, angle)
+	var v := planet.turned(vx, vy, vz, angle)
+	x = planet.x + at[0]
+	y = planet.y + at[1]
+	z = planet.z + at[2]
+	_set_velocity(v[0], v[1], v[2])
+	var axis := Vector3(planet.axis_x, planet.axis_y, planet.axis_z).normalized()
+	orientation = (Quaternion(axis, angle) * orientation).normalized()
+
+
+# A landed ship goes round with the ground it stands on.
+func _ride(planet: Planet, dt: float) -> void:
+	_set_velocity(0.0, 0.0, 0.0)
+	_turn_about(planet, planet.spin_rate * dt)
+	var ground := planet.surface_velocity(x, y, z)
+	_set_velocity(ground[0], ground[1], ground[2])
 
 
 func _contact_fault(planet: Planet, limits: ShipLimits) -> Fault:
@@ -273,7 +342,8 @@ func _contact_fault(planet: Planet, limits: ShipLimits) -> Fault:
 
 
 # Called on reaching the ground outside cruise. A good contact keeps the speed
-# along the surface; a bad one stops the ship and is remembered. No damage.
+# along the surface; a bad one stops the ship on the ground and is remembered.
+# No damage.
 func _touch_ground(planet: Planet, limits: ShipLimits) -> void:
 	var fault := _contact_fault(planet, limits)
 	if fault == Fault.NONE:
@@ -282,7 +352,8 @@ func _touch_ground(planet: Planet, limits: ShipLimits) -> void:
 	# Resting tilted must not hide why the arrival was bad.
 	if landing_fault == Fault.NONE or fault != Fault.TILTED:
 		landing_fault = fault
-	_set_velocity(0.0, 0.0, 0.0)
+	var ground := _ground_velocity(planet)
+	_set_velocity(ground[0], ground[1], ground[2])
 
 
 # Lands the ship if it rests on the ground, slow and level enough.
@@ -305,7 +376,8 @@ func _settle(planets: Array[Planet], limits: ShipLimits, vertical_input: float) 
 		if landing_fault == Fault.TILTED:
 			landing_fault = Fault.NONE  # no longer true; the others describe the arrival
 		landed_on = planet
-		_set_velocity(0.0, 0.0, 0.0)
+		var ground := _ground_velocity(planet)
+		_set_velocity(ground[0], ground[1], ground[2])
 
 
 # Turns the ship's up towards the planet's, by at most max_angle.
@@ -438,17 +510,21 @@ func _step_newtonian(throttle: float, vertical_input: float, limits: ShipLimits,
 		_touch_ground(floor_planet, limits)
 
 
-# Air slows the ship by drag x density x speed^2. The air moves with its planet,
-# which stands still in the frame being flown in. Assist and cruise hold their
-# speed against it, so only unassisted flight calls this.
+# Air slows the ship by drag x density x (speed through it)^2. It moves and
+# spins with its planet. Assist and cruise hold their speed against it, so only
+# unassisted flight calls this.
 func _apply_drag(planets: Array[Planet], dt: float) -> void:
-	var resistance := 0.0
 	for planet in planets:
-		resistance += planet.drag * planet.air_density(x, y, z)
-	if resistance > 0.0:
+		var resistance := planet.drag * planet.air_density(x, y, z)
+		if resistance <= 0.0:
+			continue
+		var air := planet.surface_velocity(x, y, z)
+		var a := vx - air[0]
+		var b := vy - air[1]
+		var c := vz - air[2]
 		# This form can slow the ship but never turn it around, however long dt is.
-		var kept := 1.0 / (1.0 + resistance * speed * dt)
-		_set_velocity(vx * kept, vy * kept, vz * kept)
+		var kept := 1.0 / (1.0 + resistance * _length(a, b, c) * dt)
+		_set_velocity(air[0] + a * kept, air[1] + b * kept, air[2] + c * kept)
 
 
 # The assisted vertical speed asked for. Descending slows down near the ground.

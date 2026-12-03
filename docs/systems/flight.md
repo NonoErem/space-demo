@@ -44,8 +44,8 @@ The ship has a real velocity. A **flight assist** (G) chooses how it is flown.
 
 - Each planet pulls with `surface gravity x (radius / distance)^2`, and the
   pulls add up. Values are in `godot/data/planets.json` (Cradle 9.8, Ember 6.0).
-- Planets orbit the sun and the moon orbits Cradle: see `orbits.md`, which
-  also explains what speeds are relative to.
+- Planets orbit the sun, the moon orbits Cradle, and all three spin: see
+  `orbits.md`, which also explains what speeds are relative to.
 - The display shows the strongest pull, vertical and horizontal speed, and the
   speed of a circular orbit at the current distance.
 
@@ -57,7 +57,7 @@ highest points the path would reach with the engine off (that planet's gravity
 only). A path staying above 1 km, and above any air, counts as being in orbit.
 
 With assist off, a guide lists what to correct: wings (within 10 degrees), nose
-(within 4), heading against the direction of travel (within 10), throttle and
+(within 4), heading against the direction of travel, spin aside (within 10), throttle and
 the speed still needed. While the wings are off, only they are advised, since
 the pitch and yaw keys turn the ship about its own axes. The advised nose angle assumes full throttle. It is the
 one at which thrust holds up what sideways speed does not yet, and removes

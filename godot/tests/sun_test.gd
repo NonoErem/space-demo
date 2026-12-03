@@ -82,8 +82,10 @@ func _ship_over(body: Planet, altitude: float) -> Ship:
 	return ship
 
 
+# From a body's centre, in coordinates that turn with it.
 func _offset(ship: Ship, body: Planet) -> Array[float]:
-	return [ship.x - body.x, ship.y - body.y, ship.z - body.z]
+	var own := body.turned(ship.x - body.x, ship.y - body.y, ship.z - body.z, -body.spin_angle)
+	return [own[0], own[1], own[2]]
 
 
 func _apart(a: Array[float], b: Array[float]) -> float:
@@ -157,6 +159,7 @@ func _test_frames() -> bool:
 func _test_hovering_and_landing() -> bool:
 	for body: Planet in [_cradle, _ember]:
 		var ship := _ship_over(body, 5000.0)
+		ship.match_reference(_planets)
 		var before := _offset(ship, body)
 		for i in 3600:
 			_tick(ship)
@@ -164,6 +167,7 @@ func _test_hovering_and_landing() -> bool:
 				"assist hovers over %s: %f" % [body.name, _apart(_offset(ship, body), before)])
 		_check(ship.speed > 1000.0 and ship.relative_speed(_planets) < 1e-6, "while both move")
 		ship = _ship_over(body, 4.0)
+		ship.match_reference(_planets)
 		for i in 600:
 			_tick(ship)
 		before = _offset(ship, body)
@@ -265,7 +269,8 @@ func _test_bad_data() -> bool:
 	for station: String in ['{"name": "a", "body": "Nowhere", "offset": [1, 2, 3], "dialogue": "d"}',
 			'{"name": "a", "body": "Ember", "position": [1, 2, 3], "dialogue": "d"}',
 			'{"name": "a", "body": "Ember", "offset": [1, 2, 3], "dialogue": "d"}',
-			'{"name": "a", "body": "Ember", "offset": [9000000, 0, 0], "dialogue": "d"}']:
+			'{"name": "a", "body": "Ember", "offset": [9000000, 0, 0], "dialogue": "d"}',
+			'{"name": "a", "body": "Ember", "offset": [90000, 0, 0], "dialogue": "d"}']:  # in its turning zone
 		_write(path, "[%s]" % station)
 		var before := _errors.count
 		_check(StationList.load_file(path, planets).is_empty() and _errors.count > before, "rejects " + station)

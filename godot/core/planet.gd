@@ -1,8 +1,13 @@
 # A sun, planet or moon: a sphere. A body with a parent follows a fixed circle
 # around it, as fast as the parent's gravity requires, and is carried along if
 # the parent moves. It does not pull the parent. A body without a parent stays
-# in place. None of them spins.
+# in place. A body may also spin, taking its ground and air round with it.
 extends RefCounted
+
+# Ships near a spinning body are held to its ground by their flight computer:
+# fully up to the first height above the surface, not at all from the second.
+const COROTATION_FULL := 20000.0  # m
+const COROTATION_NONE := 40000.0  # m
 
 var name := ""
 var x := 0.0  # metres, double precision, like the ship
@@ -13,6 +18,13 @@ var surface_gravity := 0.0  # m/s^2 at the surface
 # Air, which slows unassisted ships. A height of 0 means there is none.
 var atmosphere_height := 0.0  # m above the surface
 var drag := 0.0  # 1/m: air at ground density slows by drag x speed^2
+
+# Spin: rate is 0 without it. The axis has unit length.
+var spin_rate := 0.0   # rad/s, right-handed about the axis
+var spin_angle := 0.0  # rad, turned since the start
+var axis_x := 0.0
+var axis_y := 1.0
+var axis_z := 0.0
 
 # Orbiting bodies only.
 var parent: RefCounted
@@ -52,10 +64,68 @@ func orbit(around: RefCounted, distance: float, angle: float, tilt := 0.0) -> vo
 	advance(0.0)
 
 
-# Moves along the orbit by dt seconds. Does nothing without a parent. Advance a
-# parent before the bodies that orbit it.
+# Makes the body spin, one turn every period seconds, about the given axis.
+func set_spin(period: float, ax: float, ay: float, az: float) -> void:
+	# Scaled first, so that squaring cannot overflow or vanish.
+	var largest := maxf(absf(ax), maxf(absf(ay), absf(az)))
+	if not (period > 0.0 and largest > 0.0 and is_finite(TAU / period)
+			and is_finite(ax) and is_finite(ay) and is_finite(az)):
+		return
+	var a := ax / largest
+	var b := ay / largest
+	var c := az / largest
+	var length := sqrt(a * a + b * b + c * c)
+	spin_rate = TAU / period
+	axis_x = a / length
+	axis_y = b / length
+	axis_z = c / length
+
+
+# Spins so as to keep the same face towards the parent. Call after orbit().
+func lock_to_parent() -> void:
+	if parent != null:
+		set_spin(TAU / orbit_rate, 0.0, cos(orbit_tilt), sin(orbit_tilt))
+
+
+# How fast the ground (or air) at a point moves around the body's centre, as
+# [x, y, z] in m/s.
+func surface_velocity(px: float, py: float, pz: float) -> PackedFloat64Array:
+	var rx := px - x
+	var ry := py - y
+	var rz := pz - z
+	return PackedFloat64Array([spin_rate * (axis_y * rz - axis_z * ry),
+			spin_rate * (axis_z * rx - axis_x * rz), spin_rate * (axis_x * ry - axis_y * rx)])
+
+
+# The vector (a, b, c) turned about the spin axis by an angle, as [x, y, z].
+func turned(a: float, b: float, c: float, angle: float) -> PackedFloat64Array:
+	var cross_x := axis_y * c - axis_z * b
+	var cross_y := axis_z * a - axis_x * c
+	var cross_z := axis_x * b - axis_y * a
+	var s := sin(angle)
+	var half := sin(angle / 2.0)
+	var d := 2.0 * half * half  # 1 - cos(angle), exact for small angles
+	return PackedFloat64Array([
+		a + s * cross_x + d * (axis_y * cross_z - axis_z * cross_y),
+		b + s * cross_y + d * (axis_z * cross_x - axis_x * cross_z),
+		c + s * cross_z + d * (axis_x * cross_y - axis_y * cross_x),
+	])
+
+
+# How much of the spin a flight computer follows at a point: 0 to 1.
+func corotation(px: float, py: float, pz: float) -> float:
+	if spin_rate == 0.0:
+		return 0.0
+	return clampf((COROTATION_NONE - altitude(px, py, pz)) / (COROTATION_NONE - COROTATION_FULL), 0.0, 1.0)
+
+
+# Spins, and moves along the orbit, by dt seconds. Advance a parent before the
+# bodies that orbit it.
 func advance(dt: float) -> void:
-	if parent == null or not is_finite(dt):
+	if not is_finite(dt):
+		return
+	spin_angle = fposmod(spin_angle + spin_rate * dt, TAU)
+	if parent == null:
 		return
 	orbit_angle = fposmod(orbit_angle + orbit_rate * dt, TAU)
 	var offset := _offset(orbit_angle)

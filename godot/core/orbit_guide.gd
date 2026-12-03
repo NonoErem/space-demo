@@ -23,6 +23,8 @@ const AIR_CLIMB_SPEED := 400.0  # m/s at most
 # With air, a path can still be too low on reaching orbit speed, and a little more
 # speed puts it right. Past this many times that speed, it is not worth going on.
 const AIR_OVERSPEED := 1.25
+# Cosine of the widest angle from east that still counts as heading east (26 deg).
+const EAST_ALIGNMENT := 0.9
 
 
 # Angles are in radians, relative to the level surface below the ship:
@@ -35,6 +37,7 @@ const AIR_OVERSPEED := 1.25
 # in_orbit is true when that whole path stays above SAFE_ALTITUDE and the air.
 # lowest and highest ignore drag. in_air is true while inside the atmosphere.
 # too_fast means more speed will not help any longer.
+# eastward: low over a spinning planet, and moving roughly the way it turns.
 static func read(ship: Ship, planet: Planet, thrust_acceleration: float) -> Dictionary:
 	var rx := ship.x - planet.x
 	var ry := ship.y - planet.y
@@ -80,6 +83,10 @@ static func read(ship: Ship, planet: Planet, thrust_acceleration: float) -> Dict
 		var forward := level_nose.normalized()
 		drift = atan2(level_velocity.dot(forward.cross(up)), level_velocity.dot(forward))
 
+	var turning := planet.surface_velocity(ship.x, ship.y, ship.z)
+	var east := Vector3(turning[0], turning[1], turning[2])
+	var eastward := planet.corotation(ship.x, ship.y, ship.z) > 0.0 and east.length() > 1.0 			and level_velocity.normalized().dot(east.normalized()) > EAST_ALIGNMENT
+
 	# Upward acceleration needed: gravity, less what the sideways speed already
 	# provides, less a correction towards the wanted vertical speed: none, except
 	# early on when low.
@@ -100,6 +107,7 @@ static func read(ship: Ship, planet: Planet, thrust_acceleration: float) -> Dict
 		"pitch": asin(clampf(nose.dot(up), -1.0, 1.0)),
 		"bank": atan2(right.dot(up), roof.dot(up)),
 		"drift": drift,
+		"eastward": eastward,
 		"aim": aim,
 		"vertical": vertical,
 		"horizontal": horizontal,

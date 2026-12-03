@@ -17,6 +17,8 @@ With assist on, a descent on the thrusters slows near the ground: at most
 
 ## Touching the ground
 
+On a spinning body, speeds here are relative to the turning ground (`orbits.md`).
+
 Height is measured from the bottom of the gear, 4 m below the ship's centre. A
 contact is good if all three hold:
 

@@ -22,7 +22,8 @@ var _surface := MeshInstance3D.new()
 var _rocks := MultiMeshInstance3D.new()
 var _noise := FastNoiseLite.new()
 var _planet: Planet
-# The anchor, from the planet's centre (double precision).
+# The anchor, from the planet's centre, in the planet's own turning coordinates
+# (double precision).
 var _ax := 0.0
 var _ay := 0.0
 var _az := 0.0
@@ -55,9 +56,10 @@ func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
 	if planet == null or planet.altitude(x, y, z) > SHOW_BELOW:
 		visible = false
 		return false
-	var dx := x - planet.x
-	var dy := y - planet.y
-	var dz := z - planet.z
+	var own := planet.turned(x - planet.x, y - planet.y, z - planet.z, -planet.spin_angle)
+	var dx := own[0]
+	var dy := own[1]
+	var dz := own[2]
 	var distance := sqrt(dx * dx + dy * dy + dz * dz)
 	if distance == 0.0:
 		visible = false
@@ -77,8 +79,10 @@ func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
 		_built_height = height
 		_build_surface(color)
 		_build_rocks()
-	# From the ship to the anchor, subtracted in double precision.
-	position = Vector3(planet.x + _ax - x, planet.y + _ay - y, planet.z + _az - z)
+	# From the ship to the anchor, turned and subtracted in double precision.
+	var anchor := planet.turned(_ax, _ay, _az, planet.spin_angle)
+	position = Vector3(planet.x + anchor[0] - x, planet.y + anchor[1] - y, planet.z + anchor[2] - z)
+	basis = Basis(Vector3(planet.axis_x, planet.axis_y, planet.axis_z).normalized(), planet.spin_angle)
 	visible = true
 	return true
 

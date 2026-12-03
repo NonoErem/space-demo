@@ -9,6 +9,9 @@
 7. [x] A moon around Cradle
 8. [x] An atmosphere on Cradle
 9. [x] A sun, with the planets orbiting it
+10. [x] Spinning planets
+11. [ ] Turning with inertia
+12. [ ] Orbit map and time warp
 
 Later, not in scope yet: organisation management, politics, planet exploration,
 tactical combat, RPG progression.

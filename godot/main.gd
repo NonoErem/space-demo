@@ -235,6 +235,12 @@ func _add_planets() -> void:
 			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED  # the sun glows
 		var mesh := MeshInstance3D.new()
 		mesh.mesh = sphere
+		if _planets[i].parent != null:
+			# Patches, so that its spin can be seen.
+			mesh.mesh = _patched(sphere, PLANET_COLORS[i % PLANET_COLORS.size()])
+			material.vertex_color_use_as_albedo = true
+			material.vertex_color_is_srgb = true  # the same shade as a plain colour
+			material.albedo_color = Color.WHITE
 		mesh.material_override = material
 		_world.add_child(mesh)
 		_planet_meshes.append(mesh)
@@ -258,7 +264,8 @@ func _draw_planets() -> void:
 			continue
 		var ratio := ViewMath.drawn_distance(distance) / distance
 		_planet_meshes[i].position = offset * ratio
-		_planet_meshes[i].scale = Vector3.ONE * (_planets[i].radius * ratio)
+		_planet_meshes[i].basis = _spin_basis(_planets[i]) \
+				* Basis.from_scale(Vector3.ONE * (_planets[i].radius * ratio))
 		if _haze_meshes.has(i):
 			var shell := _haze_meshes[i]
 			var top := _planets[i].radius + _planets[i].atmosphere_height
@@ -270,6 +277,25 @@ func _draw_planets() -> void:
 			haze.set_shader_parameter("strength", strength)
 			haze.set_shader_parameter("sun_direction", _sun.global_basis.z.normalized())
 			shell.visible = strength > 0.0
+
+
+func _spin_basis(planet: Planet) -> Basis:
+	return Basis(Vector3(planet.axis_x, planet.axis_y, planet.axis_z).normalized(), planet.spin_angle)
+
+
+# A copy of the unit sphere with lighter and darker patches.
+func _patched(sphere: SphereMesh, color: Color) -> ArrayMesh:
+	var noise := FastNoiseLite.new()
+	noise.frequency = 1.0
+	var arrays := sphere.get_mesh_arrays()
+	var colors := PackedColorArray()
+	for point: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
+		var light := 1.0 + 0.6 * noise.get_noise_3dv(point * 2.5) + 0.25 * noise.get_noise_3dv(point * 9.0)
+		colors.append(Color(color.r * light, color.g * light, color.b * light))
+	arrays[Mesh.ARRAY_COLOR] = colors
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 # The light comes from where the sun is: the body that orbits nothing.
@@ -400,7 +426,7 @@ func _draw_hud() -> void:
 			if planet.parent == null:
 				reference = planet
 	if reference != null:
-		_label.text += "\nSpeeds are relative to %s" % reference.name
+		_label.text += "\nSpeeds are relative to %s%s" % [reference.name, _frame_text()]
 	_label.text += "\n" + _landing_text()
 	_label.text += _orbit_text()
 	if not _seated:
@@ -422,6 +448,20 @@ func _walking_text(speed: float) -> String:
 	]
 
 
+# Whether the speeds follow the turning ground of the planet below.
+func _frame_text() -> String:
+	var state := _ship.get_state()
+	var planet := state.nearest_planet(_planets)
+	if planet == null:
+		return ""
+	var share := planet.corotation(state.x, state.y, state.z)
+	if share >= 1.0:
+		return "'s turning ground"
+	if share > 0.0:
+		return " (%d%% following its spin)" % ceili(share * 100.0)
+	return ""
+
+
 # What a pilot needs to fly by hand around the planet pulling hardest.
 func _gravity_text() -> String:
 	var text := "Assist %s" % ("ON" if _ship.assisted else "OFF")
@@ -429,7 +469,7 @@ func _gravity_text() -> String:
 	if data.is_empty():
 		return text
 	var planet: Planet = data["planet"]
-	text = "%s   %s gravity %.1f m/s2   Vertical %+d m/s   Horizontal %d m/s   Orbit needs %d m/s" % [
+	text = "%s   %s gravity %.1f m/s2   For orbit: vertical %+d m/s, horizontal %d of %d m/s" % [
 		text, planet.name, data["gravity"], roundi(data["vertical"]), roundi(data["horizontal"]),
 		roundi(data["orbital"]),
 	]
@@ -542,6 +582,8 @@ func _orbit_text() -> String:
 	if absf(drift) > DRIFT_MARGIN:
 		heading = "yaw %s %d deg (%s)" % ["right" if drift > 0.0 else "left", roundi(absf(drift)),
 				_key_name(KEY_D if drift > 0.0 else KEY_A)]
+	if absf(drift) > DRIFT_MARGIN and orbit["eastward"]:
+		heading += " to head east, with the spin"
 	text += "\n  Wings: level, ok\n  Nose: hold %+d deg, now %+d: %s\n  Heading: %s\n  Throttle: %s" % [
 		roundi(aim), roundi(pitch), nose, heading, power]
 	return text
@@ -610,6 +652,8 @@ func _draw_marker(speed: float) -> void:
 			else _stations[_target - _planets.size()].body
 	if moving != null and moving.parent != null:
 		steady = steady and (_ship.cruising or state.reference_body(_planets) == moving)
+	if _target >= _planets.size() and moving != null and not _ship.cruising:
+		steady = steady and moving.corotation(state.x, state.y, state.z) == 0.0
 	if speed > 1.0 and steady and heading.dot(offset.normalized()) > 0.95:
 		var seconds := ceili(Ship.seconds_to_arrive(travel, speed, _ship.get_limits()))
 		eta = "~%d:%02d" % [floori(seconds / 60.0), seconds % 60]

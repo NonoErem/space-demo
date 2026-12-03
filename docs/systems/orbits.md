@@ -16,9 +16,33 @@ starts about 29,000 km from Cradle; the distance changes as both move.
 ## Motion
 
 A body with a parent follows a fixed circle at the speed the parent's gravity
-requires, carried along with the parent. It does not pull its parent and does
-not spin, so a place on a planet sees the sun move only as the planet goes
-round.
+requires, carried along with the parent. It does not pull its parent.
+
+## Spin
+
+| | One turn | Ground speed at the equator |
+|---|---|---|
+| Cradle | 1 h | 175 m/s |
+| Ember | 2 h | 52 m/s |
+| Thimble | 2 h 36 min (one orbit: the same face towards Cradle) | 13 m/s |
+
+The sun does not spin. The game starts on Cradle's equator with the nose
+pointing east, so there are about 30 minutes each of day and night.
+
+- The ground and the air turn with the body. A landed ship rides along.
+- **Assist and cruise follow the turning ground** low down: fully below 20 km,
+  fading to not at all at 40 km. The speed on screen, hovering, top speed and
+  touchdown limits are all relative to it, and the ship turns with it.
+- **Unassisted physics does not change.** The ship keeps its real momentum; the
+  air and ground move around it. Switching assist off while hovering keeps the
+  speed the ground gave.
+- **Orbits ignore spin.** The orbit readouts and guide measure against the
+  non-turning planet. Launching eastward starts with the ground's speed;
+  westward has to cancel it first. The guide's heading advice is about
+  this non-spinning motion, so after lift-off it asks you to head east.
+
+Not included: tilted axes or seasons chosen as such, and planets bulging from
+their spin.
 
 ## Frames: what speeds are measured against
 
@@ -54,15 +78,18 @@ still works on its surface) gets away.
 
 ## Rules for data
 
-An orbiting body has `parent` (listed earlier, with gravity), `orbit_distance`,
+A spinning body has `spin_period` (s) and `spin_axis`, or if it orbits,
+`tidally_locked`. An orbiting body has `parent` (listed earlier, with gravity), `orbit_distance`,
 `orbit_angle` and optionally `orbit_tilt` (degrees), and may have air. It is
-rejected if its influence reaches its parent (or the parent's air), reaches
-beyond the parent's influence, or is too small to carry a ship near it (less
-than twice its radius, or inside its own air), or overlaps that of another body
-with the same parent.
+rejected if its influence reaches its parent (or the parent's air, or within
+40 km of a spinning parent), reaches beyond the parent's influence, is too small
+to carry a ship near it (less than twice its radius, or inside its own air, or,
+if it spins, less than 40 km above its surface), or overlaps that of another
+body with the same parent.
 
 A station gives `body` and `offset`, and travels with that body. The offset must
-be outside the body and inside its influence.
+be outside the body and inside its influence. A station does not turn with a
+spinning body, so it must be more than 40.5 km above one.
 
 ## In code
 
@@ -70,10 +97,11 @@ be outside the body and inside its influence.
   advance a parent before its children.
 - `godot/core/ship.gd` flies each step in the reference body's frame, then adds
   the body's movement. `vx, vy, vz` are world velocities; `relative_velocity()`
-  is what the pilot sees. `match_reference()` puts a ship at rest where it is.
+  is what the pilot sees and `orbital_velocity()` ignores spin.
+  `match_reference()` puts a ship at rest as the pilot sees it.
 - The caller advances the bodies after stepping the ship (`ship_node.gd`).
 
 ## Later
 
-Spinning planets, elliptical orbits, stations in orbit, heat near the sun, other
+Elliptical orbits, stations in orbit, heat near the sun, other
 star systems.

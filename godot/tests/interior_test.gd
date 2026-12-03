@@ -81,7 +81,8 @@ func _physics_process(_delta: float) -> bool:
 		1:
 			if elapsed < 30:
 				return false
-			_check(_main.get("_throttle") == 0.0 and ship.get_state().orientation.is_equal_approx(Quaternion.IDENTITY),
+			# Low over Cradle the ship goes round with it, about 0.1 deg/s.
+			_check(_main.get("_throttle") == 0.0 and ship.get_state().orientation.angle_to(Quaternion.IDENTITY) < 0.01,
 					"on foot, held flight keys do not steer")
 			_hold(KEY_E, false)
 			_hold(KEY_UP, false)
@@ -120,8 +121,9 @@ func _physics_process(_delta: float) -> bool:
 			if elapsed < 60:
 				return false
 			_check(_main.get("_throttle") > 0.4 and ship.get_speed() > 20.0, "the ship keeps flying")
-			_check(ship.get_state().orientation.is_equal_approx(_heading), "without turning")
-			_check(world.basis.is_equal_approx(Basis(_heading.inverse())), "the world is turned instead")
+			_check(ship.get_state().orientation.angle_to(_heading) < 0.01, "without turning")
+			_check(world.basis.is_equal_approx(Basis(ship.get_state().orientation.inverse())),
+					"the world is turned instead")
 			_check(character.is_on_floor() and absf(character.position.x) < 0.05,
 					"gravity inside ignores the ship's roll")
 			# Sit, switch cruise on and assist off, look outside, stand and sit.

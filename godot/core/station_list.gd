@@ -25,10 +25,15 @@ static func load_file(path: String, planets: Array[Planet] = []) -> Array[Statio
 	return stations
 
 
-# Outside the body, and near enough for it to carry ships there.
+# Outside the body, and near enough for it to carry ships there. Stations do not
+# turn with a spinning body, so they must be above where ships follow its ground.
 static func _is_beside(offset: Array, body: Planet) -> bool:
 	var distance := sqrt(pow(offset[0], 2) + pow(offset[1], 2) + pow(offset[2], 2))
-	return distance > body.radius and (body.parent == null or distance < body.influence)
+	# The whole docking range must be clear of the turning zone.
+	var lowest := body.radius
+	if body.spin_rate != 0.0:
+		lowest += Planet.COROTATION_NONE + Station.DOCK_RANGE
+	return distance > lowest and (body.parent == null or distance < body.influence)
 
 
 static func _body_of(entry: Variant, planets: Array[Planet]) -> Planet:

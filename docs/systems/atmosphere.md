@@ -18,6 +18,7 @@ must fit inside its influence (`orbits.md`).
   from the top.
 - Unassisted flight is slowed by `drag x density x speed^2`, against the
   velocity, with `drag = surface gravity / terminal_speed^2`.
+- The air turns with the planet, and drag is against the speed through it.
 - Assist and cruise are not affected: the engines hold their speed.
 - At orbit speed the drag is large, so a path dipping well into the air does
   not stay an orbit.
