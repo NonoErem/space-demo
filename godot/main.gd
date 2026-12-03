@@ -1,5 +1,8 @@
 # Test scene: reads the keyboard, passes the controls to the ship and draws the
 # world around it. Flight rules live in core/, not here.
+#
+# The ship never moves or turns in the scene: the World node is turned the
+# opposite way instead. This keeps the interior still for the character in it.
 extends Node3D
 
 const ShipNode := preload("res://ship_node.gd")
@@ -12,10 +15,13 @@ const StationList := preload("res://core/station_list.gd")
 const Dialogue := preload("res://core/dialogue.gd")
 const Relations := preload("res://core/relations.gd")
 const DockScreen := preload("res://dock_screen.gd")
+const Interior := preload("res://interior.gd")
+const Character := preload("res://character.gd")
 
 const THROTTLE_PER_SECOND := 0.5
 const DUST_COUNT := 400
 const DUST_RANGE := 300.0
+const DUST_CLEARANCE := 15.0  # no dust this close, or it would be in the cabin
 # Dust only shows that the ship moves. Faster than this it would just flicker.
 const DUST_MAX_SPEED := 400.0
 const PLANET_COLORS: Array[Color] = [Color(0.2, 0.45, 0.8), Color(0.8, 0.35, 0.2)]
@@ -31,9 +37,15 @@ var _target := 0  # planets first, then stations
 var _dust := MultiMesh.new()
 var _dust_points: PackedVector3Array = []
 var _dust_offset := Vector3.ZERO
+var _interior := Interior.new()
+var _character := Character.new()
+var _seated := false
+var _outside := false  # the seated player looks from outside the ship
 
 @onready var _ship: ShipNode = $Ship
-@onready var _camera: Camera3D = $Ship/Camera
+@onready var _outside_camera: Camera3D = $Ship/Camera
+@onready var _exterior: Node3D = $Ship/Exterior
+@onready var _world: Node3D = $World
 @onready var _label: Label = $Hud/Label
 @onready var _marker: Label = $Hud/Marker
 @onready var _prompt := Label.new()
@@ -52,11 +64,19 @@ func _ready() -> void:
 	_dock_screen.undock_requested.connect(_undock)
 	$Hud.add_child(_prompt)
 	_add_dust()
+	_turn_world()
+	_ship.add_child(_interior)
+	_character.position = Vector3(0.0, Interior.FLOOR + 0.01, 2.0)
+	_interior.add_child(_character)
+	_set_seated(false)
 
 
 # A parent is processed before its children, so the ship gets this frame's input.
 func _physics_process(delta: float) -> void:
 	if _ship.docked_at != null:
+		return
+	if not _seated:
+		_ship.set_controls(_throttle, 0.0, 0.0, 0.0)
 		return
 	_throttle += _axis(KEY_DOWN, KEY_UP) * THROTTLE_PER_SECOND * delta
 	if Input.is_physical_key_pressed(KEY_X):
@@ -71,11 +91,23 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if not key.pressed or key.echo:
 		return
+	if key.physical_keycode == KEY_V and _seated:
+		_outside = not _outside
+		_update_view()
+		return
 	if _ship.docked_at != null:
 		if key.physical_keycode == KEY_F:
 			_undock()
 		elif key.physical_keycode >= KEY_1 and key.physical_keycode <= KEY_9:
 			_dock_screen.press(key.physical_keycode - KEY_1)
+		return
+	if key.physical_keycode == KEY_R:
+		if _seated:
+			_set_seated(false)
+		elif _interior.can_sit(_character.position):
+			_set_seated(true)
+		return
+	if not _seated:
 		return
 	if key.physical_keycode == KEY_F:
 		_dock()
@@ -96,16 +128,40 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	_turn_world()
 	_draw_planets()
 	_draw_stations()
 	_draw_dust(delta)
 	_draw_hud()
 
 
+func _set_seated(seated: bool) -> void:
+	_seated = seated
+	_character.active = not seated
+	_update_view()
+
+
+func _update_view() -> void:
+	var outside := _seated and _outside
+	_exterior.visible = outside
+	_interior.visible = not outside
+	if outside:
+		_outside_camera.make_current()
+	elif _seated:
+		_interior.seat_camera.make_current()
+	else:
+		_character.camera.make_current()
+
+
+func _turn_world() -> void:
+	_world.basis = Basis(_ship.get_state().orientation.inverse())
+
+
 func _dock() -> void:
 	if not _ship.dock():
 		return
 	_throttle = 0.0
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE  # for the buttons
 	var station := _ship.docked_at
 	_dock_screen.open(station.name, Dialogue.load_file(station.dialogue_path), _relations, _key_name(KEY_F))
 
@@ -145,7 +201,7 @@ func _add_planets() -> void:
 		var mesh := MeshInstance3D.new()
 		mesh.mesh = sphere
 		mesh.material_override = material
-		add_child(mesh)
+		_world.add_child(mesh)
 		_planet_meshes.append(mesh)
 
 
@@ -176,7 +232,7 @@ func _add_stations() -> void:
 			part.mesh = shape
 			part.material_override = material
 			node.add_child(part)
-		add_child(node)
+		_world.add_child(node)
 		_station_meshes.append(node)
 
 
@@ -208,7 +264,7 @@ func _add_dust() -> void:
 
 	var instance := MultiMeshInstance3D.new()
 	instance.multimesh = _dust
-	add_child(instance)
+	_world.add_child(instance)
 
 
 # The dust stays in a box around the ship: a speck leaving one side comes back
@@ -218,7 +274,9 @@ func _draw_dust(delta: float) -> void:
 	var velocity := Vector3(state.vx, state.vy, state.vz).limit_length(DUST_MAX_SPEED)
 	_dust_offset = _wrapped(_dust_offset - velocity * delta)
 	for i in DUST_COUNT:
-		_dust.set_instance_transform(i, Transform3D(Basis.IDENTITY, _wrapped(_dust_points[i] + _dust_offset)))
+		var point := _wrapped(_dust_points[i] + _dust_offset)
+		var size := Basis.IDENTITY if point.length() > DUST_CLEARANCE else Basis.from_scale(Vector3.ZERO)
+		_dust.set_instance_transform(i, Transform3D(size, point))
 
 
 func _wrapped(point: Vector3) -> Vector3:
@@ -236,12 +294,23 @@ func _draw_hud() -> void:
 		_key_name(KEY_A), _key_name(KEY_D), _key_name(KEY_Q), _key_name(KEY_E),
 		_key_name(KEY_S), _key_name(KEY_W),
 	]
+	_label.text += "\n%s cockpit or outside view, %s stand up" % [_key_name(KEY_V), _key_name(KEY_R)]
 	_label.text += "\n" + _gravity_text()
+	if not _seated:
+		_label.text = _walking_text(speed)
 	var flying := _ship.docked_at == null
 	_label.visible = flying
 	_draw_marker(speed)
-	_marker.visible = _marker.visible and flying
+	_marker.visible = _marker.visible and flying and _seated
 	_draw_prompt()
+
+
+func _walking_text(speed: float) -> String:
+	return "%s %s %s %s walk, mouse look, Esc free the mouse\nShip speed %s/s   Throttle %d%%   Cruise %s   Assist %s" % [
+		_key_name(KEY_W), _key_name(KEY_A), _key_name(KEY_S), _key_name(KEY_D),
+		_distance_text(speed), roundi(_throttle * 100.0), "ON" if _ship.cruising else "off",
+		"ON" if _ship.assisted else "OFF",
+	]
 
 
 # What a pilot needs to fly by hand around the planet pulling hardest.
@@ -261,7 +330,10 @@ func _gravity_text() -> String:
 func _draw_prompt() -> void:
 	var state := _ship.get_state()
 	_prompt.text = ""
-	if _ship.docked_at == null:
+	if not _seated:
+		if _interior.can_sit(_character.position):
+			_prompt.text = "Press %s to sit down" % _key_name(KEY_R)
+	elif _ship.docked_at == null:
 		for station in _stations:
 			if station.distance(state.x, state.y, state.z) > Station.DOCK_RANGE:
 				continue
@@ -307,15 +379,17 @@ func _draw_marker(speed: float) -> void:
 	var details := "%s  %s  %s" % [target_name, _distance_text(remaining), eta]
 
 	var screen := get_viewport().get_visible_rect().size
-	var point := offset.normalized() * 1000.0
-	if not _camera.is_position_behind(point):
-		var place := _camera.unproject_position(point)
+	var camera := get_viewport().get_camera_3d()
+	# Where the target is drawn in the scene.
+	var point := _world.basis * (offset.normalized() * ViewMath.drawn_distance(offset.length()))
+	if not camera.is_position_behind(point):
+		var place := camera.unproject_position(point)
 		if Rect2(Vector2.ZERO, screen).has_point(place):
 			_marker.text = "+ " + details
 			_marker.position = place - Vector2(6.0, _marker.size.y / 2.0)
 			return
 	# Off screen: say which way to steer, at the bottom of the screen.
-	var local := _camera.global_basis.inverse() * (point - _camera.global_position)
+	var local := camera.global_basis.inverse() * (point - camera.global_position)
 	var hint := "Turn right" if local.x >= 0.0 else "Turn left"
 	if absf(local.y) > absf(local.x):
 		hint = "Nose up" if local.y >= 0.0 else "Nose down"

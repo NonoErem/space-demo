@@ -1,13 +1,13 @@
 # Shows a core ship in the scene. It holds no game rules: it passes the controls
 # to the model and copies the resulting state to the node.
 #
-# Floating origin: the node stays at the centre of the scene and only rotates.
-# The ship's real position is in the model, in double precision, and the rest of
-# the world is drawn relative to it. This keeps rendering precise far away.
+# Floating origin: the node stays at the centre of the scene and never turns.
+# The ship's real position and orientation are in the model, and the rest of the
+# world is drawn relative to them. This keeps rendering precise far away, and
+# keeps the interior still for whoever walks in it.
 #
-# The node's transform at start is the ship's starting state. After that it is
-# overwritten every physics frame: moving the node from a script has no effect,
-# and its scale is lost (scale the child meshes instead).
+# The node's transform at start is the ship's starting state. It is then reset:
+# moving the node from a script has no effect on the ship.
 extends Node3D
 
 const Ship := preload("res://core/ship.gd")
@@ -46,6 +46,7 @@ var _roll := 0.0
 
 func _ready() -> void:
 	var start := global_transform
+	global_transform = Transform3D.IDENTITY  # the cabin and cameras are inside
 	if not start.is_finite() or start.basis.determinant() == 0.0:
 		push_error("Ship: unusable start transform, starting at the origin.")
 		return
@@ -53,13 +54,11 @@ func _ready() -> void:
 	_ship.y = start.origin.y
 	_ship.z = start.origin.z
 	_ship.orientation = start.basis.orthonormalized().get_rotation_quaternion()
-	global_transform = Transform3D(Basis(_ship.orientation), Vector3.ZERO)
 
 
 func _physics_process(delta: float) -> void:
 	var limits := get_limits()
 	_ship.step(_throttle, _pitch, _yaw, _roll, limits, delta, cruising, planets, stations, assisted)
-	global_transform = Transform3D(Basis(_ship.orientation), Vector3.ZERO)
 
 
 func set_controls(throttle: float, pitch: float, yaw: float, roll: float) -> void:

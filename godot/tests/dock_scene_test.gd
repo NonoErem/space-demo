@@ -42,6 +42,11 @@ func _process(_delta: float) -> bool:
 	var screen: CanvasLayer = _main.get("_dock_screen")
 	_step += 1
 	match _step:
+		2:
+			var character: Node3D = _main.get("_character")
+			character.position.z = -2.5  # next to the seat
+			_key(KEY_R)
+			_check(_main.get("_seated"), "R sits down next to the seat")
 		3:
 			_key(KEY_F)
 			_check(ship.docked_at == null, "cannot dock far from a station")
@@ -55,6 +60,11 @@ func _process(_delta: float) -> bool:
 			_key(KEY_F)
 			_check(ship.docked_at != null and screen.visible, "F docks near the station")
 			_check(not ship.cruising and ship.get_speed() == 0.0, "docking leaves cruise and stops")
+			_key(KEY_R)
+			_check(_main.get("_seated"), "cannot stand up while docked")
+			_key(KEY_V)
+			_check(_main.get_node("Ship/Exterior").visible, "V looks from outside while docked")
+			_key(KEY_V)
 		7:
 			_key(KEY_SPACE)
 			_check(not ship.cruising, "cruise is ignored while docked")

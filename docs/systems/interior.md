@@ -1,0 +1,54 @@
+# Ship interior
+
+The player walks inside the ship in first person, and flies it from the seat.
+
+## Rules
+
+- The ship has its own gravity: 9.8 m/s^2 towards its floor, whatever the ship
+  does outside. Flight, gravity and docking outside are unaffected.
+- The player starts on foot in the cabin.
+- R sits down when within 1.5 m of the seat. R stands up again, except while
+  docked.
+- Flight keys, docking and target selection work only from the seat.
+- On standing up, the ship keeps its throttle, cruise and assist settings and
+  stops turning. With assist off and throttle on, it keeps accelerating.
+- Seated, V switches between the cockpit window and the outside view. The choice
+  is remembered.
+
+## Controls (physical keys, QWERTY names)
+
+| Key | On foot | Seated |
+|---|---|---|
+| W A S D | Walk | Flight controls (see `flight.md`) |
+| Mouse | Look | Not used |
+| R | Sit, near the seat | Stand up |
+| V | Nothing | Cockpit or outside view |
+| Esc / click | Free / capture the mouse | Mouse is already free |
+
+## In Godot
+
+- The ship never moves or turns in the scene. `main.gd` turns the `World` node
+  (planets, station, dust, sun) the opposite way to the ship's orientation. The
+  interior therefore stands still, and walking in it needs no moving-platform
+  tricks. Anything outside the ship must be a child of `World`.
+- `godot/interior.gd` builds the cabin from boxes, in the ship's frame.
+  `godot/character.gd` is a `CharacterBody3D`.
+- The interior is on render layer 2, which the sun skips: there are no shadows,
+  so it would otherwise shine through the walls.
+- Cameras inside need a near distance around 0.1 m or more. At 0.05 m, with the
+  2000 km far limit, nothing is drawn at all.
+- The interior (4 x 2.6 x 10 m) and the placeholder hull seen from outside are
+  separate shapes. Only one is visible at a time.
+
+None of this is in `core/`: it is movement and presentation, with no game rules
+yet.
+
+## Later
+
+Leaving the ship, walking in stations, doors, other things to use on board,
+real models.
+
+## Open questions
+
+- Should standing up with assist off cut the throttle?
+- Should the player be able to get up while docked?

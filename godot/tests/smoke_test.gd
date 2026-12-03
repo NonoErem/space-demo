@@ -52,17 +52,27 @@ func _physics_process(_delta: float) -> bool:
 		quit(1)
 		return true
 	_frames += 1
+	if _frames == 1:
+		# An unusable start transform: reported once, and the node still reset.
+		var broken := _spawn(Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ONE), 0.0)
+		if broken.transform != Transform3D.IDENTITY or _errors.count != 1:
+			printerr("FAIL: an unusable start transform is not reported and reset")
+			quit(1)
+			return true
+		broken.free()
+		_errors.count = 0
 	if _frames < FRAMES:
 		return false
 
 	var straight: RefCounted = _straight.get_state()
 	var ok := _check("flies forward", _straight.get_speed() > 20.0 and straight.z < -10.0
 			and absf(straight.x) < 0.001 and absf(straight.y) < 0.001)
-	ok = _check("positive yaw turns right", -_yawing.basis.z.x > 0.5) and ok
+	var heading: Vector3 = _yawing.get_state().orientation * Vector3.FORWARD
+	ok = _check("positive yaw turns right", heading.x > 0.5) and ok
 	var rotated: RefCounted = _rotated.get_state()
 	ok = _check("keeps its start transform", rotated.x < 0.0
 			and absf(rotated.y - 20.0) < 0.001 and absf(rotated.z - 30.0) < 0.001) and ok
-	ok = _check("node stays at the origin", _rotated.position == Vector3.ZERO) and ok
+	ok = _check("node stays still at the origin", _rotated.transform == Transform3D.IDENTITY) and ok
 
 	ok = _check("passes cruise to the model", _cruiser.get_speed() > 1000.0) and ok
 	ok = _check("passes planets to the model", absf(_blocked.get_state().z) < 0.01) and ok

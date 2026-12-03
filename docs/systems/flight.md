@@ -78,19 +78,19 @@ barely moves.
 
 The model is `godot/core/ship.gd`. `godot/ship_node.gd` steps it on each physics
 frame. The test scene `godot/main.tscn` reads the keyboard, by physical key
-position (QWERTY names): Up/Down arrows throttle, A/D yaw, Q/E roll, S/W nose
+position (QWERTY names), while the player sits in the pilot seat (see
+`interior.md`): Up/Down arrows throttle, A/D yaw, Q/E roll, S/W nose
 up/down, Space cruise, G flight assist, X throttle off and leave cruise, T
 target marker, F dock and undock, number keys choose dialogue replies.
 Switching assist sets the throttle to zero and leaves cruise. Ship limits can be
 tuned in the inspector on the `Ship` node.
 
 Large distances use a floating origin: the ship stays at the centre of the
-scene and the world is drawn around it. Planets beyond 200 km are drawn closer
+scene, never turning, and the world is drawn and turned around it. Planets beyond 200 km are drawn closer
 and proportionally smaller (`godot/view_math.gd`).
 
-The `Ship` transform is read once at start, then overwritten every physics
-frame. Scale the child meshes, not `Ship`, and move the ship only through the
-model. An unusable start transform is reported and replaced by the origin.
+The `Ship` transform is read once at start, then reset. Move the ship only
+through the model. An unusable start transform is reported and replaced by the origin.
 
 ## Later
 
