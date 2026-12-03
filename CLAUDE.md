@@ -49,3 +49,7 @@ Godot is installed in `D:\SDK\Godot`.
 ```powershell
 & "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --script res://tests/smoke_test.gd
 ```
+
+```powershell
+& "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --script res://tests/cruise_test.gd
+```

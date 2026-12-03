@@ -1,7 +1,7 @@
 # Roadmap
 
 1. [x] Fly one ship in empty space
-2. [ ] Travel between two planets (large distances). Decision point: confirm Godot
+2. [x] Travel between two planets (large distances). Godot confirmed
 3. [ ] Dock and talk to one character
 4. [ ] A simple market, with its logic in `core/`
 

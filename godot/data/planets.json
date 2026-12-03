@@ -1,0 +1,4 @@
+[
+	{ "name": "Cradle", "position": [0, -115000, 0], "radius": 100000 },
+	{ "name": "Ember", "position": [200000, 100000, -3000000], "radius": 60000 }
+]

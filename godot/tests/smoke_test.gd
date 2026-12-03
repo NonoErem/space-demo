@@ -8,6 +8,9 @@ const FRAMES := 60
 var _straight: Node3D
 var _yawing: Node3D
 var _rotated: Node3D
+var _cruiser: Node3D
+var _blocked: Node3D
+const Planet := preload("res://core/planet.gd")
 var _frames := 0
 var _errors := ErrorCounter.new()
 var _ship_script: GDScript
@@ -26,6 +29,12 @@ func _initialize() -> void:
 	_yawing = _spawn(Transform3D.IDENTITY, 1.0)
 	# Starts away from the origin, turned a quarter turn to the left (nose to -X).
 	_rotated = _spawn(Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(10, 20, 30)), 0.0)
+	_cruiser = _spawn(Transform3D.IDENTITY, 0.0)
+	_cruiser.cruising = true
+	# A planet whose minimum altitude is where this ship starts, straight ahead.
+	var wall: Array[Planet] = [Planet.new("wall", 0, 0, -11000.0, 10000.0)]
+	_blocked = _spawn(Transform3D.IDENTITY, 0.0)
+	_blocked.planets = wall
 
 
 func _spawn(start: Transform3D, yaw: float) -> Node3D:
@@ -46,14 +55,19 @@ func _physics_process(_delta: float) -> bool:
 	if _frames < FRAMES:
 		return false
 
-	var ok := _check("flies forward", _straight.get_speed() > 20.0 and _straight.position.z < -10.0
-			and absf(_straight.position.x) < 0.001 and absf(_straight.position.y) < 0.001)
+	var straight: RefCounted = _straight.get_state()
+	var ok := _check("flies forward", _straight.get_speed() > 20.0 and straight.z < -10.0
+			and absf(straight.x) < 0.001 and absf(straight.y) < 0.001)
 	ok = _check("positive yaw turns right", -_yawing.basis.z.x > 0.5) and ok
-	var moved := _rotated.position - Vector3(10, 20, 30)
-	ok = _check("keeps its start transform", moved.x < -10.0
-			and absf(moved.y) < 0.001 and absf(moved.z) < 0.001) and ok
+	var rotated: RefCounted = _rotated.get_state()
+	ok = _check("keeps its start transform", rotated.x < 0.0
+			and absf(rotated.y - 20.0) < 0.001 and absf(rotated.z - 30.0) < 0.001) and ok
+	ok = _check("node stays at the origin", _rotated.position == Vector3.ZERO) and ok
 
-	for ship in [_straight, _yawing, _rotated]:
+	ok = _check("passes cruise to the model", _cruiser.get_speed() > 1000.0) and ok
+	ok = _check("passes planets to the model", absf(_blocked.get_state().z) < 0.01) and ok
+
+	for ship in [_straight, _yawing, _rotated, _cruiser, _blocked]:
 		ship.queue_free()
 	quit(0 if ok else 1)
 	return false
