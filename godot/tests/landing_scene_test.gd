@@ -110,5 +110,32 @@ func _physics_process(_delta: float) -> bool:
 				return false
 			_check(not ground.visible and (_main.get("_planet_meshes")[0] as Node3D).visible,
 					"high up the plain sphere returns")
+			state.speed = 0.0
+			_tap(KEY_G)
+			_next()
+		7:
+			if elapsed < 5:
+				return false
+			_check(label.text.contains("ORBIT GUIDE") and label.text.contains("Nose: hold")
+					and label.text.contains("raise to 100%"), "assist off shows the orbit guide")
+			var level: Quaternion = state.orientation
+			state.orientation = level * Quaternion(Vector3.FORWARD, PI)
+			_main.call("_draw_hud")
+			_check(label.text.contains("level the wings first") and not label.text.contains("Nose: hold"),
+					"upside down, only the wings are advised")
+			state.orientation = level
+			var planet: RefCounted = ship.planets[0]
+			var r: float = planet.radius + planet.altitude(state.x, state.y, state.z)
+			state.vx = 0.0
+			state.vy = 0.0
+			state.vz = -sqrt(planet.surface_gravity * planet.radius * planet.radius / r)
+			_next()
+		8:
+			if elapsed < 5:
+				return false
+			_check(label.text.contains("IN ORBIT"), "and says when the ship is in orbit")
+			ship.assisted = true
+			_main.call("_draw_hud")
+			_check(label.text.contains("Assist is braking"), "assist on in orbit warns instead")
 			quit(0 if _failures == 0 else 1)
 	return false

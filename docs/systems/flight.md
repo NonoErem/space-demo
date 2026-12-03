@@ -47,6 +47,22 @@ The ship has a real velocity. A **flight assist** (G) chooses how it is flown.
 - The display shows the strongest pull, vertical and horizontal speed, and the
   speed of a circular orbit at the current distance.
 
+## Orbit readouts and guide
+
+While seated and airborne, the screen shows, for the planet pulling hardest:
+the nose angle above the level surface, the bank angle, and the lowest and
+highest points the path would reach with the engine off (that planet's gravity
+only). A path staying above 1 km counts as being in orbit.
+
+With assist off, a guide lists what to correct: wings (within 10 degrees), nose
+(within 4), heading against the direction of travel (within 10), throttle and
+the speed still needed. While the wings are off, only they are advised, since
+the pitch and yaw keys turn the ship about its own axes. The advised nose angle assumes full throttle. It is the
+one at which thrust holds up what sideways speed does not yet, and removes
+vertical speed over about 4 s, so it starts high and ends level. Below 3 km, and
+still slow, it also climbs. The maths is
+in `godot/core/orbit_guide.gd`.
+
 ## Ground
 
 The ship can reach the surface and land: see `landing.md`, which also covers

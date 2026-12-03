@@ -18,6 +18,7 @@ const DockScreen := preload("res://dock_screen.gd")
 const Interior := preload("res://interior.gd")
 const Character := preload("res://character.gd")
 const Ground := preload("res://ground.gd")
+const OrbitGuide := preload("res://core/orbit_guide.gd")
 
 const THROTTLE_PER_SECOND := 0.5
 const DUST_COUNT := 400
@@ -27,6 +28,12 @@ const DUST_CLEARANCE := 15.0  # no dust this close, or it would be in the cabin
 const DUST_MAX_SPEED := 400.0
 const DUST_MIN_HEIGHT := 300.0  # space dust, so none close to the ground
 const LANDING_HELP_BELOW := 200.0  # m of height
+# Orbit advice: how far off each angle may be, in degrees, and the altitude
+# below which it first suggests climbing.
+const PITCH_MARGIN := 4.0
+const BANK_MARGIN := 10.0
+const DRIFT_MARGIN := 10.0
+const ORBIT_START_ALTITUDE := 5000.0
 const PLANET_COLORS: Array[Color] = [Color(0.2, 0.45, 0.8), Color(0.8, 0.35, 0.2)]
 
 var _throttle := 0.0
@@ -320,6 +327,7 @@ func _draw_hud() -> void:
 	_label.text += "\n%s cockpit or outside view, %s stand up" % [_key_name(KEY_V), _key_name(KEY_R)]
 	_label.text += "\n" + _gravity_text()
 	_label.text += "\n" + _landing_text()
+	_label.text += _orbit_text()
 	if not _seated:
 		_label.text = _walking_text(speed)
 	var flying := _ship.docked_at == null
@@ -375,6 +383,79 @@ func _landing_text() -> String:
 			text += "\nHard landing: too much sideways speed"
 		Ship.Fault.TILTED:
 			text += "\nNot landed: the ship is tilted too much"
+	return text
+
+
+# Where the ship points, where its path goes, and with assist off what to
+# correct to reach orbit. Each line starts with a line break.
+func _orbit_text() -> String:
+	var state := _ship.get_state()
+	var data := state.flight_data(_planets)
+	if data.is_empty() or state.landed_on != null:
+		return ""
+	var planet: Planet = data["planet"]
+	var orbit := OrbitGuide.read(state, planet, _ship.get_limits().acceleration)
+	if orbit.is_empty():
+		return ""
+	var pitch := rad_to_deg(orbit["pitch"])
+	var bank := rad_to_deg(orbit["bank"])
+	var lowest: float = orbit["lowest"]
+	var highest: float = orbit["highest"]
+	var text := "\nAround %s: nose %+d deg, bank %+d deg   Engine off, path from %s to %s" % [
+		planet.name, roundi(pitch), roundi(bank),
+		"the ground" if lowest <= 0.0 else _distance_text(lowest),
+		"escape" if highest == INF else _distance_text(highest),
+	]
+	# The drive flies the ship, whatever the assist setting, until it has slowed.
+	if _ship.cruising or state.drive_active:
+		return text
+	if _ship.assisted:
+		if orbit["in_orbit"]:
+			return text + "\nAssist is braking: press %s to keep this orbit" % _key_name(KEY_G)
+		return text + "\nFor orbit guidance, press %s (assist off)" % _key_name(KEY_G)
+	if orbit["in_orbit"] and (_throttle == 0.0 or orbit["horizontal"] >= orbit["needed"]):
+		var cut := "" if _throttle == 0.0 else ": press %s to cut the engine" % _key_name(KEY_X)
+		return text + "\nIN ORBIT" + cut
+	if highest == INF:
+		var danger := "Too fast: leaving %s" % planet.name
+		if orbit["vertical"] < 0.0 and lowest <= 0.0:
+			danger = "Heading into %s" % planet.name
+		return text + "\n%s. Press %s (assist on) to brake" % [danger, _key_name(KEY_G)]
+	var to_go: float = orbit["needed"] - orbit["horizontal"]
+	if to_go <= 0.0:
+		return text + "\nThe path dips too low: press %s, climb above %s and try again" % [
+			_key_name(KEY_G), _distance_text(ORBIT_START_ALTITUDE)]
+	if state.height_above(planet, _ship.get_limits()) < 1.0:
+		return text + "\nOn the ground: lift off first (Shift)"
+
+	text += "\nORBIT GUIDE   %d m/s of sideways speed to go" % ceili(to_go)
+	if planet.altitude(state.x, state.y, state.z) < ORBIT_START_ALTITUDE:
+		text += "\n  Low: safer to start above %s" % _distance_text(ORBIT_START_ALTITUDE)
+	# Wings first: S, W, A and D turn the ship about its own axes, so their
+	# advice only holds with the wings roughly level.
+	var power := "full, ok"
+	if _throttle < 1.0:
+		power = "%d%%, raise to 100%% (Up arrow)" % roundi(_throttle * 100.0)
+	if absf(bank) > BANK_MARGIN:
+		var roll := "roll %s %d deg (%s)" % ["right" if bank > 0.0 else "left", roundi(absf(bank)),
+				_key_name(KEY_E if bank > 0.0 else KEY_Q)]
+		if absf(bank) > 170.0:
+			roll = "upside down, roll over either way (%s or %s)" % [_key_name(KEY_Q), _key_name(KEY_E)]
+		return text + "\n  Wings: %s\n  Nose and heading: level the wings first\n  Throttle: %s" % [
+			roll, power]
+	var aim := rad_to_deg(orbit["aim"])
+	var error := aim - pitch
+	var nose := "ok"
+	if absf(error) > PITCH_MARGIN:
+		nose = "tap nose %s %d deg (%s)" % ["up" if error > 0.0 else "down", roundi(absf(error)),
+				_key_name(KEY_S if error > 0.0 else KEY_W)]
+	var drift := rad_to_deg(orbit["drift"])
+	var heading := "ok"
+	if absf(drift) > DRIFT_MARGIN:
+		heading = "yaw %s %d deg (%s)" % ["right" if drift > 0.0 else "left", roundi(absf(drift)),
+				_key_name(KEY_D if drift > 0.0 else KEY_A)]
+	text += "\n  Wings: level, ok\n  Nose: hold %+d deg, now %+d: %s\n  Heading: %s\n  Throttle: %s" % [
+		roundi(aim), roundi(pitch), nose, heading, power]
 	return text
 
 
