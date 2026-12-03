@@ -34,7 +34,7 @@ const PITCH_MARGIN := 4.0
 const BANK_MARGIN := 10.0
 const DRIFT_MARGIN := 10.0
 const ORBIT_START_ALTITUDE := 5000.0
-const PLANET_COLORS: Array[Color] = [Color(0.2, 0.45, 0.8), Color(0.8, 0.35, 0.2)]
+const PLANET_COLORS: Array[Color] = [Color(0.2, 0.45, 0.8), Color(0.8, 0.35, 0.2), Color(0.55, 0.55, 0.57)]
 
 var _throttle := 0.0
 var _planets: Array[Planet] = []
@@ -301,7 +301,8 @@ func _add_dust() -> void:
 # on the other.
 func _draw_dust(delta: float) -> void:
 	var state := _ship.get_state()
-	var velocity := Vector3(state.vx, state.vy, state.vz).limit_length(DUST_MAX_SPEED)
+	var v := state.relative_velocity(_planets)
+	var velocity := Vector3(v[0], v[1], v[2]).limit_length(DUST_MAX_SPEED)
 	_dust_offset = _wrapped(_dust_offset - velocity * delta)
 	for i in DUST_COUNT:
 		var point := _wrapped(_dust_points[i] + _dust_offset)
@@ -317,7 +318,7 @@ func _wrapped(point: Vector3) -> Vector3:
 
 
 func _draw_hud() -> void:
-	var speed := _ship.get_speed()
+	var speed := _ship.get_state().relative_speed(_planets)
 	_label.text = "Throttle %d%%   Speed %s/s   Cruise %s\nUp/Down arrows throttle, %s stop, Space cruise, %s target, %s dock, %s assist\n%s/%s yaw, %s/%s roll, %s/%s nose up/down, Shift/Ctrl thrust up/down" % [
 		roundi(_throttle * 100.0), _distance_text(speed), "ON" if _ship.cruising else "off",
 		_key_name(KEY_X), _key_name(KEY_T), _key_name(KEY_F), _key_name(KEY_G),
@@ -326,6 +327,9 @@ func _draw_hud() -> void:
 	]
 	_label.text += "\n%s cockpit or outside view, %s stand up" % [_key_name(KEY_V), _key_name(KEY_R)]
 	_label.text += "\n" + _gravity_text()
+	var moon := _ship.get_state().reference_body(_planets)
+	if moon != null:
+		_label.text += "\nSpeeds are relative to %s" % moon.name
 	_label.text += "\n" + _landing_text()
 	_label.text += _orbit_text()
 	if not _seated:
@@ -480,10 +484,11 @@ func _draw_prompt() -> void:
 
 # Name, distance and rough time left, placed over the target.
 func _draw_marker(speed: float) -> void:
-	_marker.visible = _planets.size() + _stations.size() > 0
+	var state := _ship.get_state()
+	_marker.visible = _planets.size() + _stations.size() > 0 \
+			and not (_target < _planets.size() and state.landed_on == _planets[_target])
 	if not _marker.visible:
 		return
-	var state := _ship.get_state()
 	var target_name: String
 	var offset: Vector3
 	var remaining: float  # distance to show
@@ -503,9 +508,13 @@ func _draw_marker(speed: float) -> void:
 	# A time only makes sense when heading roughly at the target, and not while
 	# gravity is bending the path.
 	var eta := "--"
-	var heading := Vector3(state.vx, state.vy, state.vz).normalized()
+	var v := state.relative_velocity(_planets)
+	var heading := Vector3(v[0], v[1], v[2]).normalized()
 	# Above top speed with assist on, the ship is braking: no estimate then.
 	var steady: bool = _ship.cruising or (_ship.assisted and speed <= _ship.get_limits().max_speed * 1.001)
+	# A moon's own movement only matters little in cruise or close to it.
+	if _target < _planets.size() and _planets[_target].parent != null:
+		steady = steady and (_ship.cruising or state.reference_body(_planets) == _planets[_target])
 	if speed > 1.0 and steady and heading.dot(offset.normalized()) > 0.95:
 		var seconds := ceili(Ship.seconds_to_arrive(travel, speed, _ship.get_limits()))
 		eta = "~%d:%02d" % [floori(seconds / 60.0), seconds % 60]

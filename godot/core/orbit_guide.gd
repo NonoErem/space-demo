@@ -37,8 +37,12 @@ static func read(ship: Ship, planet: Planet, thrust_acceleration: float) -> Dict
 	var right := ship.orientation * Vector3.RIGHT
 	var roof := ship.orientation * Vector3.UP
 
-	var vertical := (ship.vx * rx + ship.vy * ry + ship.vz * rz) / r
-	var speed_squared := ship.vx * ship.vx + ship.vy * ship.vy + ship.vz * ship.vz
+	# Relative to the planet, which moves if it is a moon.
+	var vx := ship.vx - planet.vx
+	var vy := ship.vy - planet.vy
+	var vz := ship.vz - planet.vz
+	var vertical := (vx * rx + vy * ry + vz * rz) / r
+	var speed_squared := vx * vx + vy * vy + vz * vz
 	var horizontal := sqrt(maxf(speed_squared - vertical * vertical, 0.0))
 	var mu := planet.surface_gravity * planet.radius * planet.radius
 	var needed := sqrt(mu / r)
@@ -55,9 +59,11 @@ static func read(ship: Ship, planet: Planet, thrust_acceleration: float) -> Dict
 	elif vertical >= 0.0:
 		nearest = r  # leaving: it will not come back down
 	var lowest := nearest - planet.radius
+	if planet.influence > 0.0 and farthest > planet.influence:
+		farthest = INF  # the path leaves the moon
 
 	var level_nose := nose - up * nose.dot(up)
-	var velocity := Vector3(ship.vx, ship.vy, ship.vz)
+	var velocity := Vector3(vx, vy, vz)
 	var level_velocity := velocity - up * velocity.dot(up)
 	var drift := 0.0
 	if horizontal > 20.0 and level_nose.length() > 0.1:

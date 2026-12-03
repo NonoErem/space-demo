@@ -5,6 +5,11 @@
 #   points, and the engines cancel gravity and any sideways drift.
 # - Unassisted: Newtonian. Throttle is thrust, and gravity does the rest.
 #
+# Near a moon everything above happens relative to the moon, which carries the
+# ship with it. vx, vy, vz are always the velocity in the world; use
+# relative_velocity() for what the pilot sees. The caller moves the moons
+# (Planet.advance) after stepping the ship.
+#
 # step() expects valid state: finite values and a unit-length orientation. Code
 # that sets these directly (such as loading a save) must check them.
 extends RefCounted
@@ -32,6 +37,8 @@ var landed_on: Planet                   # null unless standing on its gear
 var landing_fault := Fault.NONE         # cleared on leaving the ground
 # True in cruise, and afterwards until the ship is back to normal top speed.
 var drive_active := false
+# The acceleration of the frame being flown in: a moon's, during its step.
+var _frame_pull := PackedFloat64Array([0.0, 0.0, 0.0])
 
 # Length of the velocity. Setting it points the velocity along the nose.
 var speed: float:
@@ -62,6 +69,48 @@ func step(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLi
 		assist := true, lift := 0.0) -> void:
 	if docked_at != null or not is_finite(dt) or dt <= 0.0:
 		return
+	var moon := reference_body(planets)
+	if moon == null:
+		_fly(throttle, pitch, yaw, roll, limits, dt, cruise, planets, stations, assist, lift)
+		return
+	# Fly in the moon's frame, where it stands still, then move along with it.
+	var motion := moon.motion(dt)
+	_set_velocity(vx - moon.vx, vy - moon.vy, vz - moon.vz)
+	_frame_pull = moon.acceleration()
+	_fly(throttle, pitch, yaw, roll, limits, dt, cruise, planets, stations, assist, lift)
+	_frame_pull = PackedFloat64Array([0.0, 0.0, 0.0])
+	if is_finite(x + motion[0]) and is_finite(y + motion[1]) and is_finite(z + motion[2]):
+		x += motion[0]
+		y += motion[1]
+		z += motion[2]
+	_set_velocity(vx + motion[3], vy + motion[4], vz + motion[5])
+
+
+# The moon the ship is flying relative to, or null.
+func reference_body(planets: Array[Planet]) -> Planet:
+	for planet in planets:
+		if planet.parent != null and planet.altitude(x, y, z) + planet.radius <= planet.influence:
+			return planet
+	return null
+
+
+# Velocity relative to the reference body, as [x, y, z].
+func relative_velocity(planets: Array[Planet]) -> PackedFloat64Array:
+	var moon := reference_body(planets)
+	if moon == null:
+		return PackedFloat64Array([vx, vy, vz])
+	return PackedFloat64Array([vx - moon.vx, vy - moon.vy, vz - moon.vz])
+
+
+func relative_speed(planets: Array[Planet]) -> float:
+	var v := relative_velocity(planets)
+	return _length(v[0], v[1], v[2])
+
+
+# step() in a frame where the reference body stands still.
+func _fly(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLimits, dt: float,
+		cruise: bool, planets: Array[Planet], stations: Array[Station],
+		assist: bool, lift: float) -> void:
 	var vertical_input := _input(lift, -1.0)
 	if landed_on != null:
 		if vertical_input <= 0.0:
@@ -112,30 +161,39 @@ func gravity(planets: Array[Planet]) -> PackedFloat64Array:
 	return _gravity_at(x, y, z, planets)
 
 
-# What a pilot needs to know about the planet pulling hardest, or {} if none
-# pulls: planet, gravity (m/s^2), vertical and horizontal speed (m/s, vertical
-# is positive going up) and orbital, the speed of a circular orbit here.
+# Gravity as felt in the frame being flown in.
+func _felt_gravity(planets: Array[Planet]) -> PackedFloat64Array:
+	var g := gravity(planets)
+	return PackedFloat64Array([g[0] - _frame_pull[0], g[1] - _frame_pull[1], g[2] - _frame_pull[2]])
+
+
+# What a pilot needs to know about the reference moon or, away from moons, the
+# planet pulling hardest, or {} if none pulls: planet, gravity (m/s^2, its own),
+# vertical and horizontal speed relative to it (m/s, vertical is positive going
+# up) and orbital, the speed of a circular orbit here.
 func flight_data(planets: Array[Planet]) -> Dictionary:
 	var strongest: Planet = null
 	var pull := 0.0
+	var moon := reference_body(planets)
 	for planet in planets:
 		var only: Array[Planet] = [planet]
 		var g := gravity(only)
 		var strength := _length(g[0], g[1], g[2])
-		if strength > pull:
+		if planet == moon or (moon == null and strength > pull):
 			strongest = planet
 			pull = strength
-	if strongest == null:
+	if strongest == null or pull == 0.0:
 		return {}
 	var distance := _length(x - strongest.x, y - strongest.y, z - strongest.z)
+	var v := relative_velocity(planets)
 	var vertical := 0.0
 	if distance > 0.0:
-		vertical = (vx * (x - strongest.x) + vy * (y - strongest.y) + vz * (z - strongest.z)) / distance
+		vertical = (v[0] * (x - strongest.x) + v[1] * (y - strongest.y) + v[2] * (z - strongest.z)) / distance
 	return {
 		"planet": strongest,
 		"gravity": pull,
 		"vertical": vertical,
-		"horizontal": sqrt(maxf(vx * vx + vy * vy + vz * vz - vertical * vertical, 0.0)),
+		"horizontal": sqrt(maxf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2] - vertical * vertical, 0.0)),
 		"orbital": sqrt(pull * distance),
 	}
 
@@ -301,7 +359,7 @@ func _step_assisted(throttle: float, vertical_input: float, limits: ShipLimits, 
 	var new_drift_z := wanted_z + off_z * kept
 	# They cancel gravity too, unless it is stronger than they are.
 	if not drive_active:
-		var g := gravity(planets)
+		var g := _felt_gravity(planets)
 		var pull := _length(g[0], g[1], g[2])
 		if pull > acceleration:
 			var excess := (1.0 - acceleration / pull) * dt
@@ -338,13 +396,13 @@ func _step_newtonian(throttle: float, vertical_input: float, limits: ShipLimits,
 	var engine_x := nose[0] * thrust + up[0] * lift
 	var engine_y := nose[1] * thrust + up[1] * lift
 	var engine_z := nose[2] * thrust + up[2] * lift
-	var g := gravity(planets)
+	var g := _felt_gravity(planets)
 	var ax := g[0] + engine_x
 	var ay := g[1] + engine_y
 	var az := g[2] + engine_z
 	var floor_planet := _move(vx * dt + 0.5 * ax * dt * dt, vy * dt + 0.5 * ay * dt * dt,
 			vz * dt + 0.5 * az * dt * dt, limits, planets)
-	var after := gravity(planets)
+	var after := _felt_gravity(planets)
 	_set_velocity(
 			vx + 0.5 * (ax + after[0] + engine_x) * dt,
 			vy + 0.5 * (ay + after[1] + engine_y) * dt,

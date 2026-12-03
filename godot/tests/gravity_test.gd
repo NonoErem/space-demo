@@ -195,7 +195,7 @@ func _test_flight_data() -> bool:
 
 func _test_game_data() -> bool:
 	var planets := PlanetList.load_file("res://data/planets.json")
-	_check(planets.size() == 2, "both planets load")
+	_check(planets.size() == 3, "both planets and the moon load")
 	for planet in planets:
 		_check(planet.surface_gravity > 0.0 and planet.surface_gravity < _limits.acceleration,
 				"%s pulls, but the ship can escape" % planet.name)

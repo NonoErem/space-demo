@@ -44,6 +44,8 @@ The ship has a real velocity. A **flight assist** (G) chooses how it is flown.
 - Each planet pulls with `surface gravity x (radius / distance)^2`, and the
   pulls add up. Values are in `godot/data/planets.json` (Cradle 9.8, Ember 6.0).
 - Planets do not move, and stations are fixed in place: they do not orbit.
+  Moons do move: see `moons.md`, which also explains when speeds are relative
+  to a moon.
 - The display shows the strongest pull, vertical and horizontal speed, and the
   speed of a circular orbit at the current distance.
 

@@ -148,7 +148,7 @@ func _test_whole_trip() -> bool:
 
 func _test_data_file() -> bool:
 	var planets := PlanetList.load_file("res://data/planets.json")
-	_check(planets.size() == 2, "two planets are defined")
+	_check(planets.size() == 3, "two planets and a moon are defined")
 	for planet in planets:
 		_check(planet.altitude(0, 0, 0) > _limits.min_altitude, "the ship starts clear of %s" % planet.name)
 	return true

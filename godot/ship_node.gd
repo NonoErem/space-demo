@@ -66,6 +66,8 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	var limits := get_limits()
 	_ship.step(_throttle, _pitch, _yaw, _roll, limits, delta, cruising, planets, stations, assisted, _lift)
+	for planet in planets:
+		planet.advance(delta)  # moons move after the ship, which expects it
 
 
 func set_controls(throttle: float, pitch: float, yaw: float, roll: float, lift := 0.0) -> void:

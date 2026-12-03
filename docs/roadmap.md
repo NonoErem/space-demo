@@ -6,6 +6,9 @@
 4. [x] Realistic gravity, with a flight assist
 5. [x] Walk inside the ship and pilot it from a seat
 6. [x] Land on a planet and take off
+7. [x] A moon around Cradle
+8. [ ] An atmosphere on Cradle
+9. [ ] A sun, with the planets orbiting it
 
 Later, not in scope yet: organisation management, politics, planet exploration,
 tactical combat, RPG progression.

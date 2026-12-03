@@ -10,6 +10,7 @@ var _frames := 0
 var _stage := 0
 var _since := 0
 var _failures := 0
+var _moon_start: Vector3
 
 
 func _initialize() -> void:
@@ -137,5 +138,23 @@ func _physics_process(_delta: float) -> bool:
 			ship.assisted = true
 			_main.call("_draw_hud")
 			_check(label.text.contains("Assist is braking"), "assist on in orbit warns instead")
+			var moon: RefCounted = ship.planets[2]
+			state.x = moon.x
+			state.y = moon.y + moon.radius + 3000.0
+			state.z = moon.z
+			state.vx = moon.vx
+			state.vy = 0.0
+			state.vz = moon.vz
+			_main.set("_throttle", 0.0)
+			_moon_start = Vector3(moon.x, moon.y, moon.z)
+			_next()
+		9:
+			if elapsed < 120:
+				return false
+			var moon: RefCounted = ship.planets[2]
+			var offset := Vector3(state.x - moon.x, state.y - moon.y, state.z - moon.z)
+			_check(Vector3(moon.x, moon.y, moon.z).distance_to(_moon_start) > 700.0, "the game moves the moon")
+			_check(offset.distance_to(Vector3(0, moon.radius + 3000.0, 0)) < 1.0,
+					"and the ship with it: %s" % offset)
 			quit(0 if _failures == 0 else 1)
 	return false
