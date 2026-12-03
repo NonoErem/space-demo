@@ -27,6 +27,12 @@ const Station := preload("res://core/station.gd")
 @export_range(0.0, 10000.0, 10.0, "or_greater") var min_altitude := 1000.0
 # At 0 the cap would hold cruise to normal speed, so the minimum is above it.
 @export_range(0.01, 2.0, 0.01, "or_greater") var approach_rate := 0.5
+# Vertical thrusters and landing. ground_clearance matches the landing legs.
+@export_range(0.0, 100.0, 1.0, "or_greater") var lift_speed := 20.0
+@export_range(0.0, 100.0, 1.0, "or_greater") var lift_acceleration := 15.0
+@export_range(0.0, 2.0, 0.01, "or_greater") var descent_rate := 0.25
+@export_range(0.0, 20.0, 0.1, "or_greater") var ground_clearance := 4.0
+@export_range(0.0, 1000.0, 10.0, "or_greater") var level_altitude := 100.0
 
 var planets: Array[Planet] = []
 var stations: Array[Station] = []
@@ -42,6 +48,7 @@ var _throttle := 0.0
 var _pitch := 0.0
 var _yaw := 0.0
 var _roll := 0.0
+var _lift := 0.0
 
 
 func _ready() -> void:
@@ -58,14 +65,15 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	var limits := get_limits()
-	_ship.step(_throttle, _pitch, _yaw, _roll, limits, delta, cruising, planets, stations, assisted)
+	_ship.step(_throttle, _pitch, _yaw, _roll, limits, delta, cruising, planets, stations, assisted, _lift)
 
 
-func set_controls(throttle: float, pitch: float, yaw: float, roll: float) -> void:
+func set_controls(throttle: float, pitch: float, yaw: float, roll: float, lift := 0.0) -> void:
 	_throttle = throttle
 	_pitch = pitch
 	_yaw = yaw
 	_roll = roll
+	_lift = lift
 
 
 func dockable_station() -> Station:
@@ -92,6 +100,11 @@ func get_limits() -> ShipLimits:
 	limits.cruise_turn_factor = cruise_turn_factor
 	limits.min_altitude = min_altitude
 	limits.approach_rate = approach_rate
+	limits.lift_speed = lift_speed
+	limits.lift_acceleration = lift_acceleration
+	limits.descent_rate = descent_rate
+	limits.ground_clearance = ground_clearance
+	limits.level_altitude = level_altitude
 	return limits
 
 

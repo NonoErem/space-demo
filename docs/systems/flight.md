@@ -34,7 +34,8 @@ The ship has a real velocity. A **flight assist** (G) chooses how it is flown.
 
 ## Unassisted flight
 
-- Only forward thrust: to slow down, turn around and burn.
+- Forward thrust and vertical thrusters only: to slow down, turn around and
+  burn.
 - No top speed. Orbits and slingshots work.
 - Integrated with velocity Verlet, which keeps orbits stable.
 
@@ -46,16 +47,11 @@ The ship has a real velocity. A **flight assist** (G) chooses how it is flown.
 - The display shows the strongest pull, vertical and horizontal speed, and the
   speed of a circular orbit at the current distance.
 
-## Floor
+## Ground
 
-The ship cannot go below the minimum altitude (1 km), and never crashes. On
-contact it loses only the speed pointing into the planet: a head-on arrival
-stops it, and a shallow one slides. The whole path of each step is checked, so
-it cannot pass through a planet. Moving away is always allowed.
-
-With assist on, sliding with the nose down never goes faster than the throttle
-asks. The steeper the nose, the slower the slide: from about 45 degrees the ship
-barely moves.
+The ship can reach the surface and land: see `landing.md`, which also covers
+the vertical thrusters. The whole path of each step is checked, so it cannot
+pass through a planet.
 
 ## Cruise drive
 
@@ -68,6 +64,8 @@ barely moves.
   cruise rate. Only then does the assist setting apply again. Tapping cruise
   twice therefore brakes from any speed.
 - Leaving cruise with assist off sets the throttle to zero.
+- Cruise does not go below the minimum altitude (1 km). Lower than that, it
+  cannot descend at all: it holds the present altitude or climbs.
 - Near a planet, cruise speed is capped at `(altitude - minimum altitude) x
   approach rate`, never below normal top speed. It is also capped near a
   station (see `docking.md`).
@@ -80,7 +78,7 @@ The model is `godot/core/ship.gd`. `godot/ship_node.gd` steps it on each physics
 frame. The test scene `godot/main.tscn` reads the keyboard, by physical key
 position (QWERTY names), while the player sits in the pilot seat (see
 `interior.md`): Up/Down arrows throttle, A/D yaw, Q/E roll, S/W nose
-up/down, Space cruise, G flight assist, X throttle off and leave cruise, T
+up/down, Left Shift/Ctrl thrust up/down, Space cruise, G flight assist, X throttle off and leave cruise, T
 target marker, F dock and undock, number keys choose dialogue replies.
 Switching assist sets the throttle to zero and leaves cruise. Ship limits can be
 tuned in the inspector on the `Ship` node.
@@ -95,7 +93,7 @@ through the model. An unusable start transform is reported and replaced by the o
 ## Later
 
 Orbiting stations and moving planets, boost, strafing, reverse, collisions
-between ships, landing. Docking is described in `docking.md`.
+between ships. Docking is described in `docking.md`.
 
 ## Open questions
 

@@ -1,4 +1,4 @@
-# Ship flight. Axes follow Godot's convention: +X right, +Y up, -Z forward.
+# Ship flight and landing. Axes follow Godot's convention: +X right, +Y up, -Z forward.
 #
 # Two ways of flying:
 # - Assisted (and in cruise): arcade handling. The ship goes where its nose
@@ -13,6 +13,11 @@ const ShipLimits := preload("res://core/ship_limits.gd")
 const Planet := preload("res://core/planet.gd")
 const Station := preload("res://core/station.gd")
 
+# What was wrong with the last contact with the ground.
+enum Fault { NONE, TOO_FAST, SLIDING, TILTED }
+
+const GROUND_TOLERANCE := 0.05  # m, this close counts as on the ground
+
 # Position in metres and velocity in m/s. Kept as separate floats, which are
 # double precision. Vector3 is single precision and would lose accuracy.
 var x := 0.0
@@ -23,6 +28,8 @@ var vy := 0.0
 var vz := 0.0
 var orientation := Quaternion.IDENTITY  # ship space to world space
 var docked_at: Station                  # null when flying
+var landed_on: Planet                   # null unless standing on its gear
+var landing_fault := Fault.NONE         # cleared on leaving the ground
 # True in cruise, and afterwards until the ship is back to normal top speed.
 var drive_active := false
 
@@ -45,13 +52,24 @@ var speed: float:
 # wing down. Out-of-range values are clamped and NaN counts as 0.
 #
 # With cruise on, throttle is a fraction of cruise speed and gravity is ignored.
-# Near a planet or station the cruise speed is capped by distance. The ship
-# never goes below min_altitude.
+# Near a planet or station the cruise speed is capped by distance, and cruise
+# does not go below min_altitude.
+#
+# lift is -1 to 1, the vertical thrusters (positive is up); ignored in cruise.
+# A landed ship stays put until lift is positive.
 func step(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLimits, dt: float,
 		cruise := false, planets: Array[Planet] = [], stations: Array[Station] = [],
-		assist := true) -> void:
+		assist := true, lift := 0.0) -> void:
 	if docked_at != null or not is_finite(dt) or dt <= 0.0:
 		return
+	var vertical_input := _input(lift, -1.0)
+	if landed_on != null:
+		if vertical_input <= 0.0:
+			_level(landed_on, _limit(limits.level_rate) * dt)  # settles on the gear
+			return
+		landed_on = null
+		landing_fault = Fault.NONE
+		cruise = false
 
 	var max_speed := _limit(limits.max_speed)
 	var normal_limit := max_speed * (1.0 + 1e-9)  # allows for rounding
@@ -75,11 +93,18 @@ func step(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLi
 	var before := _forward(orientation)
 	var halfway := _forward(_turned(orientation, rate_x, rate_y, rate_z, dt / 2.0))
 	orientation = _turned(orientation, rate_x, rate_y, rate_z, dt)
+	# Near the ground, assist keeps the ship level unless the pilot steers.
+	if assist and not drive_active and _input(pitch, -1.0) == 0.0 and _input(roll, -1.0) == 0.0:
+		var ground := nearest_planet(planets)
+		if ground != null and height_above(ground, limits) <= _limit(limits.level_altitude):
+			_level(ground, _limit(limits.level_rate) * dt)
 
 	if assist or drive_active:
-		_step_assisted(_input(throttle, 0.0), limits, dt, cruise, planets, stations, before, halfway)
+		_step_assisted(_input(throttle, 0.0), vertical_input, limits, dt, cruise, planets, stations,
+				before, halfway)
 	else:
-		_step_newtonian(_input(throttle, 0.0), limits, dt, planets, halfway)
+		_step_newtonian(_input(throttle, 0.0), vertical_input, limits, dt, planets, halfway)
+	_settle(planets, limits, vertical_input)
 
 
 # The pull of all planets here, in m/s^2, as [x, y, z].
@@ -115,7 +140,105 @@ func flight_data(planets: Array[Planet]) -> Dictionary:
 	}
 
 
-func _step_assisted(throttle: float, limits: ShipLimits, dt: float, cruise: bool,
+# The planet whose surface is closest, or null.
+func nearest_planet(planets: Array[Planet]) -> Planet:
+	var nearest: Planet = null
+	for planet in planets:
+		if nearest == null or planet.altitude(x, y, z) < nearest.altitude(x, y, z):
+			nearest = planet
+	return nearest
+
+
+# Height of the bottom of the landing gear above the surface.
+func height_above(planet: Planet, limits: ShipLimits) -> float:
+	return planet.altitude(x, y, z) - _limit(limits.ground_clearance)
+
+
+# Angle between the ship's up and the planet's, in radians.
+func tilt(planet: Planet) -> float:
+	var n := _normal(planet)
+	var up := _up(orientation)
+	return acos(clampf(up[0] * n[0] + up[1] * n[1] + up[2] * n[2], -1.0, 1.0))
+
+
+# Away from the planet's centre, as [x, y, z].
+func _normal(planet: Planet) -> PackedFloat64Array:
+	var nx := x - planet.x
+	var ny := y - planet.y
+	var nz := z - planet.z
+	var distance := _length(nx, ny, nz)
+	if distance == 0.0:
+		return PackedFloat64Array([0.0, 1.0, 0.0])
+	return PackedFloat64Array([nx / distance, ny / distance, nz / distance])
+
+
+# Speed downwards (negative when climbing) and sideways over the surface.
+func _surface_motion(planet: Planet) -> PackedFloat64Array:
+	var n := _normal(planet)
+	var radial := vx * n[0] + vy * n[1] + vz * n[2]
+	return PackedFloat64Array([-radial,
+			_length(vx - n[0] * radial, vy - n[1] * radial, vz - n[2] * radial)])
+
+
+func _contact_fault(planet: Planet, limits: ShipLimits) -> Fault:
+	var motion := _surface_motion(planet)
+	if motion[0] > _limit(limits.touchdown_speed):
+		return Fault.TOO_FAST
+	if motion[1] > _limit(limits.touchdown_drift):
+		return Fault.SLIDING
+	if tilt(planet) > _limit(limits.touchdown_tilt):
+		return Fault.TILTED
+	return Fault.NONE
+
+
+# Called on reaching the ground outside cruise. A good contact keeps the speed
+# along the surface; a bad one stops the ship and is remembered. No damage.
+func _touch_ground(planet: Planet, limits: ShipLimits) -> void:
+	var fault := _contact_fault(planet, limits)
+	if fault == Fault.NONE:
+		_remove_inward_velocity(planet)
+		return
+	# Resting tilted must not hide why the arrival was bad.
+	if landing_fault == Fault.NONE or fault != Fault.TILTED:
+		landing_fault = fault
+	_set_velocity(0.0, 0.0, 0.0)
+
+
+# Lands the ship if it rests on the ground, slow and level enough.
+func _settle(planets: Array[Planet], limits: ShipLimits, vertical_input: float) -> void:
+	var planet := nearest_planet(planets)
+	if drive_active:
+		landing_fault = Fault.NONE
+		return
+	if planet == null:
+		return
+	var height := height_above(planet, limits)
+	if height > 1.0:
+		landing_fault = Fault.NONE
+	if height > GROUND_TOLERANCE or vertical_input > 0.0 or _surface_motion(planet)[0] < -0.01:
+		return
+	if _contact_fault(planet, limits) == Fault.NONE:
+		if landing_fault == Fault.TILTED:
+			landing_fault = Fault.NONE  # no longer true; the others describe the arrival
+		landed_on = planet
+		_set_velocity(0.0, 0.0, 0.0)
+
+
+# Turns the ship's up towards the planet's, by at most max_angle.
+func _level(planet: Planet, max_angle: float) -> void:
+	var n := _normal(planet)
+	var up := orientation * Vector3.UP
+	var target := Vector3(n[0], n[1], n[2]).normalized()
+	var angle := up.angle_to(target)
+	if not (angle > 1e-5 and max_angle > 0.0):
+		return
+	var axis := up.cross(target)
+	if axis.length() < 1e-6:
+		axis = orientation * Vector3.FORWARD  # upside down: roll over
+	orientation = (Quaternion(axis.normalized(), minf(angle, max_angle)) * orientation).normalized()
+
+
+func _step_assisted(throttle: float, vertical_input: float, limits: ShipLimits, dt: float, cruise: bool,
 		planets: Array[Planet], stations: Array[Station],
 		before: PackedFloat64Array, halfway: PackedFloat64Array) -> void:
 	var max_speed := _limit(limits.max_speed)
@@ -161,11 +284,21 @@ func _step_assisted(throttle: float, limits: ShipLimits, dt: float, cruise: bool
 	# Halved before adding, so that two huge speeds cannot overflow.
 	var distance := (0.5 * start + 0.5 * along) * ramp + along * (dt - ramp)
 
-	# The engines remove the drift as fast as they can.
-	var kept := maxf(drift - acceleration * dt, 0.0) / drift if drift > 0.0 else 0.0
-	var new_drift_x := drift_x * kept
-	var new_drift_y := drift_y * kept
-	var new_drift_z := drift_z * kept
+	# The engines move the drift towards what the vertical thrusters ask for
+	# (usually none) as fast as they can.
+	var climb := 0.0 if drive_active else _climb_speed(vertical_input, limits, planets)
+	var up := _up(orientation)
+	var wanted_x := up[0] * climb
+	var wanted_y := up[1] * climb
+	var wanted_z := up[2] * climb
+	var off_x := drift_x - wanted_x
+	var off_y := drift_y - wanted_y
+	var off_z := drift_z - wanted_z
+	var off := _length(off_x, off_y, off_z)
+	var kept := maxf(off - acceleration * dt, 0.0) / off if off > 0.0 else 0.0
+	var new_drift_x := wanted_x + off_x * kept
+	var new_drift_y := wanted_y + off_y * kept
+	var new_drift_z := wanted_z + off_z * kept
 	# They cancel gravity too, unless it is stronger than they are.
 	if not drive_active:
 		var g := gravity(planets)
@@ -184,7 +317,9 @@ func _step_assisted(throttle: float, limits: ShipLimits, dt: float, cruise: bool
 			limits, planets)
 	_set_velocity(forward[0] * along + new_drift_x, forward[1] * along + new_drift_y,
 			forward[2] * along + new_drift_z)
-	if floor_planet != null:
+	if floor_planet != null and not drive_active:
+		_touch_ground(floor_planet, limits)
+	elif floor_planet != null:
 		_remove_inward_velocity(floor_planet)
 		# Sliding with the nose down must not beat the throttle: the speed stays
 		# at the target, or comes down to it at the engines' rate.
@@ -195,25 +330,41 @@ func _step_assisted(throttle: float, limits: ShipLimits, dt: float, cruise: bool
 
 
 # Velocity Verlet: keeps the energy of an orbit steady over many revolutions.
-func _step_newtonian(throttle: float, limits: ShipLimits, dt: float, planets: Array[Planet],
-		nose: PackedFloat64Array) -> void:
+func _step_newtonian(throttle: float, vertical_input: float, limits: ShipLimits, dt: float,
+		planets: Array[Planet], nose: PackedFloat64Array) -> void:
 	var thrust := throttle * _limit(limits.acceleration)
+	var up := _up(orientation)
+	var lift := vertical_input * _limit(limits.lift_acceleration)
+	var engine_x := nose[0] * thrust + up[0] * lift
+	var engine_y := nose[1] * thrust + up[1] * lift
+	var engine_z := nose[2] * thrust + up[2] * lift
 	var g := gravity(planets)
-	var ax := g[0] + nose[0] * thrust
-	var ay := g[1] + nose[1] * thrust
-	var az := g[2] + nose[2] * thrust
+	var ax := g[0] + engine_x
+	var ay := g[1] + engine_y
+	var az := g[2] + engine_z
 	var floor_planet := _move(vx * dt + 0.5 * ax * dt * dt, vy * dt + 0.5 * ay * dt * dt,
 			vz * dt + 0.5 * az * dt * dt, limits, planets)
 	var after := gravity(planets)
 	_set_velocity(
-			vx + 0.5 * (ax + after[0] + nose[0] * thrust) * dt,
-			vy + 0.5 * (ay + after[1] + nose[1] * thrust) * dt,
-			vz + 0.5 * (az + after[2] + nose[2] * thrust) * dt)
+			vx + 0.5 * (ax + after[0] + engine_x) * dt,
+			vy + 0.5 * (ay + after[1] + engine_y) * dt,
+			vz + 0.5 * (az + after[2] + engine_z) * dt)
 	if floor_planet != null:
-		_remove_inward_velocity(floor_planet)
+		_touch_ground(floor_planet, limits)
 
 
-# Moves by (dx, dy, dz) without going below min_altitude. On reaching it, the
+# The assisted vertical speed asked for. Descending slows down near the ground.
+func _climb_speed(vertical_input: float, limits: ShipLimits, planets: Array[Planet]) -> float:
+	var climb := vertical_input * _limit(limits.lift_speed)
+	var planet := nearest_planet(planets)
+	var rate := _limit(limits.descent_rate)
+	if climb >= 0.0 or planet == null or rate == 0.0:
+		return climb
+	return maxf(climb, -maxf(_limit(limits.settle_speed), height_above(planet, limits) * rate))
+
+
+# Moves by (dx, dy, dz) without going below the floor: the ground, or in cruise
+# min_altitude (or the present altitude, if already lower). On reaching it, the
 # rest of the move slides along it. Returns the planet touched, or null.
 func _move(dx: float, dy: float, dz: float, limits: ShipLimits, planets: Array[Planet]) -> Planet:
 	# Finite inputs can still overflow; never store an unusable position.
@@ -224,7 +375,10 @@ func _move(dx: float, dy: float, dz: float, limits: ShipLimits, planets: Array[P
 	var fraction := 1.0
 	var touched: Planet = null
 	for planet in planets:
-		var sphere := planet.radius + _limit(limits.min_altitude)
+		var lowest := _limit(limits.ground_clearance)
+		if drive_active:
+			lowest = clampf(planet.altitude(x, y, z), lowest, maxf(lowest, _limit(limits.min_altitude)))
+		var sphere := planet.radius + lowest
 		var free := _free_fraction(planet, sphere, dx, dy, dz)
 		if free < fraction:
 			fraction = free
@@ -322,6 +476,7 @@ func dock(stations: Array[Station]) -> bool:
 	if station == null:
 		return false
 	docked_at = station
+	landed_on = null
 	drive_active = false
 	_set_velocity(0.0, 0.0, 0.0)
 	return true
@@ -353,6 +508,13 @@ static func _forward(q: Quaternion) -> PackedFloat64Array:
 	var nose := q * Vector3.FORWARD
 	var length := _length(nose.x, nose.y, nose.z)
 	return PackedFloat64Array([nose.x / length, nose.y / length, nose.z / length])
+
+
+# The ship's up as [x, y, z], at unit length in double precision.
+static func _up(q: Quaternion) -> PackedFloat64Array:
+	var up := q * Vector3.UP
+	var length := _length(up.x, up.y, up.z)
+	return PackedFloat64Array([up.x / length, up.y / length, up.z / length])
 
 
 # Inverse square of the distance outside a planet. Inside it, the pull falls

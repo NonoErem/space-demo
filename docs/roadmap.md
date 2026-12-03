@@ -5,6 +5,7 @@
 3. [x] Dock and talk to one character
 4. [x] Realistic gravity, with a flight assist
 5. [x] Walk inside the ship and pilot it from a seat
+6. [x] Land on a planet and take off
 
 Later, not in scope yet: organisation management, politics, planet exploration,
 tactical combat, RPG progression.

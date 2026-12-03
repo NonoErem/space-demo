@@ -17,6 +17,7 @@ const Relations := preload("res://core/relations.gd")
 const DockScreen := preload("res://dock_screen.gd")
 const Interior := preload("res://interior.gd")
 const Character := preload("res://character.gd")
+const Ground := preload("res://ground.gd")
 
 const THROTTLE_PER_SECOND := 0.5
 const DUST_COUNT := 400
@@ -24,6 +25,8 @@ const DUST_RANGE := 300.0
 const DUST_CLEARANCE := 15.0  # no dust this close, or it would be in the cabin
 # Dust only shows that the ship moves. Faster than this it would just flicker.
 const DUST_MAX_SPEED := 400.0
+const DUST_MIN_HEIGHT := 300.0  # space dust, so none close to the ground
+const LANDING_HELP_BELOW := 200.0  # m of height
 const PLANET_COLORS: Array[Color] = [Color(0.2, 0.45, 0.8), Color(0.8, 0.35, 0.2)]
 
 var _throttle := 0.0
@@ -34,7 +37,9 @@ var _station_meshes: Array[Node3D] = []
 var _relations := Relations.new()
 var _dock_screen := DockScreen.new()
 var _target := 0  # planets first, then stations
+var _ground := Ground.new()
 var _dust := MultiMesh.new()
+var _dust_instance := MultiMeshInstance3D.new()
 var _dust_points: PackedVector3Array = []
 var _dust_offset := Vector3.ZERO
 var _interior := Interior.new()
@@ -60,6 +65,7 @@ func _ready() -> void:
 	_target = _planets.size() if not _stations.is_empty() else maxi(_planets.size() - 1, 0)
 	_add_planets()
 	_add_stations()
+	_world.add_child(_ground)
 	add_child(_dock_screen)
 	_dock_screen.undock_requested.connect(_undock)
 	$Hud.add_child(_prompt)
@@ -83,8 +89,12 @@ func _physics_process(delta: float) -> void:
 		_throttle = 0.0
 		_ship.cruising = false
 	_throttle = clampf(_throttle, 0.0, 1.0)
+	if _ship.get_state().landed_on != null:
+		_throttle = 0.0  # or the ship would shoot forward on take-off
+		_ship.cruising = false
 
-	_ship.set_controls(_throttle, _axis(KEY_W, KEY_S), _axis(KEY_A, KEY_D), _axis(KEY_Q, KEY_E))
+	_ship.set_controls(_throttle, _axis(KEY_W, KEY_S), _axis(KEY_A, KEY_D), _axis(KEY_Q, KEY_E),
+			_axis(KEY_CTRL, KEY_SHIFT))
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -111,7 +121,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if key.physical_keycode == KEY_F:
 		_dock()
-	elif key.physical_keycode == KEY_SPACE:
+	elif key.physical_keycode == KEY_SPACE and _ship.get_state().landed_on == null:
 		_ship.cruising = not _ship.cruising
 		if _ship.cruising and _throttle == 0.0:
 			_throttle = 1.0
@@ -130,6 +140,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	_turn_world()
 	_draw_planets()
+	_draw_ground()
 	_draw_stations()
 	_draw_dust(delta)
 	_draw_hud()
@@ -216,6 +227,19 @@ func _draw_planets() -> void:
 		_planet_meshes[i].scale = Vector3.ONE * (_planets[i].radius * ratio)
 
 
+# Close to a planet, a detailed surface replaces its sphere.
+func _draw_ground() -> void:
+	var state := _ship.get_state()
+	var planet := state.nearest_planet(_planets)
+	var index := _planets.find(planet)
+	var color := PLANET_COLORS[maxi(index, 0) % PLANET_COLORS.size()]
+	var shown := _ground.update(planet, color, state.x, state.y, state.z)
+	for i in _planet_meshes.size():
+		_planet_meshes[i].visible = not (shown and i == index)
+	_dust_instance.visible = planet == null \
+			or state.height_above(planet, _ship.get_limits()) > DUST_MIN_HEIGHT
+
+
 # A ring around a hub: a placeholder shape.
 func _add_stations() -> void:
 	var material := StandardMaterial3D.new()
@@ -262,9 +286,8 @@ func _add_dust() -> void:
 			random.randf_range(-DUST_RANGE, DUST_RANGE),
 			random.randf_range(-DUST_RANGE, DUST_RANGE)))
 
-	var instance := MultiMeshInstance3D.new()
-	instance.multimesh = _dust
-	_world.add_child(instance)
+	_dust_instance.multimesh = _dust
+	_world.add_child(_dust_instance)
 
 
 # The dust stays in a box around the ship: a speck leaving one side comes back
@@ -288,7 +311,7 @@ func _wrapped(point: Vector3) -> Vector3:
 
 func _draw_hud() -> void:
 	var speed := _ship.get_speed()
-	_label.text = "Throttle %d%%   Speed %s/s   Cruise %s\nUp/Down arrows throttle, %s stop, Space cruise, %s target, %s dock, %s assist\n%s/%s yaw, %s/%s roll, %s/%s nose up/down" % [
+	_label.text = "Throttle %d%%   Speed %s/s   Cruise %s\nUp/Down arrows throttle, %s stop, Space cruise, %s target, %s dock, %s assist\n%s/%s yaw, %s/%s roll, %s/%s nose up/down, Shift/Ctrl thrust up/down" % [
 		roundi(_throttle * 100.0), _distance_text(speed), "ON" if _ship.cruising else "off",
 		_key_name(KEY_X), _key_name(KEY_T), _key_name(KEY_F), _key_name(KEY_G),
 		_key_name(KEY_A), _key_name(KEY_D), _key_name(KEY_Q), _key_name(KEY_E),
@@ -296,6 +319,7 @@ func _draw_hud() -> void:
 	]
 	_label.text += "\n%s cockpit or outside view, %s stand up" % [_key_name(KEY_V), _key_name(KEY_R)]
 	_label.text += "\n" + _gravity_text()
+	_label.text += "\n" + _landing_text()
 	if not _seated:
 		_label.text = _walking_text(speed)
 	var flying := _ship.docked_at == null
@@ -306,10 +330,12 @@ func _draw_hud() -> void:
 
 
 func _walking_text(speed: float) -> String:
-	return "%s %s %s %s walk, mouse look, Esc free the mouse\nShip speed %s/s   Throttle %d%%   Cruise %s   Assist %s" % [
+	var landed := _ship.get_state().landed_on
+	var where := "" if landed == null else "\nLanded on %s" % landed.name
+	return "%s %s %s %s walk, mouse look, Esc free the mouse\nShip speed %s/s   Throttle %d%%   Cruise %s   Assist %s%s" % [
 		_key_name(KEY_W), _key_name(KEY_A), _key_name(KEY_S), _key_name(KEY_D),
 		_distance_text(speed), roundi(_throttle * 100.0), "ON" if _ship.cruising else "off",
-		"ON" if _ship.assisted else "OFF",
+		"ON" if _ship.assisted else "OFF", where,
 	]
 
 
@@ -324,6 +350,32 @@ func _gravity_text() -> String:
 		text, planet.name, data["gravity"], roundi(data["vertical"]), roundi(data["horizontal"]),
 		roundi(data["orbital"]),
 	]
+
+
+# Height over the nearest planet, and what a touchdown needs.
+func _landing_text() -> String:
+	var state := _ship.get_state()
+	var planet := state.nearest_planet(_planets)
+	if planet == null:
+		return ""
+	var limits := _ship.get_limits()
+	var height := state.height_above(planet, limits)
+	var text := "Height above %s %s" % [planet.name, _distance_text(maxf(height, 0.0))]
+	if state.landed_on != null:
+		text += "   LANDED (Shift to take off)"
+	elif height < LANDING_HELP_BELOW:
+		text += "   Tilt %d deg   Touchdown: %d m/s down, %d m/s sideways, %d deg tilt at most" % [
+			roundi(rad_to_deg(state.tilt(planet))), roundi(limits.touchdown_speed),
+			roundi(limits.touchdown_drift), roundi(rad_to_deg(limits.touchdown_tilt)),
+		]
+	match state.landing_fault:
+		Ship.Fault.TOO_FAST:
+			text += "\nHard landing: too fast downwards"
+		Ship.Fault.SLIDING:
+			text += "\nHard landing: too much sideways speed"
+		Ship.Fault.TILTED:
+			text += "\nNot landed: the ship is tilted too much"
+	return text
 
 
 # Tells the player when they can dock, or why not yet.

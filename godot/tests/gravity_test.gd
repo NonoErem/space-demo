@@ -24,8 +24,7 @@ func _initialize() -> void:
 	for test: Callable in [_test_gravity_law, _test_free_fall, _test_circular_orbit,
 			_test_coasting_and_thrust, _test_assist_holds_still, _test_assist_recovers,
 			_test_weak_engines, _test_floor, _test_cruise_without_assist, _test_flight_data,
-			_test_game_data, _test_shallow_contact, _test_wind_down_across_nose,
-			_test_nose_down_slide]:
+			_test_game_data, _test_wind_down_across_nose]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.count > 0:
@@ -157,12 +156,12 @@ func _test_floor() -> bool:
 	var planets := _planet()
 	var ship := _ship_above()
 	_fly(ship, 120.0, 0.0, planets, false)
-	_check(absf(_distance(ship) - 101000.0) < 0.01, "a fall stops at the minimum altitude: %f" % _distance(ship))
+	_check(absf(_distance(ship) - 100000.0) < 0.01, "a fall stops at the ground: %f" % _distance(ship))
 	_check(ship.speed == 0.0, "and stays stopped: %f" % ship.speed)
 	# Nose away from the planet (+X).
 	ship.orientation = Quaternion(Vector3.FORWARD, Vector3.RIGHT)
 	_fly(ship, 5.0, 1.0, planets, false)
-	_check(_distance(ship) > 101100.0, "thrust lifts off again: %f" % _distance(ship))
+	_check(_distance(ship) > 100100.0, "thrust lifts off again: %f" % _distance(ship))
 	return true
 
 
@@ -203,29 +202,6 @@ func _test_game_data() -> bool:
 	return true
 
 
-# On the floor, 15 km below _ship_above(): "up" is +X and "level" is -Z.
-func _test_shallow_contact() -> bool:
-	var planets := _planet()
-	for assist: bool in [false, true]:
-		for degrees: float in [0.0, 10.0, 20.0]:
-			var ship := Ship.new()
-			ship.x = 101000.0
-			var angle := deg_to_rad(degrees)
-			ship.orientation = Quaternion(Vector3.FORWARD, Vector3(sin(angle), 0, -cos(angle)))
-			_fly(ship, 5.0, 1.0, planets, assist)
-			_check(ship.speed > 50.0 and _distance(ship) > 100999.9,
-					"takes off at %d degrees, assist %s: speed %f" % [int(degrees), assist, ship.speed])
-
-	var grazing := Ship.new()
-	grazing.x = 101000.001
-	grazing.vx = -5.0
-	grazing.vz = -500.0
-	_fly(grazing, 1.0, 0.0, planets, false)
-	_check(grazing.speed > 400.0 and _distance(grazing) > 100999.9,
-			"a shallow graze keeps its speed: %f" % grazing.speed)
-	return true
-
-
 func _test_wind_down_across_nose() -> bool:
 	var ship := Ship.new()
 	ship.vx = 900.0  # across the nose
@@ -234,28 +210,4 @@ func _test_wind_down_across_nose() -> bool:
 	_fly(ship, 0.5, 0.0, empty, false)
 	_check(not ship.drive_active and ship.speed <= 100.0 + 1e-6,
 			"cruise winds down quickly whichever way the nose points: %f" % ship.speed)
-	return true
-
-
-# Assisted, on the floor, pushing the nose into the ground.
-func _test_nose_down_slide() -> bool:
-	var planets := _planet()
-	for degrees: float in [10.0, 30.0, 60.0]:
-		for throttle: float in [0.5, 1.0]:
-			var ship := Ship.new()
-			ship.x = 101000.0
-			var angle := deg_to_rad(degrees)
-			ship.orientation = Quaternion(Vector3.FORWARD, Vector3(-sin(angle), 0, -cos(angle)))
-			var fastest := 0.0
-			for i in 600:
-				ship.step(throttle, 0, 0, 0, _limits, DT, false, planets, [], true)
-				fastest = maxf(fastest, ship.speed)
-			_check(fastest <= throttle * 100.0 + 1e-6 and _distance(ship) > 100999.9,
-					"nose %d degrees down, throttle %f: reached %f" % [int(degrees), throttle, fastest])
-			if degrees < 45.0:
-				_check(ship.speed > throttle * 30.0, "and still slides: %f" % ship.speed)
-			if degrees == 10.0:
-				for i in 600:
-					ship.step(0, 0, 0, 0, _limits, DT, false, planets, [], true)
-				_check(ship.speed < 0.01, "and stops at zero throttle: %f" % ship.speed)
 	return true

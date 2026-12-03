@@ -1,0 +1,114 @@
+# Lands and takes off in the real scene, using key presses.
+# Run: godot --headless --path godot --script res://tests/landing_scene_test.gd
+extends SceneTree
+
+const ErrorCounter := preload("res://tests/error_counter.gd")
+
+var _errors := ErrorCounter.new()
+var _main: Node
+var _frames := 0
+var _stage := 0
+var _since := 0
+var _failures := 0
+
+
+func _initialize() -> void:
+	OS.add_logger(_errors)
+	var scene: PackedScene = load("res://main.tscn")
+	_main = scene.instantiate()
+	root.add_child(_main)
+
+
+func _check(passed: bool, what: String) -> void:
+	print("%s: %s" % ["PASS" if passed else "FAIL", what])
+	if not passed:
+		_failures += 1
+
+
+func _hold(code: Key, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.pressed = pressed
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+func _tap(code: Key) -> void:
+	_hold(code, true)
+	_hold(code, false)
+
+
+func _next() -> void:
+	_stage += 1
+	_since = _frames
+
+
+func _physics_process(_delta: float) -> bool:
+	if _errors.count > 0:
+		printerr("FAIL: engine or script error, see above")
+		quit(1)
+		return true
+	_frames += 1
+	var elapsed := _frames - _since
+	var ship: Node3D = _main.get_node("Ship")
+	var state: RefCounted = ship.get_state()
+	var ground: Node3D = _main.get("_ground")
+	var label: Label = _main.get_node("Hud/Label")
+	match _stage:
+		0:
+			if elapsed < 5:
+				return false
+			var planet: RefCounted = ship.planets[0]
+			state.y = planet.y + planet.radius + ship.ground_clearance + 8.0
+			_main.call("_set_seated", true)
+			_hold(KEY_CTRL, true)
+			_next()
+		1:
+			if state.landed_on == null and elapsed < 600:
+				return false
+			_hold(KEY_CTRL, false)
+			_check(state.landed_on == ship.planets[0], "Ctrl lands the ship")
+			_next()
+		2:
+			if elapsed < 5:
+				return false
+			_check(ground.visible, "the detailed ground is drawn")
+			_check(not (_main.get("_planet_meshes")[0] as Node3D).visible, "instead of the plain sphere")
+			_check(label.text.contains("LANDED"), "the screen says so")
+			_tap(KEY_SPACE)
+			_hold(KEY_UP, true)
+			_next()
+		3:
+			if elapsed < 30:
+				return false
+			_hold(KEY_UP, false)
+			_check(not ship.cruising and _main.get("_throttle") == 0.0 and ship.get_speed() == 0.0,
+					"no cruise or throttle while landed")
+			_tap(KEY_R)
+			_check(not _main.get("_seated"), "can stand up while landed")
+			_hold(KEY_SHIFT, true)  # not seated: must not take off
+			_next()
+		4:
+			if elapsed < 30:
+				return false
+			_hold(KEY_SHIFT, false)
+			_check(state.landed_on != null, "thrusters do nothing on foot")
+			(_main.get("_character") as Node3D).position.z = -2.5  # next to the seat
+			_tap(KEY_R)
+			_hold(KEY_SHIFT, true)
+			_next()
+		5:
+			if elapsed < 120:
+				return false
+			_hold(KEY_SHIFT, false)
+			_check(state.landed_on == null and state.height_above(ship.planets[0], ship.get_limits()) > 10.0,
+					"Shift takes off")
+			state.y += 30000.0
+			_next()
+		6:
+			if elapsed < 5:
+				return false
+			_check(not ground.visible and (_main.get("_planet_meshes")[0] as Node3D).visible,
+					"high up the plain sphere returns")
+			quit(0 if _failures == 0 else 1)
+	return false

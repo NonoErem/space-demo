@@ -31,8 +31,8 @@ func _initialize() -> void:
 	_rotated = _spawn(Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(10, 20, 30)), 0.0)
 	_cruiser = _spawn(Transform3D.IDENTITY, 0.0)
 	_cruiser.cruising = true
-	# A planet whose minimum altitude is where this ship starts, straight ahead.
-	var wall: Array[Planet] = [Planet.new("wall", 0, 0, -11000.0, 10000.0)]
+	# A planet straight ahead whose ground this ship starts on (4 m under it).
+	var wall: Array[Planet] = [Planet.new("wall", 0, 0, -11000.0, 10996.0)]
 	_blocked = _spawn(Transform3D.IDENTITY, 0.0)
 	_blocked.planets = wall
 

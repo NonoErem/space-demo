@@ -45,7 +45,7 @@ yet.
 
 ## Later
 
-Leaving the ship, walking in stations, doors, other things to use on board,
+Leaving the ship (see also `landing.md`), walking in stations, doors, other things to use on board,
 real models.
 
 ## Open questions
