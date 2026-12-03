@@ -128,7 +128,7 @@ func advance(dt: float) -> void:
 	if parent == null:
 		return
 	orbit_angle = fposmod(orbit_angle + orbit_rate * dt, TAU)
-	var offset := _offset(orbit_angle)
+	var offset := orbit_offset(orbit_angle)
 	var velocity := _orbit_velocity(orbit_angle)
 	x = parent.x + offset[0]
 	y = parent.y + offset[1]
@@ -145,8 +145,8 @@ func motion(dt: float) -> PackedFloat64Array:
 		return PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 	var of_parent: PackedFloat64Array = parent.motion(dt)
 	var next := orbit_angle + orbit_rate * dt
-	var from := _offset(orbit_angle)
-	var to := _offset(next)
+	var from := orbit_offset(orbit_angle)
+	var to := orbit_offset(next)
 	var velocity := _orbit_velocity(next)
 	return PackedFloat64Array([
 		of_parent[0] + to[0] - from[0], of_parent[1] + to[1] - from[1], of_parent[2] + to[2] - from[2],
@@ -154,9 +154,14 @@ func motion(dt: float) -> PackedFloat64Array:
 	])
 
 
-# From the parent to this body at an orbit angle. At no tilt the orbit lies in
+# At right angles to the plane of the orbit, going round it anticlockwise.
+func orbit_normal() -> Vector3:
+	return Vector3(0.0, cos(orbit_tilt), sin(orbit_tilt))
+
+
+# From the parent to this body at an orbit angle, as [x, y, z]. At no tilt the orbit lies in
 # the XZ plane, going from +X towards -Z.
-func _offset(angle: float) -> PackedFloat64Array:
+func orbit_offset(angle: float) -> PackedFloat64Array:
 	var along := orbit_distance * cos(angle)
 	var across := orbit_distance * sin(angle)
 	return PackedFloat64Array([along, across * sin(orbit_tilt), -across * cos(orbit_tilt)])

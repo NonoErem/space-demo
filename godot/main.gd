@@ -20,6 +20,7 @@ const Character := preload("res://character.gd")
 const Ground := preload("res://ground.gd")
 const OrbitGuide := preload("res://core/orbit_guide.gd")
 const Haze := preload("res://haze.gdshader")
+const OrbitMap := preload("res://orbit_map.gd")
 
 const THROTTLE_PER_SECOND := 0.5
 const DUST_COUNT := 400
@@ -63,6 +64,8 @@ var _interior := Interior.new()
 var _character := Character.new()
 var _seated := false
 var _outside := false  # the seated player looks from outside the ship
+var _map_open := false
+var _map := OrbitMap.new()
 
 @onready var _ship: ShipNode = $Ship
 @onready var _outside_camera: Camera3D = $Ship/Camera
@@ -91,6 +94,10 @@ func _ready() -> void:
 	add_child(_dock_screen)
 	_dock_screen.undock_requested.connect(_undock)
 	$Hud.add_child(_prompt)
+	_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_map.visible = false
+	$Hud.add_child(_map)
+	$Hud.move_child(_map, 0)  # the readouts stay on top
 	_add_dust()
 	_turn_world()
 	_aim_sunlight()
@@ -142,7 +149,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if not _seated:
 		return
-	if key.physical_keycode == KEY_F:
+	# M and N by the letter on the key, wherever the keyboard has them.
+	if key.keycode == KEY_M:
+		_map_open = not _map_open
+	elif key.keycode == KEY_N and _map_open:
+		_map.wide = not _map.wide
+	elif key.physical_keycode == KEY_F:
 		_dock()
 	elif key.physical_keycode == KEY_SPACE and _ship.get_state().landed_on == null:
 		_ship.cruising = not _ship.cruising
@@ -168,7 +180,14 @@ func _process(delta: float) -> void:
 	_draw_sky()
 	_draw_stations()
 	_draw_dust(delta)
+	_draw_map()
 	_draw_hud()
+
+
+func _draw_map() -> void:
+	_map.visible = _map_open and _seated and _ship.docked_at == null
+	if _map.visible:
+		_map.show_state(_ship.get_state(), _planets, PLANET_COLORS)
 
 
 func _set_seated(seated: bool) -> void:
@@ -421,7 +440,11 @@ func _draw_hud() -> void:
 		_key_name(KEY_A), _key_name(KEY_D), _key_name(KEY_Q), _key_name(KEY_E),
 		_key_name(KEY_S), _key_name(KEY_W), _key_name(KEY_C),
 	]
-	_label.text += "\n%s cockpit or outside view, %s stand up" % [_key_name(KEY_V), _key_name(KEY_R)]
+	_label.text += "\n%s cockpit or outside view, %s stand up, M map" % [_key_name(KEY_V), _key_name(KEY_R)]
+	if _map.visible:
+		# The keys give way to the map's own.
+		_label.text = "%s\nM close the map, N %s" % [_label.text.get_slice("\n", 0),
+				"zoom in" if _map.wide else "whole system"]
 	_label.text += "\n" + _gravity_text()
 	var reference := _ship.get_state().reference_body(_planets)
 	if reference == null:
@@ -438,7 +461,7 @@ func _draw_hud() -> void:
 	var flying := _ship.docked_at == null
 	_label.visible = flying
 	_draw_marker(speed)
-	_marker.visible = _marker.visible and flying and _seated
+	_marker.visible = _marker.visible and flying and _seated and not _map.visible
 	_draw_prompt()
 
 
