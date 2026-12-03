@@ -9,6 +9,9 @@ var y := 0.0
 var z := 0.0
 var radius := 0.0
 var surface_gravity := 0.0  # m/s^2 at the surface
+# Air, which slows unassisted ships. A height of 0 means there is none.
+var atmosphere_height := 0.0  # m above the surface
+var drag := 0.0  # 1/m: air at ground density slows by drag x speed^2
 
 # Moons only. The parent is a planet that does not move.
 var parent: RefCounted
@@ -76,6 +79,22 @@ func acceleration() -> PackedFloat64Array:
 		return PackedFloat64Array([0.0, 0.0, 0.0])
 	var pull := -orbit_rate * orbit_rate
 	return PackedFloat64Array([pull * (x - parent.x), pull * (y - parent.y), pull * (z - parent.z)])
+
+
+# Gives the planet air. terminal_speed (m/s) is the speed at which drag at ground
+# level equals gravity. A ship falling from high up is still slowing down when it
+# arrives, so it lands somewhat faster. Needs gravity.
+func set_atmosphere(height: float, terminal_speed: float) -> void:
+	atmosphere_height = height
+	drag = surface_gravity / (terminal_speed * terminal_speed)
+
+
+# How thick the air is at a point: 1 at the surface, 0 at the top and beyond.
+func air_density(px: float, py: float, pz: float) -> float:
+	if atmosphere_height <= 0.0:
+		return 0.0
+	var thinness := clampf(altitude(px, py, pz) / atmosphere_height, 0.0, 1.0)
+	return (1.0 - thinness) * (1.0 - thinness)
 
 
 # Distance from a point to the surface. Negative inside the planet.

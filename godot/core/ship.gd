@@ -3,7 +3,7 @@
 # Two ways of flying:
 # - Assisted (and in cruise): arcade handling. The ship goes where its nose
 #   points, and the engines cancel gravity and any sideways drift.
-# - Unassisted: Newtonian. Throttle is thrust, and gravity does the rest.
+# - Unassisted: Newtonian. Throttle is thrust, and gravity and air do the rest.
 #
 # Near a moon everything above happens relative to the moon, which carries the
 # ship with it. vx, vy, vz are always the velocity in the world; use
@@ -407,8 +407,22 @@ func _step_newtonian(throttle: float, vertical_input: float, limits: ShipLimits,
 			vx + 0.5 * (ax + after[0] + engine_x) * dt,
 			vy + 0.5 * (ay + after[1] + engine_y) * dt,
 			vz + 0.5 * (az + after[2] + engine_z) * dt)
+	_apply_drag(planets, dt)
 	if floor_planet != null:
 		_touch_ground(floor_planet, limits)
+
+
+# Air slows the ship by drag x density x speed^2. The air moves with its planet,
+# which stands still in the frame being flown in. Assist and cruise hold their
+# speed against it, so only unassisted flight calls this.
+func _apply_drag(planets: Array[Planet], dt: float) -> void:
+	var resistance := 0.0
+	for planet in planets:
+		resistance += planet.drag * planet.air_density(x, y, z)
+	if resistance > 0.0:
+		# This form can slow the ship but never turn it around, however long dt is.
+		var kept := 1.0 / (1.0 + resistance * speed * dt)
+		_set_velocity(vx * kept, vy * kept, vz * kept)
 
 
 # The assisted vertical speed asked for. Descending slows down near the ground.

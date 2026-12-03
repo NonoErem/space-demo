@@ -39,6 +39,10 @@ func _tap(code: Key) -> void:
 	_hold(code, false)
 
 
+func _sky() -> Color:
+	return (_main.get_node("WorldEnvironment") as WorldEnvironment).environment.background_color
+
+
 func _next() -> void:
 	_stage += 1
 	_since = _frames
@@ -59,6 +63,7 @@ func _physics_process(_delta: float) -> bool:
 		0:
 			if elapsed < 5:
 				return false
+			_check(_sky().b < 0.05, "black sky above the air")
 			var planet: RefCounted = ship.planets[0]
 			state.y = planet.y + planet.radius + ship.ground_clearance + 8.0
 			_main.call("_set_seated", true)
@@ -76,6 +81,8 @@ func _physics_process(_delta: float) -> bool:
 			_check(ground.visible, "the detailed ground is drawn")
 			_check(not (_main.get("_planet_meshes")[0] as Node3D).visible, "instead of the plain sphere")
 			_check(label.text.contains("LANDED"), "the screen says so")
+			_check(_sky().b > 0.5, "blue sky on the ground: %s" % _sky())
+			_check(label.text.contains("Air 100%"), "and the screen shows the air")
 			_tap(KEY_SPACE)
 			_hold(KEY_UP, true)
 			_next()

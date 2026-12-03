@@ -6,15 +6,23 @@ extends RefCounted
 const Ship := preload("res://core/ship.gd")
 const Planet := preload("res://core/planet.gd")
 
-# A path that stays this high counts as an orbit.
+# A path that stays this high, and above any air, counts as an orbit.
 const SAFE_ALTITUDE := 1000.0
 # How quickly the advised angle tries to remove vertical speed, in seconds.
 const SETTLE_TIME := 4.0
 const MAX_AIM := PI / 3.0
-# Below this altitude, and still slow, the advice also gains height.
+# Without air: below this altitude, and still slow, the advice also gains height.
 const CLIMB_ALTITUDE := 3000.0
 const CLIMB_TIME := 8.0  # s
 const CLIMB_SPEED := 150.0  # m/s at most
+# With air: until this far above its top, the advice gains height at any speed,
+# faster, and easing off gently enough to level out there.
+const AIR_MARGIN := 3000.0
+const AIR_CLIMB_TIME := 10.0  # s
+const AIR_CLIMB_SPEED := 400.0  # m/s at most
+# With air, a path can still be too low on reaching orbit speed, and a little more
+# speed puts it right. Past this many times that speed, it is not worth going on.
+const AIR_OVERSPEED := 1.25
 
 
 # Angles are in radians, relative to the level surface below the ship:
@@ -24,7 +32,9 @@ const CLIMB_SPEED := 150.0  # m/s at most
 # - aim: the pitch to hold, at full thrust, to build speed without falling.
 # lowest and highest are altitudes in metres on the path with the engine off
 # (highest is INF when escaping, lowest is negative when it meets the ground).
-# in_orbit is true when that whole path stays above SAFE_ALTITUDE.
+# in_orbit is true when that whole path stays above SAFE_ALTITUDE and the air.
+# lowest and highest ignore drag. in_air is true while inside the atmosphere.
+# too_fast means more speed will not help any longer.
 static func read(ship: Ship, planet: Planet, thrust_acceleration: float) -> Dictionary:
 	var rx := ship.x - planet.x
 	var ry := ship.y - planet.y
@@ -74,8 +84,13 @@ static func read(ship: Ship, planet: Planet, thrust_acceleration: float) -> Dict
 	# provides, less a correction towards the wanted vertical speed: none, except
 	# early on when low.
 	var climb := 0.0
-	if horizontal < needed * 0.6:
-		climb = clampf((CLIMB_ALTITUDE - (r - planet.radius)) / CLIMB_TIME, 0.0, CLIMB_SPEED)
+	var height := r - planet.radius
+	var has_air := planet.atmosphere_height > 0.0
+	if has_air:
+		climb = clampf((planet.atmosphere_height + AIR_MARGIN - height) / AIR_CLIMB_TIME,
+				0.0, AIR_CLIMB_SPEED)
+	elif horizontal < needed * 0.6:
+		climb = clampf((CLIMB_ALTITUDE - height) / CLIMB_TIME, 0.0, CLIMB_SPEED)
 	var wanted := mu / (r * r) - horizontal * horizontal / r - (vertical - climb) / SETTLE_TIME
 	var aim := 0.0
 	if thrust_acceleration > 0.0:
@@ -91,5 +106,7 @@ static func read(ship: Ship, planet: Planet, thrust_acceleration: float) -> Dict
 		"needed": needed,
 		"lowest": lowest,
 		"highest": farthest - planet.radius,
-		"in_orbit": lowest >= SAFE_ALTITUDE and farthest < INF,
+		"in_orbit": lowest >= maxf(SAFE_ALTITUDE, planet.atmosphere_height) and farthest < INF,
+		"in_air": height < planet.atmosphere_height,
+		"too_fast": horizontal >= needed * (AIR_OVERSPEED if has_air else 1.0),
 	}

@@ -60,7 +60,7 @@ Cruise still stops 1 km above a planet. Lower than that, it cannot descend. The 
 
 ## Later
 
-Leaving the ship on foot, terrain and hills, atmosphere and re-entry, damage.
+Leaving the ship on foot, terrain and hills, re-entry, damage.
 
 ## Open questions
 

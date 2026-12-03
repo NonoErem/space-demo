@@ -19,6 +19,7 @@ const Interior := preload("res://interior.gd")
 const Character := preload("res://character.gd")
 const Ground := preload("res://ground.gd")
 const OrbitGuide := preload("res://core/orbit_guide.gd")
+const Haze := preload("res://haze.gdshader")
 
 const THROTTLE_PER_SECOND := 0.5
 const DUST_COUNT := 400
@@ -34,11 +35,15 @@ const PITCH_MARGIN := 4.0
 const BANK_MARGIN := 10.0
 const DRIFT_MARGIN := 10.0
 const ORBIT_START_ALTITUDE := 5000.0
+const SKY_COLOR := Color(0.35, 0.58, 0.9)
+const NIGHT_LIGHT := 0.05  # how much of the sky colour is left at night
 const PLANET_COLORS: Array[Color] = [Color(0.2, 0.45, 0.8), Color(0.8, 0.35, 0.2), Color(0.55, 0.55, 0.57)]
 
 var _throttle := 0.0
 var _planets: Array[Planet] = []
 var _planet_meshes: Array[MeshInstance3D] = []
+var _haze_meshes: Dictionary[int, MeshInstance3D] = {}  # by planet index
+var _space_color: Color
 var _stations: Array[Station] = []
 var _station_meshes: Array[Node3D] = []
 var _relations := Relations.new()
@@ -58,6 +63,8 @@ var _outside := false  # the seated player looks from outside the ship
 @onready var _outside_camera: Camera3D = $Ship/Camera
 @onready var _exterior: Node3D = $Ship/Exterior
 @onready var _world: Node3D = $World
+@onready var _sun: DirectionalLight3D = $World/Sun
+@onready var _environment: Environment = $WorldEnvironment.environment.duplicate()
 @onready var _label: Label = $Hud/Label
 @onready var _marker: Label = $Hud/Marker
 @onready var _prompt := Label.new()
@@ -70,6 +77,8 @@ func _ready() -> void:
 	_ship.stations = _stations
 	# The first station is the starting destination.
 	_target = _planets.size() if not _stations.is_empty() else maxi(_planets.size() - 1, 0)
+	$WorldEnvironment.environment = _environment  # a copy: the sky changes it
+	_space_color = _environment.background_color
 	_add_planets()
 	_add_stations()
 	_world.add_child(_ground)
@@ -148,6 +157,7 @@ func _process(delta: float) -> void:
 	_turn_world()
 	_draw_planets()
 	_draw_ground()
+	_draw_sky()
 	_draw_stations()
 	_draw_dust(delta)
 	_draw_hud()
@@ -221,6 +231,16 @@ func _add_planets() -> void:
 		mesh.material_override = material
 		_world.add_child(mesh)
 		_planet_meshes.append(mesh)
+		if _planets[i].atmosphere_height > 0.0:
+			var haze := ShaderMaterial.new()
+			haze.shader = Haze
+			haze.set_shader_parameter("surface",
+					_planets[i].radius / (_planets[i].radius + _planets[i].atmosphere_height))
+			var shell := MeshInstance3D.new()
+			shell.mesh = sphere
+			shell.material_override = haze
+			_world.add_child(shell)
+			_haze_meshes[i] = shell
 
 
 func _draw_planets() -> void:
@@ -232,6 +252,17 @@ func _draw_planets() -> void:
 		var ratio := ViewMath.drawn_distance(distance) / distance
 		_planet_meshes[i].position = offset * ratio
 		_planet_meshes[i].scale = Vector3.ONE * (_planets[i].radius * ratio)
+		if _haze_meshes.has(i):
+			var shell := _haze_meshes[i]
+			var top := _planets[i].radius + _planets[i].atmosphere_height
+			shell.position = _planet_meshes[i].position
+			shell.scale = Vector3.ONE * (top * ratio)
+			# Inside the air, the sky takes over little by little.
+			var strength := clampf((distance - _planets[i].radius) / _planets[i].atmosphere_height, 0.0, 1.0)
+			var haze := shell.material_override as ShaderMaterial
+			haze.set_shader_parameter("strength", strength)
+			haze.set_shader_parameter("sun_direction", _sun.global_basis.z.normalized())
+			shell.visible = strength > 0.0
 
 
 # Close to a planet, a detailed surface replaces its sphere.
@@ -245,6 +276,21 @@ func _draw_ground() -> void:
 		_planet_meshes[i].visible = not (shown and i == index)
 	_dust_instance.visible = planet == null \
 			or state.height_above(planet, _ship.get_limits()) > DUST_MIN_HEIGHT
+
+
+# Inside an atmosphere the sky turns from black to blue on the way down.
+func _draw_sky() -> void:
+	var state := _ship.get_state()
+	var color := _space_color
+	for planet in _planets:
+		var altitude := planet.altitude(state.x, state.y, state.z)
+		if altitude < planet.atmosphere_height:
+			var up := -_offset_to(planet).normalized()
+			# The sun's light travels along its -Z, so +Z points at the sun.
+			var daylight := clampf(up.dot(_sun.basis.z) * 4.0 + 0.5, NIGHT_LIGHT, 1.0)
+			var amount := 1.0 - clampf(altitude / planet.atmosphere_height, 0.0, 1.0)
+			color = color.lerp(SKY_COLOR, amount * daylight)
+	_environment.background_color = color
 
 
 # A ring around a hub: a placeholder shape.
@@ -358,10 +404,15 @@ func _gravity_text() -> String:
 	if data.is_empty():
 		return text
 	var planet: Planet = data["planet"]
-	return "%s   %s gravity %.1f m/s2   Vertical %+d m/s   Horizontal %d m/s   Orbit needs %d m/s" % [
+	text = "%s   %s gravity %.1f m/s2   Vertical %+d m/s   Horizontal %d m/s   Orbit needs %d m/s" % [
 		text, planet.name, data["gravity"], roundi(data["vertical"]), roundi(data["horizontal"]),
 		roundi(data["orbital"]),
 	]
+	var state := _ship.get_state()
+	var density := planet.air_density(state.x, state.y, state.z)
+	if density > 0.0:
+		text += "   Air %d%%" % ceili(density * 100.0)
+	return text
 
 
 # Height over the nearest planet, and what a touchdown needs.
@@ -407,8 +458,8 @@ func _orbit_text() -> String:
 	var highest: float = orbit["highest"]
 	var text := "\nAround %s: nose %+d deg, bank %+d deg   Engine off, path from %s to %s" % [
 		planet.name, roundi(pitch), roundi(bank),
-		"the ground" if lowest <= 0.0 else _distance_text(lowest),
-		"escape" if highest == INF else _distance_text(highest),
+		_path_end(lowest, planet),
+		"escape" if highest == INF else _path_end(highest, planet),
 	]
 	# The drive flies the ship, whatever the assist setting, until it has slowed.
 	if _ship.cruising or state.drive_active:
@@ -422,19 +473,25 @@ func _orbit_text() -> String:
 		return text + "\nIN ORBIT" + cut
 	if highest == INF:
 		var danger := "Too fast: leaving %s" % planet.name
-		if orbit["vertical"] < 0.0 and lowest <= 0.0:
+		if orbit["vertical"] < 0.0 and lowest <= planet.atmosphere_height:
 			danger = "Heading into %s" % planet.name
 		return text + "\n%s. Press %s (assist on) to brake" % [danger, _key_name(KEY_G)]
 	var to_go: float = orbit["needed"] - orbit["horizontal"]
-	if to_go <= 0.0:
+	var start_altitude := maxf(ORBIT_START_ALTITUDE, planet.atmosphere_height + 2000.0)
+	if orbit["too_fast"]:
 		return text + "\nThe path dips too low: press %s, climb above %s and try again" % [
-			_key_name(KEY_G), _distance_text(ORBIT_START_ALTITUDE)]
+			_key_name(KEY_G), _distance_text(start_altitude)]
 	if state.height_above(planet, _ship.get_limits()) < 1.0:
 		return text + "\nOn the ground: lift off first (Shift)"
 
-	text += "\nORBIT GUIDE   %d m/s of sideways speed to go" % ceili(to_go)
-	if planet.altitude(state.x, state.y, state.z) < ORBIT_START_ALTITUDE:
-		text += "\n  Low: safer to start above %s" % _distance_text(ORBIT_START_ALTITUDE)
+	if to_go > 0.0:
+		text += "\nORBIT GUIDE   %d m/s of sideways speed to go" % ceili(to_go)
+	else:
+		text += "\nORBIT GUIDE   keep going until the whole path clears the air"
+	if orbit["in_air"]:
+		text += "\n  In the air: climb out first, above %s" % _distance_text(planet.atmosphere_height)
+	elif planet.altitude(state.x, state.y, state.z) < start_altitude:
+		text += "\n  Low: safer to start above %s" % _distance_text(start_altitude)
 	# Wings first: S, W, A and D turn the ship about its own axes, so their
 	# advice only holds with the wings roughly level.
 	var power := "full, ok"
@@ -461,6 +518,15 @@ func _orbit_text() -> String:
 	text += "\n  Wings: level, ok\n  Nose: hold %+d deg, now %+d: %s\n  Heading: %s\n  Throttle: %s" % [
 		roundi(aim), roundi(pitch), nose, heading, power]
 	return text
+
+
+# One end of a predicted path. Below the top of the air, drag would change it.
+func _path_end(altitude: float, planet: Planet) -> String:
+	if altitude <= 0.0:
+		return "the ground"
+	if altitude < planet.atmosphere_height:
+		return "%s (in the air)" % _distance_text(altitude)
+	return _distance_text(altitude)
 
 
 # Tells the player when they can dock, or why not yet.

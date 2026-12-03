@@ -12,8 +12,8 @@ A moon is a small planet that moves. There is one: Thimble, around Cradle.
 
 Values are in `godot/data/planets.json`. A moon entry has `parent`,
 `orbit_distance` and `orbit_angle` (degrees, from +X towards -Z) instead of
-`position`. A moon is rejected if its influence reaches its parent, or is less
-than twice its radius (too weak to hold a landed ship).
+`position`. A moon is rejected if its influence reaches its parent or the parent's air, or
+is less than twice its radius (too weak to hold a landed ship).
 
 ## Motion
 
