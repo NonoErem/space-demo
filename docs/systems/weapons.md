@@ -1,8 +1,10 @@
 # Weapons
 
+A hand gun and the ship's cannon.
+
 Only the mechanics of a shot: no damage, ammunition, reloading or sound.
 
-## Data
+## Hand gun: data
 
 `godot/data/weapons.json`: the mass of the projectile (kg), its muzzle speed
 relative to the shooter (m/s), its drag area (m^2) and the time between shots (s).
@@ -57,10 +59,46 @@ when shot from inside.
 - Time warp removes the shots in flight; take-off removes everything shot
   outside.
 
+## Ship's cannon
+
+`godot/data/ship_weapons.json`: 1 kg shells at 1,000 m/s along the nose, 5 a
+second. The ship masses 20 t, so each shot changes its speed by 0.05 m/s
+backwards.
+
+### Rules (`core/gunnery.gd`, `core/shell.gd`)
+
+- A shell keeps the ship's velocity, plus the swing of the nose if the ship is
+  turning, plus the muzzle speed.
+- It coasts in the world, not in the ship's frame, under the same gravity as the
+  ship (all bodies, carried along with the one whose influence it is in) and
+  under air as dense as it meets. It can go into orbit.
+- The recoil is applied to the ship at its next step. Assisted engines cancel it
+  at once; with assist off it adds up. Landed, the gear takes it. With the
+  gravity generator off, loose things aboard feel the push.
+- The target is a 100 kg ball of 10 m radius, put 500 m ahead moving as the ship
+  does. Nothing holds it up afterwards: it falls, and is gone if it reaches a
+  surface.
+- A shell stops in the target or the ship (from 1 s after leaving) and shares its
+  momentum. Passing within reach is checked along the whole step, in time warp
+  too.
+- Shells are forgotten on reaching a surface, after 2 hours, or 2,000 km away.
+  At most 10 (2 s of fire): stepping many made time warp stutter.
+- No firing docked, in cruise or in time warp. Shells in flight keep going
+  through time warp, unlike the hand gun's.
+
+### In the game
+
+- From the seat, hold the left mouse button to fire; B puts out a new target.
+- The open ring marks where the nose points.
+- The screen shows the recoil so far, the target, the last shell and its path:
+  the orbit with its lowest and highest points, or when it will come down. The
+  path is worked out without air, and around one body only.
+
 ## Not done
 
 - Only the planet one stands on pulls a shot outside: not its moon, its parent
   or the sun.
-- The ship's cannon.
-- A shot coming back round does not hurt, or even hit, the shooter.
+- A hand gun's shot coming back round does not hit the shooter.
+- Shells pass through stations, and through the player outside.
+- A shell does not turn or push the ship off its centre.
 - The air's drag does not depend on the wind or on how the shot is turned.

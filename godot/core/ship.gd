@@ -24,6 +24,7 @@ const Station := preload("res://core/station.gd")
 # What was wrong with the last contact with the ground.
 enum Fault { NONE, TOO_FAST, SLIDING, TILTED }
 
+const MASS := 20000.0  # kg, for what pushes the ship by momentum
 const GROUND_TOLERANCE := 0.05  # m, this close counts as on the ground
 # Limits on what a step reports as felt aboard: contacts with the ground change
 # speed or turning at once, which would otherwise be enormous for one step.
@@ -57,6 +58,8 @@ var push_x := 0.0
 var push_y := 0.0
 var push_z := 0.0
 var spin_up := Vector3.ZERO  # change of turn rate, rad/s^2, ship axes
+# A change of velocity from outside, such as a cannon's recoil, for the next step.
+var _kick := PackedFloat64Array([0.0, 0.0, 0.0])
 # The acceleration of the frame being flown in: a body's, during its step.
 var _frame_pull := PackedFloat64Array([0.0, 0.0, 0.0])
 # True while velocity is being measured against the turning ground.
@@ -118,6 +121,15 @@ func step(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLi
 	_carry(motion, vx, vy, vz)
 
 
+# Changes the velocity at the start of the next step, so that it is felt aboard.
+# On the ground the gear takes it up; docked, the dock does.
+func kick(dvx: float, dvy: float, dvz: float) -> void:
+	if docked_at == null and is_finite(dvx + dvy + dvz):
+		_kick[0] += dvx
+		_kick[1] += dvy
+		_kick[2] += dvz
+
+
 # _fly(), noting what it did that gravity alone would not have.
 func _fly_and_feel(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLimits,
 		dt: float, cruise: bool, planets: Array[Planet], stations: Array[Station],
@@ -127,6 +139,8 @@ func _fly_and_feel(throttle: float, pitch: float, yaw: float, roll: float, limit
 	var was_y := vy
 	var was_z := vz
 	var before := _felt_gravity(planets)
+	_set_velocity(vx + _kick[0], vy + _kick[1], vz + _kick[2])
+	_kick = PackedFloat64Array([0.0, 0.0, 0.0])
 	_fly(throttle, pitch, yaw, roll, limits, dt, cruise, planets, stations, assist, lift, stop_turning)
 	spin_up = ((Vector3(turn_x, turn_y, turn_z) - turning) / dt).limit_length(MOST_SPIN_UP)
 	if drive_active:
@@ -169,9 +183,14 @@ func _carry(motion: PackedFloat64Array, own_vx: float, own_vy: float, own_vz: fl
 # The orbiting body the ship is flying relative to, or null (the world, where
 # the sun is). Inside a planet's influence a moon's is smaller, and wins.
 func reference_body(planets: Array[Planet]) -> Planet:
+	return reference_at(x, y, z, planets)
+
+
+# The same, for anything at a point.
+static func reference_at(px: float, py: float, pz: float, planets: Array[Planet]) -> Planet:
 	var found: Planet = null
 	for planet in planets:
-		if planet.parent != null and planet.altitude(x, y, z) + planet.radius <= planet.influence \
+		if planet.parent != null and planet.altitude(px, py, pz) + planet.radius <= planet.influence \
 				and (found == null or planet.influence < found.influence):
 			found = planet
 	return found
@@ -773,6 +792,7 @@ func dock(stations: Array[Station]) -> bool:
 		return false
 	docked_at = station
 	_stop_dead()
+	_kick = PackedFloat64Array([0.0, 0.0, 0.0])  # the dock takes it
 	landed_on = null
 	drive_active = false
 	if station.body == null:
@@ -815,6 +835,11 @@ static func _up(q: Quaternion) -> PackedFloat64Array:
 	var up := q * Vector3.UP
 	var length := _length(up.x, up.y, up.z)
 	return PackedFloat64Array([up.x / length, up.y / length, up.z / length])
+
+
+# The pull of all planets at a point, as [x, y, z].
+static func gravity_at(px: float, py: float, pz: float, planets: Array[Planet]) -> PackedFloat64Array:
+	return _gravity_at(px, py, pz, planets)
 
 
 # Inverse square of the distance outside a planet. Inside it, the pull falls

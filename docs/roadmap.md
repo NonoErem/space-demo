@@ -14,7 +14,7 @@
 12. [x] Orbit map and time warp
 13. [x] On the surface: walking outside, then objects
 14. [x] Gravity aboard: switching it off, floating, loose objects in the cabin
-15. [ ] Weapon physics: the player's gun, then the ship's cannon
+15. [x] Weapon physics: the player's gun, then the ship's cannon
 
 Later, not in scope yet: organisation management, politics, planet exploration,
 tactical combat, RPG progression.

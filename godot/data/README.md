@@ -9,3 +9,6 @@ filters, or these files are left out.
 `stations.json`: station names, the body each travels with and its offset in
 metres (or a fixed `position`), and their dialogue file.
 `dialogue/`: one conversation per character; see `core/dialogue.gd`.
+
+`weapons.json` and `ship_weapons.json`: the hand guns and the ship's cannon;
+fields in `docs/systems/weapons.md`.

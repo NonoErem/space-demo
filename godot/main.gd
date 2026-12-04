@@ -30,6 +30,9 @@ const LooseBody := preload("res://loose_body.gd")
 const Hands := preload("res://hands.gd")
 const CabinObjects := preload("res://cabin_objects.gd")
 const Gun := preload("res://gun.gd")
+const CannonView := preload("res://cannon_view.gd")
+const Gunnery := preload("res://core/gunnery.gd")
+const Shell := preload("res://core/shell.gd")
 const STEP_OUT_BEHIND := 9.5  # m behind the ship's centre
 const WARP_MESSAGE_SECONDS := 4.0
 
@@ -82,6 +85,10 @@ var _loose := LooseObjects.new()
 var _aboard: CabinObjects
 var _gun: Gun
 var _crosshair := Label.new()  # while the gun is drawn
+var _cannon_view := CannonView.new()
+var _sight := Label.new()  # where the cannon points, from the seat
+var _trigger := false      # the mouse button went down for the cannon
+var _clicked := false      # and has not been answered yet, however briefly
 var _on_planet: Planet  # the one the player is standing on outside, or null
 var _warp_label := Label.new()
 var _warp_message := ""  # why time is, or stayed, normal
@@ -122,6 +129,12 @@ func _ready() -> void:
 	_crosshair.add_theme_color_override("font_outline_color", Color.BLACK)
 	_crosshair.visible = false
 	$Hud.add_child(_crosshair)
+	_sight.text = "(        )"  # open, so as not to hide a far target
+	_sight.add_theme_constant_override("outline_size", 6)
+	_sight.add_theme_color_override("font_outline_color", Color.BLACK)
+	_sight.visible = false
+	$Hud.add_child(_sight)
+	_world.add_child(_cannon_view)
 	_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_map.visible = false
 	$Hud.add_child(_map)
@@ -163,8 +176,12 @@ func _physics_process(delta: float) -> void:
 	_gun.advance(delta)
 	_loose.follow(_character)
 	_aboard.follow(_character)
+	_trigger = _trigger and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	if _ship.docked_at != null:
 		return
+	if (_trigger or _clicked) and _seated and not _map.visible:
+		_ship.fire_cannon()  # as often as it can
+	_clicked = false
 	if not _seated:
 		_ship.set_controls(_throttle, 0.0, 0.0, 0.0)
 		return
@@ -179,6 +196,15 @@ func _physics_process(delta: float) -> void:
 
 	_ship.set_controls(_throttle, _axis(KEY_W, KEY_S), _axis(KEY_A, KEY_D), _axis(KEY_Q, KEY_E),
 			_axis(KEY_CTRL, KEY_SHIFT), Input.is_physical_key_pressed(KEY_C))
+
+
+# Holding the button fires the cannon, from the seat. Only a press that no
+# button on the screen took counts.
+func _unhandled_input(event: InputEvent) -> void:
+	var click := event as InputEventMouseButton
+	if click != null and click.button_index == MOUSE_BUTTON_LEFT:
+		_trigger = click.pressed and _seated and _ship.docked_at == null and not _map.visible
+		_clicked = _clicked or _trigger
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -240,6 +266,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_map.wide = not _map.wide
 	elif key.physical_keycode == KEY_F:
 		_dock()
+	elif key.physical_keycode == KEY_B:
+		_ship.place_target()
 	elif key.physical_keycode == KEY_SPACE and _ship.get_state().landed_on == null:
 		_ship.cruising = not _ship.cruising
 		if _ship.cruising and _throttle == 0.0:
@@ -263,6 +291,7 @@ func _process(delta: float) -> void:
 	_draw_ground()
 	_draw_sky()
 	_draw_stations()
+	_cannon_view.show_state(_ship.gunnery(), _ship.get_state())
 	_draw_dust(delta)
 	_draw_map()
 	_draw_hud()
@@ -654,13 +683,73 @@ func _draw_hud() -> void:
 	elif not _seated:
 		_label.text = _walking_text(speed)
 	elif not _map.visible:
-		_label.text += "\n" + _generator_text()
+		_label.text += "\n" + _generator_text() + _cannon_text()
 	var flying := _ship.docked_at == null
 	_label.visible = flying
 	_draw_marker(speed)
 	_marker.visible = _marker.visible and flying and _seated and not _map.visible
 	_draw_prompt()
 	_crosshair.visible = _gun.drawn and not _seated and _ship.docked_at == null
+	_draw_sight()
+
+
+# Marks the way the nose points, which is where shells leave.
+func _draw_sight() -> void:
+	var camera := get_viewport().get_camera_3d()
+	var far := Vector3(0.0, 0.0, -10000.0)  # the ship stands still in the scene
+	_sight.visible = _seated and _ship.docked_at == null and not _map.visible \
+			and camera != null and not camera.is_position_behind(far)
+	if _sight.visible:
+		_sight.position = camera.unproject_position(far) - _sight.size / 2.0
+
+
+# The cannon, its target and its latest shell. Starts with a line break.
+func _cannon_text() -> String:
+	var gunnery := _ship.gunnery()
+	if gunnery.weapon == null:
+		return ""
+	var state := _ship.get_state()
+	var recoil := gunnery.weapon.recoil_speed(Ship.MASS)
+	var text := "\nCannon: hold click to fire (%s kg at %d m/s, each shot pushes you back %.2f m/s), %s new target" % [
+		String.num(gunnery.weapon.projectile_mass, 2).trim_suffix(".0"), roundi(gunnery.weapon.muzzle_speed),
+		recoil, _key_name(KEY_B)]
+	if gunnery.fired > 0:
+		text += "\nFired %d: %.2f m/s of recoil in all" % [gunnery.fired, gunnery.fired * recoil]
+	var target := gunnery.target
+	if target != null:
+		var away := Vector3(target.x - state.x, target.y - state.y, target.z - state.z)
+		var moving := Vector3(target.vx - state.vx, target.vy - state.vy, target.vz - state.vz)
+		text += "\nTarget %s away, moving at %.1f m/s from you" % [_distance_text(away.length()), moving.length()]
+	if not gunnery.shells.is_empty():
+		text += "\n" + _shell_text(gunnery.shells[-1])
+	if not gunnery.report.is_empty():
+		text += "\n" + gunnery.report
+	return text
+
+
+func _shell_text(shell: Shell) -> String:
+	var state := _ship.get_state()
+	var away := Vector3(shell.x - state.x, shell.y - state.y, shell.z - state.z).length()
+	var text := "Last shell: %s away after %s" % [_distance_text(away), Gunnery.time_text(shell.age)]
+	var path := Gunnery.path_of(shell, _planets)
+	if path.is_empty():
+		return text
+	var planet: Planet = path["planet"]
+	var lowest: float = path["lowest"] - planet.radius
+	match path["end"]:
+		"orbit":
+			var highest: float = lowest
+			if path.has("apoapsis"):
+				highest = path["apoapsis"]["radius"] - planet.radius
+			text += ", in orbit around %s: %s to %s up, once round in %s" % [planet.name,
+					_distance_text(lowest), _distance_text(highest), Gunnery.time_text(path["period"])]
+			if lowest < planet.atmosphere_height:
+				text += " (dips into the air)"
+		"ground":
+			text += ", falling to %s: about %s to go" % [planet.name, Gunnery.time_text(path["ground"]["time"])]
+		_:
+			text += ", leaving %s" % planet.name
+	return text
 
 
 func _walking_text(speed: float) -> String:

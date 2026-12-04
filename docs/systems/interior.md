@@ -26,11 +26,12 @@ The player walks inside the ship in first person, and flies it from the seat.
 | Key | On foot | Seated |
 |---|---|---|
 | W A S D | Walk | Flight controls (see `flight.md`) |
-| Mouse | Look | Not used |
+| Mouse | Look | Hold the left button: cannon |
 | R | Sit, near the seat | Stand up |
 | F | Go outside, at the back | Dock and undock |
 | E, click | Take, put down, throw | E rolls |
 | Q, 1, 2 | Gun: draw, choose | Q rolls |
+| B | Nothing | Target for the cannon |
 | H | Gravity generator | Gravity generator |
 | V | Nothing | Cockpit or outside view |
 | Esc / click | Free / capture the mouse | Mouse is already free |

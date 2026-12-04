@@ -6,6 +6,7 @@ const Ship := preload("res://core/ship.gd")
 const ShipLimits := preload("res://core/ship_limits.gd")
 const Planet := preload("res://core/planet.gd")
 const Station := preload("res://core/station.gd")
+const Gunnery := preload("res://core/gunnery.gd")
 
 const FACTORS: Array[int] = [1, 10, 100, 1000]
 const MAX_STEP := 0.5  # s of game time, short enough to keep orbits steady
@@ -84,10 +85,11 @@ func slower() -> void:
 
 
 # Moves the ship and planets on by dt seconds of real time. Arguments from dt on
-# are those of Ship.step. lift and stop_turning count as steering.
+# are those of Ship.step. lift and stop_turning count as steering. The shells of
+# gunnery move along.
 func advance(ship: Ship, limits: ShipLimits, dt: float, planets: Array[Planet],
 		stations: Array[Station], throttle: float, pitch: float, yaw: float, roll: float,
-		cruise: bool, assist: bool, lift: float, stop_turning: bool) -> void:
+		cruise: bool, assist: bool, lift: float, stop_turning: bool, gunnery: Gunnery = null) -> void:
 	if not is_finite(dt) or dt <= 0.0:
 		return
 	var steering := is_steering(pitch, yaw, roll, lift, stop_turning)
@@ -100,10 +102,16 @@ func advance(ship: Ship, limits: ShipLimits, dt: float, planets: Array[Planet],
 	var count := 1 if level == 0 else maxi(ceili(total / MAX_STEP), 1)
 	var step := total / count
 	for i in count:
+		if gunnery != null:
+			gunnery.begin(ship)
 		ship.step(throttle, pitch, yaw, roll, limits, step, cruise, planets, stations, assist, lift,
 				stop_turning)
+		if gunnery != null:
+			gunnery.step(step, ship, planets)
 		for planet in planets:
 			planet.advance(step)  # bodies move after the ship, which expects it
+		if gunnery != null:
+			gunnery.settle(ship, planets)
 		if level > 0 and _drop_if_blocked(ship, planets, limits, throttle, steering, cruise, assist):
 			return  # the rest of this frame's time is not wanted
 

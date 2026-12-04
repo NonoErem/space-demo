@@ -17,6 +17,7 @@ const Station := preload("res://core/station.gd")
 const TimeWarp := preload("res://core/time_warp.gd")
 const Surface := preload("res://core/surface.gd")
 const Cabin := preload("res://core/cabin.gd")
+const Gunnery := preload("res://core/gunnery.gd")
 
 # Temporary values, to move to data/ later.
 @export_range(0.0, 1000.0, 0.1, "or_greater") var max_speed := 100.0
@@ -53,6 +54,7 @@ var docked_at: Station:
 var _ship := Ship.new()
 var _warp := TimeWarp.new()
 var _cabin := Cabin.new()
+var _gunnery := Gunnery.new()
 var _throttle := 0.0
 var _pitch := 0.0
 var _yaw := 0.0
@@ -76,7 +78,7 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	var limits := get_limits()
 	_warp.advance(_ship, limits, delta, planets, stations, _throttle, _pitch, _yaw, _roll, cruising,
-			assisted, _lift, _stop_turning)
+			assisted, _lift, _stop_turning, _gunnery)
 
 
 func set_controls(throttle: float, pitch: float, yaw: float, roll: float, lift := 0.0,
@@ -155,6 +157,20 @@ func faster_time() -> bool:
 
 func slower_time() -> void:
 	_warp.slower()
+
+
+# Returns whether a shell left. None does in time warp.
+func fire_cannon() -> bool:
+	return _warp.factor() == 1 and _gunnery.fire(_ship)
+
+
+func place_target() -> void:
+	_gunnery.place_target(_ship)
+
+
+# The cannon's state. Read it, do not change it.
+func gunnery() -> Gunnery:
+	return _gunnery
 
 
 # Switches the artificial gravity aboard on or off.
