@@ -334,7 +334,8 @@ func _test_bad_data() -> bool:
 			', "spin_period": 0, "spin_axis": [0, 1, 0]', ', "spin_period": 10, "spin_axis": [0, 0, 0]',
 			', "spin_period": 10, "spin_axis": [0, 1]', ', "tidally_locked": true',
 			', "tidally_locked": 1', ', "spin_period": -10, "spin_axis": [0, 1, 0]',
-			', "spin_period": 10, "spin_axis": [0, "1", 0]']:
+			', "spin_period": 10, "spin_axis": [0, "1", 0]', ', "corotation": 5', ', "corotation": [5]',
+			', "corotation": ["5", 10]', ', "corotation": [0, 10]', ', "corotation": [10, 10]']:
 		var file := FileAccess.open(path, FileAccess.WRITE)
 		file.store_string("[%s]" % (planet % spin))
 		file.close()
@@ -365,5 +366,23 @@ func _test_bad_data() -> bool:
 		var before := _errors.count
 		_check(PlanetList.load_file(path).size() == case[2], "loads %d of %s" % [case[2], case])
 		_errors.count = before
+	# A body's own heights replace the default ones.
+	var spin_here := ', "spin_period": 3600, "spin_axis": [0, 1, 0], "corotation": [50000, 70000]}'
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string("[%s]" % parent.replace("}", spin_here))
+	file.close()
+	var tall := PlanetList.load_file(path)
+	_check(tall.size() == 1, "its own heights load")
+	if tall.size() == 1:
+		for case: Array in [[40000.0, 1.0], [60000.0, 0.5], [80000.0, 0.0]]:
+			var share: float = tall[0].corotation(0.0, 100000.0 + case[0], 0.0)
+			_check(absf(share - case[1]) < 1e-6, "share %f at %f m" % [share, case[0]])
+	# And count when placing moons: this one is now too low over its parent.
+	file = FileAccess.open(path, FileAccess.WRITE)
+	file.store_string("[%s, %s]" % [parent.replace("}", spin_here.replace("70000", "200000")), low])
+	file.close()
+	var before := _errors.count
+	_check(PlanetList.load_file(path).size() == 1, "a moon inside its parent's heights")
+	_errors.count = before
 	DirAccess.remove_absolute(path)
 	return true

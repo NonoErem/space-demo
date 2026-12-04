@@ -32,7 +32,7 @@ static func _is_beside(offset: Array, body: Planet) -> bool:
 	# The whole docking range must be clear of the turning zone.
 	var lowest := body.radius
 	if body.spin_rate != 0.0:
-		lowest += Planet.COROTATION_NONE + Station.DOCK_RANGE
+		lowest += body.corotation_none + Station.DOCK_RANGE
 	return distance > lowest and (body.parent == null or distance < body.influence)
 
 

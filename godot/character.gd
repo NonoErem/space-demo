@@ -31,6 +31,7 @@ const MAX_PITCH := 1.5
 const NEAR := Interior.NEAR
 
 var camera := Camera3D.new()
+var zoom := 1.0  # how much the view is magnified: looking turns as much slower
 var ship: ShipNode  # the one aboard; null walks under plain cabin gravity
 var _walking_light := false  # generator off, and standing on the floor
 # Outside: the gravity of the planet underfoot. 0 in the ship.
@@ -315,8 +316,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var motion := event as InputEventMouseMotion
 	if motion != null and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		rotation.y = wrapf(rotation.y - motion.relative.x * LOOK_SPEED, -PI, PI)
-		camera.rotation.x = clampf(camera.rotation.x - motion.relative.y * LOOK_SPEED, -MAX_PITCH, MAX_PITCH)
+		var look := LOOK_SPEED / zoom
+		rotation.y = wrapf(rotation.y - motion.relative.x * look, -PI, PI)
+		camera.rotation.x = clampf(camera.rotation.x - motion.relative.y * look, -MAX_PITCH, MAX_PITCH)
 	var key := event as InputEventKey
 	if key != null and key.pressed and key.keycode == KEY_ESCAPE:
 		_capture_mouse(false)

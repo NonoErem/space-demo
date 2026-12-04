@@ -30,9 +30,15 @@ const LooseBody := preload("res://loose_body.gd")
 const Hands := preload("res://hands.gd")
 const CabinObjects := preload("res://cabin_objects.gd")
 const Gun := preload("res://gun.gd")
+const Stars := preload("res://stars.gd")
 const CannonView := preload("res://cannon_view.gd")
 const Gunnery := preload("res://core/gunnery.gd")
 const Shell := preload("res://core/shell.gd")
+# Bodies larger than this get a finer sphere, or its flat faces would sit
+# kilometres below the surface.
+const LARGE_RADIUS := 1000000.0  # m
+const VIEW := 75.0  # degrees from top to bottom, the cameras' usual
+const ZOOM := 10.0  # how much the right button magnifies
 const STEP_OUT_BEHIND := 9.5  # m behind the ship's centre
 const WARP_MESSAGE_SECONDS := 4.0
 
@@ -58,6 +64,10 @@ const NIGHT_LIGHT := 0.05  # how much of the sky colour is left at night
 # In the order of data/planets.json: sun, Cradle, Ember, Thimble.
 const PLANET_COLORS: Array[Color] = [Color(1.0, 0.93, 0.65), Color(0.2, 0.45, 0.8),
 		Color(0.8, 0.35, 0.2), Color(0.55, 0.55, 0.57)]
+
+# The star system to fly in: main_full.tscn has one at full size.
+@export_file("*.json") var planets_file := "res://data/planets.json"
+@export_file("*.json") var stations_file := "res://data/stations.json"
 
 var _throttle := 0.0
 var _planets: Array[Planet] = []
@@ -90,6 +100,7 @@ var _sight := Label.new()  # where the cannon points, from the seat
 var _trigger := false      # the mouse button went down for the cannon
 var _clicked := false      # and has not been answered yet, however briefly
 var _on_planet: Planet  # the one the player is standing on outside, or null
+var _stars := Stars.new()
 var _warp_label := Label.new()
 var _warp_message := ""  # why time is, or stayed, normal
 var _warp_message_left := 0.0
@@ -106,10 +117,10 @@ var _warp_message_left := 0.0
 
 
 func _ready() -> void:
-	_planets = PlanetList.load_file("res://data/planets.json")
+	_planets = PlanetList.load_file(planets_file)
 	_ship.planets = _planets
 	_ship.match_reference()
-	_stations = StationList.load_file("res://data/stations.json", _planets)
+	_stations = StationList.load_file(stations_file, _planets)
 	_ship.stations = _stations
 	# The first station is the starting destination.
 	_target = _planets.size() if not _stations.is_empty() else maxi(_planets.size() - 1, 0)
@@ -118,6 +129,7 @@ func _ready() -> void:
 	_add_planets()
 	_add_stations()
 	_world.add_child(_ground)
+	_world.add_child(_stars)
 	add_child(_dock_screen)
 	_dock_screen.undock_requested.connect(_undock)
 	$Hud.add_child(_prompt)
@@ -290,6 +302,7 @@ func _process(delta: float) -> void:
 	_draw_planets()
 	_draw_ground()
 	_draw_sky()
+	_zoom()
 	_draw_stations()
 	_cannon_view.show_state(_ship.gunnery(), _ship.get_state())
 	_draw_dust(delta)
@@ -476,11 +489,16 @@ func _add_planets() -> void:
 		material.albedo_color = PLANET_COLORS[i % PLANET_COLORS.size()]
 		if _planets[i].parent == null:
 			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED  # the sun glows
+		var own := sphere
+		if _planets[i].radius > LARGE_RADIUS:
+			own = sphere.duplicate()
+			own.radial_segments = 512
+			own.rings = 256
 		var mesh := MeshInstance3D.new()
-		mesh.mesh = sphere
+		mesh.mesh = own
 		if _planets[i].parent != null:
 			# Patches, so that its spin can be seen.
-			mesh.mesh = _patched(sphere, PLANET_COLORS[i % PLANET_COLORS.size()])
+			mesh.mesh = _patched(own, PLANET_COLORS[i % PLANET_COLORS.size()])
 			material.vertex_color_use_as_albedo = true
 			material.vertex_color_is_srgb = true  # the same shade as a plain colour
 			material.albedo_color = Color.WHITE
@@ -493,7 +511,7 @@ func _add_planets() -> void:
 			haze.set_shader_parameter("surface",
 					_planets[i].radius / (_planets[i].radius + _planets[i].atmosphere_height))
 			var shell := MeshInstance3D.new()
-			shell.mesh = sphere
+			shell.mesh = own
 			shell.material_override = haze
 			_world.add_child(shell)
 			_haze_meshes[i] = shell
@@ -564,6 +582,12 @@ func _draw_ground() -> void:
 			color, state.x, state.y, state.z)
 	for i in _planet_meshes.size():
 		_planet_meshes[i].visible = not (shown and i == index)
+	# The ground is at its true distance, so its air must be too, or the glow
+	# would be painted over it.
+	if shown and _haze_meshes.has(index):
+		var shell := _haze_meshes[index]
+		shell.position = _offset_to(planet)
+		shell.scale = Vector3.ONE * (planet.radius + planet.atmosphere_height)
 	_dust_instance.visible = planet == null \
 			or state.height_above(planet, _ship.get_limits()) > DUST_MIN_HEIGHT
 
@@ -572,6 +596,7 @@ func _draw_ground() -> void:
 func _draw_sky() -> void:
 	var state := _ship.get_state()
 	var color := _space_color
+	var stars := 1.0
 	for planet in _planets:
 		var altitude := planet.altitude(state.x, state.y, state.z)
 		if altitude < planet.atmosphere_height:
@@ -580,7 +605,19 @@ func _draw_sky() -> void:
 			var daylight := clampf(up.dot(_sun.basis.z) * 4.0 + 0.5, NIGHT_LIGHT, 1.0)
 			var amount := 1.0 - clampf(altitude / planet.atmosphere_height, 0.0, 1.0)
 			color = color.lerp(SKY_COLOR, amount * daylight)
+			stars *= 1.0 - clampf(amount * daylight * 2.0, 0.0, 1.0)  # gone well before noon blue
 	_environment.background_color = color
+	_stars.set_strength(stars)
+
+
+# Holding the right button looks through a glass, from wherever one looks.
+func _zoom() -> void:
+	var zoom := ZOOM if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and _ship.docked_at == null \
+			and not _map.visible else 1.0
+	var view := 2.0 * rad_to_deg(atan(tan(deg_to_rad(VIEW / 2.0)) / zoom))
+	for camera: Camera3D in [_outside_camera, _interior.seat_camera, _character.camera]:
+		camera.fov = view
+	_character.zoom = zoom
 
 
 # A ring around a hub: a placeholder shape.
@@ -661,7 +698,7 @@ func _draw_hud() -> void:
 		_key_name(KEY_A), _key_name(KEY_D), _key_name(KEY_Q), _key_name(KEY_E),
 		_key_name(KEY_S), _key_name(KEY_W), _key_name(KEY_C),
 	]
-	_label.text += "\n%s cockpit or outside view, %s stand up, M map, time %s slower %s faster" % [
+	_label.text += "\n%s cockpit or outside view, %s stand up, M map, time %s slower %s faster, hold right button to zoom" % [
 		_key_name(KEY_V), _key_name(KEY_R), _key_sign(KEY_COMMA), _key_sign(KEY_PERIOD)]
 	if _map.visible:
 		# The keys give way to the map's own.
@@ -761,7 +798,7 @@ func _walking_text(speed: float) -> String:
 	elif _character.is_floating():
 		moves = "Push off with %s %s %s %s, Space up, Ctrl down; %s holds on" % [_key_name(KEY_W),
 				_key_name(KEY_A), _key_name(KEY_S), _key_name(KEY_D), _key_name(KEY_C)]
-	var text := "%s, mouse look, Esc free the mouse\nShip speed %s/s   Throttle %d%%   Cruise %s   Assist %s%s" % [
+	var text := "%s, mouse look, right button zoom, Esc free the mouse\nShip speed %s/s   Throttle %d%%   Cruise %s   Assist %s%s" % [
 		moves, _distance_text(speed), roundi(_throttle * 100.0), "ON" if _ship.cruising else "off",
 		"ON" if _ship.assisted else "OFF", where,
 	]
@@ -798,7 +835,7 @@ func _generator_text() -> String:
 func _surface_text() -> String:
 	var air := "air" if _on_planet.atmosphere_height > 0.0 else "no air"
 	var text := "Outside on %s: gravity %.1f m/s2, %s" % [_on_planet.name, _on_planet.surface_gravity, air]
-	text += "\n%s %s %s %s walk, Space jump, mouse look, Esc free the mouse" % [
+	text += "\n%s %s %s %s walk, Space jump, mouse look, right button zoom, Esc free the mouse" % [
 		_key_name(KEY_W), _key_name(KEY_A), _key_name(KEY_S), _key_name(KEY_D)]
 	text += "
 %s take or put down, click to throw. Things to try are on the rack, to the right of where you came out" % _key_name(KEY_E)

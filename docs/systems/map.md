@@ -19,8 +19,8 @@ The path with the engine off, around the body the ship flies about
 - There is none while landed or docked, or when moving straight towards or away
   from the centre.
 - Around a spinning body, it is the real path, spin ignored, as in the orbit
-  readouts. Below 40 km with assist on, the engines hold the ship to the turning
-  ground, so the path is only what would happen without them.
+  readouts. Low down (below 40 km; 200 km on full-size Cradle) with assist on, the
+  engines hold the ship to the turning ground, so the path is only what would happen without them.
 
 ## The two views
 

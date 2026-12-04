@@ -6,6 +6,7 @@ extends RefCounted
 
 # Ships near a spinning body are held to its ground by their flight computer:
 # fully up to the first height above the surface, not at all from the second.
+# These are the usual heights; a body may have its own.
 const COROTATION_FULL := 20000.0  # m
 const COROTATION_NONE := 40000.0  # m
 
@@ -22,6 +23,8 @@ var drag := 0.0  # 1/m: air at ground density slows by drag x speed^2
 # Spin: rate is 0 without it. The axis has unit length.
 var spin_rate := 0.0   # rad/s, right-handed about the axis
 var spin_angle := 0.0  # rad, turned since the start
+var corotation_full := COROTATION_FULL  # m above the surface, see above
+var corotation_none := COROTATION_NONE
 var axis_x := 0.0
 var axis_y := 1.0
 var axis_z := 0.0
@@ -116,7 +119,7 @@ func turned(a: float, b: float, c: float, angle: float) -> PackedFloat64Array:
 func corotation(px: float, py: float, pz: float) -> float:
 	if spin_rate == 0.0:
 		return 0.0
-	return clampf((COROTATION_NONE - altitude(px, py, pz)) / (COROTATION_NONE - COROTATION_FULL), 0.0, 1.0)
+	return clampf((corotation_none - altitude(px, py, pz)) / (corotation_none - corotation_full), 0.0, 1.0)
 
 
 # Spins, and moves along the orbit, by dt seconds. Advance a parent before the

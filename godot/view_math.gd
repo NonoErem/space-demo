@@ -2,7 +2,9 @@
 extends RefCounted
 
 # Objects nearer than this are drawn at their real distance.
-const NEAR_LIMIT := 200000.0
+# Low enough that a sun and planets at their real distances stay within the
+# cameras' reach.
+const NEAR_LIMIT := 100000.0
 
 
 # Where to draw something that is really `distance` metres away. Far objects

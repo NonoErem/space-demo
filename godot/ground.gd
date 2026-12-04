@@ -9,7 +9,12 @@ extends Node3D
 
 const Planet := preload("res://core/planet.gd")
 
-const SHOW_BELOW := 20000.0  # m of altitude; higher up the plain sphere is fine
+# Below this altitude, or this part of the radius if more, the plain sphere's
+# flat faces would show. Higher up it is fine. It must stay low: the ground is
+# drawn at its true distance while far things are drawn closer (view_math.gd), so
+# its horizon has to be nearer than anything it should hide.
+const SHOW_BELOW := 20000.0  # m
+const SHOW_BELOW_OF_RADIUS := 0.01
 const RINGS := 64
 const SEGMENTS := 128
 const FIRST_RING := 2.0      # m
@@ -53,7 +58,7 @@ func _init() -> void:
 # Call every frame with the planet below (or null) and the ship's position.
 # Returns whether this mesh now stands in for the planet's sphere.
 func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
-	if planet == null or planet.altitude(x, y, z) > SHOW_BELOW:
+	if planet == null or planet.altitude(x, y, z) > maxf(SHOW_BELOW, planet.radius * SHOW_BELOW_OF_RADIUS):
 		visible = false
 		return false
 	var own := planet.turned(x - planet.x, y - planet.y, z - planet.z, -planet.spin_angle)

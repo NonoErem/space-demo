@@ -13,6 +13,30 @@ Values are in `godot/data/planets.json`. The planets' orbits are tilted by 40
 degrees, so that the sun is well up in the sky where the game starts. Ember
 starts about 29,000 km from Cradle; the distance changes as both move.
 
+## The full-size system
+
+`godot/main_full.tscn` flies in a second system with the real sizes and
+distances of the Sun, Earth (Cradle), Mars (Ember) and the Moon (Thimble), from
+`data/planets_full.json` and `data/stations_full.json`. The rest of this file
+describes the small system unless it says otherwise.
+
+| | Radius | Gravity | Orbit | Turns in |
+|---|---|---|---|---|
+| Sun | 696,000 km | 274 m/s^2 | | |
+| Cradle | 6,371 km | 9.8 | 149.6 million km, a year | 24 h |
+| Ember | 3,390 km | 3.7 | 227.9 million km | 24 h 40 min |
+| Thimble | 1,737 km | 1.6 | 384,400 km | one orbit |
+
+- Cradle has 100 km of air; ships follow its spin fully below 150 km and not at
+  all above 200 km.
+- The game starts 115 km up.
+- Cruise reaches 500,000 km/s, faster than light. From the start: Thimble about
+  1 minute, Ember about 6.
+- Low orbit needs 7.8 km/s: about 5 minutes of full thrust from above the air.
+- Not retuned for this size: the cannon (its shells cannot orbit Cradle and are
+  forgotten 2,000 km away), the orbit guide, assisted climbing (17 minutes to
+  leave the air nose up) and terrain.
+
 ## Motion
 
 A body with a parent follows a fixed circle at the speed the parent's gravity
@@ -31,7 +55,8 @@ pointing east, so there are about 30 minutes each of day and night.
 
 - The ground and the air turn with the body. A landed ship rides along.
 - **Assist and cruise follow the turning ground** low down: fully below 20 km,
-  fading to not at all at 40 km. The speed on screen, hovering, top speed and
+  fading to not at all at 40 km. A body may set its own two heights with
+  `corotation` in the data. The speed on screen, hovering, top speed and
   touchdown limits are all relative to it, and the ship turns with it.
 - **Unassisted physics does not change.** The ship keeps its real momentum; the
   air and ground move around it. Switching assist off while hovering keeps the
@@ -69,6 +94,12 @@ is for now.
 
 An orbit reaching beyond the influence is shown as an escape.
 
+## The stars
+
+4,000 points in fixed directions (`godot/stars.gd`): scenery, not places one can
+go. They turn as the ship turns, hide behind bodies, and fade out in a daytime
+sky.
+
 ## The sun
 
 Its light comes from where it is, as seen from the ship, so a distant planet's
@@ -79,17 +110,19 @@ still works on its surface) gets away.
 ## Rules for data
 
 A spinning body has `spin_period` (s) and `spin_axis`, or if it orbits,
-`tidally_locked`. An orbiting body has `parent` (listed earlier, with gravity), `orbit_distance`,
+`tidally_locked`, and may set `corotation: [full, none]` in metres (see Spin).
+An orbiting body has `parent` (listed earlier, with gravity), `orbit_distance`,
 `orbit_angle` and optionally `orbit_tilt` (degrees), and may have air. It is
 rejected if its influence reaches its parent (or the parent's air, or within
-40 km of a spinning parent), reaches beyond the parent's influence, is too small
+the height where ships stop following a spinning parent), reaches beyond the parent's influence, is too small
 to carry a ship near it (less than twice its radius, or inside its own air, or,
-if it spins, less than 40 km above its surface), or overlaps that of another
+if it spins, less than the height where ships stop following it), or overlaps that of another
 body with the same parent.
 
 A station gives `body` and `offset`, and travels with that body. The offset must
 be outside the body and inside its influence. A station does not turn with a
-spinning body, so it must be more than 40.5 km above one.
+spinning body, so it must be 500 m above the height where ships stop following
+it (40.5 km by default).
 
 ## In code
 

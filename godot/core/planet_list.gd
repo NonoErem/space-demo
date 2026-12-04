@@ -13,7 +13,8 @@ const Planet := preload("res://core/planet.gd")
 # To spin, a body has "spin_period" (seconds) and "spin_axis" ([x, y, z]), or if
 # it orbits, "tidally_locked": true. Either kind may have air:
 # "atmosphere_height" (m) and "terminal_speed" (m/s, see Planet.set_atmosphere),
-# together.
+# together. "corotation": [full, none], in metres, replaces the default heights
+# of a body that spins (see Planet); without spin it changes nothing.
 static func load_file(path: String) -> Array[Planet]:
 	var planets: Array[Planet] = []
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -24,9 +25,12 @@ static func load_file(path: String) -> Array[Planet]:
 		var parent := _parent_of(entry, planets)
 		if entry is Dictionary and not _has_valid_spin(entry):
 			push_error("%s: invalid spin in %s" % [path, entry])
+		elif entry is Dictionary and not _has_valid_corotation(entry):
+			push_error("%s: invalid corotation in %s" % [path, entry])
 		elif parent != null and _is_valid_orbit(entry, parent):
 			var body := Planet.new(entry["name"], 0.0, 0.0, 0.0, entry["radius"], entry.get("gravity", 0.0))
 			_give_air(body, entry)
+			_give_corotation(body, entry)
 			body.orbit(parent, entry["orbit_distance"], deg_to_rad(entry["orbit_angle"]),
 					deg_to_rad(entry.get("orbit_tilt", 0.0)))
 			if entry.get("tidally_locked", false):
@@ -47,6 +51,7 @@ static func load_file(path: String) -> Array[Planet]:
 			var planet := Planet.new(entry["name"], position[0], position[1], position[2], entry["radius"],
 					entry.get("gravity", 0.0))
 			_give_air(planet, entry)
+			_give_corotation(planet, entry)
 			_give_spin(planet, entry)
 			planets.append(planet)
 		else:
@@ -63,6 +68,21 @@ static func _give_spin(planet: Planet, entry: Dictionary) -> void:
 	if entry.has("spin_period"):
 		var axis: Array = entry["spin_axis"]
 		planet.set_spin(entry["spin_period"], axis[0], axis[1], axis[2])
+
+
+static func _give_corotation(planet: Planet, entry: Dictionary) -> void:
+	if entry.has("corotation"):
+		planet.corotation_full = entry["corotation"][0]
+		planet.corotation_none = entry["corotation"][1]
+
+
+static func _has_valid_corotation(entry: Dictionary) -> bool:
+	if not entry.has("corotation"):
+		return true
+	var heights: Variant = entry["corotation"]
+	if not heights is Array or heights.size() != 2 or not heights[0] is float or not heights[1] is float:
+		return false
+	return heights[0] > 0.0 and heights[1] > heights[0] and is_finite(heights[1])
 
 
 static func _has_valid_spin(entry: Dictionary) -> bool:
@@ -87,14 +107,14 @@ static func _has_valid_spin(entry: Dictionary) -> bool:
 static func _orbit_problem(body: Planet, parent: Planet) -> String:
 	if body.orbit_distance - body.influence <= parent.radius + parent.atmosphere_height:
 		return "has an influence reaching its parent or the parent's air"
-	if parent.spin_rate != 0.0 			and body.orbit_distance - body.influence <= parent.radius + Planet.COROTATION_NONE:
+	if parent.spin_rate != 0.0 			and body.orbit_distance - body.influence <= parent.radius + parent.corotation_none:
 		return "has an influence reaching where ships follow its parent's spin"
 	if parent.influence > 0.0 and body.orbit_distance + body.influence >= parent.influence:
 		return "has an influence reaching beyond its parent's"
 	# A landed or flying ship near it must be well inside, or it is left behind.
 	if body.influence < maxf(2.0 * body.radius, body.radius + body.atmosphere_height):
 		return "has too little gravity to carry ships near it"
-	if body.spin_rate != 0.0 and body.influence < body.radius + Planet.COROTATION_NONE:
+	if body.spin_rate != 0.0 and body.influence < body.radius + body.corotation_none:
 		return "has too little gravity for ships to follow its spin"
 	return ""
 

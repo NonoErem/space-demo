@@ -18,6 +18,9 @@ The player walks inside the ship in first person, and flies it from the seat.
 - Time warp works seated or standing (`time_warp.md`).
 - Seated, M shows the orbit map (`map.md`).
 - On foot, Q draws a gun (`weapons.md`).
+- Holding the right mouse button magnifies the view 10 times, anywhere but
+  docked or on the map; looking turns as much slower. Far things are their real
+  size, so a moon as ours is only half a degree wide without it.
 - Seated, V switches between the cockpit window and the outside view. The choice
   is remembered.
 
@@ -27,6 +30,7 @@ The player walks inside the ship in first person, and flies it from the seat.
 |---|---|---|
 | W A S D | Walk | Flight controls (see `flight.md`) |
 | Mouse | Look | Hold the left button: cannon |
+| Right button, held | Zoom 10 times | Zoom 10 times |
 | R | Sit, near the seat | Stand up |
 | F | Go outside, at the back | Dock and undock |
 | E, click | Take, put down, throw | E rolls |

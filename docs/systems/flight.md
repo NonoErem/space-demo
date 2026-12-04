@@ -122,7 +122,7 @@ Switching assist sets the throttle to zero and leaves cruise. Ship limits can be
 tuned in the inspector on the `Ship` node.
 
 Large distances use a floating origin: the ship stays at the centre of the
-scene, never turning, and the world is drawn and turned around it. Planets beyond 200 km are drawn closer
+scene, never turning, and the world is drawn and turned around it. Planets beyond 100 km are drawn closer
 and proportionally smaller (`godot/view_math.gd`).
 
 The `Ship` transform is read once at start, then reset. Move the ship only
