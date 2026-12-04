@@ -54,11 +54,19 @@ func _process(_delta: float) -> bool:
 			state.vx = cradle.vx
 			state.vy = cradle.vy
 			state.vz = cradle.vz - sqrt(9.8 * cradle.radius * cradle.radius / (cradle.radius + 30000.0))
+			state.turn_y = 0.5
+			_press(KEY_PERIOD)
+			_check(warp.factor() == 1 and "No time warp: stop turning" in _main.get("_warp_message"),
+					_main.get("_warp_message"))
+			state.turn_y = 0.0
 			_press(KEY_PERIOD)
 		10:
-			_check(warp.factor() == 1 and "switch assist off" in label.text, "refused: " + label.text)
-			_press(KEY_G)
+			# x10 is allowed with assist on, anything faster is not.
+			_check(warp.factor() == 10 and "TIME x10" in label.text, "x10 with assist: " + label.text)
 			_press(KEY_PERIOD)
+			_check(warp.factor() == 10 and "No faster time: switch assist off" in _main.get("_warp_message"),
+					_main.get("_warp_message"))
+			_press(KEY_G)
 			_press(KEY_PERIOD)
 			_angle = cradle.spin_angle
 			_ticks = Engine.get_physics_frames()
@@ -79,6 +87,13 @@ func _process(_delta: float) -> bool:
 		70:
 			_check(warp.factor() == 10 and "TIME x10" in label.text, "also on foot")
 			_main.call("_set_seated", true)
+			var click := InputEventMouseButton.new()
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.pressed = true
+			_main.call("_unhandled_input", click)
+			_check("No firing" in _main.get("_warp_message"), _main.get("_warp_message"))
+			click.pressed = false
+			_main.call("_unhandled_input", click)
 			Input.parse_input_event(_held(KEY_E, true))
 		80:
 			_check(warp.factor() == 1 and "Time back to normal" in label.text, "steering ends it: " + label.text)

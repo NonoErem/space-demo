@@ -217,6 +217,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if click != null and click.button_index == MOUSE_BUTTON_LEFT:
 		_trigger = click.pressed and _seated and _ship.docked_at == null and not _map.visible
 		_clicked = _clicked or _trigger
+		if _trigger and _ship.time_warp().factor() > 1:
+			_say_no_firing()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -315,8 +317,14 @@ func _faster_time() -> void:
 	if _ship.faster_time():
 		_warp_message_left = 0.0
 	else:
-		_warp_message = "No time warp: " + _warp_block_text()
+		var what := "No faster time: " if _ship.time_warp().factor() > 1 else "No time warp: "
+		_warp_message = what + _warp_block_text()
 		_warp_message_left = WARP_MESSAGE_SECONDS
+
+
+func _say_no_firing() -> void:
+	_warp_message = "No firing in faster time"
+	_warp_message_left = WARP_MESSAGE_SECONDS
 
 
 func _warp_block_text() -> String:
@@ -399,7 +407,8 @@ func _gun_key(code: Key, hands: Hands) -> bool:
 func _throw() -> void:
 	if _gun.drawn and not _seated and _ship.docked_at == null:
 		if _ship.time_warp().factor() > 1:
-			return  # the shot could not be followed
+			_say_no_firing()  # the shot could not be followed
+			return
 		var recoil: Variant = _gun.fire(_character, _ship, _on_planet)
 		if recoil != null:
 			_character.kick(recoil)
@@ -675,7 +684,8 @@ func _add_dust() -> void:
 func _draw_dust(delta: float) -> void:
 	var state := _ship.get_state()
 	var v := state.relative_velocity(_planets)
-	var velocity := Vector3(v[0], v[1], v[2]).limit_length(DUST_MAX_SPEED)
+	# In time warp the ship covers that much more ground each second.
+	var velocity := (Vector3(v[0], v[1], v[2]) * _ship.time_warp().factor()).limit_length(DUST_MAX_SPEED)
 	_dust_offset = _wrapped(_dust_offset - velocity * delta)
 	for i in DUST_COUNT:
 		var point := _wrapped(_dust_points[i] + _dust_offset)

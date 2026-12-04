@@ -25,9 +25,11 @@ func _initialize() -> void:
 	_limits.ground_clearance = 4.0
 	_limits.lift_speed = 20.0
 	_limits.lift_acceleration = 15.0
+	_limits.descent_rate = 0.25
 	for test: Callable in [_test_blocks, _test_speeds, _test_orbit, _test_controls_drop,
 			_test_approach_drops, _test_braking_room, _test_moving_planet, _test_landed, _test_docked,
-			_test_bad_time]:
+			_test_bad_time, _test_powered, _test_powered_flight,
+			_test_powered_air]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.count > 0 or _errors.script_count > 0:
@@ -65,7 +67,7 @@ func _warping(ship: Ship, planets: Array[Planet], level: int) -> TimeWarp:
 	return warp
 
 
-# Frames of coasting, controls as given.
+# Frames with the controls as given.
 func _run(warp: TimeWarp, ship: Ship, planets: Array[Planet], frames: int, throttle := 0.0,
 		pitch := 0.0, assist := false, lift := 0.0) -> void:
 	for i in frames:
@@ -150,6 +152,14 @@ func _test_controls_drop() -> bool:
 		var warp := _warping(ship, planets, 3)
 		warp.advance(ship, _limits, DT, planets, _docks, 0, 0, case[0], case[1], case[3], false, 0, case[2])
 		_check(warp.factor() == 1, "dropped: %s" % [case])
+	# Vertical thrust ends the fast speeds of a flying ship, and keeps to x10.
+	var flying := _ship(30000.0)
+	var fast := _warping(flying, _planets(), 2)
+	_run(fast, flying, _planets(), 1, 0.0, 0.0, false, 1.0)
+	_check(fast.factor() == 1 and fast.block == TimeWarp.Block.CONTROLS, "lift ends x100")
+	var ten := _warping(flying, _planets(), 1)
+	_check(not ten.faster(flying, _planets(), _limits, 0.0, false, false, false, 1.0) and ten.factor() == 10,
+			"lift stops at x10")
 	var slowing := _ship(30000.0)
 	slowing.drive_active = true
 	_check(TimeWarp.new().check(slowing, _planets(), _limits, 0.0, false, false, false)
@@ -238,7 +248,7 @@ func _test_landed() -> bool:
 	_check(absf(now[0] - spot[0]) + absf(now[1] - spot[1]) + absf(now[2] - spot[2]) < 1.0,
 			"on the same spot after hours: %s then %s" % [spot, now])
 	_run(warp, ship, planets, 1, 0.0, 0.0, true, 1.0)
-	_check(warp.factor() == 1, "taking off ends it")
+	_check(warp.factor() == 1, "vertical thrust ends the fast speeds")
 	return true
 
 
@@ -283,4 +293,90 @@ func _test_bad_time() -> bool:
 	for dt: float in [0.0, -1.0, NAN, INF]:
 		warp.advance(ship, _limits, dt, planets, _docks, 0, 0, 0, 0, false, false, 0, false)
 	_check(ship.x == before and planets[0].spin_angle == 0.0, "nothing moves")
+	return true
+
+
+# At x10 the engines, assist, cruise and low altitude are all fine; steering,
+# turning and going outside are not.
+func _test_powered() -> bool:
+	var planets := _planets()
+	var ship := _ship(100.0)
+	planets[0].set_atmosphere(12000.0, 130.0)
+	var warp := TimeWarp.new()
+	_check(warp.faster(ship, planets, _limits, 1.0, false, true, true, 1.0) and warp.factor() == 10,
+			"all engines, low in the air: %d" % warp.block)
+	_check(not warp.faster(ship, planets, _limits, 1.0, false, false, true) and warp.block == TimeWarp.Block.ASSIST
+			and warp.factor() == 10, "no faster: %d" % warp.block)
+	_check(warp.check(ship, planets, _limits, 0.0, true, false, true, 0.0, 1) == TimeWarp.Block.CONTROLS, "steering")
+	ship.turn_y = 0.1
+	_check(warp.check(ship, planets, _limits, 0.0, false, false, false, 0.0, 1) == TimeWarp.Block.TURNING, "turning")
+	ship.turn_y = 0.0
+	ship.crew_outside = true
+	_check(warp.check(ship, planets, _limits, 0.0, false, false, true, 0.0, 1) == TimeWarp.Block.OUTSIDE, "outside")
+	ship.crew_outside = false
+	_run(warp, ship, planets, 1, 0.0, 1.0, true)
+	_check(warp.factor() == 1 and warp.take_dropped(), "steering ends it")
+	# From a fast speed that is no longer allowed, all the way to normal.
+	ship = _ship(30000.0)
+	warp = _warping(ship, planets, 2)
+	_run(warp, ship, planets, 1, 1.0)
+	_check(warp.factor() == 1, "throttle at x100")
+	return true
+
+
+# Ten frames' worth of normal flight in one: taking off, climbing and landing go
+# exactly as they would at normal speed.
+func _test_powered_flight() -> bool:
+	var ships: Array[Ship] = []
+	var sizes: Array[Array] = []
+	for times: int in [1, 10]:
+		var planets := PlanetList.load_file("res://data/planets.json")
+		var moon := planets[3]
+		var ship := Ship.new()
+		ship.x = moon.x
+		ship.y = moon.y
+		ship.z = moon.z + moon.radius + 4.0
+		ship.orientation = Quaternion(Vector3.RIGHT, PI / 2.0)
+		ship.match_reference(planets)
+		var warp := TimeWarp.new()
+		_run(warp, ship, planets, 5, 0.0, 0.0, true)
+		if times == 10:
+			_check(warp.faster(ship, planets, _limits, 0.0, false, false, true, 1.0), "taking off at x10")
+		var highest := 0.0
+		for phase: Array in [[600, 1.0], [6000, -1.0]]:  # frames of normal time, lift
+			for i in phase[0] / times:
+				_run(warp, ship, planets, 1, 0.0, 0.0, true, phase[1])
+				highest = maxf(highest, moon.altitude(ship.x, ship.y, ship.z))
+		_check(warp.factor() == times and ship.landed_on == moon and ship.landing_fault == Ship.Fault.NONE,
+				"x%d: landed again, factor %d, %f up, fault %d" % [times, warp.factor(),
+						moon.altitude(ship.x, ship.y, ship.z), ship.landing_fault])
+		_check(highest > 150.0, "after climbing to %f" % highest)
+		ships.append(ship)
+		sizes.append([highest, moon.spin_angle])
+	var apart := Vector3(ships[0].x - ships[1].x, ships[0].y - ships[1].y, ships[0].z - ships[1].z).length()
+	_check(apart < 0.01 and absf(sizes[0][1] - sizes[1][1]) < 1e-9, "the same flight: %f m apart" % apart)
+	return true
+
+
+# Cruise, and unassisted flight through air, are the same too.
+func _test_powered_air() -> bool:
+	_limits.cruise_speed = 5000.0
+	_limits.cruise_acceleration = 500.0
+	_limits.min_altitude = 1000.0
+	_limits.approach_rate = 0.5
+	for case: Array in [[false, true], [true, false]]:  # cruise, assist
+		var ends: Array[Ship] = []
+		for times: int in [1, 10]:
+			var planets := _planets()
+			planets[0].set_atmosphere(12000.0, 130.0)
+			var ship := _ship(3000.0)
+			ship.vx = 0.0
+			var warp := TimeWarp.new()
+			warp.level = 0 if times == 1 else 1
+			for i in 600 / times:
+				warp.advance(ship, _limits, DT, planets, _docks, 1.0, 0, 0, 0, case[0], case[1], 0, false)
+			_check(warp.factor() == times, "still x%d: %d" % [times, warp.block])
+			ends.append(ship)
+		var apart := Vector3(ends[0].x - ends[1].x, ends[0].y - ends[1].y, ends[0].z - ends[1].z).length()
+		_check(apart < 0.01 and ends[0].speed > 10.0, "cruise %s: %f m apart" % [case[0], apart])
 	return true

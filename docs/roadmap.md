@@ -16,6 +16,7 @@
 14. [x] Gravity aboard: switching it off, floating, loose objects in the cabin
 15. [x] Weapon physics: the player's gun, then the ship's cannon
 16. [x] Experiment: a full-size solar system
+17. [x] Time x10 with the engines running and in the air
 
 Later, not in scope yet: organisation management, politics, planet exploration,
 tactical combat, RPG progression.

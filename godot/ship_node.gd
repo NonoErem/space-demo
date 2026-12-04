@@ -152,7 +152,7 @@ func get_in(x: float, z: float) -> bool:
 # otherwise time_warp() says why.
 func faster_time() -> bool:
 	return _warp.faster(_ship, planets, get_limits(), _throttle,
-			TimeWarp.is_steering(_pitch, _yaw, _roll, _lift, _stop_turning), cruising, assisted)
+			TimeWarp.is_steering(_pitch, _yaw, _roll, _stop_turning), cruising, assisted, _lift)
 
 
 func slower_time() -> void:
