@@ -4,8 +4,8 @@ The player walks inside the ship in first person, and flies it from the seat.
 
 ## Rules
 
-- The ship has its own gravity: 9.8 m/s^2 towards its floor, whatever the ship
-  does outside. Flight, gravity and docking outside are unaffected.
+- The ship has artificial gravity: 9.8 m/s^2 towards its floor, whatever the
+  ship does outside. H switches it off (`cabin.md`).
 - The player starts on foot in the cabin.
 - R sits down when within 1.5 m of the seat. R stands up again, except while
   docked.
@@ -28,6 +28,8 @@ The player walks inside the ship in first person, and flies it from the seat.
 | Mouse | Look | Not used |
 | R | Sit, near the seat | Stand up |
 | F | Go outside, at the back | Dock and undock |
+| E, click | Take, put down, throw | E rolls |
+| H | Gravity generator | Gravity generator |
 | V | Nothing | Cockpit or outside view |
 | Esc / click | Free / capture the mouse | Mouse is already free |
 
@@ -46,8 +48,7 @@ The player walks inside the ship in first person, and flies it from the seat.
 - The interior (4 x 2.6 x 10 m) and the placeholder hull seen from outside are
   separate shapes. Only one is visible at a time.
 
-None of this is in `core/`: it is movement and presentation, with no game rules
-yet.
+Walking is movement and presentation. What is felt aboard is in `core/cabin.gd`.
 
 ## Later
 

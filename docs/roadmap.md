@@ -13,6 +13,7 @@
 11. [x] Turning with inertia
 12. [x] Orbit map and time warp
 13. [x] On the surface: walking outside, then objects
+14. [x] Gravity aboard: switching it off, floating, loose objects in the cabin
 
 Later, not in scope yet: organisation management, politics, planet exploration,
 tactical combat, RPG progression.

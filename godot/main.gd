@@ -25,6 +25,8 @@ const TimeWarp := preload("res://core/time_warp.gd")
 const Surface := preload("res://core/surface.gd")
 const Outdoors := preload("res://outdoors.gd")
 const LooseObjects := preload("res://loose_objects.gd")
+const LooseBody := preload("res://loose_body.gd")
+const CabinObjects := preload("res://cabin_objects.gd")
 const STEP_OUT_BEHIND := 9.5  # m behind the ship's centre
 const WARP_MESSAGE_SECONDS := 4.0
 
@@ -74,6 +76,7 @@ var _map_open := false
 var _map := OrbitMap.new()
 var _outdoors := Outdoors.new()
 var _loose := LooseObjects.new()
+var _aboard: CabinObjects
 var _on_planet: Planet  # the one the player is standing on outside, or null
 var _warp_label := Label.new()
 var _warp_message := ""  # why time is, or stayed, normal
@@ -127,6 +130,9 @@ func _ready() -> void:
 	_character.clicked.connect(_throw)
 	_character.position = Vector3(0.0, Interior.FLOOR + 0.01, 2.0)
 	_interior.add_child(_character)
+	_character.ship = _ship
+	_aboard = CabinObjects.new(_ship)
+	_interior.add_child(_aboard)
 	_set_seated(false)
 
 
@@ -136,6 +142,7 @@ func _physics_process(delta: float) -> void:
 	if _loose.is_set_up() and _ship.get_state().landed_on == null:
 		_loose.clear()
 	_loose.follow(_character)
+	_aboard.follow(_character)
 	if _ship.docked_at != null:
 		return
 	if not _seated:
@@ -162,6 +169,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_outside = not _outside
 		_update_view()
 		return
+	if key.physical_keycode == KEY_H and _on_planet == null:
+		_ship.switch_generator()
+		return
 	# Time can be sped up from anywhere in the ship, docked or not.
 	if key.physical_keycode == KEY_PERIOD:
 		_faster_time()
@@ -184,10 +194,14 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if key.physical_keycode == KEY_F and not _seated:
 		_go_out()
 		return
+	if key.physical_keycode == KEY_E and not _seated:
+		_aboard.use(_character)
+		return
 	if key.physical_keycode == KEY_R:
 		if _seated:
 			_set_seated(false)
 		elif _interior.can_sit(_character.position):
+			_aboard.drop_held()
 			_set_seated(true)
 		return
 	if not _seated:
@@ -277,6 +291,7 @@ func _go_out() -> void:
 	if not _interior.can_exit(_character.position) or not _ship.step_out():
 		return
 	_on_planet = _ship.get_state().landed_on
+	_aboard.drop_held()  # it stays aboard
 	_throttle = 0.0
 	var ground := -_ship.get_limits().ground_clearance
 	_outdoors.set_ground(_on_planet.radius, ground)
@@ -298,6 +313,8 @@ func _get_in() -> void:
 func _throw() -> void:
 	if _on_planet != null:
 		_loose.throw(_character)
+	elif not _seated and _ship.docked_at == null:
+		_aboard.throw(_character)
 
 
 func _draw_map() -> void:
@@ -585,6 +602,8 @@ func _draw_hud() -> void:
 		_label.text = _surface_text()
 	elif not _seated:
 		_label.text = _walking_text(speed)
+	elif not _map.visible:
+		_label.text += "\n" + _generator_text()
 	var flying := _ship.docked_at == null
 	_label.visible = flying
 	_draw_marker(speed)
@@ -595,11 +614,24 @@ func _draw_hud() -> void:
 func _walking_text(speed: float) -> String:
 	var landed := _ship.get_state().landed_on
 	var where := "" if landed == null else "\nLanded on %s" % landed.name
-	return "%s %s %s %s walk, mouse look, Esc free the mouse\nShip speed %s/s   Throttle %d%%   Cruise %s   Assist %s%s" % [
-		_key_name(KEY_W), _key_name(KEY_A), _key_name(KEY_S), _key_name(KEY_D),
-		_distance_text(speed), roundi(_throttle * 100.0), "ON" if _ship.cruising else "off",
+	var moves := "%s %s %s %s walk" % [_key_name(KEY_W), _key_name(KEY_A), _key_name(KEY_S), _key_name(KEY_D)]
+	if _character.walks_light():
+		moves += ", Space jump"
+	elif _character.is_floating():
+		moves = "Push off with %s %s %s %s, Space up, Ctrl down; %s holds on" % [_key_name(KEY_W),
+				_key_name(KEY_A), _key_name(KEY_S), _key_name(KEY_D), _key_name(KEY_C)]
+	var text := "%s, mouse look, Esc free the mouse\nShip speed %s/s   Throttle %d%%   Cruise %s   Assist %s%s" % [
+		moves, _distance_text(speed), roundi(_throttle * 100.0), "ON" if _ship.cruising else "off",
 		"ON" if _ship.assisted else "OFF", where,
-	] + _turning_text()
+	]
+	text += "\n%s\n%s take or put down, click to throw" % [_generator_text(), _key_name(KEY_E)]
+	return text + _turning_text()
+
+
+func _generator_text() -> String:
+	if _ship.generator_on():
+		return "Gravity generator ON (%s to switch)" % _key_name(KEY_H)
+	return "Gravity generator OFF (%s): you feel %.2f g" % [_key_name(KEY_H), _ship.cabin_weight()]
 
 
 func _surface_text() -> String:
@@ -795,14 +827,19 @@ func _draw_prompt() -> void:
 			lines.append("Press %s to put down, click to throw" % _key_name(KEY_E)
 					if _loose.has_room(_character) else "No room to let go here: step back or turn")
 		elif thing != null:
-			var verb := "pick up the" if thing is LooseObjects.LooseBody else "take a"
+			var verb := "pick up the" if thing is LooseBody else "take a"
 			lines.append("Press %s to %s %s" % [_key_name(KEY_E), verb, _loose.kind_of(thing).name])
 		if Surface.can_get_in(_character.position.x, _character.position.z):
 			lines.append("Press %s to get back in" % _key_name(KEY_F))
 		_prompt.text = "
 ".join(lines)
 	elif not _seated:
-		if _interior.can_sit(_character.position):
+		var thing := _aboard.aimed(_character)
+		if _aboard.held != null:
+			_prompt.text = "Press %s to put down, click to throw" % _key_name(KEY_E)
+		elif thing != null:
+			_prompt.text = "Press %s to pick up the %s" % [_key_name(KEY_E), _aboard.kind_of(thing).name]
+		elif _interior.can_sit(_character.position):
 			_prompt.text = "Press %s to sit down" % _key_name(KEY_R)
 		elif _interior.can_exit(_character.position) and Surface.can_go_out(state):
 			_prompt.text = "Press %s to go outside" % _key_name(KEY_F)

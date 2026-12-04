@@ -16,6 +16,7 @@ const Planet := preload("res://core/planet.gd")
 const Station := preload("res://core/station.gd")
 const TimeWarp := preload("res://core/time_warp.gd")
 const Surface := preload("res://core/surface.gd")
+const Cabin := preload("res://core/cabin.gd")
 
 # Temporary values, to move to data/ later.
 @export_range(0.0, 1000.0, 0.1, "or_greater") var max_speed := 100.0
@@ -51,6 +52,7 @@ var docked_at: Station:
 
 var _ship := Ship.new()
 var _warp := TimeWarp.new()
+var _cabin := Cabin.new()
 var _throttle := 0.0
 var _pitch := 0.0
 var _yaw := 0.0
@@ -153,6 +155,29 @@ func faster_time() -> bool:
 
 func slower_time() -> void:
 	_warp.slower()
+
+
+# Switches the artificial gravity aboard on or off.
+func switch_generator() -> void:
+	_cabin.generator = not _cabin.generator
+
+
+func generator_on() -> bool:
+	return _cabin.generator
+
+
+# What accelerates a thing in the cabin (see core/cabin.gd).
+func cabin_acceleration(at: Vector3, velocity: Vector3) -> Vector3:
+	return _cabin.acceleration(_ship, planets, at, velocity)
+
+
+func cabin_spin_up() -> Vector3:
+	return Vector3.ZERO if _cabin.generator else _ship.spin_up
+
+
+# The weight felt aboard, in g.
+func cabin_weight() -> float:
+	return _cabin.weight(_ship, planets)
 
 
 # The time warp's state. Read it, and take_dropped(); do not change it.

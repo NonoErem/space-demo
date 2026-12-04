@@ -53,6 +53,14 @@ func throw_speed() -> float:
 	return minf(THROW_SPEED, sqrt(2.0 * THROW_ENERGY / mass))
 
 
+# The impulse of a body of PLAYER_MASS floating into an object, closing at this
+# speed, without bouncing. Both get it, in opposite directions.
+static func bump_impulse(closing: float, kg: float) -> float:
+	if closing <= 0.0 or kg <= 0.0:
+		return 0.0
+	return closing * kg * PLAYER_MASS / (kg + PLAYER_MASS)
+
+
 # The impulse (kg m/s) of a walker against an object during dt, closing at this
 # speed. As a collision that does not bounce, but no harder than the feet grip.
 static func push_impulse(closing: float, kg: float, gravity: float, dt: float) -> float:

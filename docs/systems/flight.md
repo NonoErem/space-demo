@@ -117,7 +117,7 @@ frame. The test scene `godot/main.tscn` reads the keyboard, by physical key
 position (QWERTY names), while the player sits in the pilot seat (see
 `interior.md`): Up/Down arrows throttle, A/D yaw, Q/E roll, S/W nose
 up/down, C stop turning, Left Shift/Ctrl thrust up/down, Space cruise, G flight assist, X throttle off and leave cruise, T
-target marker, M the orbit map (`map.md`), comma/period time warp (`time_warp.md`), F dock and undock, number keys choose dialogue replies.
+target marker, M the orbit map (`map.md`), comma/period time warp (`time_warp.md`), H gravity aboard (`cabin.md`), F dock and undock, number keys choose dialogue replies.
 Switching assist sets the throttle to zero and leaves cruise. Ship limits can be
 tuned in the inspector on the `Ship` node.
 

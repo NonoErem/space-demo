@@ -25,6 +25,10 @@ const Station := preload("res://core/station.gd")
 enum Fault { NONE, TOO_FAST, SLIDING, TILTED }
 
 const GROUND_TOLERANCE := 0.05  # m, this close counts as on the ground
+# Limits on what a step reports as felt aboard: contacts with the ground change
+# speed or turning at once, which would otherwise be enormous for one step.
+const MOST_PUSH := 40.0  # m/s^2
+const MOST_SPIN_UP := 10.0  # rad/s^2
 
 # Position in metres and velocity in m/s. Kept as separate floats, which are
 # double precision. Vector3 is single precision and would lose accuracy.
@@ -46,6 +50,13 @@ var crew_outside := false               # nobody aboard to take off with
 var landing_fault := Fault.NONE         # cleared on leaving the ground
 # True in cruise, and afterwards until the ship is back to normal top speed.
 var drive_active := false
+# What the last step did to the ship that those aboard can feel (see cabin.gd).
+# The push is the acceleration given by everything but gravity: engines, air and
+# ground, in m/s^2 in world axes. 0 while the cruise drive moves the ship.
+var push_x := 0.0
+var push_y := 0.0
+var push_z := 0.0
+var spin_up := Vector3.ZERO  # change of turn rate, rad/s^2, ship axes
 # The acceleration of the frame being flown in: a body's, during its step.
 var _frame_pull := PackedFloat64Array([0.0, 0.0, 0.0])
 # True while velocity is being measured against the turning ground.
@@ -85,12 +96,15 @@ func step(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLi
 	if not is_finite(dt) or dt <= 0.0:
 		return
 	if docked_at != null:
+		_feel_held(planets)
+		spin_up = Vector3.ZERO
 		if docked_at.body != null:
 			_carry(docked_at.body.motion(dt), 0.0, 0.0, 0.0)  # with the station
 		return
 	var body := reference_body(planets)
 	if body == null:
-		_fly(throttle, pitch, yaw, roll, limits, dt, cruise, planets, stations, assist, lift, stop_turning)
+		_fly_and_feel(throttle, pitch, yaw, roll, limits, dt, cruise, planets, stations, assist, lift,
+				stop_turning)
 		return
 	# Fly in the body's frame, where it stands still, then move along with it.
 	var motion := body.motion(dt)
@@ -98,9 +112,49 @@ func step(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLi
 	# The body falls freely, so what pulls it is not felt beside it (only the
 	# difference, the tide, is). Its own pull on its centre is zero.
 	_frame_pull = _gravity_at(body.x, body.y, body.z, planets)
-	_fly(throttle, pitch, yaw, roll, limits, dt, cruise, planets, stations, assist, lift, stop_turning)
+	_fly_and_feel(throttle, pitch, yaw, roll, limits, dt, cruise, planets, stations, assist, lift,
+			stop_turning)
 	_frame_pull = PackedFloat64Array([0.0, 0.0, 0.0])
 	_carry(motion, vx, vy, vz)
+
+
+# _fly(), noting what it did that gravity alone would not have.
+func _fly_and_feel(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLimits,
+		dt: float, cruise: bool, planets: Array[Planet], stations: Array[Station],
+		assist: bool, lift: float, stop_turning: bool) -> void:
+	var turning := Vector3(turn_x, turn_y, turn_z)
+	var was_x := vx
+	var was_y := vy
+	var was_z := vz
+	var before := _felt_gravity(planets)
+	_fly(throttle, pitch, yaw, roll, limits, dt, cruise, planets, stations, assist, lift, stop_turning)
+	spin_up = ((Vector3(turn_x, turn_y, turn_z) - turning) / dt).limit_length(MOST_SPIN_UP)
+	if drive_active:
+		_set_push(0.0, 0.0, 0.0)  # the drive moves space, not the ship through it
+		return
+	var after := _felt_gravity(planets)
+	_set_push((vx - was_x) / dt - (before[0] + after[0]) / 2.0,
+			(vy - was_y) / dt - (before[1] + after[1]) / 2.0,
+			(vz - was_z) / dt - (before[2] + after[2]) / 2.0)
+
+
+# Held still, as by a dock: pushed as hard as gravity pulls.
+func _feel_held(planets: Array[Planet]) -> void:
+	var g := gravity(planets)
+	if docked_at.body != null:
+		var of_body := _gravity_at(docked_at.body.x, docked_at.body.y, docked_at.body.z, planets)
+		g = PackedFloat64Array([g[0] - of_body[0], g[1] - of_body[1], g[2] - of_body[2]])
+	_set_push(-g[0], -g[1], -g[2])
+
+
+func _set_push(a: float, b: float, c: float) -> void:
+	var strength := _length(a, b, c)
+	if not is_finite(strength):
+		return
+	var kept := 1.0 if strength <= MOST_PUSH else MOST_PUSH / strength
+	push_x = a * kept
+	push_y = b * kept
+	push_z = c * kept
 
 
 # Moves along with a body: its motion(), plus the velocity relative to it.
