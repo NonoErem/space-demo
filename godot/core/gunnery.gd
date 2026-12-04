@@ -70,6 +70,13 @@ func fire(ship: Ship) -> bool:
 	return true
 
 
+# Forgets the shells and the target, such as when the ship leaves them behind.
+func clear() -> void:
+	shells.clear()
+	target = null
+	report = ""
+
+
 # Puts a new target ahead, moving as the ship does. Nothing holds it up after.
 func place_target(ship: Ship) -> void:
 	var nose := (ship.orientation * Vector3.FORWARD).normalized()

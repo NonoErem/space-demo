@@ -17,6 +17,7 @@
 15. [x] Weapon physics: the player's gun, then the ship's cannon
 16. [x] Experiment: a full-size solar system
 17. [x] Time x10 with the engines running and in the air
+18. [ ] A portal to a second star system: the rules, then the game
 
 Later, not in scope yet: organisation management, politics, planet exploration,
 tactical combat, RPG progression.

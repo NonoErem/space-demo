@@ -106,7 +106,7 @@ pass through a planet.
   cannot descend at all: it holds the present altitude or climbs.
 - Near a planet, cruise speed is capped at `(altitude - minimum altitude) x
   approach rate`, never below normal top speed. It is also capped near a
-  station (see `docking.md`).
+  station (see `docking.md`) or a portal (see `portals.md`).
 - The time to arrival on screen is a rough figure, shown only when heading at
   the target, in cruise or with assist on.
 

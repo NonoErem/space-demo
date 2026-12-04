@@ -17,7 +17,7 @@ static func load_file(path: String, planets: Array[Planet] = []) -> Array[Statio
 		var body := _body_of(entry, planets)
 		var key := "offset" if body != null else "position"
 		if _is_valid(entry, key) and (body != null or not entry.has("body")) \
-				and (body == null or _is_beside(entry[key], body)):
+				and (body == null or is_beside(entry[key], body)):
 			var at: Array = entry[key]
 			stations.append(Station.new(entry["name"], at[0], at[1], at[2], entry["dialogue"], body))
 		else:
@@ -27,7 +27,7 @@ static func load_file(path: String, planets: Array[Planet] = []) -> Array[Statio
 
 # Outside the body, and near enough for it to carry ships there. Stations do not
 # turn with a spinning body, so they must be above where ships follow its ground.
-static func _is_beside(offset: Array, body: Planet) -> bool:
+static func is_beside(offset: Array, body: Planet) -> bool:
 	var distance := sqrt(pow(offset[0], 2) + pow(offset[1], 2) + pow(offset[2], 2))
 	# The whole docking range must be clear of the turning zone.
 	var lowest := body.radius

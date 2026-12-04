@@ -11,6 +11,7 @@ const ShipLimits := preload("res://core/ship_limits.gd")
 const Planet := preload("res://core/planet.gd")
 const Station := preload("res://core/station.gd")
 const Gunnery := preload("res://core/gunnery.gd")
+const Travel := preload("res://core/travel.gd")
 
 const FACTORS: Array[int] = [1, 10, 100, 1000]
 const POWERED := 1     # the highest level that allows flying
@@ -99,10 +100,12 @@ func slower() -> void:
 
 # Moves the ship and planets on by dt seconds of real time. Arguments from dt on
 # are those of Ship.step. stop_turning counts as steering. The shells of gunnery
-# move along.
+# move along. With travel, planets and stations must be those of its system: if
+# the ship goes through a portal, the call ends there and they change.
 func advance(ship: Ship, limits: ShipLimits, dt: float, planets: Array[Planet],
 		stations: Array[Station], throttle: float, pitch: float, yaw: float, roll: float,
-		cruise: bool, assist: bool, lift: float, stop_turning: bool, gunnery: Gunnery = null) -> void:
+		cruise: bool, assist: bool, lift: float, stop_turning: bool, gunnery: Gunnery = null,
+		travel: Travel = null) -> void:
 	if not is_finite(dt) or dt <= 0.0:
 		return
 	var steering := is_steering(pitch, yaw, roll, stop_turning)
@@ -117,6 +120,8 @@ func advance(ship: Ship, limits: ShipLimits, dt: float, planets: Array[Planet],
 	for i in count:
 		if gunnery != null:
 			gunnery.begin(ship)
+		if travel != null:
+			travel.begin(ship)
 		ship.step(throttle, pitch, yaw, roll, limits, step, cruise, planets, stations, assist, lift,
 				stop_turning)
 		if gunnery != null:
@@ -125,6 +130,10 @@ func advance(ship: Ship, limits: ShipLimits, dt: float, planets: Array[Planet],
 			planet.advance(step)  # bodies move after the ship, which expects it
 		if gunnery != null:
 			gunnery.settle(ship, planets)
+		if travel != null and travel.settle(ship, step):
+			if gunnery != null:
+				gunnery.clear()  # what was shot stays behind
+			return
 		if level > 0 and _drop_if_blocked(ship, planets, limits, throttle, steering, cruise, assist, lift):
 			return  # the rest of this frame's time is not wanted
 

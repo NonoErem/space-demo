@@ -1,0 +1,14 @@
+{
+	"systems": [
+		{ "name": "Sun", "planets": "res://data/planets_full.json", "stations": "res://data/stations_full.json" },
+		{ "name": "Ruby", "planets": "res://data/planets_ruby.json" }
+	],
+	"portals": [
+		{
+			"ends": [
+				{ "system": "Sun", "body": "Cradle", "offset": [0, 6771000, 0], "axis": [0, 1, 0] },
+				{ "system": "Ruby", "body": "Anvil", "offset": [-187939, 0, 68404], "axis": [-0.93969, 0, 0.34202] }
+			]
+		}
+	]
+}

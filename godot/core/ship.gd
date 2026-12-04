@@ -20,6 +20,7 @@ extends RefCounted
 const ShipLimits := preload("res://core/ship_limits.gd")
 const Planet := preload("res://core/planet.gd")
 const Station := preload("res://core/station.gd")
+const Portal := preload("res://core/portal.gd")
 
 # What was wrong with the last contact with the ground.
 enum Fault { NONE, TOO_FAST, SLIDING, TILTED }
@@ -46,6 +47,7 @@ var turn_x := 0.0
 var turn_y := 0.0
 var turn_z := 0.0
 var docked_at: Station                  # null when flying
+var portals: Array[Portal] = []         # those nearby: cruise slows for them
 var landed_on: Planet                   # null unless standing on its gear
 var crew_outside := false               # nobody aboard to take off with
 var landing_fault := Fault.NONE         # cleared on leaving the ground
@@ -84,7 +86,7 @@ var speed: float:
 # wing down. Out-of-range values are clamped and NaN counts as 0.
 #
 # With cruise on, throttle is a fraction of cruise speed and gravity is ignored.
-# Near a planet or station the cruise speed is capped by distance, and cruise
+# Near a planet, station or portal the cruise speed is capped by distance, and cruise
 # does not go below min_altitude.
 #
 # lift is -1 to 1, the vertical thrusters (positive is up); ignored in cruise.
@@ -128,6 +130,18 @@ func kick(dvx: float, dvy: float, dvz: float) -> void:
 		_kick[0] += dvx
 		_kick[1] += dvy
 		_kick[2] += dvz
+
+
+# Turns the ship and what it keeps in world axes, as a passage through a portal
+# does. Position and velocity are the caller's.
+func turn_in_world(turn: Quaternion) -> void:
+	orientation = (turn * orientation).normalized()
+	var push := turn * Vector3(push_x, push_y, push_z)
+	push_x = push.x
+	push_y = push.y
+	push_z = push.z
+	var pending := turn * Vector3(_kick[0], _kick[1], _kick[2])
+	_kick = PackedFloat64Array([pending.x, pending.y, pending.z])
 
 
 # _fly(), noting what it did that gravity alone would not have.
@@ -559,7 +573,7 @@ func _step_assisted(throttle: float, vertical_input: float, limits: ShipLimits, 
 	if drive_active:
 		var cap := _speed_cap(limits, planets, stations)
 		target = minf(target, cap)
-		# Not near a planet or station, where the cap keeps speeds normal.
+		# Not near a planet, station or portal, where the cap keeps speeds normal.
 		if speed > max_speed * (1.0 + 1e-9) or target > max_speed:
 			acceleration = maxf(_limit(limits.cruise_acceleration), acceleration)
 		along = minf(along, cap)
@@ -737,14 +751,16 @@ func _set_velocity(new_x: float, new_y: float, new_z: float) -> void:
 		vz = new_z
 
 
-# Highest cruise speed allowed here. Never below max_speed. Without planets or
-# stations there is no cap.
+# Highest cruise speed allowed here. Never below max_speed. Without planets,
+# stations or portals there is no cap.
 func _speed_cap(limits: ShipLimits, planets: Array[Planet], stations: Array[Station]) -> float:
 	var room := INF  # distance left before the nearest thing to slow down for
 	for planet in planets:
 		room = minf(room, planet.altitude(x, y, z) - _limit(limits.min_altitude))
 	for station in stations:
 		room = minf(room, station.distance(x, y, z))
+	for portal in portals:
+		room = minf(room, portal.distance(x, y, z))
 	if room == INF:
 		return INF
 	return maxf(_limit(limits.max_speed), maxf(room, 0.0) * _limit(limits.approach_rate))

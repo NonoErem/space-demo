@@ -1,0 +1,5 @@
+[
+	{ "name": "Ruby", "position": [0, 0, 0], "radius": 300000, "gravity": 40.0 },
+	{ "name": "Anvil", "parent": "Ruby", "orbit_distance": 20000000, "orbit_angle": 20, "radius": 120000, "gravity": 13.0, "atmosphere_height": 20000, "terminal_speed": 60, "spin_period": 7200, "spin_axis": [0, 1, 0] },
+	{ "name": "Whirl", "parent": "Ruby", "orbit_distance": 35000000, "orbit_angle": 200, "radius": 40000, "gravity": 4.0, "spin_period": 840, "spin_axis": [0, 1, 0] }
+]

@@ -8,6 +8,10 @@ filters, or these files are left out.
 
 `stations.json`: station names, the body each travels with and its offset in
 metres (or a fixed `position`), and their dialogue file.
+`planets_full.json` and `stations_full.json`: the full-size system.
+`planets_ruby.json`: the second system. `systems_full.json`: the systems and the
+portals between them (`docs/systems/portals.md`).
+
 `dialogue/`: one conversation per character; see `core/dialogue.gd`.
 
 `weapons.json` and `ship_weapons.json`: the hand guns and the ship's cannon;
