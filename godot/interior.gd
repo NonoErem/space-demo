@@ -8,6 +8,8 @@ const LAYER := 2
 const FLOOR := -1.3  # height of the floor surface
 const SEAT := Vector3(0.0, FLOOR, -3.6)
 const SIT_RANGE := 1.5
+const DOOR_FROM := 3.5  # the door is at the back: from here on
+const ENTRY := Vector3(0.0, FLOOR + 0.01, 4.3)  # where one comes in
 # Camera near distance in here. Much closer, with a far limit of 2000 km, the
 # renderer runs out of precision and draws nothing at all.
 const NEAR := 0.15
@@ -62,6 +64,11 @@ func _init() -> void:
 # Whether someone standing here can reach the seat.
 func can_sit(feet: Vector3) -> bool:
 	return Vector2(feet.x - SEAT.x, feet.z - SEAT.z).length() <= SIT_RANGE
+
+
+# Whether someone standing here can use the door.
+func can_exit(feet: Vector3) -> bool:
+	return feet.z >= DOOR_FROM
 
 
 func _solid(size: Vector3, at: Vector3, color: Color) -> void:

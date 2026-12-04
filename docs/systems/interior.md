@@ -14,6 +14,7 @@ The player walks inside the ship in first person, and flies it from the seat.
   the steering is released. With assist off it therefore keeps any turn it had
   (the screen says to sit down to stop it) and, with throttle on, keeps
   accelerating.
+- Landed, F at the back of the cabin goes outside (`surface.md`).
 - Time warp works seated or standing (`time_warp.md`).
 - Seated, M shows the orbit map (`map.md`).
 - Seated, V switches between the cockpit window and the outside view. The choice
@@ -26,6 +27,7 @@ The player walks inside the ship in first person, and flies it from the seat.
 | W A S D | Walk | Flight controls (see `flight.md`) |
 | Mouse | Look | Not used |
 | R | Sit, near the seat | Stand up |
+| F | Go outside, at the back | Dock and undock |
 | V | Nothing | Cockpit or outside view |
 | Esc / click | Free / capture the mouse | Mouse is already free |
 
@@ -49,7 +51,7 @@ yet.
 
 ## Later
 
-Leaving the ship (see also `landing.md`), walking in stations, doors, other things to use on board,
+Walking in stations, doors, other things to use on board,
 real models.
 
 ## Open questions

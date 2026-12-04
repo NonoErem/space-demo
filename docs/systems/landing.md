@@ -37,7 +37,7 @@ up thrust.
 - It stays put: throttle, steering, cruise and down thrust are ignored.
 - It settles flat on its gear.
 - Up thrust takes off.
-- The player can stand up and walk inside.
+- The player can stand up, walk inside and go outside (`surface.md`).
 
 ## Help with assist on
 
@@ -63,7 +63,7 @@ Cruise still stops 1 km above a planet. Lower than that, it cannot descend. The 
 
 ## Later
 
-Leaving the ship on foot, terrain and hills, re-entry, damage.
+Terrain and hills, re-entry, damage.
 
 ## Open questions
 

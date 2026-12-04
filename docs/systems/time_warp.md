@@ -8,6 +8,7 @@ from anywhere in the ship. Walking inside stays at normal speed.
 
 | The ship is | Needs |
 |---|---|
+| Anywhere | The player aboard (`surface.md`) |
 | Landed or docked | No steering, vertical thrust or stop key held (docked, the keys are not read) |
 | Flying | The same, plus: assist off, throttle 0, cruise over, not turning, well clear |
 

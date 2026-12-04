@@ -42,6 +42,7 @@ var turn_y := 0.0
 var turn_z := 0.0
 var docked_at: Station                  # null when flying
 var landed_on: Planet                   # null unless standing on its gear
+var crew_outside := false               # nobody aboard to take off with
 var landing_fault := Fault.NONE         # cleared on leaving the ground
 # True in cruise, and afterwards until the ship is back to normal top speed.
 var drive_active := false
@@ -170,7 +171,7 @@ func _fly(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLi
 	var vertical_input := _input(lift, -1.0)
 	if landed_on != null:
 		_stop_dead()
-		if vertical_input <= 0.0:
+		if vertical_input <= 0.0 or crew_outside:
 			_level(landed_on, _limit(limits.level_rate) * dt)  # settles on the gear
 			_ride(landed_on, dt)
 			return

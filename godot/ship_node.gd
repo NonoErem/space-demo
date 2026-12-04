@@ -15,6 +15,7 @@ const ShipLimits := preload("res://core/ship_limits.gd")
 const Planet := preload("res://core/planet.gd")
 const Station := preload("res://core/station.gd")
 const TimeWarp := preload("res://core/time_warp.gd")
+const Surface := preload("res://core/surface.gd")
 
 # Temporary values, to move to data/ later.
 @export_range(0.0, 1000.0, 0.1, "or_greater") var max_speed := 100.0
@@ -129,6 +130,18 @@ func get_speed() -> float:
 # Call once the planets are set: the ship starts at rest where it is.
 func match_reference() -> void:
 	_ship.match_reference(planets)
+
+
+func step_out() -> bool:
+	if not Surface.step_out(_ship):
+		return false
+	cruising = false
+	return true
+
+
+# From (x, z) beside the ship, in the ship's frame.
+func get_in(x: float, z: float) -> bool:
+	return Surface.get_in(_ship, x, z)
 
 
 # Speeds up time if the ship may be left alone. Returns whether it did;

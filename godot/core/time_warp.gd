@@ -17,7 +17,7 @@ const NOTICE := 10.0  # s
 const STILL := 1e-4  # rad/s, slower counts as not turning
 
 # Why time cannot run faster.
-enum Block { NONE, CONTROLS, ASSIST, ENGINE, SLOWING, TURNING, TOO_CLOSE }
+enum Block { NONE, CONTROLS, OUTSIDE, ASSIST, ENGINE, SLOWING, TURNING, TOO_CLOSE }
 
 var level := 0  # index into FACTORS
 var block := Block.NONE   # what the last check found
@@ -50,6 +50,8 @@ func check(ship: Ship, planets: Array[Planet], limits: ShipLimits, throttle: flo
 	block = Block.NONE
 	if steering:
 		block = Block.CONTROLS
+	elif ship.crew_outside:
+		block = Block.OUTSIDE  # whoever is out there lives in normal time
 	elif ship.docked_at != null or ship.landed_on != null:
 		pass
 	elif assist:

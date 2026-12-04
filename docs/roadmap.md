@@ -12,6 +12,7 @@
 10. [x] Spinning planets
 11. [x] Turning with inertia
 12. [x] Orbit map and time warp
+13. [ ] On the surface: walking outside, then objects
 
 Later, not in scope yet: organisation management, politics, planet exploration,
 tactical combat, RPG progression.

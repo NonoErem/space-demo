@@ -22,6 +22,9 @@ const OrbitGuide := preload("res://core/orbit_guide.gd")
 const Haze := preload("res://haze.gdshader")
 const OrbitMap := preload("res://orbit_map.gd")
 const TimeWarp := preload("res://core/time_warp.gd")
+const Surface := preload("res://core/surface.gd")
+const Outdoors := preload("res://outdoors.gd")
+const STEP_OUT_BEHIND := 9.5  # m behind the ship's centre
 const WARP_MESSAGE_SECONDS := 4.0
 
 const THROTTLE_PER_SECOND := 0.5
@@ -68,6 +71,8 @@ var _seated := false
 var _outside := false  # the seated player looks from outside the ship
 var _map_open := false
 var _map := OrbitMap.new()
+var _outdoors := Outdoors.new()
+var _on_planet: Planet  # the one the player is standing on outside, or null
 var _warp_label := Label.new()
 var _warp_message := ""  # why time is, or stayed, normal
 var _warp_message_left := 0.0
@@ -114,6 +119,8 @@ func _ready() -> void:
 	_turn_world()
 	_aim_sunlight()
 	_ship.add_child(_interior)
+	_ship.add_child(_outdoors)
+	_outdoors.add_ship(_exterior)
 	_character.position = Vector3(0.0, Interior.FLOOR + 0.01, 2.0)
 	_interior.add_child(_character)
 	_set_seated(false)
@@ -159,6 +166,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_undock()
 		elif key.physical_keycode >= KEY_1 and key.physical_keycode <= KEY_9:
 			_dock_screen.press(key.physical_keycode - KEY_1)
+		return
+	if _on_planet != null:
+		if key.physical_keycode == KEY_F:
+			_get_in()
+		return
+	if key.physical_keycode == KEY_F and not _seated:
+		_go_out()
 		return
 	if key.physical_keycode == KEY_R:
 		if _seated:
@@ -216,6 +230,8 @@ func _warp_block_text() -> String:
 	var warp := _ship.time_warp()
 	var how := "" if _seated else "sit down and "  # these keys work from the seat
 	match warp.block:
+		TimeWarp.Block.OUTSIDE:
+			return "get back in the ship"
 		TimeWarp.Block.CONTROLS:
 			return "release the flight controls"
 		TimeWarp.Block.ASSIST:
@@ -246,6 +262,26 @@ func _draw_warp(delta: float) -> void:
 	_warp_label.text = "\n".join(lines)
 
 
+# From the back of the cabin of a landed ship to the ground behind it.
+func _go_out() -> void:
+	if not _interior.can_exit(_character.position) or not _ship.step_out():
+		return
+	_on_planet = _ship.get_state().landed_on
+	_throttle = 0.0
+	var ground := -_ship.get_limits().ground_clearance
+	_outdoors.set_ground(_on_planet.radius, ground)
+	_character.go_outside(Vector3(0.0, ground + 0.05, STEP_OUT_BEHIND), _on_planet)
+	_update_view()
+
+
+func _get_in() -> void:
+	if not _ship.get_in(_character.position.x, _character.position.z):
+		return
+	_on_planet = null
+	_character.go_inside(Interior.ENTRY)
+	_update_view()
+
+
 func _draw_map() -> void:
 	_map.visible = _map_open and _seated and _ship.docked_at == null
 	if _map.visible:
@@ -260,8 +296,8 @@ func _set_seated(seated: bool) -> void:
 
 func _update_view() -> void:
 	var outside := _seated and _outside
-	_exterior.visible = outside
-	_interior.visible = not outside
+	_exterior.visible = outside or _on_planet != null
+	_interior.visible = not _exterior.visible
 	if outside:
 		_outside_camera.make_current()
 	elif _seated:
@@ -527,7 +563,9 @@ func _draw_hud() -> void:
 	_label.text += "\n" + _landing_text()
 	_label.text += _turning_text()
 	_label.text += _orbit_text()
-	if not _seated:
+	if _on_planet != null:
+		_label.text = _surface_text()
+	elif not _seated:
 		_label.text = _walking_text(speed)
 	var flying := _ship.docked_at == null
 	_label.visible = flying
@@ -544,6 +582,20 @@ func _walking_text(speed: float) -> String:
 		_distance_text(speed), roundi(_throttle * 100.0), "ON" if _ship.cruising else "off",
 		"ON" if _ship.assisted else "OFF", where,
 	] + _turning_text()
+
+
+func _surface_text() -> String:
+	var air := "air" if _on_planet.atmosphere_height > 0.0 else "no air"
+	var text := "Outside on %s: gravity %.1f m/s2, %s" % [_on_planet.name, _on_planet.surface_gravity, air]
+	text += "\n%s %s %s %s walk, Space jump, mouse look, Esc free the mouse" % [
+		_key_name(KEY_W), _key_name(KEY_A), _key_name(KEY_S), _key_name(KEY_D)]
+	if _character.jump_time > 0.0:
+		text += "\nLast jump: %.2f m high, %.1f s" % [_character.jump_height, _character.jump_time]
+	var away := Vector2(_character.position.x, _character.position.z).length()
+	text += "\nShip %d m away" % roundi(away)
+	if away > Surface.RANGE - 1.0:
+		text += ": as far as you may go"
+	return text
 
 
 # Warns of a turn that will not stop by itself. Starts with a line break.
@@ -711,9 +763,14 @@ func _path_end(altitude: float, planet: Planet) -> String:
 func _draw_prompt() -> void:
 	var state := _ship.get_state()
 	_prompt.text = ""
-	if not _seated:
+	if _on_planet != null:
+		if Surface.can_get_in(_character.position.x, _character.position.z):
+			_prompt.text = "Press %s to get back in" % _key_name(KEY_F)
+	elif not _seated:
 		if _interior.can_sit(_character.position):
 			_prompt.text = "Press %s to sit down" % _key_name(KEY_R)
+		elif _interior.can_exit(_character.position) and Surface.can_go_out(state):
+			_prompt.text = "Press %s to go outside" % _key_name(KEY_F)
 	elif _ship.docked_at == null:
 		for station in _stations:
 			if station.distance(state.x, state.y, state.z) > Station.DOCK_RANGE:
