@@ -14,6 +14,7 @@ const Ship := preload("res://core/ship.gd")
 const ShipLimits := preload("res://core/ship_limits.gd")
 const Planet := preload("res://core/planet.gd")
 const Station := preload("res://core/station.gd")
+const TimeWarp := preload("res://core/time_warp.gd")
 
 # Temporary values, to move to data/ later.
 @export_range(0.0, 1000.0, 0.1, "or_greater") var max_speed := 100.0
@@ -48,6 +49,7 @@ var docked_at: Station:
 		return _ship.docked_at
 
 var _ship := Ship.new()
+var _warp := TimeWarp.new()
 var _throttle := 0.0
 var _pitch := 0.0
 var _yaw := 0.0
@@ -70,10 +72,8 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	var limits := get_limits()
-	_ship.step(_throttle, _pitch, _yaw, _roll, limits, delta, cruising, planets, stations, assisted, _lift,
-			_stop_turning)
-	for planet in planets:
-		planet.advance(delta)  # bodies move after the ship, which expects it
+	_warp.advance(_ship, limits, delta, planets, stations, _throttle, _pitch, _yaw, _roll, cruising,
+			assisted, _lift, _stop_turning)
 
 
 func set_controls(throttle: float, pitch: float, yaw: float, roll: float, lift := 0.0,
@@ -129,6 +129,22 @@ func get_speed() -> float:
 # Call once the planets are set: the ship starts at rest where it is.
 func match_reference() -> void:
 	_ship.match_reference(planets)
+
+
+# Speeds up time if the ship may be left alone. Returns whether it did;
+# otherwise time_warp() says why.
+func faster_time() -> bool:
+	return _warp.faster(_ship, planets, get_limits(), _throttle,
+			TimeWarp.is_steering(_pitch, _yaw, _roll, _lift, _stop_turning), cruising, assisted)
+
+
+func slower_time() -> void:
+	_warp.slower()
+
+
+# The time warp's state. Read it, and take_dropped(); do not change it.
+func time_warp() -> TimeWarp:
+	return _warp
 
 
 # The model's state. Read it, do not change it.

@@ -11,7 +11,7 @@
 9. [x] A sun, with the planets orbiting it
 10. [x] Spinning planets
 11. [x] Turning with inertia
-12. [ ] Orbit map and time warp
+12. [x] Orbit map and time warp
 
 Later, not in scope yet: organisation management, politics, planet exploration,
 tactical combat, RPG progression.

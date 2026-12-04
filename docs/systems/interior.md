@@ -14,6 +14,7 @@ The player walks inside the ship in first person, and flies it from the seat.
   the steering is released. With assist off it therefore keeps any turn it had
   (the screen says to sit down to stop it) and, with throttle on, keeps
   accelerating.
+- Time warp works seated or standing (`time_warp.md`).
 - Seated, M shows the orbit map (`map.md`).
 - Seated, V switches between the cockpit window and the outside view. The choice
   is remembered.

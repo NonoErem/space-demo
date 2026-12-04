@@ -21,6 +21,8 @@ const Ground := preload("res://ground.gd")
 const OrbitGuide := preload("res://core/orbit_guide.gd")
 const Haze := preload("res://haze.gdshader")
 const OrbitMap := preload("res://orbit_map.gd")
+const TimeWarp := preload("res://core/time_warp.gd")
+const WARP_MESSAGE_SECONDS := 4.0
 
 const THROTTLE_PER_SECOND := 0.5
 const DUST_COUNT := 400
@@ -66,6 +68,9 @@ var _seated := false
 var _outside := false  # the seated player looks from outside the ship
 var _map_open := false
 var _map := OrbitMap.new()
+var _warp_label := Label.new()
+var _warp_message := ""  # why time is, or stayed, normal
+var _warp_message_left := 0.0
 
 @onready var _ship: ShipNode = $Ship
 @onready var _outside_camera: Camera3D = $Ship/Camera
@@ -98,6 +103,13 @@ func _ready() -> void:
 	_map.visible = false
 	$Hud.add_child(_map)
 	$Hud.move_child(_map, 0)  # the readouts stay on top
+	_warp_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_warp_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_warp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_warp_label.offset_left = -16.0
+	_warp_label.offset_right = -16.0
+	_warp_label.offset_top = 16.0
+	$Hud.add_child(_warp_label)
 	_add_dust()
 	_turn_world()
 	_aim_sunlight()
@@ -134,6 +146,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if key.physical_keycode == KEY_V and _seated:
 		_outside = not _outside
 		_update_view()
+		return
+	# Time can be sped up from anywhere in the ship, docked or not.
+	if key.physical_keycode == KEY_PERIOD:
+		_faster_time()
+		return
+	if key.physical_keycode == KEY_COMMA:
+		_ship.slower_time()
 		return
 	if _ship.docked_at != null:
 		if key.physical_keycode == KEY_F:
@@ -182,6 +201,49 @@ func _process(delta: float) -> void:
 	_draw_dust(delta)
 	_draw_map()
 	_draw_hud()
+	_draw_warp(delta)
+
+
+func _faster_time() -> void:
+	if _ship.faster_time():
+		_warp_message_left = 0.0
+	else:
+		_warp_message = "No time warp: " + _warp_block_text()
+		_warp_message_left = WARP_MESSAGE_SECONDS
+
+
+func _warp_block_text() -> String:
+	var warp := _ship.time_warp()
+	var how := "" if _seated else "sit down and "  # these keys work from the seat
+	match warp.block:
+		TimeWarp.Block.CONTROLS:
+			return "release the flight controls"
+		TimeWarp.Block.ASSIST:
+			return "%sswitch assist off (%s)" % [how, _key_name(KEY_G)]
+		TimeWarp.Block.ENGINE:
+			return "%sstop the engines (%s)" % [how, _key_name(KEY_X)]
+		TimeWarp.Block.SLOWING:
+			return "wait for the cruise drive to slow down"
+		TimeWarp.Block.TURNING:
+			return "%sstop turning (%s)" % [how, _key_name(KEY_C)]
+		TimeWarp.Block.TOO_CLOSE:
+			return "too close to %s" % warp.block_planet.name
+	return ""
+
+
+func _draw_warp(delta: float) -> void:
+	var warp := _ship.time_warp()
+	if warp.take_dropped():
+		_warp_message = "Time back to normal: " + _warp_block_text()
+		_warp_message_left = WARP_MESSAGE_SECONDS
+	_warp_message_left = maxf(_warp_message_left - delta, 0.0)
+	var lines := PackedStringArray()
+	if warp.factor() > 1:
+		lines.append("TIME x%d   %s slower, %s faster" % [warp.factor(), _key_sign(KEY_COMMA),
+				_key_sign(KEY_PERIOD)])
+	if _warp_message_left > 0.0:
+		lines.append(_warp_message)
+	_warp_label.text = "\n".join(lines)
 
 
 func _draw_map() -> void:
@@ -236,6 +298,14 @@ func _key_name(physical: Key) -> String:
 	if DisplayServer.get_name() == "headless":
 		return OS.get_keycode_string(physical)
 	return OS.get_keycode_string(DisplayServer.keyboard_get_keycode_from_physical(physical))
+
+
+# Like _key_name, but a punctuation key as its sign: ";" rather than "Semicolon".
+func _key_sign(physical: Key) -> String:
+	if DisplayServer.get_name() == "headless":
+		return _key_name(physical)
+	var code := DisplayServer.keyboard_get_keycode_from_physical(physical)
+	return String.chr(code) if code > KEY_SPACE and code < 127 else OS.get_keycode_string(code)
 
 
 # From the ship to a planet's centre. Subtracted in double precision first.
@@ -440,7 +510,8 @@ func _draw_hud() -> void:
 		_key_name(KEY_A), _key_name(KEY_D), _key_name(KEY_Q), _key_name(KEY_E),
 		_key_name(KEY_S), _key_name(KEY_W), _key_name(KEY_C),
 	]
-	_label.text += "\n%s cockpit or outside view, %s stand up, M map" % [_key_name(KEY_V), _key_name(KEY_R)]
+	_label.text += "\n%s cockpit or outside view, %s stand up, M map, time %s slower %s faster" % [
+		_key_name(KEY_V), _key_name(KEY_R), _key_sign(KEY_COMMA), _key_sign(KEY_PERIOD)]
 	if _map.visible:
 		# The keys give way to the map's own.
 		_label.text = "%s\nM close the map, N %s" % [_label.text.get_slice("\n", 0),
