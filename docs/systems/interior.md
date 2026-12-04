@@ -17,6 +17,7 @@ The player walks inside the ship in first person, and flies it from the seat.
 - Landed, F at the back of the cabin goes outside (`surface.md`).
 - Time warp works seated or standing (`time_warp.md`).
 - Seated, M shows the orbit map (`map.md`).
+- On foot, Q draws a gun (`weapons.md`).
 - Seated, V switches between the cockpit window and the outside view. The choice
   is remembered.
 
@@ -29,6 +30,7 @@ The player walks inside the ship in first person, and flies it from the seat.
 | R | Sit, near the seat | Stand up |
 | F | Go outside, at the back | Dock and undock |
 | E, click | Take, put down, throw | E rolls |
+| Q, 1, 2 | Gun: draw, choose | Q rolls |
 | H | Gravity generator | Gravity generator |
 | V | Nothing | Cockpit or outside view |
 | Esc / click | Free / capture the mouse | Mouse is already free |

@@ -25,8 +25,11 @@ const TimeWarp := preload("res://core/time_warp.gd")
 const Surface := preload("res://core/surface.gd")
 const Outdoors := preload("res://outdoors.gd")
 const LooseObjects := preload("res://loose_objects.gd")
+const ObjectKind := preload("res://core/object_kind.gd")
 const LooseBody := preload("res://loose_body.gd")
+const Hands := preload("res://hands.gd")
 const CabinObjects := preload("res://cabin_objects.gd")
+const Gun := preload("res://gun.gd")
 const STEP_OUT_BEHIND := 9.5  # m behind the ship's centre
 const WARP_MESSAGE_SECONDS := 4.0
 
@@ -77,6 +80,8 @@ var _map := OrbitMap.new()
 var _outdoors := Outdoors.new()
 var _loose := LooseObjects.new()
 var _aboard: CabinObjects
+var _gun: Gun
+var _crosshair := Label.new()  # while the gun is drawn
 var _on_planet: Planet  # the one the player is standing on outside, or null
 var _warp_label := Label.new()
 var _warp_message := ""  # why time is, or stayed, normal
@@ -109,6 +114,14 @@ func _ready() -> void:
 	add_child(_dock_screen)
 	_dock_screen.undock_requested.connect(_undock)
 	$Hud.add_child(_prompt)
+	_crosshair.text = "+"
+	_crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_crosshair.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_crosshair.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_crosshair.add_theme_constant_override("outline_size", 6)  # seen on white too
+	_crosshair.add_theme_color_override("font_outline_color", Color.BLACK)
+	_crosshair.visible = false
+	$Hud.add_child(_crosshair)
 	_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_map.visible = false
 	$Hud.add_child(_map)
@@ -133,6 +146,8 @@ func _ready() -> void:
 	_character.ship = _ship
 	_aboard = CabinObjects.new(_ship)
 	_interior.add_child(_aboard)
+	_gun = Gun.new(_interior)
+	_ship.add_child(_gun)
 	_set_seated(false)
 
 
@@ -141,6 +156,11 @@ func _physics_process(delta: float) -> void:
 	# Loose things stay only as long as the ship is on the ground with them.
 	if _loose.is_set_up() and _ship.get_state().landed_on == null:
 		_loose.clear()
+		_gun.clear_outside()
+	# Shots in flight cannot be sped up with the rest.
+	if _ship.time_warp().factor() > 1:
+		_gun.clear_flying()
+	_gun.advance(delta)
 	_loose.follow(_character)
 	_aboard.follow(_character)
 	if _ship.docked_at != null:
@@ -189,19 +209,26 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		if key.physical_keycode == KEY_F:
 			_get_in()
 		elif key.physical_keycode == KEY_E:
+			_gun.draw(false, _character)  # hands are needed
 			_loose.use(_character)
+		else:
+			_gun_key(key.physical_keycode, _loose)
 		return
 	if key.physical_keycode == KEY_F and not _seated:
 		_go_out()
 		return
 	if key.physical_keycode == KEY_E and not _seated:
+		_gun.draw(false, _character)
 		_aboard.use(_character)
+		return
+	if not _seated and _gun_key(key.physical_keycode, _aboard):
 		return
 	if key.physical_keycode == KEY_R:
 		if _seated:
 			_set_seated(false)
 		elif _interior.can_sit(_character.position):
 			_aboard.drop_held()
+			_gun.draw(false, _character)
 			_set_seated(true)
 		return
 	if not _seated:
@@ -297,6 +324,7 @@ func _go_out() -> void:
 	_outdoors.set_ground(_on_planet.radius, ground)
 	_character.go_outside(Vector3(0.0, ground + 0.05, STEP_OUT_BEHIND), _on_planet)
 	_loose.set_up(_on_planet, ground)
+	_gun.set_up(_on_planet, ground)
 	_update_view()
 
 
@@ -310,7 +338,30 @@ func _get_in() -> void:
 	_update_view()
 
 
+# Q draws or puts away the gun, 1 and 2 choose it. Returns whether the key was
+# one of those. Drawing lets go of what is held.
+func _gun_key(code: Key, hands: Hands) -> bool:
+	if code == KEY_Q:
+		# The hands must be empty first; there may be no room to put it down.
+		if not _gun.drawn and not hands.put_down(_character):
+			return true
+		_gun.draw(not _gun.drawn, _character)
+	elif code == KEY_1 or code == KEY_2:
+		_gun.select(code - KEY_1)
+	else:
+		return false
+	return true
+
+
+# A click: fires the gun if it is drawn, else throws what is held.
 func _throw() -> void:
+	if _gun.drawn and not _seated and _ship.docked_at == null:
+		if _ship.time_warp().factor() > 1:
+			return  # the shot could not be followed
+		var recoil: Variant = _gun.fire(_character, _ship, _on_planet)
+		if recoil != null:
+			_character.kick(recoil)
+		return
 	if _on_planet != null:
 		_loose.throw(_character)
 	elif not _seated and _ship.docked_at == null:
@@ -609,6 +660,7 @@ func _draw_hud() -> void:
 	_draw_marker(speed)
 	_marker.visible = _marker.visible and flying and _seated and not _map.visible
 	_draw_prompt()
+	_crosshair.visible = _gun.drawn and not _seated and _ship.docked_at == null
 
 
 func _walking_text(speed: float) -> String:
@@ -625,7 +677,27 @@ func _walking_text(speed: float) -> String:
 		"ON" if _ship.assisted else "OFF", where,
 	]
 	text += "\n%s\n%s take or put down, click to throw" % [_generator_text(), _key_name(KEY_E)]
-	return text + _turning_text()
+	return text + _gun_text() + _turning_text()
+
+
+# Starts with a line break.
+func _gun_text() -> String:
+	var text := "\n%s draws the gun" % _key_name(KEY_Q)
+	if _gun.drawn:
+		var weapon := _gun.weapon()
+		text = "\n%s: %d g at %d m/s, recoil %.2f m/s when floating. Click fires, 1 and 2 change, %s puts away" % [
+			weapon.name.capitalize(), roundi(weapon.projectile_mass * 1000.0), roundi(weapon.muzzle_speed),
+			weapon.recoil_speed(ObjectKind.PLAYER_MASS), _key_name(KEY_Q)]
+	var flying := 0
+	for shot in _gun.shots:
+		if shot.done == 0.0 and shot.projectile.age > 2.0:
+			flying += 1
+			if flying == 1:
+				text += "\nIn flight: %s away at %d m/s" % [_distance_text(shot.projectile.position().length()),
+						roundi(shot.projectile.speed())]
+	if not _gun.report.is_empty():
+		text += "\n" + _gun.report
+	return text
 
 
 func _generator_text() -> String:
@@ -648,6 +720,7 @@ Holding the %s: %s kg, weighs %.1f N here" % [kind.name, String.num(kind.mass, 2
 				kind.weight(_on_planet.surface_gravity)]
 	if _character.jump_time > 0.0:
 		text += "\nLast jump: %.2f m high, %.1f s" % [_character.jump_height, _character.jump_time]
+	text += "\nTargets stand behind where you came out, at 25, 50 and 100 m" + _gun_text()
 	var away := Vector2(_character.position.x, _character.position.z).length()
 	text += "\nShip %d m away" % roundi(away)
 	if away > Surface.RANGE - 1.0:

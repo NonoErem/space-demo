@@ -99,6 +99,14 @@ func _physics_process(delta: float) -> void:
 	_stay_aboard()
 
 
+# A sudden change of velocity, such as a gun's recoil. On their feet, the player
+# takes it up through the floor.
+func kick(change: Vector3) -> void:
+	var airborne := planet_gravity > 0.0 and not is_on_floor()
+	if airborne or (is_floating() and not _walking_light):
+		velocity += change
+
+
 # On the floor with the generator off, rather than floating.
 func walks_light() -> bool:
 	return is_floating() and _walking_light

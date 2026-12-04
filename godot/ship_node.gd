@@ -166,6 +166,11 @@ func generator_on() -> bool:
 	return _cabin.generator
 
 
+# The cabin's state. Read it, do not change it.
+func cabin() -> Cabin:
+	return _cabin
+
+
 # What accelerates a thing in the cabin (see core/cabin.gd).
 func cabin_acceleration(at: Vector3, velocity: Vector3) -> Vector3:
 	return _cabin.acceleration(_ship, planets, at, velocity)

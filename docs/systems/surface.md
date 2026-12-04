@@ -61,6 +61,10 @@ Going out puts a rack beside the ship, to the right of where one comes out.
 Simplifications: air drag is the same whichever way an object faces, so the
 sheet does not glide or flutter. A thrown object does not push the thrower back.
 
+## Gun
+
+Q draws a gun, and targets stand behind where one comes out (`weapons.md`).
+
 ## In code
 
 - `godot/core/surface.gd`: the rules and values.
