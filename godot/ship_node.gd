@@ -18,6 +18,11 @@ const TimeWarp := preload("res://core/time_warp.gd")
 const Surface := preload("res://core/surface.gd")
 const Cabin := preload("res://core/cabin.gd")
 const Gunnery := preload("res://core/gunnery.gd")
+const Travel := preload("res://core/travel.gd")
+
+# The ship went through a portal: planets and stations are now those of the
+# system it came out in.
+signal system_changed
 
 # Temporary values, to move to data/ later.
 @export_range(0.0, 1000.0, 0.1, "or_greater") var max_speed := 100.0
@@ -44,6 +49,7 @@ const Gunnery := preload("res://core/gunnery.gd")
 
 var planets: Array[Planet] = []
 var stations: Array[Station] = []
+var travel: Travel  # null where there is only one star system
 var cruising := false
 var assisted := true  # flight assist
 # The station the ship is docked at, or null.
@@ -78,7 +84,11 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	var limits := get_limits()
 	_warp.advance(_ship, limits, delta, planets, stations, _throttle, _pitch, _yaw, _roll, cruising,
-			assisted, _lift, _stop_turning, _gunnery)
+			assisted, _lift, _stop_turning, _gunnery, travel)
+	if travel != null and travel.take_passed():
+		planets = travel.system().planets
+		stations = travel.system().stations
+		system_changed.emit()
 
 
 func set_controls(throttle: float, pitch: float, yaw: float, roll: float, lift := 0.0,

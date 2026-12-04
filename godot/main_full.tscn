@@ -3,8 +3,7 @@
 [ext_resource type="PackedScene" path="res://main.tscn" id="1"]
 
 [node name="Main" instance=ExtResource("1")]
-planets_file = "res://data/planets_full.json"
-stations_file = "res://data/stations_full.json"
+systems_file = "res://data/systems_full.json"
 
 [node name="Ship" parent="." index="2"]
 cruise_speed = 500000000.0

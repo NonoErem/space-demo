@@ -34,6 +34,11 @@ const Stars := preload("res://stars.gd")
 const CannonView := preload("res://cannon_view.gd")
 const Gunnery := preload("res://core/gunnery.gd")
 const Shell := preload("res://core/shell.gd")
+const Portal := preload("res://core/portal.gd")
+const PortalView := preload("res://portal_view.gd")
+const SystemList := preload("res://core/system_list.gd")
+const StarSystem := preload("res://core/star_system.gd")
+const Travel := preload("res://core/travel.gd")
 # Bodies larger than this get a finer sphere, or its flat faces would sit
 # kilometres below the surface.
 const LARGE_RADIUS := 1000000.0  # m
@@ -41,6 +46,9 @@ const VIEW := 75.0  # degrees from top to bottom, the cameras' usual
 const ZOOM := 10.0  # how much the right button magnifies
 const STEP_OUT_BEHIND := 9.5  # m behind the ship's centre
 const WARP_MESSAGE_SECONDS := 4.0
+const FLASH_SECONDS := 0.8  # for the light of a passage to fade
+const FLASH_COLOR := Color(0.7, 0.88, 1.0, 0.9)
+const PORTAL_PROMPT_RANGE := 3000.0  # m
 
 const THROTTLE_PER_SECOND := 0.5
 const DUST_COUNT := 400
@@ -61,15 +69,44 @@ const DRIFT_MARGIN := 10.0
 const ORBIT_START_ALTITUDE := 5000.0
 const SKY_COLOR := Color(0.35, 0.58, 0.9)
 const NIGHT_LIGHT := 0.05  # how much of the sky colour is left at night
-# In the order of data/planets.json: sun, Cradle, Ember, Thimble.
+# In the order of data/planets.json: sun, Cradle, Ember, Thimble. Also for any
+# system not listed in SYSTEM_LOOKS.
 const PLANET_COLORS: Array[Color] = [Color(1.0, 0.93, 0.65), Color(0.2, 0.45, 0.8),
 		Color(0.8, 0.35, 0.2), Color(0.55, 0.55, 0.57)]
+# By system name: the colours of its bodies, in the order of its planets file,
+# and of its sunlight.
+const SYSTEM_LOOKS := {
+	"Ruby": {
+		"bodies": [Color(1.0, 0.32, 0.18), Color(0.42, 0.5, 0.3), Color(0.72, 0.68, 0.58)],
+		"light": Color(1.0, 0.76, 0.66),
+	},
+}
 
-# The star system to fly in: main_full.tscn has one at full size.
+# What to fly in. With a systems file (main_full.tscn), several star systems
+# joined by portals; otherwise the one system of the two other files.
+@export_file("*.json") var systems_file := ""
 @export_file("*.json") var planets_file := "res://data/planets.json"
 @export_file("*.json") var stations_file := "res://data/stations.json"
 
+# What is drawn of one star system. All are built at the start, so that a
+# passage does not stall the game, and only the ship's is shown.
+class SystemMeshes:
+	var root := Node3D.new()
+	var planets: Array[MeshInstance3D] = []
+	var haze: Dictionary[int, MeshInstance3D] = {}  # by planet index
+	var stations: Array[Node3D] = []
+	var portals: Array[PortalView] = []
+	var colors: Array[Color] = []
+	var light := Color.WHITE
+
+
 var _throttle := 0.0
+var _travel: Travel  # null with one star system
+var _systems: Array[SystemMeshes] = []
+var _portals: Array[Portal] = []  # those of the system shown
+var _portal_views: Array[PortalView] = []
+var _colors: Array[Color] = []
+var _flash := ColorRect.new()
 var _planets: Array[Planet] = []
 var _planet_meshes: Array[MeshInstance3D] = []
 var _haze_meshes: Dictionary[int, MeshInstance3D] = {}  # by planet index
@@ -78,7 +115,7 @@ var _stations: Array[Station] = []
 var _station_meshes: Array[Node3D] = []
 var _relations := Relations.new()
 var _dock_screen := DockScreen.new()
-var _target := 0  # planets first, then stations
+var _target := 0  # planets first, then stations, then portals
 var _ground := Ground.new()
 var _dust := MultiMesh.new()
 var _dust_instance := MultiMeshInstance3D.new()
@@ -117,17 +154,11 @@ var _warp_message_left := 0.0
 
 
 func _ready() -> void:
-	_planets = PlanetList.load_file(planets_file)
-	_ship.planets = _planets
-	_ship.match_reference()
-	_stations = StationList.load_file(stations_file, _planets)
-	_ship.stations = _stations
-	# The first station is the starting destination.
-	_target = _planets.size() if not _stations.is_empty() else maxi(_planets.size() - 1, 0)
 	$WorldEnvironment.environment = _environment  # a copy: the sky changes it
 	_space_color = _environment.background_color
-	_add_planets()
-	_add_stations()
+	_load_systems()
+	# The first station is the starting destination.
+	_target = _planets.size() if not _stations.is_empty() else maxi(_planets.size() - 1, 0)
 	_world.add_child(_ground)
 	_world.add_child(_stars)
 	add_child(_dock_screen)
@@ -158,6 +189,11 @@ func _ready() -> void:
 	_warp_label.offset_right = -16.0
 	_warp_label.offset_top = 16.0
 	$Hud.add_child(_warp_label)
+	_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flash.color = Color(FLASH_COLOR, 0.0)
+	_flash.visible = false
+	$Hud.add_child(_flash)
 	_add_dust()
 	_turn_world()
 	_aim_sunlight()
@@ -294,8 +330,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_ship.assisted = not _ship.assisted
 		_ship.cruising = false
 		_throttle = 0.0
-	elif key.physical_keycode == KEY_T and _planets.size() + _stations.size() > 0:
-		_target = (_target + 1) % (_planets.size() + _stations.size())
+	elif key.physical_keycode == KEY_T and _target_count() > 0:
+		_target = (_target + 1) % _target_count()
 
 
 func _process(delta: float) -> void:
@@ -306,11 +342,71 @@ func _process(delta: float) -> void:
 	_draw_sky()
 	_zoom()
 	_draw_stations()
+	_draw_portals()
 	_cannon_view.show_state(_ship.gunnery(), _ship.get_state())
 	_draw_dust(delta)
 	_draw_map()
 	_draw_hud()
 	_draw_warp(delta)
+	_flash.color.a = move_toward(_flash.color.a, 0.0, delta * FLASH_COLOR.a / FLASH_SECONDS)
+	_flash.visible = _flash.color.a > 0.0
+
+
+func _target_count() -> int:
+	return _planets.size() + _stations.size() + _portals.size()
+
+
+func _load_systems() -> void:
+	var systems: Array[StarSystem] = []
+	if not systems_file.is_empty():
+		systems = SystemList.load_file(systems_file)
+	if systems.is_empty():
+		if not systems_file.is_empty():
+			push_error("%s: no star system, flying the one of %s instead" % [systems_file, planets_file])
+		_planets = PlanetList.load_file(planets_file)
+		_stations = StationList.load_file(stations_file, _planets)
+		_systems.append(_build_system("", _planets, _stations, _portals))
+		_show_system(0)
+	else:
+		_travel = Travel.new(systems, _ship.get_state())
+		_ship.travel = _travel
+		for system in systems:
+			_systems.append(_build_system(system.name, system.planets, system.stations, system.portals))
+		_show_system(_travel.here)
+		_ship.system_changed.connect(_arrive)
+	_ship.planets = _planets
+	_ship.stations = _stations
+	_ship.match_reference()
+
+
+# Draws the system of that index. With one system only, _planets and _stations
+# must be set already.
+func _show_system(index: int) -> void:
+	for i in _systems.size():
+		_systems[i].root.visible = i == index
+	var shown := _systems[index]
+	_planet_meshes = shown.planets
+	_haze_meshes = shown.haze
+	_station_meshes = shown.stations
+	_portal_views = shown.portals
+	_colors = shown.colors
+	_sun.light_color = shown.light
+	if _travel != null:
+		_planets = _travel.system().planets
+		_stations = _travel.system().stations
+		_portals = _travel.system().portals
+
+
+# The ship has just come out of a portal.
+func _arrive() -> void:
+	_show_system(_travel.here)
+	_gun.clear_flying()  # they would still feel the other system's planets
+	# The way back is the likeliest thing to look for.
+	_target = _planets.size() + _stations.size() if not _portals.is_empty() else 0
+	_flash.color = FLASH_COLOR
+	_flash.visible = true
+	_warp_message = "Arrived in the %s system" % _travel.system().name
+	_warp_message_left = WARP_MESSAGE_SECONDS
 
 
 func _faster_time() -> void:
@@ -422,7 +518,7 @@ func _throw() -> void:
 func _draw_map() -> void:
 	_map.visible = _map_open and _seated and _ship.docked_at == null
 	if _map.visible:
-		_map.show_state(_ship.get_state(), _planets, PLANET_COLORS)
+		_map.show_state(_ship.get_state(), _planets, _colors, _portals)
 
 
 func _set_seated(seated: bool) -> void:
@@ -487,43 +583,60 @@ func _offset_to(planet: Planet) -> Vector3:
 	return Vector3(planet.x - state.x, planet.y - state.y, planet.z - state.z)
 
 
-func _add_planets() -> void:
+func _build_system(system_name: String, planets: Array[Planet], stations: Array[Station],
+		portals: Array[Portal]) -> SystemMeshes:
+	var built := SystemMeshes.new()
+	var look: Dictionary = SYSTEM_LOOKS.get(system_name, {})
+	built.colors.assign(look.get("bodies", PLANET_COLORS))
+	built.light = look.get("light", _sun.light_color)
+	_world.add_child(built.root)
+	_add_planets(built, planets)
+	_add_stations(built, stations)
+	for portal in portals:
+		var view := PortalView.new(portal)
+		built.root.add_child(view)
+		built.portals.append(view)
+	return built
+
+
+func _add_planets(built: SystemMeshes, planets: Array[Planet]) -> void:
 	var sphere := SphereMesh.new()
 	sphere.radius = 1.0
 	sphere.height = 2.0
 	sphere.radial_segments = 128
 	sphere.rings = 64
-	for i in _planets.size():
+	for i in planets.size():
+		var color := built.colors[i % built.colors.size()]
 		var material := StandardMaterial3D.new()
-		material.albedo_color = PLANET_COLORS[i % PLANET_COLORS.size()]
-		if _planets[i].parent == null:
+		material.albedo_color = color
+		if planets[i].parent == null:
 			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED  # the sun glows
 		var own := sphere
-		if _planets[i].radius > LARGE_RADIUS:
+		if planets[i].radius > LARGE_RADIUS:
 			own = sphere.duplicate()
 			own.radial_segments = 512
 			own.rings = 256
 		var mesh := MeshInstance3D.new()
 		mesh.mesh = own
-		if _planets[i].parent != null:
+		if planets[i].parent != null:
 			# Patches, so that its spin can be seen.
-			mesh.mesh = _patched(own, PLANET_COLORS[i % PLANET_COLORS.size()])
+			mesh.mesh = _patched(own, color)
 			material.vertex_color_use_as_albedo = true
 			material.vertex_color_is_srgb = true  # the same shade as a plain colour
 			material.albedo_color = Color.WHITE
 		mesh.material_override = material
-		_world.add_child(mesh)
-		_planet_meshes.append(mesh)
-		if _planets[i].atmosphere_height > 0.0:
+		built.root.add_child(mesh)
+		built.planets.append(mesh)
+		if planets[i].atmosphere_height > 0.0:
 			var haze := ShaderMaterial.new()
 			haze.shader = Haze
 			haze.set_shader_parameter("surface",
-					_planets[i].radius / (_planets[i].radius + _planets[i].atmosphere_height))
+					planets[i].radius / (planets[i].radius + planets[i].atmosphere_height))
 			var shell := MeshInstance3D.new()
 			shell.mesh = own
 			shell.material_override = haze
-			_world.add_child(shell)
-			_haze_meshes[i] = shell
+			built.root.add_child(shell)
+			built.haze[i] = shell
 
 
 func _draw_planets() -> void:
@@ -585,7 +698,7 @@ func _draw_ground() -> void:
 	var state := _ship.get_state()
 	var planet := state.nearest_planet(_planets)
 	var index := _planets.find(planet)
-	var color := PLANET_COLORS[maxi(index, 0) % PLANET_COLORS.size()]
+	var color := _colors[maxi(index, 0) % _colors.size()]
 	# The sun has no ground to draw.
 	var shown := _ground.update(planet if planet != null and planet.parent != null else null,
 			color, state.x, state.y, state.z)
@@ -630,7 +743,7 @@ func _zoom() -> void:
 
 
 # A ring around a hub: a placeholder shape.
-func _add_stations() -> void:
+func _add_stations(built: SystemMeshes, stations: Array[Station]) -> void:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color(0.75, 0.78, 0.8)
 	var ring := TorusMesh.new()
@@ -638,15 +751,15 @@ func _add_stations() -> void:
 	ring.outer_radius = 65.0
 	var hub := BoxMesh.new()
 	hub.size = Vector3(20, 60, 20)
-	for station in _stations:
+	for station in stations:
 		var node := Node3D.new()
 		for shape: Mesh in [ring, hub]:
 			var part := MeshInstance3D.new()
 			part.mesh = shape
 			part.material_override = material
 			node.add_child(part)
-		_world.add_child(node)
-		_station_meshes.append(node)
+		built.root.add_child(node)
+		built.stations.append(node)
 
 
 func _draw_stations() -> void:
@@ -658,6 +771,16 @@ func _draw_stations() -> void:
 		var ratio := 1.0 if distance == 0.0 else ViewMath.drawn_distance(distance) / distance
 		_station_meshes[i].position = offset * ratio
 		_station_meshes[i].scale = Vector3.ONE * ratio
+
+
+func _draw_portals() -> void:
+	var state := _ship.get_state()
+	for i in _portals.size():
+		var portal := _portals[i]
+		var offset := Vector3(portal.x - state.x, portal.y - state.y, portal.z - state.z)
+		var distance := offset.length()
+		var ratio := 1.0 if distance == 0.0 else ViewMath.drawn_distance(distance) / distance
+		_portal_views[i].place(offset * ratio, ratio)
 
 
 func _add_dust() -> void:
@@ -1060,6 +1183,9 @@ func _draw_prompt() -> void:
 				_prompt.text = "Press %s to dock at %s" % [_key_name(KEY_F), station.name]
 			else:
 				_prompt.text = "Slow below %d m/s to dock at %s" % [int(Station.DOCK_SPEED), station.name]
+		for portal in _portals:
+			if not _map.visible and portal.distance(state.x, state.y, state.z) <= PORTAL_PROMPT_RANGE:
+				_prompt.text = "%s: fly through the ring" % portal.name
 	var screen := get_viewport().get_visible_rect().size
 	_prompt.position = Vector2((screen.x - _prompt.get_minimum_size().x) / 2.0, screen.y * 0.7)
 
@@ -1067,7 +1193,7 @@ func _draw_prompt() -> void:
 # Name, distance and rough time left, placed over the target.
 func _draw_marker(speed: float) -> void:
 	var state := _ship.get_state()
-	_marker.visible = _planets.size() + _stations.size() > 0 \
+	_marker.visible = _target_count() > 0 \
 			and not (_target < _planets.size() and state.landed_on == _planets[_target])
 	if not _marker.visible:
 		return
@@ -1075,18 +1201,27 @@ func _draw_marker(speed: float) -> void:
 	var offset: Vector3
 	var remaining: float  # distance to show
 	var travel: float     # the same, as an altitude, for the time estimate
+	var beside: Planet    # the body a station or portal travels with
 	if _target < _planets.size():
 		var planet := _planets[_target]
 		target_name = planet.name
 		offset = _offset_to(planet)
 		remaining = planet.altitude(state.x, state.y, state.z)
 		travel = remaining
-	else:
+	elif _target < _planets.size() + _stations.size():
 		var station := _stations[_target - _planets.size()]
 		target_name = station.name
 		offset = Vector3(station.x - state.x, station.y - state.y, station.z - state.z)
 		remaining = station.distance(state.x, state.y, state.z)
 		travel = remaining + _ship.min_altitude
+		beside = station.body
+	else:
+		var portal := _portals[_target - _planets.size() - _stations.size()]
+		target_name = portal.name
+		offset = Vector3(portal.x - state.x, portal.y - state.y, portal.z - state.z)
+		remaining = portal.distance(state.x, state.y, state.z)
+		travel = remaining + _ship.min_altitude
+		beside = portal.body
 	# A time only makes sense when heading roughly at the target, and not while
 	# gravity is bending the path.
 	var eta := "--"
@@ -1095,8 +1230,7 @@ func _draw_marker(speed: float) -> void:
 	# Above top speed with assist on, the ship is braking: no estimate then.
 	var steady: bool = _ship.cruising or (_ship.assisted and speed <= _ship.get_limits().max_speed * 1.001)
 	# A target's own movement only matters little in cruise or close to it.
-	var moving := _planets[_target] if _target < _planets.size() \
-			else _stations[_target - _planets.size()].body
+	var moving := _planets[_target] if _target < _planets.size() else beside
 	if moving != null and moving.parent != null:
 		steady = steady and (_ship.cruising or state.reference_body(_planets) == moving)
 	if _target >= _planets.size() and moving != null and not _ship.cruising:

@@ -17,7 +17,8 @@ starts about 29,000 km from Cradle; the distance changes as both move.
 
 `godot/main_full.tscn` flies in a second system with the real sizes and
 distances of the Sun, Earth (Cradle), Mars (Ember) and the Moon (Thimble), from
-`data/planets_full.json` and `data/stations_full.json`. It is the scene the game
+`data/planets_full.json` and `data/stations_full.json`. A portal leads from it to
+another system (`portals.md`). It is the scene the game
 starts in (F5); `main.tscn` is the small one most tests use. The rest of this file
 describes the small system unless it says otherwise.
 

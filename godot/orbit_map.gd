@@ -5,12 +5,14 @@ extends Control
 const Ship := preload("res://core/ship.gd")
 const Planet := preload("res://core/planet.gd")
 const OrbitPath := preload("res://core/orbit_path.gd")
+const Portal := preload("res://core/portal.gd")
 
 const BACKGROUND := Color(0.02, 0.03, 0.07, 0.96)
 const ORBIT_COLOR := Color(1.0, 1.0, 1.0, 0.18)
 const INFLUENCE_COLOR := Color(1.0, 1.0, 1.0, 0.09)
 const PATH_COLOR := Color(0.4, 1.0, 0.6)
 const SHIP_COLOR := Color(1.0, 0.65, 0.25)
+const PORTAL_COLOR := Color(0.45, 0.85, 1.0)
 const MARK_NAMES := {"periapsis": "Low", "apoapsis": "High", "ground": "Impact", "edge": "Leaves"}
 const CIRCLE_POINTS := 180
 const TEXT_SIZE := 14
@@ -33,6 +35,7 @@ var title := ""
 var _ship: Ship
 var _planets: Array[Planet] = []
 var _colors: Array[Color] = []
+var _portals: Array[Portal] = []
 var _focus := PackedFloat64Array([0.0, 0.0, 0.0])
 var _scale := 1.0  # pixels per metre
 var _centre := Vector2.ZERO
@@ -44,10 +47,12 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-func show_state(ship: Ship, planets: Array[Planet], colors: Array[Color]) -> void:
+func show_state(ship: Ship, planets: Array[Planet], colors: Array[Color],
+		portals: Array[Portal] = []) -> void:
 	_ship = ship
 	_planets = planets
 	_colors = colors
+	_portals = portals
 	var shown := OrbitPath.for_ship(ship, planets)
 	body = shown["body"]
 	path = shown["path"]
@@ -165,6 +170,7 @@ func _draw() -> void:
 			_draw_orbit(planet)
 	for i in _planets.size():
 		_draw_body(_planets[i], _colors[i % _colors.size()])
+	_draw_portals()
 	_draw_path()
 	_draw_ship()
 	_text(Vector2(size.x * 0.4, size.y - 52.0), title)
@@ -200,6 +206,17 @@ func _draw_body(planet: Planet, color: Color) -> void:
 	if parent != null and parent.parent != null and planet.orbit_distance * _scale < CROWDED:
 		return  # a moon too close to its planet to name
 	_text(place + Vector2(maxf(radius, 3.0) * 0.72 + 4.0, maxf(radius, 3.0) * 0.72 + 12.0), planet.name)
+
+
+# A ring too close to its body to tell apart is left out.
+func _draw_portals() -> void:
+	for portal in _portals:
+		var place := _screen(portal.x, portal.y, portal.z)
+		var of_body := portal.body
+		if not place.is_finite() or place.distance_to(_screen(of_body.x, of_body.y, of_body.z)) < CROWDED:
+			continue
+		draw_arc(place, 5.0, 0.0, TAU, 24, PORTAL_COLOR, 2.0, true)
+		_text(place + Vector2(9.0, 4.0), portal.name)
 
 
 func _draw_path() -> void:

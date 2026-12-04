@@ -29,6 +29,7 @@ The path with the engine off, around the body the ship flies about
 - **Whole system:** looks down on the planets' orbits. A path that is small on
   screen is not labelled.
 - An orbit seen almost edge-on is left out.
+- A portal's ring is shown when far enough from its planet on screen.
 
 ## In code
 

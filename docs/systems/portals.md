@@ -1,7 +1,5 @@
 # Portals and star systems
 
-Rules only so far: the game itself does not show portals or other systems yet.
-
 ## Portals
 
 A portal is a pair of rings, 200 m across, one in each of two star systems. Each
@@ -17,6 +15,24 @@ follow the planet's spin. It does not turn with the planet and does not pull.
 - In time warp, the frame ends at the passage.
 - Cannon shells and the target stay behind.
 - Every system goes on moving while the ship is elsewhere.
+
+## In the game
+
+Only `main_full.tscn` has portals.
+
+- A glowing ring with a faint film across it, lit on the night side too.
+- T cycles through planets, stations and then portals. The marker shows the way.
+- Within 3 km, the seated pilot is told to fly through the ring.
+- Passing gives a short flash and names the system. The target becomes the way
+  back.
+- The map shows the ring when it can be told apart from its planet.
+- Far things are drawn closer than they are (`view_math.gd`), so a planet can
+  hide a ring in front of it until about 30 km from the ring, where the ring is a
+  few pixels wide. The marker still shows it.
+- Only the ship's system is drawn: **nothing is seen through a ring** before
+  passing. The stars are the same in both systems.
+- Held at full throttle, cruise speeds up again past the ring and is thousands
+  of kilometres away about 20 s later.
 
 ## The systems
 
@@ -51,7 +67,10 @@ the ring.
 - `core/travel.gd`: where the ship is, and moving it through. `TimeWarp.advance()`
   calls it around every step.
 - `Ship.portals` holds the rings nearby, for the cruise speed.
+- In the scene, `ship_node.gd` emits `system_changed` after a passage. `main.gd`
+  builds every system at the start (colours in `SYSTEM_LOOKS`) and shows one.
+  `portal_view.gd` draws a ring.
 
 ## Later
 
-Showing the rings and the other system in the game; seeing through a ring.
+Seeing through a ring; other stars in the sky of another system.
