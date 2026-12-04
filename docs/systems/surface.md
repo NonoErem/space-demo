@@ -31,6 +31,36 @@ Nothing steers in mid-air. The same legs therefore give:
 The screen shows gravity, air, the last jump and the distance to the ship. Air
 does not affect the player, and the planet's spin is not felt.
 
+## Objects
+
+Going out puts a rack beside the ship, to the right of where one comes out.
+
+| Object | Mass | Fastest fall on Cradle | Thrown at | Notes |
+|---|---|---|---|---|
+| Ball | 0.43 kg | 20 m/s | 15 m/s | Bounces and rolls |
+| Crate | 10 kg | 25 m/s | 5.5 m/s | Stacks |
+| Heavy block | 50 kg | 93 m/s | 2.4 m/s | Hardly moves when pushed |
+| Sheet | 0.2 kg | 3.2 m/s | 15 m/s | Falls slowly in air |
+
+- E on a stand takes a new one; E on an object picks it up; E again puts it
+  down. A click throws it where the player looks (the first click after Esc only
+  takes the mouse back).
+- A held object touches nothing and weighs nothing to carry.
+- It is let go from the hands' place, or else straight ahead. Where neither is
+  free (nose against the ship), it stays held and the screen says so. Getting
+  back in then removes it.
+- The same arm everywhere: at most 15 m/s, and 150 J for heavier things.
+  Gravity and air change what happens next.
+- Without air (Ember, Thimble) everything falls alike.
+- The player pushes objects by walking into them, no harder than their grip,
+  so less in low gravity, and not in mid-air. They can be stood on; the
+  player's weight does not press on them.
+- At most 20 objects; taking another removes the oldest. Objects farther than
+  250 m are removed, and all of them, with the rack, when the ship takes off.
+
+Simplifications: air drag is the same whichever way an object faces, so the
+sheet does not glide or flutter. A thrown object does not push the thrower back.
+
 ## In code
 
 - `godot/core/surface.gd`: the rules and values.
@@ -44,11 +74,18 @@ does not affect the player, and the planet's spin is not felt.
   could jam.
 - Walking into something aslant slides along it. Speed that goes nowhere is
   mostly lost (at most 0.6 m/s is kept).
+- `godot/core/object_kind.gd`: the objects' drag, throwing and pushing rules;
+  values in `godot/data/objects.json`.
+- `godot/loose_body.gd` is a Godot `RigidBody3D`, which falls, bounces, slides,
+  tumbles and stacks; `godot/loose_objects.gd` is the rack and the hands.
+- Godot's continuous collision detection stops all bouncing, so the ball goes
+  without it and is bounced off the ground by the game when it comes in fast.
+- Anything else that gets below the ground is lifted back: the thin sheet
+  otherwise often fell through.
 - `godot/ground.gd` draws the ground. Its rocks are decoration: one walks
   through them.
 
 ## Later
 
-Objects to pick up, drop and throw, with air drag on Cradle (next). Then
-perhaps shadows, solid rocks, hills, a spacesuit and oxygen, and walking
+Perhaps shadows, solid rocks, hills, a spacesuit and oxygen, and walking
 farther.

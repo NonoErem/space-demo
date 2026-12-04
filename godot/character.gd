@@ -6,6 +6,11 @@ extends CharacterBody3D
 const Surface := preload("res://core/surface.gd")
 const Outdoors := preload("res://outdoors.gd")
 const Planet := preload("res://core/planet.gd")
+const ObjectKind := preload("res://core/object_kind.gd")
+const LooseBody := preload("res://loose_body.gd")
+
+# A click while the mouse looks around, which does nothing else here.
+signal clicked
 const SUNK := 0.5  # m below the ground: something went wrong
 const UNSPENT := 0.6  # m/s a walker keeps beyond how fast they really move
 
@@ -40,6 +45,7 @@ var active := false:
 func _init() -> void:
 	collision_layer = 0  # nothing needs to bump into the player
 	wall_min_slide_angle = 0.0  # slide along a wall even when nearly head-on
+	platform_floor_layers = 0  # standing on a moving object does not fling
 	collision_mask = INSIDE_LAYER
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = RADIUS
@@ -93,7 +99,10 @@ func _move_outside(wanted: Vector2, delta: float) -> void:
 	var airborne := not is_on_floor() or velocity.y > 0.0
 	if airborne:
 		velocity.y -= planet_gravity * delta / 2.0
+	var meant := Vector2(velocity.x, velocity.z).length()
 	move_and_slide()
+	if is_on_floor():  # in mid-air there is nothing to push from
+		_push(wanted, delta)
 	if airborne and not is_on_floor():
 		velocity.y -= planet_gravity * delta / 2.0
 	# Blocked or deflected: keep little more than the motion that happened. Not
@@ -101,7 +110,8 @@ func _move_outside(wanted: Vector2, delta: float) -> void:
 	if is_on_floor():
 		var real := Vector2(get_real_velocity().x, get_real_velocity().z)
 		var lost := Vector2(velocity.x, velocity.z) - real
-		var kept := real + lost.limit_length(UNSPENT)
+		# Being shoved out of an overlap moves the player but gives no speed.
+		var kept := (real + lost.limit_length(UNSPENT)).limit_length(meant)
 		velocity.x = kept.x
 		velocity.z = kept.y
 	# The ground only pushes from one side: if pushed through it, come back up.
@@ -123,12 +133,30 @@ func _move_outside(wanted: Vector2, delta: float) -> void:
 		velocity -= Vector3(out.x, 0.0, out.y) * outward
 
 
+# Godot does not let a CharacterBody3D move other bodies: it only stops at them.
+func _push(wanted: Vector2, delta: float) -> void:
+	var pushed: Array[LooseBody] = []
+	for i in get_slide_collision_count():
+		var contact := get_slide_collision(i)
+		var body := contact.get_collider() as LooseBody
+		# Only from the side: standing on something does not push it.
+		if body == null or body in pushed or contact.get_normal().y > 0.7:
+			continue
+		pushed.append(body)
+		var away := -Vector3(contact.get_normal().x, 0.0, contact.get_normal().z).normalized()
+		var closing := Vector3(wanted.x, 0.0, wanted.y).dot(away) - body.linear_velocity.dot(away)
+		var impulse := ObjectKind.push_impulse(closing, body.mass, planet_gravity, delta)
+		if impulse > 0.0:
+			body.sleeping = false
+			body.apply_central_impulse(away * impulse)
+
+
 # Moves to a spot just above the ground outside the ship.
 func go_outside(at: Vector3, planet: Planet) -> void:
 	planet_gravity = planet.surface_gravity
 	_ground_radius = planet.radius
 	_ground_height = at.y - 0.05
-	collision_mask = Outdoors.LAYER
+	collision_mask = Outdoors.LAYER | LooseBody.LAYER
 	_place(at)
 
 
@@ -162,6 +190,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_capture_mouse(false)
 	var click := event as InputEventMouseButton
 	if click != null and click.pressed:
+		# The first click only takes the mouse back. Headless, there is none.
+		if click.button_index == MOUSE_BUTTON_LEFT and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+				or DisplayServer.get_name() == "headless"):
+			clicked.emit()
 		_capture_mouse(true)
 
 

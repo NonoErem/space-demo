@@ -24,6 +24,7 @@ const OrbitMap := preload("res://orbit_map.gd")
 const TimeWarp := preload("res://core/time_warp.gd")
 const Surface := preload("res://core/surface.gd")
 const Outdoors := preload("res://outdoors.gd")
+const LooseObjects := preload("res://loose_objects.gd")
 const STEP_OUT_BEHIND := 9.5  # m behind the ship's centre
 const WARP_MESSAGE_SECONDS := 4.0
 
@@ -72,6 +73,7 @@ var _outside := false  # the seated player looks from outside the ship
 var _map_open := false
 var _map := OrbitMap.new()
 var _outdoors := Outdoors.new()
+var _loose := LooseObjects.new()
 var _on_planet: Planet  # the one the player is standing on outside, or null
 var _warp_label := Label.new()
 var _warp_message := ""  # why time is, or stayed, normal
@@ -121,6 +123,8 @@ func _ready() -> void:
 	_ship.add_child(_interior)
 	_ship.add_child(_outdoors)
 	_outdoors.add_ship(_exterior)
+	_ship.add_child(_loose)
+	_character.clicked.connect(_throw)
 	_character.position = Vector3(0.0, Interior.FLOOR + 0.01, 2.0)
 	_interior.add_child(_character)
 	_set_seated(false)
@@ -128,6 +132,10 @@ func _ready() -> void:
 
 # A parent is processed before its children, so the ship gets this frame's input.
 func _physics_process(delta: float) -> void:
+	# Loose things stay only as long as the ship is on the ground with them.
+	if _loose.is_set_up() and _ship.get_state().landed_on == null:
+		_loose.clear()
+	_loose.follow(_character)
 	if _ship.docked_at != null:
 		return
 	if not _seated:
@@ -170,6 +178,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if _on_planet != null:
 		if key.physical_keycode == KEY_F:
 			_get_in()
+		elif key.physical_keycode == KEY_E:
+			_loose.use(_character)
 		return
 	if key.physical_keycode == KEY_F and not _seated:
 		_go_out()
@@ -271,15 +281,23 @@ func _go_out() -> void:
 	var ground := -_ship.get_limits().ground_clearance
 	_outdoors.set_ground(_on_planet.radius, ground)
 	_character.go_outside(Vector3(0.0, ground + 0.05, STEP_OUT_BEHIND), _on_planet)
+	_loose.set_up(_on_planet, ground)
 	_update_view()
 
 
 func _get_in() -> void:
 	if not _ship.get_in(_character.position.x, _character.position.z):
 		return
+	if not _loose.put_down(_character):  # it stays outside
+		_loose.discard_held()
 	_on_planet = null
 	_character.go_inside(Interior.ENTRY)
 	_update_view()
+
+
+func _throw() -> void:
+	if _on_planet != null:
+		_loose.throw(_character)
 
 
 func _draw_map() -> void:
@@ -589,6 +607,13 @@ func _surface_text() -> String:
 	var text := "Outside on %s: gravity %.1f m/s2, %s" % [_on_planet.name, _on_planet.surface_gravity, air]
 	text += "\n%s %s %s %s walk, Space jump, mouse look, Esc free the mouse" % [
 		_key_name(KEY_W), _key_name(KEY_A), _key_name(KEY_S), _key_name(KEY_D)]
+	text += "
+%s take or put down, click to throw. Things to try are on the rack, to the right of where you came out" % _key_name(KEY_E)
+	if _loose.held != null:
+		var kind := _loose.held.kind
+		text += "
+Holding the %s: %s kg, weighs %.1f N here" % [kind.name, String.num(kind.mass, 2).trim_suffix(".0"),
+				kind.weight(_on_planet.surface_gravity)]
 	if _character.jump_time > 0.0:
 		text += "\nLast jump: %.2f m high, %.1f s" % [_character.jump_height, _character.jump_time]
 	var away := Vector2(_character.position.x, _character.position.z).length()
@@ -764,8 +789,18 @@ func _draw_prompt() -> void:
 	var state := _ship.get_state()
 	_prompt.text = ""
 	if _on_planet != null:
+		var lines := PackedStringArray()
+		var thing := _loose.aimed(_character)
+		if _loose.held != null:
+			lines.append("Press %s to put down, click to throw" % _key_name(KEY_E)
+					if _loose.has_room(_character) else "No room to let go here: step back or turn")
+		elif thing != null:
+			var verb := "pick up the" if thing is LooseObjects.LooseBody else "take a"
+			lines.append("Press %s to %s %s" % [_key_name(KEY_E), verb, _loose.kind_of(thing).name])
 		if Surface.can_get_in(_character.position.x, _character.position.z):
-			_prompt.text = "Press %s to get back in" % _key_name(KEY_F)
+			lines.append("Press %s to get back in" % _key_name(KEY_F))
+		_prompt.text = "
+".join(lines)
 	elif not _seated:
 		if _interior.can_sit(_character.position):
 			_prompt.text = "Press %s to sit down" % _key_name(KEY_R)
