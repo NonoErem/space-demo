@@ -4,6 +4,7 @@ extends SceneTree
 
 const ErrorCounter := preload("res://tests/error_counter.gd")
 const Enemy := preload("res://core/enemy.gd")
+const Gunnery := preload("res://core/gunnery.gd")
 
 var _failures := 0
 var _errors := ErrorCounter.new()
@@ -32,6 +33,87 @@ func _press(code: Key) -> void:
 	_main.call("_unhandled_key_input", event)
 
 
+func _move_mouse(to: Vector2) -> void:
+	var event := InputEventMouseMotion.new()
+	event.position = to
+	_main.call("_unhandled_input", event)
+
+
+func _sight_middle() -> Vector2:
+	_main.call("_draw_sight")
+	var sight: Label = _main.get("_sight")
+	return sight.position + sight.size / 2.0
+
+
+# From outside, the cannon tilts as the mouse lies from the ship on screen.
+func _check_mouse_outside(ship: Node3D) -> void:
+	_main.set("_outside", true)
+	_main.call("_set_seated", true)
+	var state: Variant = ship.get_state()
+	var camera: Camera3D = _main.get_node("Ship/Camera")
+	var on_ship := camera.unproject_position(Vector3.ZERO)
+	var still := _sight_middle()
+	_move_mouse(on_ship)
+	var nose: Vector3 = state.orientation * Vector3.FORWARD
+	_check((_main.call("_cannon_way") as Vector3).angle_to(nose) < 1e-3, "on the ship: along the nose")
+	var step: float = root.size.y * 0.06
+	for way: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+		_move_mouse(on_ship + way * step)
+		var local: Vector3 = state.orientation.inverse() * (_main.call("_cannon_way") as Vector3)
+		var tilt := Vector2(local.x, -local.y)
+		_check(tilt.length() > 0.05 and tilt.normalized().dot(way) > 0.999, "tilts %s: %s" % [way, tilt])
+		var moved := _sight_middle() - still
+		_check(moved.normalized().dot(way) > 0.95 and absf(moved.length() - step) < step * 0.25,
+				"and the sight with it: %s for %f pixels %s" % [moved, step, way])
+	_move_mouse(on_ship + Vector2(root.size.y, 0.0))
+	var off := (_main.call("_cannon_way") as Vector3).angle_to(nose)
+	_check(absf(off - Gunnery.SWIVEL) < 1e-3, "outside too no further than its swivel: %f" % off)
+	_main.set("_outside", false)
+	_main.call("_set_seated", true)
+
+
+# The cannon follows the mouse, no further than its swivel, and the sight shows
+# where it points, from the seat and from outside.
+func _check_mouse(ship: Node3D) -> void:
+	var nose: Vector3 = ship.get_state().orientation * Vector3.FORWARD
+	_check((_main.call("_cannon_way") as Vector3).angle_to(nose) < 1e-3, "along the nose at first")
+	var middle := Vector2(root.size) / 2.0
+	var still := _sight_middle()
+	var to := still + Vector2(root.size.y * 0.04, -root.size.y * 0.03)
+	_move_mouse(to)
+	var off := (_main.call("_cannon_way") as Vector3).angle_to(nose)
+	_check(off > 0.02 and off < Gunnery.SWIVEL, "turned %f rad" % off)
+	_check(_sight_middle().distance_to(to) < root.size.y * 0.003,
+			"the sight is under the mouse: %f pixels" % _sight_middle().distance_to(to))
+	_move_mouse(middle + Vector2(root.size.x * 0.5, 0.0))
+	off = (_main.call("_cannon_way") as Vector3).angle_to(nose)
+	_check(absf(off - Gunnery.SWIVEL) < 1e-3, "no further than its swivel: %f" % off)
+	_main.call("_set_seated", true)
+	_check((_main.call("_cannon_way") as Vector3).angle_to(nose) < 1e-3, "and the nose again on sitting down")
+	_check_mouse_outside(ship)
+	var aids: Variant = _main.get("_aim_view")
+	_main.call("_draw_sight")
+	_check(aids.visible and aids.ring.size() > 8, "the swivel is marked")
+	# Zoomed from outside, it stays where it was.
+	var camera: Camera3D = _main.get_node("Ship/Camera")
+	var fov := camera.fov
+	_main.set("_outside", true)
+	_main.call("_set_seated", true)
+	_move_mouse(middle - Vector2(0.0, root.size.y * 0.3))
+	var before: Vector3 = _main.call("_cannon_way")
+	camera.fov = 8.0
+	_move_mouse(middle)
+	_check((_main.call("_cannon_way") as Vector3).angle_to(before) < 1e-3, "held while zoomed outside")
+	camera.fov = fov
+	_check((_main.call("_cannon_way") as Vector3).angle_to(before) > 0.02, "and follows again after")
+	_main.set("_outside", false)
+	_main.call("_set_seated", true)
+	# Undocking forgets where the mouse was.
+	_move_mouse(middle + Vector2(root.size.y * 0.05, 0.0))
+	_main.call("_undock")
+	_check((_main.call("_cannon_way") as Vector3).angle_to(nose) < 1e-3, "nose after undocking")
+
+
 func _physics_process(_delta: float) -> bool:
 	_frames += 1
 	var ship: Node3D = _main.get_node("Ship")
@@ -39,8 +121,28 @@ func _physics_process(_delta: float) -> bool:
 	match _frames:
 		5:
 			_main.call("_set_seated", true)
+			_check_mouse(ship)
 			_press(KEY_K)
 			_check(ship.gunnery().enemies.size() == 1, "K brings an enemy")
+		10:
+			# With an enemy, the sight is still under the mouse; a click fires that way.
+			var to := _sight_middle() + Vector2(root.size.y * 0.04, 0.0)
+			_move_mouse(to)
+			_check(_sight_middle().distance_to(to) < root.size.y * 0.003, "under the mouse with an enemy")
+			var click := InputEventMouseButton.new()
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.pressed = true
+			_main.call("_unhandled_input", click)
+		12:
+			var shells: Array = ship.gunnery().shells
+			_check(shells.size() == 1, "the click fires")
+			if shells.size() == 1:
+				var state: Variant = ship.get_state()
+				var shell: Variant = shells[0]
+				var left := Vector3(shell.vx - state.vx, shell.vy - state.vy, shell.vz - state.vz)
+				var nose: Vector3 = state.orientation * Vector3.FORWARD
+				_check(left.angle_to(nose) > 0.02 and left.angle_to(_main.call("_cannon_way")) < 0.01,
+						"towards the mouse: %f off the nose" % left.angle_to(nose))
 		30:
 			_check("Enemy " in label.text and "hull 100%" in label.text, "shown: " + label.text)
 			_check("Your hull 100%" in label.text, "and yours: " + label.text)
@@ -95,7 +197,8 @@ func _physics_process(_delta: float) -> bool:
 			_check(flash.visible and flash.color.a > 0.6, "a strong flash: %f" % flash.color.a)
 		50:
 			_check(ship.gunnery().enemies.is_empty() and "Enemy destroyed" in label.text, label.text)
-			_check(not _main.get("_aim_view").visible, "no markers without an enemy")
+			var aids: Variant = _main.get("_aim_view")
+			_check(aids.box == null and aids.lead == null and aids.arrow == null, "no markers without an enemy")
 			var view := preload("res://aim_view.gd")
 			var screen := Vector2(1000, 600)
 			_check(view.edge_point(Vector2(1, 0), screen) == Vector2(960, 300), "arrow right")

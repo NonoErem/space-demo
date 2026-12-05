@@ -29,7 +29,7 @@ The player walks inside the ship in first person, and flies it from the seat.
 | Key | On foot | Seated |
 |---|---|---|
 | W A S D | Walk | Flight controls (see `flight.md`) |
-| Mouse | Look | Hold the left button: cannon |
+| Mouse | Look | Aim the cannon; hold the left button: fire |
 | Right button, held | Zoom 10 times | Zoom 10 times |
 | R | Sit, near the seat | Stand up |
 | F | Go outside, at the back | Dock and undock |

@@ -29,7 +29,8 @@ func _initialize() -> void:
 			_test_turns_round, _test_duel_still, _test_duel_circling, _test_keeps_its_distance,
 			_test_fights_off_the_ground, _test_leaves_the_docked, _test_enemy_shot, _test_new_fight,
 			_test_keeps_up_with_none_to_fight, _test_rolls_upright, _test_follows_and_bursts,
-			_test_last_shot, _test_incoming_forgotten]:
+			_test_last_shot, _test_incoming_forgotten,
+			_test_swivel, _test_lead_rolling_swivelled]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -606,5 +607,58 @@ func _test_incoming_forgotten() -> bool:
 	warp.faster(ship, _none, _limits, 0.0, false, false, false)
 	warp.advance(ship, _limits, DT, _none, [], 0, 0, 0, 0, false, false, 0, false, gunnery)
 	_check(gunnery.incoming.size() == Gunnery.MOST_SHELLS_FAST, "few in fast time: %d" % gunnery.incoming.size())
+	return true
+
+
+# The cannon turns towards what is asked, but no further than its swivel.
+func _test_swivel() -> bool:
+	var ship := Ship.new()
+	ship.orientation = Quaternion(Vector3.UP, 0.7) * Quaternion(Vector3.RIGHT, 0.4)
+	var nose := ship.orientation * Vector3.FORWARD
+	var right := ship.orientation * Vector3.RIGHT
+	for angle: float in [0.0, 0.1, Gunnery.SWIVEL, 0.5, 2.5]:
+		var asked := nose * cos(angle) + right * sin(angle)
+		var gunnery := Gunnery.new()
+		var shooter := Ship.new()
+		shooter.orientation = ship.orientation
+		_check(gunnery.fire(shooter, asked * 300.0), "fires")
+		var shell := gunnery.shells[0]
+		var left := Vector3(shell.vx, shell.vy, shell.vz)
+		var off := left.angle_to(nose)
+		_check(absf(off - minf(angle, Gunnery.SWIVEL)) < 1e-3 and absf(left.length() - 1000.0) < 0.1,
+				"asked %f off the nose, leaves %f off at %f m/s" % [angle, off, left.length()])
+		if angle > 0.0:
+			_check(left.dot(right) > 0.0, "on the side asked")
+		var out := Vector3(shell.x, shell.y, shell.z)
+		_check(out.angle_to(left) < 1e-3 and absf(out.length() - Gunnery.MUZZLE_AHEAD) < 1e-3, "from the muzzle")
+		# The recoil is along the shot.
+		var planets: Array[Planet] = []
+		shooter.step(0.0, 0.0, 0.0, 0.0, _limits, DT, false, planets, [], false)
+		var back := Vector3(shooter.vx, shooter.vy, shooter.vz)
+		_check(back.angle_to(-left) < 1e-3, "pushed back along it")
+	_check(Gunnery.swivelled(ship, Vector3.ZERO).angle_to(nose) < 1e-3, "no way: the nose")
+	_check(Gunnery.swivelled(ship, -nose).angle_to(nose) < 1e-3, "dead astern: the nose")
+	return true
+
+
+# Rolling, a swivelled cannon's muzzle swings sideways: the lead allows for it.
+func _test_lead_rolling_swivelled() -> bool:
+	var gunnery := Gunnery.new()
+	var ship := Ship.new()
+	ship.turn_z = 2.0
+	var other := Ship.new()
+	var way := Vector3(sin(0.15), 0.0, -cos(0.15)) * 900.0
+	other.x = way.x
+	other.z = way.z
+	var aim := gunnery.aim_at(ship, other, _none, true)
+	gunnery.fire(ship, aim["lead"])
+	var shell := gunnery.shells[0]
+	var nearest := INF
+	for i in 90:
+		var from := Vector3(shell.x - other.x, shell.y - other.y, shell.z - other.z)
+		shell.step(DT, _none)
+		var to := Vector3(shell.x - other.x, shell.y - other.y, shell.z - other.z)
+		nearest = minf(nearest, Geometry3D.get_closest_point_to_segment(Vector3.ZERO, from, to).length())
+	_check(nearest < 0.3, "through the middle: %f m off" % nearest)
 	return true
 

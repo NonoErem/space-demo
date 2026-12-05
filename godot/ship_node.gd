@@ -171,8 +171,8 @@ func slower_time() -> void:
 
 
 # Returns whether a shell left. None does in time warp.
-func fire_cannon() -> bool:
-	return _warp.factor() == 1 and _gunnery.fire(_ship)
+func fire_cannon(way := Vector3.ZERO) -> bool:
+	return _warp.factor() == 1 and _gunnery.fire(_ship, way)
 
 
 func place_target() -> void:

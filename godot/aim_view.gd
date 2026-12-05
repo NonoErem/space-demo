@@ -1,6 +1,7 @@
-# Aiming help, drawn over the view: a box round the enemy with its distance and
-# closing speed, an arrow at the edge of the screen when it is out of view, and a
-# circle to put the sight on (see Gunnery.aim_at).
+# Aiming help, drawn over the view: a faint ring marking how far the cannon can
+# swivel, a box round the enemy with its distance and closing speed, an arrow at
+# the edge of the screen when it is out of view, and a circle to put the sight on
+# (see Gunnery.aim_at).
 extends Control
 
 const BOX := 14.0     # pixels, half the side
@@ -9,11 +10,14 @@ const ARROW := 12.0
 const EDGE := 40.0    # pixels the arrow keeps from the edge
 const MARKER_COLOR := Color(1.0, 0.35, 0.3)
 const LEAD_COLOR := Color(1.0, 0.85, 0.2)
+const RING_COLOR := Color(1.0, 1.0, 1.0, 0.25)
+const RING_POINTS := 64
 
 # What was last drawn, null for what is not.
 var box: Variant = null    # Vector2: the middle of the box
 var arrow: Variant = null  # Vector2: the tip of the arrow
 var lead: Variant = null   # Vector2: the middle of the circle
+var ring := PackedVector2Array()  # the edge of the cannon's swivel
 var text := ""
 
 
@@ -36,8 +40,25 @@ func show_aim(camera: Camera3D, enemy: Vector3, lead_point: Variant, words: Stri
 	queue_redraw()
 
 
+# The directions swivel radians from nose, drawn at reach, all in the scene. Left
+# out if any of it is behind the camera. Call after show_aim() or clear().
+func show_ring(camera: Camera3D, nose: Vector3, swivel: float, reach: float) -> void:
+	var across := nose.cross(Vector3.UP if absf(nose.y) < 0.9 else Vector3.RIGHT).normalized()
+	var edge := nose.rotated(across, swivel)
+	var points := PackedVector2Array()
+	for i in RING_POINTS + 1:
+		var point := edge.rotated(nose, TAU * i / RING_POINTS) * reach
+		if camera.is_position_behind(point):
+			return
+		points.append(camera.unproject_position(point))
+	ring = points
+	visible = true
+	queue_redraw()
+
+
 func clear() -> void:
 	visible = false
+	ring = PackedVector2Array()
 	box = null
 	arrow = null
 	lead = null
@@ -56,6 +77,8 @@ static func edge_point(way: Vector2, screen: Vector2) -> Vector2:
 
 
 func _draw() -> void:
+	if ring.size() > 1:
+		draw_polyline(ring, RING_COLOR, 1.5)
 	# Twice: a dark edge first, so that it shows on white too.
 	for pass_of: Array in [[Color.BLACK, 5.0], [MARKER_COLOR, 2.0]]:
 		if box != null:

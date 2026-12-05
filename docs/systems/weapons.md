@@ -62,13 +62,13 @@ when shot from inside.
 
 ## Ship's cannon
 
-`godot/data/ship_weapons.json`: 1 kg shells at 1,000 m/s along the nose, 5 a
+`godot/data/ship_weapons.json`: 1 kg shells at 1,000 m/s ahead, 5 a
 second. The ship masses 20 t, so each shot changes its speed by 0.05 m/s
 backwards.
 
 ### Rules (`core/gunnery.gd`, `core/shell.gd`)
 
-- A shell keeps the ship's velocity, plus the swing of the nose if the ship is
+- A shell keeps the ship's velocity, plus the swing of the muzzle if the ship is
   turning, plus the muzzle speed.
 - It coasts in the world, not in the ship's frame, under the same gravity as the
   ship (all bodies, carried along with the one whose influence it is in) and
@@ -92,7 +92,20 @@ backwards.
 
 - From the seat, hold the left mouse button to fire; B puts out a new target and
   K a fight with an enemy ship.
-- The open ring marks where the nose points.
+- The cannon swivels up to 10 degrees from the nose with the mouse
+  (`Gunnery.swivelled`); further out, it stops at the edge.
+- In the cockpit it points under the cursor.
+- Outside, it tilts from the nose the way the cursor lies from the ship on screen:
+  above the ship tilts up, right of it turns right, further tilts more. With the
+  cursor on the ship, it points along the nose. The sight moves about as many
+  pixels as the mouse, fewer with a near enemy (about three quarters at 100 m).
+- Sitting down or undocking forgets the mouse: the cannon points along the nose
+  until a move is seen. Freeing a captured mouse, as sitting down does, counts as
+  a move to the middle of the screen, which outside is above the ship: the cannon
+  then starts tilted up a few degrees.
+- The recoil is along the shot.
+- The open `( )` mark shows where the cannon points, and a faint ring how far it
+  can swivel. The keys steer the ship; the mouse never does.
 - The screen shows the recoil so far, the target, the last shell and its path:
   the orbit with its lowest and highest points, or when it will come down. The
   path is worked out without air, and around one body only.
