@@ -1,8 +1,9 @@
 # Ship builder
 
-Built one step at a time. So far, in `core/` with no screen yet: ship designs,
-their rules and figures, and the inside a design gives. The ship in the game is
-not built from one yet.
+Built one step at a time. So far, with no screen yet: ship designs, their rules
+and figures, and the inside a design gives. The ship's cabin in the game is the
+starter's inside (`interior.md`); its outside and flight figures are not from the
+design yet.
 
 ## Cells
 
@@ -81,7 +82,14 @@ scene to build:
 - A lamp hangs in the cockpit and in every other walkable cell from it.
 - `keep_inside()` brings a point back to where something of a given size can
   be: off the walls and inside corners, between floor and ceiling, and out of
-  solid cells. Its radius must be under half a cell (1 m).
+  solid cells. Its radius must be under half a cell (1 m), and can differ along
+  x and z, as for a tipped crate.
+- The seat and the console 1.1 m in front of it are solid boxes. `free_spot()`
+  finds the nearest place to stand that is inside and clear of them.
+- One starts on the floor midway between the seat and the door, or the nearest
+  free spot to it; the loose objects start near there.
+- The walls for collisions are merged where they line up, within rounding: the
+  starter's, a plain 4 m by 10 m box, are one a side.
 
 In the starter the door is on the left at the back, as the engines are behind
 the airlock: one now steps out beside the ship rather than behind it.
@@ -92,9 +100,10 @@ the airlock: one now steps out beside the ship rather than behind it.
 - `core/ship_design.gd`: a design, its rules (`problems()`) and its figures
   (`fill()` sets them in `ShipLimits`).
 - `core/ship_layout.gd`: the inside of a design.
+- `godot/interior.gd`: builds that inside in the game; `godot/ship_node.gd`
+  loads the design.
 
 ## Next
 
-2. Walk inside a design: the game builds the inside above and uses it.
 3. A build screen.
 4. The outside and flight from a design; hits on its real shape.

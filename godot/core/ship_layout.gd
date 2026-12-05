@@ -19,13 +19,17 @@ const SEAT_BACK := 1.4     # m behind the cockpit's front wall
 const ENTRY_IN := 0.7      # m inside the door, where one comes in
 const EXIT_OUT := 1.5      # m outside it, where one steps out
 const LAMP_BELOW := 0.3    # m under the ceiling
+const CONSOLE_SIZE := Vector3(1.6, 0.7, 0.5)
+const CONSOLE_AHEAD := 1.1  # m from the seat to the middle of the console
+const SEAT_SIZE := Vector3(0.6, 0.45, 0.6)
+const SEAT_BACK_SIZE := Vector3(0.6, 0.9, 0.12)
 
 var origin := Vector3.ZERO  # the middle of cell (0, 0, 0)
 var floor_height := 0.0     # the walking surface
 var ceiling_height := 0.0
 var floors: Array[AABB] = []
 var ceilings: Array[AABB] = []
-var walls: Array[AABB] = []        # whole, for collisions: windows are glazed
+var walls: Array[AABB] = []        # whole, for collisions: windows are glazed; merged where they line up
 var wall_pieces: Array[AABB] = []  # with the windows and the door left out, to draw
 var windows: Array[AABB] = []      # the openings
 var door := AABB()                 # the door, in its wall
@@ -34,7 +38,10 @@ var door_out := Vector3.ZERO       # unit, outwards
 var seat := Vector3.ZERO           # the floor under it; it faces forwards
 var entry := Vector3.ZERO          # on the floor
 var exit := Vector3.ZERO           # at floor height
+var start := Vector3.ZERO          # on the floor, between the seat and the door: where one is at first
 var lamps: Array[Vector3] = []
+var console := AABB()              # solid, in front of the seat
+var seat_parts: Array[AABB] = []   # solid: the seat, then its back
 var _walkable: Dictionary[Vector3i, bool] = {}
 
 
@@ -67,8 +74,10 @@ func is_walkable(cell: Vector3i) -> bool:
 # with its bottom below and its top above the point no lower than the floor and
 # no higher than the ceiling. Out of the walkable cells, it is brought back to
 # the nearest one. The radius must be under half a cell: where walls are nearer
-# than that each side, it is put midway.
-func keep_inside(point: Vector3, radius: float, below: float, above: float) -> Vector3:
+# than that each side, it is put midway. Something that reaches further along z
+# than along x gives that as radius_z.
+func keep_inside(point: Vector3, radius: float, below: float, above: float, radius_z := -1.0) -> Vector3:
+	var reach := Vector2(radius, radius_z if radius_z >= 0.0 else radius)  # along x and z
 	var half := ShipDesign.CELL / 2.0
 	var cell := cell_at(point)
 	if not _walkable.has(cell):
@@ -86,29 +95,66 @@ func keep_inside(point: Vector3, radius: float, below: float, above: float) -> V
 	for side: Vector3i in ShipDesign.FLAT:
 		if _walkable.has(cell + side):
 			continue
-		if not _walkable.has(cell - side) and radius >= half.x:
+		var along := reach.x if side.x != 0 else reach.y
+		if not _walkable.has(cell - side) and along >= half.x:
 			point[0 if side.x != 0 else 2] = mid[0 if side.x != 0 else 2]  # no room: midway
 			continue
 		if side.x != 0:
 			var wall := mid.x + side.x * half.x
-			point.x = minf(point.x, wall - radius) if side.x > 0 else maxf(point.x, wall + radius)
+			point.x = minf(point.x, wall - along) if side.x > 0 else maxf(point.x, wall + along)
 		else:
 			var wall := mid.z + side.z * half.z
-			point.z = minf(point.z, wall - radius) if side.z > 0 else maxf(point.z, wall + radius)
+			point.z = minf(point.z, wall - along) if side.z > 0 else maxf(point.z, wall + along)
 	# An inside corner: open on two sides, but solid between them.
 	for dx: int in [-1, 1]:
 		for dz: int in [-1, 1]:
-			if not _walkable.has(cell + Vector3i(dx, 0, 0)) or not _walkable.has(cell + Vector3i(0, 0, dz)) 					or _walkable.has(cell + Vector3i(dx, 0, dz)):
+			if not _walkable.has(cell + Vector3i(dx, 0, 0)) or not _walkable.has(cell + Vector3i(0, 0, dz)) \
+					or _walkable.has(cell + Vector3i(dx, 0, dz)):
 				continue
 			var corner := Vector2(mid.x + dx * half.x, mid.z + dz * half.z)
-			var into := Vector2(radius - absf(point.x - corner.x), radius - absf(point.z - corner.y))
+			var into := Vector2(reach.x - absf(point.x - corner.x), reach.y - absf(point.z - corner.y))
 			if into.x > 0.0 and into.y > 0.0:
 				if into.x < into.y:
-					point.x = corner.x - dx * radius
+					point.x = corner.x - dx * reach.x
 				else:
-					point.z = corner.y - dz * radius
+					point.z = corner.y - dz * reach.y
 	point.y = clampf(point.y, floor_height + below, maxf(ceiling_height - above, floor_height + below))
 	return point
+
+
+# Near a point on the floor, where something of this radius can stand: inside,
+# and clear of the seat and console. If nowhere near is, just inside.
+func free_spot(point: Vector3, radius: float) -> Vector3:
+	point = keep_inside(point, radius, 0.0, 0.0)
+	# The space each solid thing takes from the middle of what is put.
+	var taken: Array[AABB] = [console.grow(radius)]
+	for part: AABB in seat_parts:
+		taken.append(part.grow(radius))
+	# The nearest of the point and every mix of its own and their edges.
+	var xs: Array[float] = [point.x]
+	var zs: Array[float] = [point.z]
+	for room: AABB in taken:
+		xs.append_array([room.position.x, room.end.x])
+		zs.append_array([room.position.z, room.end.z])
+	var best := point
+	var nearest := INF
+	for x: float in xs:
+		for z: float in zs:
+			var spot := Vector3(x, point.y, z)
+			var gap := spot.distance_to(point)
+			if gap >= nearest or not keep_inside(spot, radius, 0.0, 0.0).is_equal_approx(spot):
+				continue
+			if _clear_of(taken, x, z):
+				best = spot
+				nearest = gap
+	return best
+
+
+static func _clear_of(taken: Array[AABB], x: float, z: float) -> bool:
+	for room: AABB in taken:
+		if x > room.position.x and x < room.end.x and z > room.position.z and z < room.end.z:
+			return false
+	return true
 
 
 func _build(design: ShipDesign) -> void:
@@ -136,6 +182,41 @@ func _build(design: ShipDesign) -> void:
 	seat = Vector3(middle(cockpit).x, floor_height, front + SEAT_BACK)
 	entry = door_centre - door_out * ENTRY_IN
 	exit = door_centre + door_out * EXIT_OUT
+	console = AABB(seat + Vector3(-CONSOLE_SIZE.x / 2.0, 0.0, -CONSOLE_AHEAD - CONSOLE_SIZE.z / 2.0), CONSOLE_SIZE)
+	seat_parts = [AABB(seat - Vector3(SEAT_SIZE.x, 0.0, SEAT_SIZE.z) / 2.0, SEAT_SIZE),
+			# The back, along the seat's rear edge and a little behind it.
+			AABB(seat + Vector3(-SEAT_BACK_SIZE.x / 2.0, SEAT_SIZE.y, SEAT_SIZE.z / 2.0 - 0.01),
+			SEAT_BACK_SIZE)]
+	start = free_spot(seat.lerp(entry, 0.5), 0.5)
+	walls = merged(walls)
+
+
+# The same space in fewer boxes: two that touch and line up exactly are one. A
+# seam between two solid boxes can catch what slides along them.
+static func merged(boxes: Array[AABB]) -> Array[AABB]:
+	var left: Array[AABB] = boxes.duplicate()
+	# Each box takes in all it can; a grown box may then fit one met before, so
+	# the passes go on until one joins nothing.
+	var joined := true
+	while joined:
+		joined = false
+		var i := 0
+		while i < left.size():  # it shrinks as boxes join
+			var j := i + 1
+			while j < left.size():
+				# Within rounding: no space added between them, and none shared.
+				var apart := left[i].get_volume() + left[j].get_volume()
+				var both := left[i].merge(left[j])
+				if absf(both.get_volume() - apart) <= 1e-6 * apart \
+						and left[i].intersection(left[j]).get_volume() <= 1e-6 * apart:
+					left[i] = both
+					left.remove_at(j)
+					joined = true
+					j = i + 1
+				else:
+					j += 1
+			i += 1
+	return left
 
 
 # The wall on one side of a walkable cell, and its window or door.

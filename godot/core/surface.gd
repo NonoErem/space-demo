@@ -11,7 +11,7 @@ const JUMP_SPEED := 3.0  # m/s upwards, the same legs everywhere
 # starting, stopping and turning slow.
 const GRIP := 0.8
 const RANGE := 1000.0      # m from the ship, as far as the player may go
-const BOARD_RANGE := 12.0  # m from the ship's centre, near enough to get in
+const BOARD_RANGE := 3.0  # m from the place outside the door, near enough to get in
 # Within this of a landed ship's centre nothing built is solid: the ship may have
 # landed among it, and one comes out there.
 const SOLID_CLEAR := 12.0  # m
@@ -33,9 +33,10 @@ static func step_out(ship: Ship) -> bool:
 	return true
 
 
-# Gets back in from (x, z) beside the ship. Returns whether it did.
-static func get_in(ship: Ship, x: float, z: float) -> bool:
-	if not ship.crew_outside or not can_get_in(x, z):
+# Gets back in from at (x, z) beside the ship, with the place outside its door
+# at door. Returns whether it did.
+static func get_in(ship: Ship, at: Vector2, door: Vector2) -> bool:
+	if not ship.crew_outside or not can_get_in(at, door):
 		return false
 	ship.crew_outside = false
 	return true
@@ -46,8 +47,8 @@ static func within_range(at: Vector2) -> Vector2:
 	return at.limit_length(RANGE)
 
 
-static func can_get_in(x: float, z: float) -> bool:
-	return Vector2(x, z).length() <= BOARD_RANGE
+static func can_get_in(at: Vector2, door: Vector2) -> bool:
+	return at.distance_to(door) <= BOARD_RANGE
 
 
 # Sideways velocity after dt on the ground, trying to move at wanted.

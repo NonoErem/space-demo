@@ -101,7 +101,7 @@ func _physics_process(_delta: float) -> bool:
 				return false
 			_hold(KEY_SHIFT, false)
 			_check(state.landed_on != null, "thrusters do nothing on foot")
-			(_main.get("_character") as Node3D).position.z = -2.5  # next to the seat
+			(_main.get("_character") as Node3D).position = _main.get_node("Ship").layout.seat + Vector3(0.0, 0.01, 0.8)  # next to the seat
 			_tap(KEY_R)
 			_hold(KEY_SHIFT, true)
 			_next()

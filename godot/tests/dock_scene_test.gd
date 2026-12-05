@@ -44,7 +44,7 @@ func _process(_delta: float) -> bool:
 	match _step:
 		2:
 			var character: Node3D = _main.get("_character")
-			character.position.z = -2.5  # next to the seat
+			character.position = ship.layout.seat + Vector3(0.0, 0.01, 0.8)  # next to the seat
 			_key(KEY_R)
 			_check(_main.get("_seated"), "R sits down next to the seat")
 		3:

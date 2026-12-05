@@ -5,9 +5,10 @@ gravity.
 
 ## Going out and back
 
-- F at the back of the cabin steps out behind the ship, once it has landed and
-  settled level (within 0.0002 rad).
-- F within 12 m of the ship's centre gets back in.
+- F by the door steps out 1.5 m outside it, once the ship has landed and
+  settled level (within 0.0002 rad). The starter's door is on its left, at the
+  back, under the wing of the hull drawn for now.
+- F within 3 m of that place gets back in, by the door.
 - While the player is out, the ship cannot take off, time stays normal, and the
   flight keys, seat, docking and map are not available.
 

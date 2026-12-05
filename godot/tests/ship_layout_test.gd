@@ -19,7 +19,7 @@ func _initialize() -> void:
 	OS.add_logger(_errors)
 	_kinds = CellKindList.load_file("res://data/ship_cells.json")
 	for test: Callable in [_test_starter, _test_walls, _test_openings, _test_places, _test_keep_inside,
-			_test_l_shape, _test_unbuildable]:
+			_test_l_shape, _test_merged, _test_furniture, _test_unbuildable]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -133,6 +133,8 @@ func _test_places() -> bool:
 	_check(lit.has(Vector3i(0, 0, 0)), "the cockpit is lit")
 	for at: Vector3i in [Vector3i(0, 0, 1), Vector3i(1, 0, 4), Vector3i(0, 0, 4)]:
 		_check(lit.any(func(lamp: Vector3i) -> bool: return (lamp - at).length_squared() <= 1), "a lamp by %s" % at)
+	_check(layout.cell_at(layout.start) == Vector3i(0, 0, 2) and is_equal_approx(layout.start.y, -1.3),
+			"starting between the seat and the door: %s" % layout.start)
 	return true
 
 
@@ -154,6 +156,13 @@ func _test_keep_inside() -> bool:
 	var back := layout.keep_inside(Vector3(engine.x, -1.3, engine.z), 0.3, 0.0, 1.8)
 	_check(layout.cell_at(back) == Vector3i(1, 0, 4) and is_equal_approx(back.z, engine.z - 1.0 - 0.3),
 			"out of the engine: %s" % back)
+	# Longer along z than x, as a tipped crate: each wall keeps off its own reach.
+	var narrow := layout.keep_inside(floor + Vector3(1.5, 0.0, 0.0), 0.25, 0.0, 0.0, 0.4)
+	_check(is_equal_approx(narrow.x, room.x + 1.0 - 0.25), "off a side wall by the reach across: %s" % narrow)
+	var room4 := layout.middle(Vector3i(1, 0, 4))
+	var deep := layout.keep_inside(Vector3(room4.x, -1.3, room4.z + 1.5), 0.25, 0.0, 0.0, 0.4)
+	_check(is_equal_approx(deep.z, room4.z + 1.0 - 0.4) and is_equal_approx(deep.x, room4.x),
+			"off the back wall by the reach along: %s" % deep)
 	return true
 
 
@@ -185,6 +194,53 @@ func _test_l_shape() -> bool:
 			"a big thing between two walls")
 	_check(layout.door_out.is_equal_approx(Vector3.RIGHT) and layout.cell_at(layout.entry) == Vector3i(2, 0, 2),
 			"the door")
+	return true
+
+
+func _test_merged() -> bool:
+	var a := AABB(Vector3.ZERO, Vector3(2.0, 1.0, 0.2))
+	var beside := AABB(Vector3(2.0, 0.0, 0.0), Vector3(1.0, 1.0, 0.2))
+	var boxes: Array[AABB] = [a, beside]
+	_check(ShipLayout.merged(boxes) == [AABB(Vector3.ZERO, Vector3(3.0, 1.0, 0.2))], "two in line are one")
+	boxes = [a, AABB(Vector3(2.0, 0.0, 0.0), Vector3(1.0, 0.5, 0.2))]
+	_check(ShipLayout.merged(boxes).size() == 2, "not if they do not line up")
+	boxes = [a, AABB(Vector3(1.0, 0.0, 0.0), Vector3(2.0, 1.0, 0.2))]
+	_check(ShipLayout.merged(boxes).size() == 2, "nor if they overlap")
+	boxes = [a, AABB(Vector3(2.5, 0.0, 0.0), Vector3(1.0, 1.0, 0.2))]
+	_check(ShipLayout.merged(boxes).size() == 2, "nor with a gap")
+	# A row of four, in any order, and the one beside them.
+	boxes = [beside, AABB(Vector3(-1.0, 0.0, 0.0), Vector3(1.0, 1.0, 0.2)), a,
+			AABB(Vector3(-1.0, 1.0, 0.0), Vector3(4.0, 1.0, 0.2))]
+	_check(ShipLayout.merged(boxes) == [AABB(Vector3(-1.0, 0.0, 0.0), Vector3(4.0, 2.0, 0.2))], "all in one")
+	# The starter's inside is a plain box, 4 m by 10 m: within rounding, one
+	# wall a side.
+	var layout: ShipLayout = ShipLayout.of(_starter())
+	_check(layout.walls.size() == 4, "the starter's walls, one a side: %s" % [layout.walls])
+	return true
+
+
+# The seat and console are solid: one starts, and things are put, clear of them.
+func _test_furniture() -> bool:
+	for design: ShipDesign in [_starter(), _l_shape()]:
+		var layout: ShipLayout = ShipLayout.of(design)
+		_check(layout.seat_parts.size() == 2 and layout.seat_parts[0].has_point(layout.seat + Vector3(0.0, 0.1, 0.0))
+				and layout.console.get_center().z < layout.seat.z, "seat and console")
+		var solid: Array[AABB] = layout.seat_parts.duplicate()
+		solid.append(layout.console)
+		_check(not solid.any(func(box: AABB) -> bool: return box.grow(0.5).has_point(layout.start + Vector3(0, 0.1, 0))),
+				"starting clear of them: %s" % layout.start)
+		# In the console, out by its nearer side, in front of the seat.
+		var put := layout.free_spot(layout.console.get_center(), 0.3)
+		_check(not layout.console.grow(0.3 - 1e-4).has_point(Vector3(put.x, layout.console.get_center().y, put.z))
+				and layout.is_walkable(layout.cell_at(put)), "out of the console: %s" % put)
+		_check(put.distance_to(layout.console.get_center()) < 1.0, "close by")
+		# In the seat, left of its middle, but too big to fit between it and the
+		# cockpit's left wall: out behind it, clear of its back too.
+		var big := layout.free_spot(Vector3(layout.seat.x - 0.2, layout.floor_height, layout.seat.z), 0.45)
+		_check(not solid.any(func(box: AABB) -> bool: return box.grow(0.45 - 1e-4).has_point(
+				Vector3(big.x, box.get_center().y, big.z))) and big.z > layout.seat.z
+				and layout.keep_inside(big, 0.45, 0.0, 0.0).is_equal_approx(big)
+				and big.distance_to(layout.seat) < 1.3, "out of the seat, not into the wall: %s" % big)
 	return true
 
 

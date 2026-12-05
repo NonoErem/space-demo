@@ -67,6 +67,16 @@ func _crate() -> LooseBody:
 	return _main.get("_aboard").bodies()[1]
 
 
+# The middle of the starter's cabin, a box 4 m wide and 10 m long. Places in
+# here are from it, in the ship's axes.
+func _centre() -> Vector3:
+	return _ship().layout.middle(Vector3i(0, 0, 2)) + Vector3(1.0, 0.0, 0.0)
+
+
+func _in(at: Vector3) -> Vector3:
+	return at - _centre()
+
+
 func _text() -> String:
 	return _main.get_node("Hud/Label").text
 
@@ -92,11 +102,11 @@ func _arrange(player := Vector3(0.0, FLOOR + 0.01, 3.0)) -> void:
 	var places: Array = [[_ball(), Vector3(1.2, 0.0, 0.0)], [_crate(), Vector3(-1.0, 0.0, 0.0)]]
 	for place: Array in places:
 		var body: LooseBody = place[0]
-		body.position = place[1]
+		body.position = _centre() + place[1]
 		body.rotation = Vector3.ZERO
 		body.linear_velocity = Vector3.ZERO
 		body.angular_velocity = Vector3.ZERO
-	_character().position = player
+	_character().position = _centre() + player
 	_character().velocity = Vector3.ZERO
 	_character().rotation = Vector3.ZERO
 	_character().camera.rotation = Vector3.ZERO
@@ -140,9 +150,9 @@ func _in_orbit() -> bool:
 		return false
 	_check(not _ship().generator_on() and _character().is_floating(), "generator off")
 	_check("you feel 0.00 g" in _text() and "Push off" in _text(), _text())
-	_check(_ball().position.distance_to(Vector3(1.2, 0.0, 0.0)) < 0.02, "the ball floats: %s" % _ball().position)
-	_check(_crate().position.distance_to(Vector3(-1.0, 0.0, 0.0)) < 0.02, "and the crate: %s" % _crate().position)
-	_check(_character().position.distance_to(Vector3(0.0, -0.9, 3.0)) < 0.02,
+	_check(_in(_ball().position).distance_to(Vector3(1.2, 0.0, 0.0)) < 0.02, "the ball floats: %s" % _ball().position)
+	_check(_in(_crate().position).distance_to(Vector3(-1.0, 0.0, 0.0)) < 0.02, "and the crate: %s" % _crate().position)
+	_check(_in(_character().position).distance_to(Vector3(0.0, -0.9, 3.0)) < 0.02,
 			"and the player: %s" % _character().position)
 	return true
 
@@ -177,7 +187,7 @@ func _push_off() -> bool:
 			_character().velocity = Vector3(0.0, 0.0, -1.0)
 		400:
 			var crate_speed := -_crate().linear_velocity.z
-			_check(_crate().position.z < -0.5 and crate_speed > 0.2, "the crate is knocked on: %s" % _crate().position)
+			_check(_in(_crate().position).z < -0.5 and crate_speed > 0.2, "the crate is knocked on: %s" % _crate().position)
 			var momentum := 10.0 * crate_speed - 80.0 * _character().velocity.z
 			_check(momentum > 60.0 and momentum < 81.0, "momentum, less what air takes: %f" % momentum)
 			return true
@@ -216,8 +226,8 @@ func _thrust() -> bool:
 		400:  # the ball bounces a while first
 			_check("you feel 2.55 g" in _text(), _text())
 			for body: LooseBody in [_ball(), _crate()]:
-				_check(body.position.z > 4.5 and body.position.z < 5.0, "%s on the back wall: %s" % [body.kind.name, body.position])
-			_check(_character().position.z > 4.5 and _character().position.z < 5.0,
+				_check(_in(body.position).z > 4.5 and _in(body.position).z < 5.0, "%s on the back wall: %s" % [body.kind.name, body.position])
+			_check(_in(_character().position).z > 4.5 and _in(_character().position).z < 5.0,
 					"and the player: %s" % _character().position)
 			_main.set("_throttle", 0.0)
 		410:
@@ -234,7 +244,7 @@ func _roll() -> bool:
 		return false
 	# Flung outwards, to the walls, floor or ceiling.
 	for body: LooseBody in [_ball(), _crate()]:
-		var at := body.position
+		var at := _in(body.position)
 		_check(absf(at.x) > 1.5 or absf(at.y) > 0.9, "%s flung out: %s" % [body.kind.name, at])
 		_check(absf(at.x) < 2.0 and at.y > FLOOR and at.y < 1.3 and absf(at.z) < 5.0, "but inside: %s" % at)
 	_ship().get_state().turn_z = 0.0
@@ -282,20 +292,30 @@ func _generator_back() -> bool:
 	return false
 
 
-# Walking into the crate against the back wall: it is not walked through.
+# Walking into the crate against the back wall: it is not walked through. Pushed
+# the least bit off its middle it is squeezed aside, as it was in the cabin
+# before ships had designs; the contact is soft while it goes.
 func _solid() -> bool:
+	# How far the player's middle gets into the crate grown by the player's
+	# radius, in the crate's own axes: 0.55 m would be right through it.
+	var gap := _crate().basis.inverse() * (_character().position - _crate().position)
+	var into := maxf(0.25 + 0.3 - maxf(absf(gap.x), absf(gap.z)), 0.0)
 	match _frames:
 		0:
 			_arrange(Vector3(0.0, FLOOR + 0.01, 3.0))
 			_character().rotation.y = PI  # facing the back
-			_crate().position = Vector3(0.0, FLOOR + 0.25, 4.74)
+			_crate().position = _centre() + Vector3(0.0, FLOOR + 0.25, 4.74)
+			_from = Vector3.ZERO
 		20:
 			_hold(KEY_W, true)
 		120:
 			_hold(KEY_W, false)
-			_check(_character().position.z < 4.3, "stopped by the crate: %s" % _character().position)
-			_check(_crate().position.z > 4.6 and _crate().position.z < 4.8, "crate: %s" % _crate().position)
+			_check(_from.x < 0.1, "never walks into the crate: %f m" % _from.x)
+			_check(_in(_crate().position).z > 4.6 and _in(_crate().position).z < 4.8, "crate: %s" % _crate().position)
+			_check(_in(_character().position).z > 3.5, "walked up to it: %s" % _character().position)
 			return true
+	if _frames > 0:
+		_from.x = maxf(_from.x, into)
 	return false
 
 
@@ -307,7 +327,7 @@ func _stranded() -> bool:
 			_press(KEY_H)
 			_arrange(Vector3(0.0, -0.9, 0.0))
 		30:
-			_check(_character().position.distance_to(Vector3(0.0, -0.9, 0.0)) < 0.01, "at rest mid-air")
+			_check(_in(_character().position).distance_to(Vector3(0.0, -0.9, 0.0)) < 0.01, "at rest mid-air")
 			_hold(KEY_CTRL, true)
 		150:
 			_hold(KEY_CTRL, false)
@@ -323,7 +343,7 @@ func _hands() -> bool:
 		0:
 			_press(KEY_H)  # on again
 			_arrange(Vector3(-1.0, FLOOR + 0.01, 1.2))
-			_crate().position = Vector3(-1.0, FLOOR + 0.25, 0.0)
+			_crate().position = _centre() + Vector3(-1.0, FLOOR + 0.25, 0.0)
 		60:
 			_character().camera.rotation.x = deg_to_rad(-50.0)
 		70:
@@ -334,14 +354,15 @@ func _hands() -> bool:
 			_check(aboard.held == null, "and puts it down")
 			_press(KEY_E)
 		90:
-			_character().position = Vector3(0.0, FLOOR + 0.01, -2.8)
+			_character().position = _ship().layout.seat + Vector3(0.0, 0.01, 0.8)
 			_press(KEY_R)
 			_check(_main.get("_seated") and aboard.held == null and not _crate().freeze, "sitting lets go")
 			_press(KEY_R)
 		100:
 			_land_ship()
 		200:
-			_arrange(Vector3(0.0, FLOOR + 0.01, 4.3))
+			_arrange()
+			_character().position = _ship().layout.entry + Vector3(0.0, 0.01, 0.0)
 			aboard.held = _crate()
 			_crate().set_held(true)
 			_press(KEY_F)

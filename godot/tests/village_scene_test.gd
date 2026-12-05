@@ -67,7 +67,7 @@ func _physics_process(_delta: float) -> bool:
 			var landed: RefCounted = state.landed_on
 			_check(landed != null and state.tilt(landed) < 5e-5, "landed level")
 			_main.call("_set_seated", false)
-			_main.get("_character").position = Vector3(0.0, -1.29, 4.3)
+			_main.get("_character").position = _main.get_node("Ship").layout.entry + Vector3(0.0, 0.01, 0.0)
 			_main.call("_go_out")
 			_check(_main.get("_on_planet") != null and _main.get("_solid").is_built(), "outside")
 		210:
@@ -101,11 +101,11 @@ func _physics_process(_delta: float) -> bool:
 		570:
 			var character: CharacterBody3D = _main.get("_character")
 			_check(absf(character.position.z - Surface.RANGE) < 0.1, "no farther: %s" % character.position)
-			character.position = Vector3(0.0, -3.9, 9.5)
+			character.position = _by_door(-3.9)
 			_main.call("_get_in")
 			var shapes := _shapes()
 			_check(_main.get("_on_planet") == null and shapes == 20 * 2 + 300 + 1, "aboard, shapes kept: %d" % shapes)
-			character.position = Vector3(0.0, -1.29, 4.3)
+			character.position = _main.get_node("Ship").layout.entry + Vector3(0.0, 0.01, 0.0)
 			_main.call("_go_out")
 			_check(_main.get("_on_planet") != null and _shapes() == shapes, "out again: %d" % _shapes())
 			# A shot at the side of a house.
@@ -121,7 +121,7 @@ func _physics_process(_delta: float) -> bool:
 		590:
 			var report: String = _main.get("_gun").report
 			_check(report.contains("a house"), "shot: %s" % report)
-			_main.get("_character").position = Vector3(0.0, -3.9, 9.5)
+			_main.get("_character").position = _by_door(-3.9)
 			_main.call("_get_in")
 			_ship.get_state().landed_on = null
 			_above(0.0, 300.0)
@@ -133,6 +133,12 @@ func _physics_process(_delta: float) -> bool:
 			quit(0 if _failures == 0 else 1)
 			return true
 	return false
+
+
+# Outside, on the ground by the ship's door, at this height in the ship's frame.
+func _by_door(height: float) -> Vector3:
+	var door: Vector2 = _main.get_node("Ship").door_outside()
+	return Vector3(door.x, height, door.y)
 
 
 func _check(passed: bool, what: String) -> void:

@@ -50,7 +50,6 @@ const VillageSolid := preload("res://village_solid.gd")
 const LARGE_RADIUS := 1000000.0  # m
 const VIEW := 75.0  # degrees from top to bottom, the cameras' usual
 const ZOOM := 10.0  # how much the right button magnifies
-const STEP_OUT_BEHIND := 9.5  # m behind the ship's centre
 const WARP_MESSAGE_SECONDS := 4.0
 const FLASH_SECONDS := 0.8  # for the light of a passage to fade
 const FLASH_COLOR := Color(0.7, 0.88, 1.0, 0.9)
@@ -221,13 +220,14 @@ func _ready() -> void:
 	_add_dust()
 	_turn_world()
 	_aim_sunlight()
+	_interior.build(_ship.layout)
 	_ship.add_child(_interior)
 	_ship.add_child(_outdoors)
 	_outdoors.add_ship(_exterior)
 	_ship.add_child(_loose)
 	_ship.add_child(_solid)
 	_character.clicked.connect(_throw)
-	_character.position = Vector3(0.0, Interior.FLOOR + 0.01, 2.0)
+	_character.position = _ship.layout.start + Vector3(0.0, 0.01, 0.0)
 	_interior.add_child(_character)
 	_character.ship = _ship
 	_aboard = CabinObjects.new(_ship)
@@ -508,7 +508,7 @@ func _draw_warp(delta: float) -> void:
 	_warp_label.text = "\n".join(lines)
 
 
-# From the back of the cabin of a landed ship to the ground behind it.
+# Through the door of a landed ship to the ground outside it.
 func _go_out() -> void:
 	if not _interior.can_exit(_character.position) or not _ship.step_out():
 		return
@@ -519,7 +519,8 @@ func _go_out() -> void:
 	_outdoors.set_ground(_on_planet.radius, ground)
 	if not _solid.is_built():
 		_solid.build(_places, _ship.get_state())
-	_character.go_outside(Vector3(0.0, ground + 0.05, STEP_OUT_BEHIND), _on_planet)
+	var door := _ship.door_outside()
+	_character.go_outside(Vector3(door.x, ground + 0.05, door.y), _on_planet)
 	_loose.set_up(_on_planet, ground)
 	_gun.set_up(_on_planet, ground)
 	_update_view()
@@ -531,7 +532,7 @@ func _get_in() -> void:
 	if not _loose.put_down(_character):  # it stays outside
 		_loose.discard_held()
 	_on_planet = null
-	_character.go_inside(Interior.ENTRY)
+	_character.go_inside(_ship.layout.entry + Vector3(0.0, 0.01, 0.0))
 	_update_view()
 
 
@@ -1360,7 +1361,7 @@ func _draw_prompt() -> void:
 		elif thing != null:
 			var verb := "pick up the" if thing is LooseBody else "take a"
 			lines.append("Press %s to %s %s" % [_key_name(KEY_E), verb, _loose.kind_of(thing).name])
-		if Surface.can_get_in(_character.position.x, _character.position.z):
+		if Surface.can_get_in(Vector2(_character.position.x, _character.position.z), _ship.door_outside()):
 			lines.append("Press %s to get back in" % _key_name(KEY_F))
 		_prompt.text = "
 ".join(lines)

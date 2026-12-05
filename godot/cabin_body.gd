@@ -6,9 +6,6 @@ const ShipNode := preload("res://ship_node.gd")
 const Interior := preload("res://interior.gd")
 
 const CABIN_LAYER := 8  # physics layer of loose objects aboard
-# The walls, as the least and the most a thing may reach.
-const LOW := Vector3(-2.0, Interior.FLOOR, -5.0)
-const HIGH := Vector3(2.0, 1.3, 5.0)
 const BOUNCE_FROM := 1.0  # m/s into a wall, below this it just stops
 
 var _ship: ShipNode
@@ -43,19 +40,21 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 func _keep_inside(state: PhysicsDirectBodyState3D) -> void:
 	var turned := state.transform.basis
 	var half := kind.size / 2.0
+	var reach := Vector3.ONE * half.x
+	if not kind.is_sphere:
+		for axis in 3:
+			reach[axis] = absf(turned.x[axis]) * half.x + absf(turned.y[axis]) * half.y \
+					+ absf(turned.z[axis]) * half.z
 	var at := state.transform.origin
+	var kept := _ship.layout.keep_inside(at, reach.x, reach.y, reach.y, reach.z)
 	var velocity := state.linear_velocity
 	for axis in 3:
-		var reach := half.x if kind.is_sphere else absf(turned.x[axis]) * half.x \
-				+ absf(turned.y[axis]) * half.y + absf(turned.z[axis]) * half.z
-		for side: float in [-1.0, 1.0]:
-			var wall: float = LOW[axis] if side < 0.0 else HIGH[axis]
-			var past := (at[axis] - wall) * side + reach
-			if past <= 0.01:
-				continue
-			at[axis] -= past * side
-			if velocity[axis] * side > 0.0:
-				var rebound := kind.bounce if velocity[axis] * side > BOUNCE_FROM else 0.0
-				velocity[axis] *= -rebound
+		var back := kept[axis] - at[axis]  # towards the inside
+		if absf(back) <= 0.01:
+			continue
+		at[axis] = kept[axis]
+		if velocity[axis] * back < 0.0:
+			var rebound := kind.bounce if absf(velocity[axis]) > BOUNCE_FROM else 0.0
+			velocity[axis] *= -rebound
 	state.transform.origin = at
 	state.linear_velocity = velocity

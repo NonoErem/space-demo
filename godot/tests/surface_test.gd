@@ -11,6 +11,7 @@ const TimeWarp := preload("res://core/time_warp.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const DT := 1.0 / 60.0
+const DOOR := Vector2(-3.5, 3.2)  # outside a door on the left
 
 var _failures := 0
 var _errors := ErrorCounter.new()
@@ -92,10 +93,10 @@ func _test_leaving() -> bool:
 	made[1][0].surface_gravity = 0.0
 	_check(not Surface.step_out(ship), "not without gravity")
 	made[1][0].surface_gravity = 9.8
-	_check(not Surface.get_in(ship, 0.0, 0.0), "already aboard")
+	_check(not Surface.get_in(ship, DOOR, DOOR), "already aboard")
 	_check(Surface.step_out(ship) and ship.crew_outside and not Surface.step_out(ship), "out, once")
-	_check(not Surface.get_in(ship, 50.0, 0.0) and ship.crew_outside, "too far to get in")
-	_check(Surface.get_in(ship, 0.0, 9.5) and not ship.crew_outside, "in")
+	_check(not Surface.get_in(ship, DOOR + Vector2(0.0, 3.5), DOOR) and ship.crew_outside, "too far to get in")
+	_check(Surface.get_in(ship, DOOR + Vector2(-1.0, 2.5), DOOR) and not ship.crew_outside, "in")
 	ship.orientation = Quaternion(Vector3.FORWARD, 0.1)
 	_check(not Surface.can_go_out(ship), "not while still tilted")
 	var docks: Array[Station] = []
@@ -134,8 +135,9 @@ func _test_tilt() -> bool:
 
 
 func _test_boarding() -> bool:
-	_check(Surface.can_get_in(0.0, 9.5), "by the ship")
-	_check(not Surface.can_get_in(10.0, 10.0), "not from afar")
+	_check(Surface.can_get_in(DOOR + Vector2(Surface.BOARD_RANGE - 0.01, 0.0), DOOR), "by the door")
+	_check(not Surface.can_get_in(DOOR + Vector2(Surface.BOARD_RANGE + 0.01, 0.0), DOOR), "not from further")
+	_check(not Surface.can_get_in(Vector2.ZERO, DOOR), "not under the middle of the ship")
 	_check(Surface.within_range(Vector2(3000, 4000)).is_equal_approx(Vector2(600, 800)), "held in range")
 	_check(Surface.within_range(Vector2(3, 4)) == Vector2(3, 4), "left alone inside it")
 	return true

@@ -37,7 +37,7 @@ func _physics_process(_delta: float) -> bool:
 			_land()
 		120:
 			_main.call("_set_seated", false)
-			_character.position = Vector3(0.0, -1.29, 4.3)
+			_character.position = _main.get_node("Ship").layout.entry + Vector3(0.0, 0.01, 0.0)
 			_main.call("_go_out")
 			_check(_main.get("_on_planet") != null, "outside")
 			_character.position = _by_resident(6.0)

@@ -19,6 +19,12 @@ const Surface := preload("res://core/surface.gd")
 const Cabin := preload("res://core/cabin.gd")
 const Gunnery := preload("res://core/gunnery.gd")
 const Travel := preload("res://core/travel.gd")
+const ShipDesign := preload("res://core/ship_design.gd")
+const ShipLayout := preload("res://core/ship_layout.gd")
+const CellKindList := preload("res://core/cell_kind_list.gd")
+
+const DESIGN := "res://data/ships/starter.json"
+const CELL_KINDS := "res://data/ship_cells.json"
 
 # The ship went through a portal: planets and stations are now those of the
 # system it came out in.
@@ -49,6 +55,9 @@ signal system_changed
 
 var planets: Array[Planet] = []
 var stations: Array[Station] = []
+# The inside, from the ship's design. Its outside and its flight figures do not
+# come from the design yet.
+var layout: ShipLayout
 var travel: Travel  # null where there is only one star system
 var cruising := false
 var assisted := true  # flight assist
@@ -67,6 +76,16 @@ var _yaw := 0.0
 var _roll := 0.0
 var _lift := 0.0
 var _stop_turning := false
+
+
+func _init() -> void:
+	var design := ShipDesign.load_file(DESIGN, CellKindList.load_file(CELL_KINDS))
+	if design == null:
+		push_error("%s: the ship's design could not be read" % DESIGN)
+		return
+	layout = ShipLayout.of(design)
+	if layout == null:
+		push_error("%s: the ship's design cannot be built" % DESIGN)
 
 
 func _ready() -> void:
@@ -155,7 +174,12 @@ func step_out() -> bool:
 
 # From (x, z) beside the ship, in the ship's frame.
 func get_in(x: float, z: float) -> bool:
-	return Surface.get_in(_ship, x, z)
+	return Surface.get_in(_ship, Vector2(x, z), door_outside())
+
+
+# The place on the ground outside the door, in the ship's frame (x, z).
+func door_outside() -> Vector2:
+	return Vector2(layout.exit.x, layout.exit.z)
 
 
 # Speeds up time if the ship may be left alone. Returns whether it did;

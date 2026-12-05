@@ -57,12 +57,13 @@ func _physics_process(_delta: float) -> bool:
 	var interior: Node3D = _main.get("_interior")
 	var exterior: Node3D = _main.get_node("Ship/Exterior")
 	var world: Node3D = _main.get_node("World")
+	var layout: RefCounted = interior.get("layout")
 	match _stage:
 		0:
 			if elapsed < 30:
 				return false
 			_check(not _main.get("_seated") and character.camera.current, "starts on foot")
-			_check(character.is_on_floor() and absf(character.position.y - interior.FLOOR) < 0.05,
+			_check(character.is_on_floor() and absf(character.position.y - layout.floor_height) < 0.05,
 					"stands on the floor: %f" % character.position.y)
 			# Closer than this nothing is drawn, which a headless run cannot see.
 			_check(character.camera.near >= 0.1 and interior.seat_camera.near >= 0.1,
@@ -92,7 +93,7 @@ func _physics_process(_delta: float) -> bool:
 			if elapsed < 150:  # 2.5 s, enough to reach the seat and push on it
 				return false
 			_hold(KEY_W, false)
-			_check(character.position.z < -2.5 and character.position.z > interior.SEAT.z,
+			_check(character.position.z < layout.seat.z + 1.2 and character.position.z > layout.seat.z,
 					"walks to the seat and is stopped by it: %f" % character.position.z)
 			_tap(KEY_R)
 			_check(_main.get("_seated") and interior.seat_camera.current, "R sits down in the cockpit")
@@ -127,7 +128,7 @@ func _physics_process(_delta: float) -> bool:
 					"the roll runs out: %f" % rolled)
 			_check(world.basis.is_equal_approx(Basis(ship.get_state().orientation.inverse())),
 					"the world is turned instead")
-			_check(character.is_on_floor() and absf(character.position.x) < 0.05,
+			_check(character.is_on_floor() and absf(character.position.x - layout.start.x) < 0.05,
 					"gravity inside ignores the ship's roll")
 			# Sit, switch cruise on and assist off, look outside, stand and sit.
 			_tap(KEY_R)
@@ -139,38 +140,47 @@ func _physics_process(_delta: float) -> bool:
 			_tap(KEY_R)
 			_check(_main.get("_seated") and exterior.visible, "the chosen view is remembered")
 			_tap(KEY_R)
-			character.position = Vector3(0.0, interior.FLOOR + 0.01, 0.0)
+			character.position = layout.start + Vector3(0.0, 0.01, 0.0)
 			_hold(KEY_S, true)
 			_next()
 		5:
-			# Walk into the back, then each side wall.
+			# Walk into the back, by the airlock, then each side wall: the door is shut.
 			if elapsed < 150:
 				return false
 			_hold(KEY_S, false)
-			_check(character.position.z > 4.0 and character.position.z < 5.0, "the back wall stops")
+			var back: float = layout.middle(Vector3i(0, 0, 4)).z + 1.0
+			_check(character.position.z > back - 0.5 and character.position.z < back,
+					"the back wall stops: %f" % character.position.z)
 			_hold(KEY_A, true)
 			_next()
 		6:
 			if elapsed < 100:
 				return false
 			_hold(KEY_A, false)
-			_check(character.position.x < -1.5 and character.position.x > -2.0, "the left wall stops")
+			var left: float = layout.middle(Vector3i(0, 0, 4)).x - 1.0
+			_check(character.position.x < left + 0.5 and character.position.x > left,
+					"the left wall and the door stop: %f" % character.position.x)
 			_hold(KEY_D, true)
 			_next()
 		7:
 			if elapsed < 150:
 				return false
 			_hold(KEY_D, false)
-			_check(character.position.x > 1.5 and character.position.x < 2.0, "the right wall stops")
-			# Past the seat and console, to the window.
-			character.position = Vector3(1.6, interior.FLOOR + 0.01, -3.0)
+			var right: float = layout.middle(Vector3i(1, 0, 4)).x + 1.0
+			_check(character.position.x > right - 0.5 and character.position.x < right,
+					"the right wall stops: %f" % character.position.x)
+			# Beside the cockpit, to the front.
+			var beside: Vector3 = layout.middle(Vector3i(1, 0, 1))
+			character.position = Vector3(beside.x + 0.5, layout.floor_height + 0.01, beside.z)
 			_hold(KEY_W, true)
 			_next()
 		8:
 			if elapsed < 150:
 				return false
 			_hold(KEY_W, false)
-			_check(character.position.z < -4.0 and character.position.z > -5.0, "the front wall stops")
+			var front: float = layout.middle(Vector3i(1, 0, 0)).z - 1.0
+			_check(character.position.z < front + 0.5 and character.position.z > front,
+					"the front wall stops: %f" % character.position.z)
 			_check(character.is_on_floor(), "still on the floor")
 			# Left turning with assist off, nobody stops the ship.
 			var state: RefCounted = ship.get_state()

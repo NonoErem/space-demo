@@ -84,7 +84,9 @@ func _physics_process(_delta: float) -> bool:
 	var exterior: Node3D = _main.get_node("Ship/Exterior")
 	var label: Label = _main.get_node("Hud/Label")
 	var prompt: Label = _main.get("_prompt")
-	var door := Vector3(0.0, -1.29, 4.3)
+	var layout: RefCounted = ship.get("layout")
+	var door: Vector3 = layout.entry + Vector3(0.0, 0.01, 0.0)  # inside it
+	var outside: Vector2 = ship.door_outside()
 	match _step:
 		0:
 			character.position = door
@@ -95,9 +97,9 @@ func _physics_process(_delta: float) -> bool:
 		1:
 			if _after(30):
 				_check(state.landed_on == ship.planets[1], "landed on Cradle")
-				character.position = Vector3(0.0, -1.29, 0.0)
+				character.position = layout.start + Vector3(0.0, 0.01, 0.0)
 				_press(KEY_F)
-				_check(_main.get("_on_planet") == null, "only from the back of the cabin")
+				_check(_main.get("_on_planet") == null, "only by the door")
 				character.position = door
 				# Not while tilted, and going out ends a time warp.
 				state.orientation = Quaternion(Vector3.FORWARD, 0.1)
@@ -119,12 +121,14 @@ func _physics_process(_delta: float) -> bool:
 			if _after(60):
 				_check(character.is_on_floor() and absf(character.position.y + 4.0) < 0.05,
 						"standing on the ground: %s" % character.position)
+				_check(Vector2(character.position.x, character.position.z).distance_to(outside) < 0.1,
+						"outside the door: %s" % character.position)
 				_check(exterior.visible and character.camera.current, "sees the ship from outside")
 				_check("Outside on Cradle" in label.text and "air" in label.text, label.text)
 				_check("get back in" in prompt.text, prompt.text)
 				_check(ship.time_warp().factor() == 1, "time is normal outside")
 				var spot := character.position
-				character.position = Vector3(0.0, -3.99, -3.6)  # under the seat's place
+				character.position = Vector3(layout.seat.x, -3.99, layout.seat.z)  # under the seat's place
 				_press(KEY_R)
 				_check(not _main.get("_seated"), "no sitting from outside")
 				character.position = spot
@@ -199,7 +203,11 @@ func _physics_process(_delta: float) -> bool:
 				_check(_main.get("_on_planet") != null, "no getting in from there")
 				character.position = Vector3(0.0, -3.99, 9.5)
 				_press(KEY_F)
+				_check(_main.get("_on_planet") != null, "nor from behind the ship, away from the door")
+				character.position = Vector3(outside.x + 1.0, -3.99, outside.y + 2.0)
+				_press(KEY_F)
 				_check(_main.get("_on_planet") == null and not state.crew_outside, "back in")
+				_check(layout.cell_at(character.position) == layout.cell_at(layout.entry), "by the door")
 		9:
 			if _after(30):
 				_check(character.is_on_floor() and absf(character.position.y + 1.3) < 0.05,
@@ -215,6 +223,8 @@ func _physics_process(_delta: float) -> bool:
 			if _after(60):
 				_check(_main.get("_on_planet") == ship.planets[3] and "no air" in label.text, label.text)
 				_check(character.is_on_floor(), "standing: %s" % character.position)
+				# Out from under the wing, which a high jump would reach.
+				character.position = Vector3(outside.x - 6.0, -3.99, outside.y)
 				_hold(KEY_SPACE, true)
 		12:
 			if _after(300):

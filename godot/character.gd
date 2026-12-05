@@ -21,8 +21,6 @@ const UNSPENT := 0.6  # m/s a walker keeps beyond how fast they really move
 const SHIP_GRAVITY := 9.8
 const INSIDE_LAYER := 1  # physics layer of the ship's inside
 const INSIDE_MASK := INSIDE_LAYER | 8  # and of the loose objects aboard
-# The middle of the player stays at least this far inside the walls.
-const CABIN_HALF := Vector2(2.0 - RADIUS, 5.0 - RADIUS)  # x and z
 const RADIUS := 0.3
 const HEIGHT := 1.8
 const EYE_HEIGHT := 1.7
@@ -172,9 +170,8 @@ func _within_reach() -> bool:
 
 # A heavy thing squeezing the player must not push them through a wall.
 func _stay_aboard() -> void:
-	position = Vector3(clampf(position.x, -CABIN_HALF.x, CABIN_HALF.x),
-			clampf(position.y, Interior.FLOOR - 0.01, 1.3 - HEIGHT),
-			clampf(position.z, -CABIN_HALF.y, CABIN_HALF.y))
+	if ship != null:
+		position = ship.layout.keep_inside(position, RADIUS, -0.01, HEIGHT)
 
 
 # Aboard, the player and loose objects knock into each other. Floating, both get

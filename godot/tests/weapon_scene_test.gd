@@ -48,6 +48,12 @@ func _physics_process(_delta: float) -> bool:
 	return false
 
 
+# Outside, on the ground by the ship's door, at this height in the ship's frame.
+func _by_door(height: float) -> Vector3:
+	var door: Vector2 = _main.get_node("Ship").door_outside()
+	return Vector3(door.x, height, door.y)
+
+
 func _check(passed: bool, what: String) -> void:
 	if not passed:
 		_failures += 1
@@ -197,7 +203,7 @@ func _land(planet: int) -> bool:
 
 func _go_out() -> bool:
 	if _frames == 0:
-		_character().position = Vector3(0.0, -1.29, 4.3)
+		_character().position = _main.get_node("Ship").layout.entry + Vector3(0.0, 0.01, 0.0)
 		_press(KEY_F)
 	if _frames < 40:
 		return false
@@ -272,7 +278,7 @@ func _hands() -> bool:
 
 func _take_off() -> bool:
 	if _frames == 0:
-		_stand(Vector3(0.0, GROUND, 9.5), 0.0, 0.0)
+		_stand(_by_door(GROUND), 0.0, 0.0)
 		_press(KEY_F)
 		var state: RefCounted = _ship().get_state()
 		state.landed_on = null

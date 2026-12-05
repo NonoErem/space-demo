@@ -4,8 +4,9 @@ extends "res://hands.gd"
 const ShipNode := preload("res://ship_node.gd")
 const CabinBody := preload("res://cabin_body.gd")
 
-# Name of the kind, and where it starts, in the ship's frame.
-const ABOARD := {"ball": Vector3(1.2, -1.18, 0.5), "crate": Vector3(-1.2, -1.04, 0.5)}
+# Name of the kind, and where it starts: from where the player starts, with y
+# the height of its middle off the floor.
+const ABOARD := {"ball": Vector3(0.8, 0.12, -1.5), "crate": Vector3(-0.8, 0.26, -1.5)}
 
 var _ship: ShipNode
 
@@ -15,7 +16,8 @@ func _init(ship: ShipNode) -> void:
 	_ship = ship
 	for kind in kinds:
 		if ABOARD.has(kind.name):
-			_add(kind).position = ABOARD[kind.name]
+			_add(kind).position = ship.layout.free_spot(ship.layout.start + ABOARD[kind.name],
+					kind.size.length() / 2.0)
 
 
 # Thrown while floating, the player goes the other way.
