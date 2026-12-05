@@ -47,6 +47,10 @@ func _test_data() -> bool:
 	var starter := _starter()
 	_check(starter != null and starter.name == "Starter", "the starter ship")
 	_check(starter.problems().is_empty(), "can be built: %s" % [starter.problems()])
+	_check(starter.door == ShipDesign.face(Vector3i(0, 0, 4), Vector3i.LEFT), "its door")
+	var turned: ShipDesign = ShipDesign.from_data({"cells": [{"at": [0, 0, 0], "kind": "engine",
+			"facing": "back"}]}, _kinds)
+	_check(turned.facing_of(Vector3i.ZERO) == Vector3i.BACK and turned.forward_thrust() == 0.0, "facing back")
 	return true
 
 
@@ -131,6 +135,7 @@ func _small() -> ShipDesign:
 	design.cells[Vector3i(1, 0, 1)] = _kinds["engine"]
 	design.add_window(Vector3i(0, 0, 0), Vector3i.FORWARD)
 	design.add_window(Vector3i(0, 0, 0), Vector3i.LEFT)
+	design.door = ShipDesign.face(Vector3i(0, 0, 1), Vector3i.LEFT)
 	return design
 
 
@@ -146,7 +151,20 @@ func _test_rules() -> bool:
 		["one piece", func(d: ShipDesign) -> void: d.cells[Vector3i(5, 0, 5)] = _kinds["hull"]],
 		["one cockpit", func(d: ShipDesign) -> void: d.cells[Vector3i(-1, 0, 0)] = _kinds["cockpit"]],
 		["one airlock", func(d: ShipDesign) -> void: d.cells[Vector3i(0, 0, 1)] = _kinds["room"]],
-		["needs an engine", func(d: ShipDesign) -> void: d.cells[Vector3i(1, 0, 1)] = _kinds["hull"]],
+		["engine facing forwards", func(d: ShipDesign) -> void: d.cells[Vector3i(1, 0, 1)] = _kinds["hull"]],
+		["engine facing forwards", func(d: ShipDesign) -> void: d.facing[Vector3i(1, 0, 1)] = Vector3i.RIGHT],
+		["cannot face", func(d: ShipDesign) -> void: d.facing[Vector3i(0, 0, 1)] = Vector3i.UP],
+		["cannot face", func(d: ShipDesign) -> void: d.facing[Vector3i(9, 0, 9)] = Vector3i.LEFT],
+		["cockpit must face", func(d: ShipDesign) -> void: d.facing[Vector3i(0, 0, 0)] = Vector3i.LEFT],
+		# Facing right, it blows to the left, into the airlock.
+		["blows into (0, 0, 1)", func(d: ShipDesign) -> void:
+			d.cells[Vector3i(1, 0, 2)] = _kinds["engine"]
+			d.facing[Vector3i(1, 0, 1)] = Vector3i.RIGHT],
+		["needs a door", func(d: ShipDesign) -> void: d.door = Vector3i.ZERO],
+		["needs a door", func(d: ShipDesign) -> void: d.door = ShipDesign.face(Vector3i(0, 0, 0), Vector3i.LEFT)],
+		["needs a door", func(d: ShipDesign) -> void: d.door = ShipDesign.face(Vector3i(0, 0, 1), Vector3i.UP)],
+		["open outside", func(d: ShipDesign) -> void: d.door = ShipDesign.face(Vector3i(0, 0, 1), Vector3i.RIGHT)],
+		["window too", func(d: ShipDesign) -> void: d.add_window(Vector3i(0, 0, 1), Vector3i.LEFT)],
 		["needs a thruster", func(d: ShipDesign) -> void: d.cells[Vector3i(1, 0, 0)] = _kinds["hull"]],
 		["walked to", func(d: ShipDesign) -> void: d.cells[Vector3i(2, 0, 0)] = _kinds["room"]],
 		["in front of the cockpit", func(d: ShipDesign) -> void: d.cells[Vector3i(0, 0, -1)] = _kinds["hull"]],
@@ -161,10 +179,8 @@ func _test_rules() -> bool:
 			d.cells.erase(Vector3i(1, 0, 1))
 			d.cells[Vector3i(0, 0, 2)] = _kinds["thruster"]
 			d.cells[Vector3i(0, 0, 3)] = _kinds["engine"]
-			d.windows.erase(ShipDesign.face(Vector3i(0, 0, 0), Vector3i.LEFT))],
-		["no way out", func(d: ShipDesign) -> void:
-			d.cells[Vector3i(-1, 0, 1)] = _kinds["hull"]
-			d.cells[Vector3i(0, 0, 2)] = _kinds["hull"]],
+			d.windows.erase(ShipDesign.face(Vector3i(0, 0, 0), Vector3i.LEFT))
+			d.door = ShipDesign.face(Vector3i(0, 0, 1), Vector3i.RIGHT)],
 		["blows into", func(d: ShipDesign) -> void: d.cells[Vector3i(1, 0, 4)] = _kinds["hull"]],
 		["window", func(d: ShipDesign) -> void: d.add_window(Vector3i(1, 0, 1), Vector3i.RIGHT)],
 		["window", func(d: ShipDesign) -> void: d.add_window(Vector3i(0, 0, 0), Vector3i.RIGHT)],
@@ -184,8 +200,7 @@ func _test_faces() -> bool:
 	design.add_window(Vector3i(-1, 0, 0), Vector3i.RIGHT)  # the same window, from outside
 	_check(design.windows.size() == 2 and design.problems().is_empty(), "named from either side")
 	design.add_window(Vector3i(0, 0, 0), Vector3i.UP)
-	design.add_window(Vector3i(0, 0, 1), Vector3i.DOWN)
-	_check(design.problems().is_empty(), "in the ceiling and floor")
+	_check(_says(design, "window"), "not in the ceiling yet")
 	return true
 
 
@@ -196,7 +211,9 @@ func _test_bad_data() -> bool:
 			{"cells": [], "windows": [{"at": [0, 0, 0], "side": "inside"}]},
 			{"cells": [{"at": [0, 0, 0]}]}, {"cells": [{"at": [0, 0, 0], "kind": 3}]},
 			{"name": 5, "cells": []}, {"cells": [{"at": [1e20, 0, 0], "kind": "room"}]},
-			{"cells": [{"at": [4294967296, 0, 0], "kind": "room"}]}, {"cells": [], "windows": 1}]:
+			{"cells": [{"at": [4294967296, 0, 0], "kind": "room"}]}, {"cells": [], "windows": 1},
+			{"cells": [{"at": [0, 0, 0], "kind": "room", "facing": "top"}]},
+			{"cells": [], "door": {"at": [0, 0, 0], "side": "out"}}]:
 		_expected_errors += 1
 		_check(ShipDesign.from_data(data, _kinds) == null, "refused: %s" % [data])
 	# Kinds: each bad one is left out, with an error.

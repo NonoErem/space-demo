@@ -1,7 +1,8 @@
 # Ship builder
 
-Built one step at a time. Step 1: ship designs and their rules, in `core/`, with
-no screen yet. The ship flown in the game is not built from one yet.
+Built one step at a time. So far, in `core/` with no screen yet: ship designs,
+their rules and figures, and the inside a design gives. The ship in the game is
+not built from one yet.
 
 ## Cells
 
@@ -15,20 +16,26 @@ no screen yet. The ship flown in the game is not built from one yet.
   - Walkable: cockpit (with the seat), room, airlock (the way out).
   - Solid: engine (pushes forwards), thruster (turns the ship, and pushes up,
     down and sideways), cannon, tank, hull.
-- Windows go in the outer walls of walkable cells, on any side. The walls,
-  floors and ceilings will come from the cells (step 2), so they are not stored.
+- Each cell faces one of the four ways on the deck, forwards if not given. An
+  engine pushes the way it faces and blows the other; a cannon will fire the way
+  it faces. Only engines facing forwards count for now, and the cockpit must
+  face forwards.
+- Windows go in the outer walls of walkable cells, not yet in floors or ceilings.
+- The airlock has one door, in one of its walls on the deck.
 
 ## Rules
 
 A design can be built only if:
 
 - it is in one piece;
-- it has one cockpit, one airlock, at least one engine and one thruster, and
-  engines and thrusters that push;
+- it has one cockpit facing forwards, one airlock, an engine facing forwards and a
+  thruster, and its engines and thrusters push;
 - every walkable cell can be walked to from the cockpit;
 - nothing is anywhere in front of the cockpit, and its front has a window;
-- the airlock has an outside wall beside it on the deck, to go out by;
-- nothing is anywhere behind an engine, in its exhaust;
+- the airlock's door is in one of its walls on the deck, opens outside and is not
+  a window too;
+- nothing is anywhere in an engine's exhaust, even one that does not face
+  forwards (it may still cross the place outside the door);
 - every window is between a walkable cell and outside;
 - its thrusters can pitch, yaw and roll it (not all in one line);
 - every cell is within 1,000 cells of the middle.
@@ -53,21 +60,41 @@ as cells: 20.4 t, 24.5 m/s^2, 14.7 m/s^2 upwards, turning 2.45, 2.45 and 3.96
 rad/s^2 (pitch, yaw, roll). Yaw is half as fast again as the 1.6 flown now:
 its thrusters are as far from the yaw axis as from the pitch axis.
 
-## Not yet
+## The inside (`core/ship_layout.gd`)
 
-- The airlock's door is not chosen: any outside wall beside it will do.
-- Cells do not face any way: engines push forwards, the cannon fires forwards
-  and the seat looks forwards, wherever they are.
-- Walkable cells side by side are one open space: no inner walls or doors.
+A design that can be built gives its inside as plain boxes and points, for a
+scene to build:
+
+- Positions are in ship axes with the centre of mass at the origin, since the
+  ship turns about it. On one deck the floor is 1.3 m below the middle and the
+  ceiling 1.3 m above, as in the cabin so far.
+- Each walkable cell has a floor and a ceiling. A wall stands wherever a
+  walkable cell meets anything else; walls, floors and ceilings are 0.2 m thick,
+  outside the walkable space. A wall is a slab longer at an end with nothing
+  walkable beside it, to close the outside corner.
+- Walkable cells side by side are one open space: no inner walls or doors yet.
+- A window is an opening 1.6 m wide, from 0.8 to 2.3 m above the floor. The door
+  is 1.2 m wide and 2.2 m high. Walls are given whole too: windows are glazed and
+  the door is closed, so nothing passes through.
+- The seat is 1.4 m behind the cockpit's front wall, facing forwards. One comes
+  in 0.7 m inside the door, and steps out 1.5 m outside it.
+- A lamp hangs in the cockpit and in every other walkable cell from it.
+- `keep_inside()` brings a point back to where something of a given size can
+  be: off the walls and inside corners, between floor and ceiling, and out of
+  solid cells. Its radius must be under half a cell (1 m).
+
+In the starter the door is on the left at the back, as the engines are behind
+the airlock: one now steps out beside the ship rather than behind it.
 
 ## In code
 
 - `core/cell_kind.gd`, `core/cell_kind_list.gd`: the kinds of cell.
 - `core/ship_design.gd`: a design, its rules (`problems()`) and its figures
   (`fill()` sets them in `ShipLimits`).
+- `core/ship_layout.gd`: the inside of a design.
 
 ## Next
 
-2. Walk inside a design: its interior made from its cells.
+2. Walk inside a design: the game builds the inside above and uses it.
 3. A build screen.
 4. The outside and flight from a design; hits on its real shape.

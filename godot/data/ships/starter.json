@@ -25,6 +25,7 @@
 		{"at": [-3, 0, 2], "kind": "tank"},
 		{"at": [4, 0, 2], "kind": "tank"}
 	],
+	"door": {"at": [0, 0, 4], "side": "left"},
 	"windows": [
 		{"at": [0, 0, 0], "side": "front"},
 		{"at": [0, 0, 0], "side": "left"},

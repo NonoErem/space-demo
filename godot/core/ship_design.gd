@@ -27,8 +27,13 @@ const FARTHEST := 1000  # cells from the middle, along any axis
 
 var name := ""
 var cells: Dictionary[Vector3i, CellKind] = {}
+# The way a cell faces, one of FLAT; forwards if it is not here. An engine
+# pushes that way and blows the other; a cannon fires that way.
+var facing: Dictionary[Vector3i, Vector3i] = {}
 # Faces with a window, each as face(). A face is shared by the two cells beside it.
 var windows: Dictionary[Vector3i, bool] = {}
+# The airlock's door, as face(). Zero for none: no face is even on every axis.
+var door := Vector3i.ZERO
 
 
 # The face of a cell on one side: in half cells, so that both cells beside it
@@ -39,6 +44,19 @@ static func face(cell: Vector3i, side: Vector3i) -> Vector3i:
 
 func add_window(cell: Vector3i, side: Vector3i) -> void:
 	windows[face(cell, side)] = true
+
+
+func facing_of(cell: Vector3i) -> Vector3i:
+	return facing.get(cell, Vector3i.FORWARD)
+
+
+# The thrust of the engines that face forwards: the others cannot be used yet.
+func forward_thrust() -> float:
+	var total := 0.0
+	for at: Vector3i in _with_job("engine"):
+		if facing_of(at) == Vector3i.FORWARD:
+			total += cells[at].thrust
+	return total
 
 
 # What is wrong with the design, in words. Empty when it can be built.
@@ -58,8 +76,11 @@ func problems() -> Array[String]:
 		found.append("It needs one cockpit, not %d" % cockpits.size())
 	if airlocks.size() != 1:
 		found.append("It needs one airlock, not %d" % airlocks.size())
-	if _with_job("engine").is_empty():
-		found.append("It needs an engine")
+	if forward_thrust() <= 0.0:
+		found.append("It needs an engine facing forwards")
+	for at: Vector3i in facing:
+		if not cells.has(at) or not FLAT.has(facing[at]):
+			found.append("%s cannot face %s" % [at, facing[at]])
 	if _with_job("thruster").is_empty():
 		found.append("It needs a thruster, to turn")
 	if cockpits.size() == 1:
@@ -74,12 +95,24 @@ func problems() -> Array[String]:
 				break
 		if not windows.has(face(cockpit, Vector3i.FORWARD)):
 			found.append("The cockpit needs its front window")
-	for airlock: Vector3i in airlocks:
-		if FLAT.all(func(side: Vector3i) -> bool: return cells.has(airlock + side)):
-			found.append("The airlock at %s has no way out" % airlock)
+		if facing_of(cockpit) != Vector3i.FORWARD:
+			found.append("The cockpit must face forwards, for now")
+	if airlocks.size() == 1:
+		var airlock: Vector3i = airlocks[0]
+		var side := door - airlock * 2
+		if door == Vector3i.ZERO or not FLAT.has(side):
+			found.append("The airlock needs a door in a wall beside it")
+		elif cells.has(airlock + side):
+			found.append("The airlock's door must open outside")
+		elif windows.has(door):
+			found.append("The airlock's door cannot be a window too")
 	for engine: Vector3i in _with_job("engine"):
+		var blows := Vector3(-facing_of(engine))
 		for at: Vector3i in cells:
-			if at.x == engine.x and at.y == engine.y and at.z > engine.z:
+			var off := Vector3(at - engine)
+			# Somewhere along the line it blows down.
+			var along := off.dot(blows)
+			if along > 0.0 and off.is_equal_approx(blows * along):
 				found.append("The engine at %s blows into %s" % [engine, at])
 				break
 	if not _with_job("thruster").is_empty():
@@ -155,7 +188,7 @@ func fill(limits: ShipLimits) -> void:
 	var total := mass()
 	if total <= 0.0:
 		return
-	limits.acceleration = thrust("engine") / total
+	limits.acceleration = forward_thrust() / total
 	limits.max_speed = limits.acceleration * TOP_SPEED_SECONDS
 	limits.lift_acceleration = thrust("thruster") / total
 	var turning := turn_acceleration()
@@ -171,8 +204,9 @@ static func middle(cell: Vector3i) -> Vector3:
 	return Vector3(cell) * CELL
 
 
-# From parsed JSON: {"name", "cells": [{"at": [i, j, k], "kind"}], "windows":
-# [{"at": [i, j, k], "side": "left"}]}. Null, with errors reported, if unreadable.
+# From parsed JSON: {"name", "cells": [{"at": [i, j, k], "kind", "facing": "left"}],
+# "windows": [{"at": [i, j, k], "side": "left"}], "door": {"at", "side"}}. Facing
+# is "front" if not given. Null, with errors reported, if unreadable.
 # It returns RefCounted because a script cannot name its own type without
 # class_name: callers declare the type.
 static func from_data(data: Variant, kinds: Dictionary[String, CellKind], where := "") -> RefCounted:
@@ -190,12 +224,25 @@ static func from_data(data: Variant, kinds: Dictionary[String, CellKind], where 
 			push_error("%s: invalid cell %s" % [where, entry])
 			return null
 		design.cells[at] = kinds[entry["kind"]]
+		var way: Variant = entry.get("facing", "front")
+		if not way is String or not SIDE_NAMES.has(way) or not FLAT.has(SIDE_NAMES[way]):
+			push_error("%s: invalid facing in %s" % [where, entry])
+			return null
+		if way != "front":
+			design.facing[at] = SIDE_NAMES[way]
 	for entry: Variant in data.get("windows", []):
 		var at: Variant = _cell(entry)
 		if at == null or not entry.get("side") is String or not SIDE_NAMES.has(entry["side"]):
 			push_error("%s: invalid window %s" % [where, entry])
 			return null
 		design.add_window(at, SIDE_NAMES[entry["side"]])
+	if data.has("door"):
+		var entry: Variant = data["door"]
+		var at: Variant = _cell(entry)
+		if at == null or not entry.get("side") is String or not SIDE_NAMES.has(entry["side"]):
+			push_error("%s: invalid door %s" % [where, entry])
+			return null
+		design.door = face(at, SIDE_NAMES[entry["side"]])
 	return design
 
 
@@ -239,11 +286,12 @@ func _reached(start: Vector3i, passes: Callable) -> Dictionary[Vector3i, bool]:
 	return seen
 
 
-# A window goes between a walkable cell and nothing. The face is odd along the
+# A window goes between a walkable cell and nothing, in a wall: not in a floor or
+# ceiling yet. The face is odd along the
 # axis it crosses, and even along the others.
 func _window_fits(window: Vector3i) -> bool:
 	for axis in 3:
-		if absi(window[axis]) % 2 == 1:
+		if absi(window[axis]) % 2 == 1 and axis != 1:
 			var side := Vector3i.ZERO
 			side[axis] = 1
 			var a := (window - side) / 2
