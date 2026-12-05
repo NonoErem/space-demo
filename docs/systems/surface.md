@@ -89,6 +89,16 @@ Q draws a gun, and targets stand behind where one comes out (`weapons.md`).
 - `godot/ground.gd` draws the ground. Its rocks are decoration: one walks
   through them.
 
+## Down on small bodies
+
+"Down" on foot is the ship's down, the same everywhere around it, while real down
+points to the planet's centre. The ground therefore acts as a slope falling away
+from the ship, of about distance / radius: 0.6 degrees at 200 m on the 20 km
+Thimble of the small system, nothing on full-size bodies. It would matter for
+long walks on very small bodies such as Whirl, and the fix then is to point
+gravity at the planet's centre, separately for the player, loose objects and
+bullets.
+
 ## Later
 
 Perhaps shadows, solid rocks, hills, a spacesuit and oxygen, and walking

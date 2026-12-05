@@ -18,6 +18,8 @@
 16. [x] Experiment: a full-size solar system
 17. [x] Time x10 with the engines running and in the air
 18. [x] A portal to a second star system: the rules, then the game
+19. [ ] A village on full-size Cradle: seen from the air, then solid on foot,
+    then measured with many more things
 
-Later, not in scope yet: organisation management, politics, planet exploration,
-tactical combat, RPG progression.
+Later, not in scope yet: organisation management, politics, planet exploration
+(beyond the village of step 19), tactical combat, RPG progression.

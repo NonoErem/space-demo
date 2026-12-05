@@ -12,6 +12,8 @@ metres (or a fixed `position`), and their dialogue file.
 `planets_ruby.json`: the second system. `systems_full.json`: the systems and the
 portals between them (`docs/systems/portals.md`).
 
+`places_full.json`: villages and the like on planets (`docs/systems/places.md`).
+
 `dialogue/`: one conversation per character; see `core/dialogue.gd`.
 
 `weapons.json` and `ship_weapons.json`: the hand guns and the ship's cannon;

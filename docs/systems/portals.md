@@ -21,7 +21,7 @@ follow the planet's spin. It does not turn with the planet and does not pull.
 Only `main_full.tscn` has portals.
 
 - A glowing ring with a faint film across it, lit on the night side too.
-- T cycles through planets, stations and then portals. The marker shows the way.
+- T cycles through planets, stations, portals and then places. The marker shows the way.
 - Within 3 km, the seated pilot is told to fly through the ring.
 - Passing gives a short flash and names the system. The target becomes the way
   back.

@@ -8,6 +8,7 @@
 extends Node3D
 
 const Planet := preload("res://core/planet.gd")
+const Place := preload("res://core/place.gd")
 
 # Below this altitude, or this part of the radius if more, the plain sphere's
 # flat faces would show. Higher up it is fine. It must stay low: the ground is
@@ -22,6 +23,8 @@ const MIN_REBUILD := 40.0    # m moved over the ground
 const ROCK_CELL := 20.0      # m, at most one rock in each cube this size
 const ROCK_RANGE := 200.0
 const ROCKS_BELOW := 500.0
+
+var places: Array[Place] = []  # no rocks inside them
 
 var _surface := MeshInstance3D.new()
 var _rocks := MultiMeshInstance3D.new()
@@ -147,6 +150,17 @@ func _shade(color: Color, at: Vector3, away: float) -> Color:
 	return Color(color.r * light, color.g * light, color.b * light)
 
 
+# Whether a point of the ground, in the planet's own coordinates, is in a place.
+func _built_on(px: float, py: float, pz: float) -> bool:
+	for place in places:
+		if place.body != _planet:
+			continue
+		var centre := place.own_centre()
+		if pow(px - centre[0], 2) + pow(py - centre[1], 2) + pow(pz - centre[2], 2) < place.radius * place.radius:
+			return true
+	return false
+
+
 # The same cube of ground always holds the same rock.
 func _build_rocks() -> void:
 	var transforms: Array[Transform3D] = []
@@ -171,7 +185,7 @@ func _build_rocks() -> void:
 					pz += random.randf_range(-0.5, 0.5) * ROCK_CELL
 					var to_ground := _planet.radius / sqrt(px * px + py * py + pz * pz)
 					var at := Vector3(px * to_ground - _ax, py * to_ground - _ay, pz * to_ground - _az)
-					if at.length() > ROCK_RANGE:
+					if at.length() > ROCK_RANGE or _built_on(px * to_ground, py * to_ground, pz * to_ground):
 						continue
 					var turn := Basis.from_euler(Vector3(random.randf(), random.randf(), random.randf()) * TAU)
 					transforms.append(Transform3D(turn.scaled(Vector3.ONE * random.randf_range(0.3, 1.5)), at))

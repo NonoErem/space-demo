@@ -1,6 +1,7 @@
 {
 	"systems": [
-		{ "name": "Sun", "planets": "res://data/planets_full.json", "stations": "res://data/stations_full.json" },
+		{ "name": "Sun", "planets": "res://data/planets_full.json", "stations": "res://data/stations_full.json",
+			"places": "res://data/places_full.json" },
 		{ "name": "Ruby", "planets": "res://data/planets_ruby.json" }
 	],
 	"portals": [

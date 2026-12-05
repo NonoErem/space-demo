@@ -7,12 +7,14 @@ const Planet := preload("res://core/planet.gd")
 const Station := preload("res://core/station.gd")
 const PlanetList := preload("res://core/planet_list.gd")
 const StationList := preload("res://core/station_list.gd")
+const PlaceList := preload("res://core/place_list.gd")
 
 
 # Invalid entries are reported and left out.
 #
 # The file has "systems", each with "name", "planets" (a file for planet_list.gd)
-# and optionally "stations" (one for station_list.gd), and "portals", each with
+# and optionally "stations" (one for station_list.gd) and "places" (one for
+# place_list.gd), and "portals", each with
 # two "ends" in different systems. An end has "system" and "body" (names), "offset" from the body,
 # placed as a station is, and "axis", the direction through the ring.
 static func load_file(path: String) -> Array[StarSystem]:
@@ -49,13 +51,15 @@ static func load_file(path: String) -> Array[StarSystem]:
 # null if the entry is no use.
 static func _system(entry: Variant) -> StarSystem:
 	if not entry is Dictionary or not entry.get("name") is String or not entry.get("planets") is String \
-			or not entry.get("stations", "") is String:
+			or not entry.get("stations", "") is String or not entry.get("places", "") is String:
 		return null
 	var system := StarSystem.new()
 	system.name = entry["name"]
 	system.planets = PlanetList.load_file(entry["planets"])
 	if entry.has("stations"):
 		system.stations = StationList.load_file(entry["stations"], system.planets)
+	if entry.has("places"):
+		system.places = PlaceList.load_file(entry["places"], system.planets)
 	return null if system.planets.is_empty() else system
 
 

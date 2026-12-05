@@ -39,6 +39,8 @@ const PortalView := preload("res://portal_view.gd")
 const SystemList := preload("res://core/system_list.gd")
 const StarSystem := preload("res://core/star_system.gd")
 const Travel := preload("res://core/travel.gd")
+const Place := preload("res://core/place.gd")
+const VillageView := preload("res://village_view.gd")
 # Bodies larger than this get a finer sphere, or its flat faces would sit
 # kilometres below the surface.
 const LARGE_RADIUS := 1000000.0  # m
@@ -96,6 +98,7 @@ class SystemMeshes:
 	var haze: Dictionary[int, MeshInstance3D] = {}  # by planet index
 	var stations: Array[Node3D] = []
 	var portals: Array[PortalView] = []
+	var villages: Array[VillageView] = []
 	var colors: Array[Color] = []
 	var light := Color.WHITE
 
@@ -105,6 +108,8 @@ var _travel: Travel  # null with one star system
 var _systems: Array[SystemMeshes] = []
 var _portals: Array[Portal] = []  # those of the system shown
 var _portal_views: Array[PortalView] = []
+var _places: Array[Place] = []  # those of the system shown
+var _village_views: Array[VillageView] = []
 var _colors: Array[Color] = []
 var _flash := ColorRect.new()
 var _planets: Array[Planet] = []
@@ -115,7 +120,7 @@ var _stations: Array[Station] = []
 var _station_meshes: Array[Node3D] = []
 var _relations := Relations.new()
 var _dock_screen := DockScreen.new()
-var _target := 0  # planets first, then stations, then portals
+var _target := 0  # planets first, then stations, portals and places
 var _ground := Ground.new()
 var _dust := MultiMesh.new()
 var _dust_instance := MultiMeshInstance3D.new()
@@ -343,6 +348,7 @@ func _process(delta: float) -> void:
 	_zoom()
 	_draw_stations()
 	_draw_portals()
+	_draw_villages()
 	_cannon_view.show_state(_ship.gunnery(), _ship.get_state())
 	_draw_dust(delta)
 	_draw_map()
@@ -353,7 +359,7 @@ func _process(delta: float) -> void:
 
 
 func _target_count() -> int:
-	return _planets.size() + _stations.size() + _portals.size()
+	return _planets.size() + _stations.size() + _portals.size() + _places.size()
 
 
 func _load_systems() -> void:
@@ -365,13 +371,14 @@ func _load_systems() -> void:
 			push_error("%s: no star system, flying the one of %s instead" % [systems_file, planets_file])
 		_planets = PlanetList.load_file(planets_file)
 		_stations = StationList.load_file(stations_file, _planets)
-		_systems.append(_build_system("", _planets, _stations, _portals))
+		_systems.append(_build_system("", _planets, _stations, _portals, _places))
 		_show_system(0)
 	else:
 		_travel = Travel.new(systems, _ship.get_state())
 		_ship.travel = _travel
 		for system in systems:
-			_systems.append(_build_system(system.name, system.planets, system.stations, system.portals))
+			_systems.append(_build_system(system.name, system.planets, system.stations, system.portals,
+					system.places))
 		_show_system(_travel.here)
 		_ship.system_changed.connect(_arrive)
 	_ship.planets = _planets
@@ -389,12 +396,15 @@ func _show_system(index: int) -> void:
 	_haze_meshes = shown.haze
 	_station_meshes = shown.stations
 	_portal_views = shown.portals
+	_village_views = shown.villages
 	_colors = shown.colors
 	_sun.light_color = shown.light
 	if _travel != null:
 		_planets = _travel.system().planets
 		_stations = _travel.system().stations
 		_portals = _travel.system().portals
+		_places = _travel.system().places
+	_ground.places = _places
 
 
 # The ship has just come out of a portal.
@@ -584,7 +594,7 @@ func _offset_to(planet: Planet) -> Vector3:
 
 
 func _build_system(system_name: String, planets: Array[Planet], stations: Array[Station],
-		portals: Array[Portal]) -> SystemMeshes:
+		portals: Array[Portal], places: Array[Place]) -> SystemMeshes:
 	var built := SystemMeshes.new()
 	var look: Dictionary = SYSTEM_LOOKS.get(system_name, {})
 	built.colors.assign(look.get("bodies", PLANET_COLORS))
@@ -596,6 +606,10 @@ func _build_system(system_name: String, planets: Array[Planet], stations: Array[
 		var view := PortalView.new(portal)
 		built.root.add_child(view)
 		built.portals.append(view)
+	for place in places:
+		var village := VillageView.new(place)
+		built.root.add_child(village)
+		built.villages.append(village)
 	return built
 
 
@@ -781,6 +795,16 @@ func _draw_portals() -> void:
 		var distance := offset.length()
 		var ratio := 1.0 if distance == 0.0 else ViewMath.drawn_distance(distance) / distance
 		_portal_views[i].place(offset * ratio, ratio)
+
+
+# Places are only seen from near, so they are drawn where they are.
+func _draw_villages() -> void:
+	var state := _ship.get_state()
+	for i in _places.size():
+		var place := _places[i]
+		# Subtracted in double precision first.
+		var offset := Vector3(place.x - state.x, place.y - state.y, place.z - state.z)
+		_village_views[i].show_at(offset, place.frame())
 
 
 func _add_dust() -> void:
@@ -1201,7 +1225,7 @@ func _draw_marker(speed: float) -> void:
 	var offset: Vector3
 	var remaining: float  # distance to show
 	var travel: float     # the same, as an altitude, for the time estimate
-	var beside: Planet    # the body a station or portal travels with
+	var beside: Planet    # the body a station, portal or place goes with
 	if _target < _planets.size():
 		var planet := _planets[_target]
 		target_name = planet.name
@@ -1215,13 +1239,20 @@ func _draw_marker(speed: float) -> void:
 		remaining = station.distance(state.x, state.y, state.z)
 		travel = remaining + _ship.min_altitude
 		beside = station.body
-	else:
+	elif _target < _target_count() - _places.size():
 		var portal := _portals[_target - _planets.size() - _stations.size()]
 		target_name = portal.name
 		offset = Vector3(portal.x - state.x, portal.y - state.y, portal.z - state.z)
 		remaining = portal.distance(state.x, state.y, state.z)
 		travel = remaining + _ship.min_altitude
 		beside = portal.body
+	else:
+		var place := _places[_target - (_target_count() - _places.size())]
+		target_name = place.name
+		offset = Vector3(place.x - state.x, place.y - state.y, place.z - state.z)
+		remaining = place.distance(state.x, state.y, state.z)
+		travel = remaining
+		beside = place.body
 	# A time only makes sense when heading roughly at the target, and not while
 	# gravity is bending the path.
 	var eta := "--"
@@ -1233,8 +1264,13 @@ func _draw_marker(speed: float) -> void:
 	var moving := _planets[_target] if _target < _planets.size() else beside
 	if moving != null and moving.parent != null:
 		steady = steady and (_ship.cruising or state.reference_body(_planets) == moving)
-	if _target >= _planets.size() and moving != null and not _ship.cruising:
+	# Stations and portals do not turn with the ground, as places do.
+	if _target >= _planets.size() and _target < _target_count() - _places.size() and moving != null \
+			and not _ship.cruising:
 		steady = steady and moving.corotation(state.x, state.y, state.z) == 0.0
+	# A place does turn with it, so the speed shown must be measured the same way.
+	if _target >= _target_count() - _places.size() and not _ship.cruising:
+		steady = steady and moving.corotation(state.x, state.y, state.z) >= 1.0
 	if speed > 1.0 and steady and heading.dot(offset.normalized()) > 0.95:
 		var seconds := ceili(Ship.seconds_to_arrive(travel, speed, _ship.get_limits()))
 		eta = "~%d:%02d" % [floori(seconds / 60.0), seconds % 60]
