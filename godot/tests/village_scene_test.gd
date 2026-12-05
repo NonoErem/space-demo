@@ -3,6 +3,7 @@
 extends SceneTree
 
 const Place := preload("res://core/place.gd")
+const Surface := preload("res://core/surface.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 var _failures := 0
@@ -11,6 +12,7 @@ var _main: Node
 var _ship: Node3D
 var _village: Node3D
 var _frames := 0
+var _closest := INF  # how near the walker came to a house's walls; negative: inside
 
 
 func _initialize() -> void:
@@ -21,6 +23,8 @@ func _initialize() -> void:
 
 func _physics_process(_delta: float) -> bool:
 	_frames += 1
+	if _frames > 211 and _frames < 510:
+		_closest = minf(_closest, _outside_house())
 	match _frames:
 		10:
 			_ship = _main.get_node("Ship")
@@ -57,6 +61,72 @@ func _physics_process(_delta: float) -> bool:
 			_fly_at(300000.0)
 		90:
 			_check(_marker().ends_with("--"), "none above it: %s" % _marker())
+			_land()
+		200:
+			var state: RefCounted = _ship.get_state()
+			var landed: RefCounted = state.landed_on
+			_check(landed != null and state.tilt(landed) < 5e-5, "landed level")
+			_main.call("_set_seated", false)
+			_main.get("_character").position = Vector3(0.0, -1.29, 4.3)
+			_main.call("_go_out")
+			_check(_main.get("_on_planet") != null and _main.get("_solid").is_built(), "outside")
+		210:
+			# A ray at each house and trunk, from above and beside.
+			var place: Place = _main.get("_places")[0]
+			var house := place.houses[0]
+			var middle := _from_ship(place, house[0], house[1], 1.0)
+			_check(_met(middle + Vector3.UP * 30.0, middle) == "a house", "a house is there")
+			var on_ground := _from_ship(place, house[0], house[1], 0.0)
+			_check(absf(on_ground.y + 4.0) < 0.1, "standing on the ground: %s" % on_ground)
+			var tree := place.trees[0]
+			var trunk := _from_ship(place, tree[0], tree[1], 0.5)
+			_check(_met(trunk + Vector3(3, 0, 0), trunk) == "a tree", "a trunk is there")
+			# Walk north into the house: the nose, -Z, is whatever way the ship faces.
+			var character: CharacterBody3D = _main.get("_character")
+			var wall := _from_ship(place, house[0], house[1], 0.0)
+			var from := wall + Vector3(0.0, 0.05, 12.0)
+			character.position = from
+			character.rotation.y = 0.0
+			_hold(KEY_W, true)
+		510:
+			_hold(KEY_W, false)
+			# The walker, a 0.3 m wide, may slide round it but never gets inside.
+			_check(_closest > 0.2 and _closest < 0.5, "stopped by it: came to %f m" % _closest)
+			_main.get("_character").position = Vector3(0.0, -3.9, 900.0)
+		560:
+			var character: CharacterBody3D = _main.get("_character")
+			_check(character.is_on_floor() and absf(character.position.y + 4.0) < 0.2
+					and absf(character.position.z - 900.0) < 1.0, "ground far out: %s" % character.position)
+			character.position = Vector3(0.0, -3.9, 1100.0)
+		570:
+			var character: CharacterBody3D = _main.get("_character")
+			_check(absf(character.position.z - Surface.RANGE) < 0.1, "no farther: %s" % character.position)
+			character.position = Vector3(0.0, -3.9, 9.5)
+			_main.call("_get_in")
+			var shapes := _shapes()
+			_check(_main.get("_on_planet") == null and shapes == 20 * 2 + 300, "aboard, shapes kept: %d" % shapes)
+			character.position = Vector3(0.0, -1.29, 4.3)
+			_main.call("_go_out")
+			_check(_main.get("_on_planet") != null and _shapes() == shapes, "out again: %d" % _shapes())
+			# A shot at the side of a house.
+			var place: Place = _main.get("_places")[0]
+			var house := place.houses[0]
+			var middle := _from_ship(place, house[0], house[1], 1.5)
+			var gun: Node3D = _main.get("_gun")
+			character.position = middle + Vector3(0.0, -2.9, 15.0)
+			character.rotation = Vector3.ZERO
+			character.camera.rotation = Vector3.ZERO
+			gun.draw(true, character)
+			gun.fire(character, _ship, _main.get("_on_planet"))
+		590:
+			var report: String = _main.get("_gun").report
+			_check(report.contains("a house"), "shot: %s" % report)
+			_main.get("_character").position = Vector3(0.0, -3.9, 9.5)
+			_main.call("_get_in")
+			_ship.get_state().landed_on = null
+			_above(0.0, 300.0)
+		620:
+			_check(not _main.get("_solid").is_built(), "gone with the ship")
 			_check(_errors.count == 0 and _errors.script_count == 0,
 					"%d error(s), %d script error(s)" % [_errors.count, _errors.script_count])
 			print("OK" if _failures == 0 else "FAIL: %d check(s)" % _failures)
@@ -75,6 +145,53 @@ func _rocks() -> int:
 	var ground: Node3D = _main.get("_ground")
 	_check(ground.visible, "the ground is drawn")
 	return (ground.get("_rocks") as MultiMeshInstance3D).multimesh.instance_count
+
+
+# Puts the ship down level on the pad.
+func _land() -> void:
+	_above(0.0, 3.999)
+	var place: Place = _main.get("_places")[0]
+	var state: RefCounted = _ship.get_state()
+	state.orientation = place.frame().get_rotation_quaternion()
+	_ship.match_reference()
+
+
+# How far outside the walls of the first house the walker is.
+func _outside_house() -> float:
+	var place: Place = _main.get("_places")[0]
+	var house := place.houses[0]
+	var middle := _from_ship(place, house[0], house[1], 0.0)
+	var state: RefCounted = _ship.get_state()
+	var from_place: Vector3 = place.frame().inverse() * (state.orientation * (_main.get("_character").position - middle))
+	var own := Basis(Vector3.UP, house[5]).inverse() * from_place
+	return maxf(absf(own.x) - house[2] / 2.0, absf(own.z) - house[3] / 2.0)
+
+
+# A point of the village, in the ship's frame.
+func _from_ship(place: Place, east: float, north: float, height: float) -> Vector3:
+	var state: RefCounted = _ship.get_state()
+	var at := Vector3(place.x - state.x, place.y - state.y, place.z - state.z) \
+			+ place.frame() * place.local(east, north, height)
+	return state.orientation.inverse() * at
+
+
+# What a ray in the ship's frame meets first.
+func _met(from: Vector3, to: Vector3) -> String:
+	var ray := PhysicsRayQueryParameters3D.create(from, to, 2)
+	var hit := _ship.get_world_3d().direct_space_state.intersect_ray(ray)
+	return "" if hit.is_empty() else str((hit["collider"] as Node).get_meta("what", "something else"))
+
+
+func _hold(code: Key, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.keycode = code
+	event.pressed = pressed
+	Input.parse_input_event(event)
+
+
+func _shapes() -> int:
+	return _main.get("_solid").find_children("*", "CollisionShape3D", true, false).size()
 
 
 func _marker() -> String:

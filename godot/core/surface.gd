@@ -10,11 +10,14 @@ const JUMP_SPEED := 3.0  # m/s upwards, the same legs everywhere
 # Feet push sideways with at most this share of the weight, so low gravity makes
 # starting, stopping and turning slow.
 const GRIP := 0.8
-const RANGE := 200.0       # m from the ship, as far as the player may go
+const RANGE := 1000.0      # m from the ship, as far as the player may go
 const BOARD_RANGE := 12.0  # m from the ship's centre, near enough to get in
+# Within this of a landed ship's centre nothing built is solid: the ship may have
+# landed among it, and one comes out there.
+const SOLID_CLEAR := 12.0  # m
 # The ship has settled flat enough for the ground around it to be level in its
-# frame: this tilt is 0.4 m of height at RANGE.
-const LEVEL_ENOUGH := 0.002  # rad
+# frame: this tilt is 0.2 m of height at RANGE.
+const LEVEL_ENOUGH := 0.0002  # rad
 
 
 static func can_go_out(ship: Ship) -> bool:

@@ -186,13 +186,13 @@ func _physics_process(_delta: float) -> bool:
 				_check(_stopped_at - character.position.x > 0.8,
 						"slides along the ship: %f to %s" % [_stopped_at, character.position])
 				character.rotation.y = 0.0
-				character.position = Vector3(0.0, -3.99, 199.0)
+				character.position = Vector3(0.0, -3.99, Surface.RANGE - 1.0)
 				_hold(KEY_S, true)
 		8:
 			if _after(120):
 				_hold(KEY_S, false)
 				var away := Vector2(character.position.x, character.position.z).length()
-				_check(absf(away - 200.0) < 0.1, "no farther than 200 m: %f" % away)
+				_check(absf(away - Surface.RANGE) < 0.1, "no farther than the range: %f" % away)
 				_check(character.is_on_floor(), "the ground is there: %s" % character.position)
 				_check("as far as you may go" in label.text, label.text)
 				_press(KEY_F)

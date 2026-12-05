@@ -425,7 +425,9 @@ func height_above(planet: Planet, limits: ShipLimits) -> float:
 func tilt(planet: Planet) -> float:
 	var n := _normal(planet)
 	var up := _up(orientation)
-	return acos(clampf(up[0] * n[0] + up[1] * n[1] + up[2] * n[2], -1.0, 1.0))
+	# Not the arc cosine, which cannot tell small angles from none.
+	var across := _length(up[1] * n[2] - up[2] * n[1], up[2] * n[0] - up[0] * n[2], up[0] * n[1] - up[1] * n[0])
+	return atan2(across, up[0] * n[0] + up[1] * n[1] + up[2] * n[2])
 
 
 # Away from the planet's centre, as [x, y, z].

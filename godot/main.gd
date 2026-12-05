@@ -41,6 +41,7 @@ const StarSystem := preload("res://core/star_system.gd")
 const Travel := preload("res://core/travel.gd")
 const Place := preload("res://core/place.gd")
 const VillageView := preload("res://village_view.gd")
+const VillageSolid := preload("res://village_solid.gd")
 # Bodies larger than this get a finer sphere, or its flat faces would sit
 # kilometres below the surface.
 const LARGE_RADIUS := 1000000.0  # m
@@ -110,6 +111,7 @@ var _portals: Array[Portal] = []  # those of the system shown
 var _portal_views: Array[PortalView] = []
 var _places: Array[Place] = []  # those of the system shown
 var _village_views: Array[VillageView] = []
+var _solid := VillageSolid.new()  # while the ship stays where one went out
 var _colors: Array[Color] = []
 var _flash := ColorRect.new()
 var _planets: Array[Planet] = []
@@ -206,6 +208,7 @@ func _ready() -> void:
 	_ship.add_child(_outdoors)
 	_outdoors.add_ship(_exterior)
 	_ship.add_child(_loose)
+	_ship.add_child(_solid)
 	_character.clicked.connect(_throw)
 	_character.position = Vector3(0.0, Interior.FLOOR + 0.01, 2.0)
 	_interior.add_child(_character)
@@ -223,6 +226,7 @@ func _physics_process(delta: float) -> void:
 	if _loose.is_set_up() and _ship.get_state().landed_on == null:
 		_loose.clear()
 		_gun.clear_outside()
+		_solid.clear()
 	# Shots in flight cannot be sped up with the rest.
 	if _ship.time_warp().factor() > 1:
 		_gun.clear_flying()
@@ -478,6 +482,8 @@ func _go_out() -> void:
 	_throttle = 0.0
 	var ground := -_ship.get_limits().ground_clearance
 	_outdoors.set_ground(_on_planet.radius, ground)
+	if not _solid.is_built():
+		_solid.build(_places, _ship.get_state())
 	_character.go_outside(Vector3(0.0, ground + 0.05, STEP_OUT_BEHIND), _on_planet)
 	_loose.set_up(_on_planet, ground)
 	_gun.set_up(_on_planet, ground)

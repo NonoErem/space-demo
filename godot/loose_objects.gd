@@ -7,7 +7,7 @@ const Outdoors := preload("res://outdoors.gd")
 const Surface := preload("res://core/surface.gd")
 
 const MOST := 20         # objects at once; the oldest goes first
-const TOO_FAR := 250.0   # m from the ship, near the edge of the ground
+const TOO_FAR := Surface.RANGE + 100.0  # m from the ship, near the edge of the ground
 # The rack's first stand, and the step to the next, in the ship's frame.
 const RACK_AT := Vector2(3.4, 6.5)  # x and z
 const RACK_STEP := 0.8              # m along x
@@ -79,7 +79,9 @@ func follow(character: Character) -> void:
 	super(character)
 	for body: LooseBody in _bodies.duplicate():
 		var away := Vector2(body.position.x, body.position.z).length()
-		if body != held and (away > TOO_FAR or body.position.y < _ground - 30.0):
+		# The ground curves down: below it is measured from where it is there.
+		var ground := _ground + Surface.ground_drop(_radius, away)
+		if body != held and (away > TOO_FAR or body.position.y < ground - 30.0):
 			_remove(body)
 
 

@@ -6,7 +6,7 @@ gravity.
 ## Going out and back
 
 - F at the back of the cabin steps out behind the ship, once it has landed and
-  settled level (within 0.002 rad).
+  settled level (within 0.0002 rad).
 - F within 12 m of the ship's centre gets back in.
 - While the player is out, the ship cannot take off, time stays normal, and the
   flight keys, seat, docking and map are not available.
@@ -18,7 +18,7 @@ gravity.
 | Walking speed | 3 m/s |
 | Grip: change of speed on the ground | 0.8 x gravity |
 | Jump (Space) | 3 m/s upwards |
-| Farthest from the ship | 200 m |
+| Farthest from the ship | 1 km |
 
 Nothing steers in mid-air. The same legs therefore give:
 
@@ -56,7 +56,7 @@ Going out puts a rack beside the ship, to the right of where one comes out.
   so less in low gravity, and not in mid-air. They can be stood on; the
   player's weight does not press on them.
 - At most 20 objects; taking another removes the oldest. Objects farther than
-  250 m are removed, and all of them, with the rack, when the ship takes off.
+  1.1 km are removed, and all of them, with the rack, when the ship takes off.
 
 Simplifications: air drag is the same whichever way an object faces, so the
 sheet does not glide or flutter. A thrown object does not push the thrower back.
@@ -70,7 +70,7 @@ Q draws a gun, and targets stand behind where one comes out (`weapons.md`).
 - `godot/core/surface.gd`: the rules and values.
 - A landed ship and its ground stand still in the ship's frame, so Godot's
   physics works there directly, with down along -Y. `godot/outdoors.gd` gives it
-  the ground, as a height map that follows the planet's curve, and the ship's
+  the ground, as a height map 2.2 km across that follows the planet's curve, and the ship's
   hull, wings and legs. They are on their own physics layer, apart from the
   cabin's walls.
 - The space under the back of the hull, between and including the rear feet, is
@@ -87,19 +87,22 @@ Q draws a gun, and targets stand behind where one comes out (`weapons.md`).
 - Anything else that gets below the ground is lifted back: the thin sheet
   otherwise often fell through.
 - `godot/ground.gd` draws the ground. Its rocks are decoration: one walks
-  through them.
+  through them. They appear only within 200 m of the ship.
+- On a village, see `places.md`.
 
 ## Down on small bodies
 
 "Down" on foot is the ship's down, the same everywhere around it, while real down
 points to the planet's centre. The ground therefore acts as a slope falling away
 from the ship, of about distance / radius: 0.6 degrees at 200 m on the 20 km
-Thimble of the small system, nothing on full-size bodies. It would matter for
+Thimble of the small system and 2.9 degrees at 1 km, next to nothing on full-size
+bodies. The drawn ground also parts from the solid one out there, since its
+triangles grow with distance: by up to some 20 cm at 1 km on that Thimble. It
+would matter for
 long walks on very small bodies such as Whirl, and the fix then is to point
 gravity at the planet's centre, separately for the player, loose objects and
 bullets.
 
 ## Later
 
-Perhaps shadows, solid rocks, hills, a spacesuit and oxygen, and walking
-farther.
+Perhaps shadows, solid rocks, hills, a spacesuit and oxygen.

@@ -285,6 +285,8 @@ func _check_hit(shot: Shot, from: Vector3, to: Vector3, dt: float) -> bool:
 		what = "the target at %d m" % thing.get_meta("target")
 	elif thing.has_meta("kind"):
 		what = "the rack"
+	elif thing.has_meta("what"):
+		what = thing.get_meta("what")
 	elif shot.outside and at.y < _ground + 0.01:
 		what = "the ground"
 	if body == null:

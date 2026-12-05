@@ -18,7 +18,7 @@ var _errors := ErrorCounter.new()
 
 func _initialize() -> void:
 	OS.add_logger(_errors)
-	for test: Callable in [_test_jumps, _test_grip, _test_ground, _test_leaving, _test_boarding]:
+	for test: Callable in [_test_jumps, _test_grip, _test_ground, _test_leaving, _test_boarding, _test_tilt]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.count > 0 or _errors.script_count > 0:
@@ -122,9 +122,20 @@ func _test_leaving() -> bool:
 	return true
 
 
+# Level enough to go out is a very small angle, which must be told from none.
+func _test_tilt() -> bool:
+	var planet := Planet.new("p", 0, 0, 0, 100000.0, 9.8)
+	var ship := Ship.new()
+	ship.y = 100004.0
+	for angle: float in [0.0, 5e-5, 3e-4, 0.5, 3.0]:
+		ship.orientation = Quaternion(Vector3.FORWARD, angle)
+		_check(absf(ship.tilt(planet) - angle) < 1e-6 + angle * 1e-3, "%f rad read as %f" % [angle, ship.tilt(planet)])
+	return true
+
+
 func _test_boarding() -> bool:
 	_check(Surface.can_get_in(0.0, 9.5), "by the ship")
 	_check(not Surface.can_get_in(10.0, 10.0), "not from afar")
-	_check(Surface.within_range(Vector2(300, 400)).is_equal_approx(Vector2(120, 160)), "held in range")
+	_check(Surface.within_range(Vector2(3000, 4000)).is_equal_approx(Vector2(600, 800)), "held in range")
 	_check(Surface.within_range(Vector2(3, 4)) == Vector2(3, 4), "left alone inside it")
 	return true

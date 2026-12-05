@@ -6,8 +6,8 @@ extends Node3D
 const Surface := preload("res://core/surface.gd")
 
 const LAYER := 2  # physics layer, apart from the ship's inside
-const SPACING := 4.0  # m between ground heights
-const CELLS := 128    # across: 512 m, beyond how far the player may go
+const SPACING := 8.0  # m between ground heights
+const CELLS := 280    # across: 2240 m, beyond how far the player may go
 const HEADROOM := 2.3  # m: lower than this under the hull is closed off
 const SIDES := 16      # flat faces around the hull's shape
 
@@ -19,6 +19,7 @@ var _parts: Array[AABB] = []  # the space each part of the ship takes
 var _body := StaticBody3D.new()
 var _ground := CollisionShape3D.new()
 var _under_hull := CollisionShape3D.new()
+var _made_for := Vector2.ZERO  # the radius and ground height of the shapes
 
 
 func _init() -> void:
@@ -95,6 +96,10 @@ func _close_under_hull(ground_height: float) -> void:
 # The ground of a planet of this radius, ground_height being where it is under
 # the ship's centre (negative).
 func set_ground(radius: float, ground_height: float) -> void:
+	# Making it takes a while: not again for the same ground.
+	if _made_for == Vector2(radius, ground_height):
+		return
+	_made_for = Vector2(radius, ground_height)
 	var map := HeightMapShape3D.new()
 	map.map_width = CELLS + 1
 	map.map_depth = CELLS + 1
