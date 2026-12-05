@@ -60,6 +60,7 @@ func _process(_delta: float) -> bool:
 		5:
 			_key(KEY_F)
 			_check(ship.docked_at != null and screen.visible, "F docks near the station")
+			_check(screen.get("_facts") == _main.get("_facts"), "with the game's facts")
 			_check(not ship.cruising and ship.get_speed() == 0.0, "docking leaves cruise and stops")
 			_key(KEY_R)
 			_check(_main.get("_seated"), "cannot stand up while docked")

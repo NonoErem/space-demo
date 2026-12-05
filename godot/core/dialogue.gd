@@ -4,14 +4,19 @@
 #   "id": "...", "name": "...",
 #   "greetings": { "hostile": node, "neutral": node, "friendly": node },
 #   "nodes": { node: { "text": "...", "replies": [
-#       { "text": "...", "next": node, "opinion": 1 } ] } }
+#       { "text": "...", "next": node, "opinion": 1,
+#         "set": fact, "if": fact, "unless": fact } ] } }
 # }
 #
-# A reply without "next" ends the conversation. "opinion" is optional.
+# A reply without "next" ends the conversation. The rest is optional: choosing a
+# reply records the fact named by "set"; a reply with "if" is offered only once
+# its fact is recorded, and one with "unless" only until then. Every node must be
+# able to reach the end by replies that are always offered.
 extends RefCounted
 
 const Dialogue := preload("res://core/dialogue.gd")
 const MOODS: Array[String] = ["hostile", "neutral", "friendly"]
+const REPLY_PARTS: Array[String] = ["text", "next", "opinion", "set", "if", "unless"]
 
 var id := ""
 var name := ""
@@ -57,6 +62,9 @@ static func _problem(data: Variant) -> String:
 		for reply: Variant in replies:
 			if not reply is Dictionary or not reply.get("text") is String:
 				return "node %s has a reply without text" % key
+			for part: String in reply:
+				if not part in REPLY_PARTS:
+					return "node %s has a reply with an unknown part, %s" % [key, part]
 			var next: Variant = reply.get("next")
 			if next != null and (not next is String or not all.has(next)):
 				return "node %s leads to an unknown node" % key
@@ -64,10 +72,14 @@ static func _problem(data: Variant) -> String:
 			if not opinion is float or not is_finite(opinion) or absf(opinion) > 100.0 \
 					or opinion != roundf(opinion):
 				return "node %s has an opinion that is not a whole number from -100 to 100" % key
+			for part: String in ["set", "if", "unless"]:
+				if reply.has(part) and (not reply[part] is String or reply[part] == ""):
+					return "node %s has a reply whose \"%s\" is not a fact's name" % [key, part]
 	return _trap(all)
 
 
-# Every node must have a way to the end of the conversation.
+# Every node must have a way to the end of the conversation, whatever the facts:
+# only replies that are always offered count.
 static func _trap(all: Dictionary) -> String:
 	var can_end := {}
 	var changed := true
@@ -77,6 +89,8 @@ static func _trap(all: Dictionary) -> String:
 			if can_end.has(key):
 				continue
 			for reply: Dictionary in all[key]["replies"]:
+				if reply.has("if") or reply.has("unless"):
+					continue
 				var next: Variant = reply.get("next")
 				if next == null or can_end.has(next):
 					can_end[key] = true

@@ -59,6 +59,7 @@ func _physics_process(_delta: float) -> bool:
 			_check(title.text.contains("to leave"), "title: %s" % title.text)
 			var speaker: Label = _screen.get("_speaker")
 			_check(speaker.text.contains("pad warden"), "speaker: %s" % speaker.text)
+			_check(_screen.get("_facts") == _main.get("_facts"), "with the game's facts")
 			_check(_prompt().is_empty(), "no prompt behind the panel")
 			_stood = _character.position
 			_hold(KEY_W, true)

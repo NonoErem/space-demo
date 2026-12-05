@@ -7,10 +7,12 @@ signal leave_requested
 const Conversation := preload("res://core/conversation.gd")
 const Dialogue := preload("res://core/dialogue.gd")
 const Relations := preload("res://core/relations.gd")
+const Facts := preload("res://core/facts.gd")
 
 var _dialogue: Dialogue  # null if there is nobody to talk to
 var _leave_text := ""
 var _relations: Relations
+var _facts: Facts
 var _conversation: Conversation
 var _title := Label.new()
 var _speaker := Label.new()
@@ -43,9 +45,10 @@ func _init() -> void:
 
 
 # `leave_text` names the button offered once the conversation is over.
-func open(title: String, dialogue: Dialogue, relations: Relations, leave_text: String) -> void:
+func open(title: String, dialogue: Dialogue, relations: Relations, facts: Facts, leave_text: String) -> void:
 	_dialogue = dialogue
 	_relations = relations
+	_facts = facts
 	_title.text = title
 	_leave_text = leave_text
 	visible = true
@@ -65,7 +68,7 @@ func press(index: int) -> void:
 
 
 func _talk() -> void:
-	_conversation = null if _dialogue == null else Conversation.new(_dialogue, _relations)
+	_conversation = null if _dialogue == null else Conversation.new(_dialogue, _relations, _facts)
 	_show()
 
 

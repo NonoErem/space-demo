@@ -12,6 +12,7 @@ const Dialogue := preload("res://core/dialogue.gd")
 const SystemList := preload("res://core/system_list.gd")
 const Relations := preload("res://core/relations.gd")
 const Conversation := preload("res://core/conversation.gd")
+const Facts := preload("res://core/facts.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 var _failures := 0
@@ -106,18 +107,18 @@ func _check_every_node_is_used(dialogue: Dialogue) -> void:
 func _test_opinion_is_remembered() -> bool:
 	var dialogue := Dialogue.load_file("res://data/dialogue/station_master.json")
 	var relations := Relations.new()
-	var first := Conversation.new(dialogue, relations)
+	var first := Conversation.new(dialogue, relations, Facts.new())
 	var neutral_line := first.line()
 	first.choose(0)  # looking for work: +1
-	var again := Conversation.new(dialogue, relations)
+	var again := Conversation.new(dialogue, relations, Facts.new())
 	_check(relations.opinion(dialogue.id) == 1, "opinion went up")
 	_check(again.line() != neutral_line and relations.mood(dialogue.id) == "friendly",
 			"friendly greeting next time")
 
 	var rude := Relations.new()
-	Conversation.new(dialogue, rude).choose(2)
+	Conversation.new(dialogue, rude, Facts.new()).choose(2)
 	_check(rude.mood(dialogue.id) == "hostile", "rudeness is remembered")
-	Conversation.new(dialogue, rude).choose(0)  # apology: +2
+	Conversation.new(dialogue, rude, Facts.new()).choose(0)  # apology: +2
 	_check(rude.mood(dialogue.id) == "friendly", "an apology repairs it")
 
 	var repeated := Relations.new()
@@ -129,7 +130,7 @@ func _test_opinion_is_remembered() -> bool:
 
 func _test_choices() -> bool:
 	var dialogue := Dialogue.load_file("res://data/dialogue/station_master.json")
-	var talk := Conversation.new(dialogue, Relations.new())
+	var talk := Conversation.new(dialogue, Relations.new(), Facts.new())
 	var line := talk.line()
 	_check(not talk.choose(-1) and not talk.choose(99) and talk.line() == line, "bad choices do nothing")
 	talk.choose(1)  # about the station

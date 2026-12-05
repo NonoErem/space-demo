@@ -20,7 +20,7 @@
 18. [x] A portal to a second star system: the rules, then the game
 19. [x] A village on full-size Cradle: seen from the air, then solid on foot,
     then measured with many more things
-20. [ ] Experiment: dialogue. Talk to someone on foot in the village, then
+20. [x] Experiment: dialogue. Talk to someone on foot in the village, then
     conversations that remember facts
 
 Later, not in scope yet: organisation management, politics, planet exploration

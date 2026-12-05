@@ -31,10 +31,30 @@
 - A reply can raise or lower it. Each reply counts once, so it cannot be farmed.
 - Opinion is not saved when the game closes.
 
+## Facts
+
+A fact is a named note that something has happened, such as `tam_message`.
+
+- A reply can record one (`set`), be offered only once one is recorded (`if`),
+  or only until then (`unless`).
+- Facts are shared by all characters, so one can react to what was said to
+  another. They are never removed, and are not saved when the game closes.
+- Every node can reach the end by replies that depend on nothing, so no
+  combination of facts can trap the player.
+
+### The errand
+
+1. Ask Tam, in Hamlet, whether there is anything to do, and accept.
+2. Dock at Lantern and give Ilse Marr the message.
+3. Go back and tell Tam.
+
+Nothing lists the errand on screen: asking Tam again repeats it.
+
 ## In code
 
-- `core/dialogue.gd`, `core/conversation.gd`, `core/relations.gd`: the file, a
-  conversation in progress, and what characters think.
+- `core/dialogue.gd`, `core/conversation.gd`, `core/relations.gd`,
+  `core/facts.gd`: the file, a conversation in progress, what characters think
+  and what has happened.
 - `core/resident.gd`: who stands at a place, and how near one must be. Which
   places have whom is in the places data.
 - `talk_screen.gd`: the panel, shared by docking and talking on foot.
@@ -55,5 +75,5 @@ rules live in `core/`, and our headless tests.
 
 ## Later
 
-Replies that record and depend on facts (step 20), several characters per
-station, saving, opinion affecting prices or work, residents who move.
+Greetings that depend on facts, quest lists, several characters per station,
+saving, opinion affecting prices or work, residents who move.

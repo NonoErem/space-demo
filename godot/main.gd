@@ -14,6 +14,7 @@ const Station := preload("res://core/station.gd")
 const StationList := preload("res://core/station_list.gd")
 const Dialogue := preload("res://core/dialogue.gd")
 const Relations := preload("res://core/relations.gd")
+const Facts := preload("res://core/facts.gd")
 const TalkScreen := preload("res://talk_screen.gd")
 const Resident := preload("res://core/resident.gd")
 const Interior := preload("res://interior.gd")
@@ -122,6 +123,7 @@ var _space_color: Color
 var _stations: Array[Station] = []
 var _station_meshes: Array[Node3D] = []
 var _relations := Relations.new()
+var _facts := Facts.new()
 var _talk_screen := TalkScreen.new()
 var _talking := false  # on foot, to somebody; docked talk goes with the dock
 var _target := 0  # planets first, then stations, portals and places
@@ -578,7 +580,7 @@ func _dock() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE  # for the buttons
 	var station := _ship.docked_at
 	_talk_screen.open("Docked at %s  (%s to undock)" % [station.name, _key_name(KEY_F)],
-			Dialogue.load_file(station.dialogue_path), _relations, "Undock")
+			Dialogue.load_file(station.dialogue_path), _relations, _facts, "Undock")
 
 
 func _undock() -> void:
@@ -597,7 +599,7 @@ func _start_talk(resident: Resident) -> void:
 	_talking = true
 	_character.active = false  # stands still, and the mouse is free for the replies
 	_talk_screen.open("Talking  (%s to leave)" % _key_name(KEY_E),
-			Dialogue.load_file(resident.dialogue_path), _relations, "Leave")
+			Dialogue.load_file(resident.dialogue_path), _relations, _facts, "Leave")
 
 
 # The button of the talk panel, or the key.

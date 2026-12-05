@@ -8,7 +8,9 @@
 			"replies": [
 				{ "text": "Looking for honest work.", "next": "work", "opinion": 1 },
 				{ "text": "What is this place?", "next": "place" },
-				{ "text": "None of your business.", "next": "rude", "opinion": -1 }
+				{ "text": "None of your business.", "next": "rude", "opinion": -1 },
+				{ "text": "I have a message from the pad warden in Hamlet.", "next": "message", "opinion": 1,
+					"if": "tam_message", "set": "marr_answered", "unless": "marr_answered" }
 			]
 		},
 		"welcome_back": {
@@ -16,14 +18,18 @@
 			"replies": [
 				{ "text": "Any work going?", "next": "work" },
 				{ "text": "Tell me about the station.", "next": "place" },
-				{ "text": "Just passing through.", "next": "bye" }
+				{ "text": "Just passing through.", "next": "bye" },
+				{ "text": "I have a message from the pad warden in Hamlet.", "next": "message", "opinion": 1,
+					"if": "tam_message", "set": "marr_answered", "unless": "marr_answered" }
 			]
 		},
 		"cold": {
 			"text": "You again. Keep it short.",
 			"replies": [
 				{ "text": "I was out of line last time. Sorry.", "next": "forgiven", "opinion": 2 },
-				{ "text": "Nothing. Leaving." }
+				{ "text": "Nothing. Leaving." },
+				{ "text": "I have a message from the pad warden in Hamlet.", "next": "message",
+					"if": "tam_message", "set": "marr_answered", "unless": "marr_answered" }
 			]
 		},
 		"work": {
@@ -51,6 +57,13 @@
 			"text": "Long trips do that. We will say no more about it.",
 			"replies": [
 				{ "text": "Thank you." }
+			]
+		},
+		"message": {
+			"text": "From Orrel? Let me guess: the lamps. Say the right ones go down with the next supply run.",
+			"replies": [
+				{ "text": "I will pass it on." },
+				{ "text": "Any work going?", "next": "work" }
 			]
 		},
 		"bye": {

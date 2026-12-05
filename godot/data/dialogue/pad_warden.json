@@ -16,7 +16,11 @@
 			"replies": [
 				{ "text": "How is the village?", "next": "village" },
 				{ "text": "What do you do here?", "next": "job" },
-				{ "text": "Just stretching my legs.", "next": "bye" }
+				{ "text": "Just stretching my legs.", "next": "bye" },
+				{ "text": "Anything I can do for you?", "next": "favour", "unless": "tam_message" },
+				{ "text": "I passed your message to Marr.", "next": "heard", "opinion": 2,
+					"if": "marr_answered", "set": "tam_heard_back", "unless": "tam_heard_back" },
+				{ "text": "About that message...", "next": "reminder", "if": "tam_message", "unless": "marr_answered" }
 			]
 		},
 		"cold": {
@@ -30,14 +34,16 @@
 			"text": "Twenty houses, a lot of trees, and the best view of the sunrise on Cradle. We spin once a day, so you get one.",
 			"replies": [
 				{ "text": "What do you do here?", "next": "job" },
-				{ "text": "Goodbye.", "next": "bye" }
+				{ "text": "Goodbye.", "next": "bye" },
+				{ "text": "Anything I can do for you?", "next": "favour", "unless": "tam_message" }
 			]
 		},
 		"job": {
 			"text": "I keep the pad swept and count who lands. It is not a long count.",
 			"replies": [
 				{ "text": "Tell me about the village.", "next": "village" },
-				{ "text": "Goodbye.", "next": "bye" }
+				{ "text": "Goodbye.", "next": "bye" },
+				{ "text": "Anything I can do for you?", "next": "favour", "unless": "tam_message" }
 			]
 		},
 		"rude": {
@@ -51,6 +57,31 @@
 			"text": "No harm done. Rough landings I have seen.",
 			"replies": [
 				{ "text": "Thanks." }
+			]
+		},
+		"favour": {
+			"text": "Now you mention it, you have a ship. Tell Ilse Marr, up at Lantern station above Ember, that the pad lamps they sent are the wrong size.",
+			"replies": [
+				{ "text": "I will tell Marr.", "next": "thanks", "opinion": 1, "set": "tam_message" },
+				{ "text": "Not now.", "next": "bye" }
+			]
+		},
+		"thanks": {
+			"text": "Obliged. Lantern is a long way up, so no hurry.",
+			"replies": [
+				{ "text": "(End the conversation)" }
+			]
+		},
+		"reminder": {
+			"text": "Ilse Marr, at Lantern above Ember. The lamps are the wrong size.",
+			"replies": [
+				{ "text": "Right." }
+			]
+		},
+		"heard": {
+			"text": "The next supply run? I will believe it when it lands. Still, thank you for going all that way.",
+			"replies": [
+				{ "text": "Any time." }
 			]
 		},
 		"bye": {
