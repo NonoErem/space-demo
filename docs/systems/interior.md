@@ -36,6 +36,7 @@ The player walks inside the ship in first person, and flies it from the seat.
 | E, click | Take, put down, throw | E rolls |
 | Q, 1, 2 | Gun: draw, choose | Q rolls |
 | B | Nothing | Target for the cannon |
+| K | Nothing | Enemy ship |
 | H | Gravity generator | Gravity generator |
 | V | Nothing | Cockpit or outside view |
 | Esc / click | Free / capture the mouse | Mouse is already free |

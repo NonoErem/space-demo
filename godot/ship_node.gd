@@ -161,6 +161,7 @@ func get_in(x: float, z: float) -> bool:
 # Speeds up time if the ship may be left alone. Returns whether it did;
 # otherwise time_warp() says why.
 func faster_time() -> bool:
+	_warp.watch(_gunnery)
 	return _warp.faster(_ship, planets, get_limits(), _throttle,
 			TimeWarp.is_steering(_pitch, _yaw, _roll, _stop_turning), cruising, assisted, _lift)
 
@@ -176,6 +177,11 @@ func fire_cannon() -> bool:
 
 func place_target() -> void:
 	_gunnery.place_target(_ship)
+
+
+# Returns whether an enemy appeared ahead.
+func place_enemy() -> bool:
+	return _gunnery.place_enemy(_ship, get_limits(), planets)
 
 
 # The cannon's state. Read it, do not change it.

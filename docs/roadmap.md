@@ -22,6 +22,10 @@
     then measured with many more things
 20. [x] Experiment: dialogue. Talk to someone on foot in the village, then
     conversations that remember facts
+21. [x] Space combat, step 1: an enemy ship to shoot down
+22. [ ] Aiming help
+23. [ ] An enemy that fights
+24. [ ] Damage to engines, thrusters and cannon
 
 Later, not in scope yet: organisation management, politics, planet exploration
-(beyond the village of step 19), tactical combat, RPG progression.
+(beyond the village of step 19), commanding ships in combat, RPG progression.

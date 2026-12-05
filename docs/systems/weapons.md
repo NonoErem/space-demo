@@ -2,7 +2,8 @@
 
 A hand gun and the ship's cannon.
 
-Only the mechanics of a shot: no damage, ammunition, reloading or sound.
+Only the mechanics of a shot: no ammunition, reloading or sound. Damage to enemy
+ships is in `combat.md`.
 
 ## Hand gun: data
 
@@ -82,13 +83,15 @@ backwards.
   momentum. Passing within reach is checked along the whole step, in time warp
   too.
 - Shells are forgotten on reaching a surface, after 2 hours, or 2,000 km away.
-  At most 10 (2 s of fire): stepping many made time warp stutter.
+  At most 100 (20 s of fire), about 3 ms per physics step; only 10 are kept in
+  faster time, which many would make stutter.
 - No firing docked, in cruise or in time warp. Shells in flight keep going
   through time warp, unlike the hand gun's.
 
 ### In the game
 
-- From the seat, hold the left mouse button to fire; B puts out a new target.
+- From the seat, hold the left mouse button to fire; B puts out a new target and
+  K an enemy ship.
 - The open ring marks where the nose points.
 - The screen shows the recoil so far, the target, the last shell and its path:
   the orbit with its lowest and highest points, or when it will come down. The

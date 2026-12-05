@@ -1,5 +1,6 @@
-# The ship's cannon: firing it, the shells in flight, the target, and what they
-# hit. The cannon points along the nose.
+# The ship's cannon: firing it, the shells in flight, and what they hit: the
+# practice target, enemy ships and the ship itself. It moves the target and the
+# enemies too. The cannon points along the nose.
 #
 # Each step of the simulation: begin() before the ship moves, step() after it has
 # and before the planets do, settle() after they have (see time_warp.gd).
@@ -11,25 +12,35 @@ const Shell := preload("res://core/shell.gd")
 const Weapon := preload("res://core/weapon.gd")
 const WeaponList := preload("res://core/weapon_list.gd")
 const OrbitPath := preload("res://core/orbit_path.gd")
+const Enemy := preload("res://core/enemy.gd")
+const ShipLimits := preload("res://core/ship_limits.gd")
 
 const MUZZLE_AHEAD := 10.0  # m ahead of the ship's centre
-const SHIP_RADIUS := 8.0    # m, for a shell coming back
+const SHIP_RADIUS := 8.0    # m, what a shell must pass within to hit a ship
 const SAFE_SECONDS := 1.0   # a new shell cannot hit the ship
 const TARGET_AHEAD := 500.0  # m
 const TARGET_RADIUS := 10.0
 const TARGET_MASS := 100.0   # kg
 const TARGET_DRAG := 1.0     # m^2
-const MOST_SHELLS := 10     # more would make time warp stutter
+const MOST_SHELLS := 100      # 20 s of fire
+const MOST_SHELLS_FAST := 10  # more would make time warp stutter
+const ENEMY_AHEAD := 600.0    # m, where a new enemy appears
+const ENEMY_ROOM := 50.0      # m it needs above a surface to appear
+const ENEMY_LOST := 50000.0   # m, an enemy farther off is forgotten
+const FLASH := 1.0            # s a destroyed ship is still seen
 const LONGEST := 7200.0        # s in flight before a shell is forgotten
 const FARTHEST := 2000000.0    # m from the ship
 
 var weapon: Weapon  # null if the data could not be read
 var shells: Array[Shell] = []  # oldest first
 var target: Shell              # null if there is none
+var enemies: Array[Enemy] = []
+var wreck: Shell               # where a ship was just destroyed, or null
 var report := ""               # the last thing a shell or the target did
 var fired := 0
 var _cooldown := 0.0
 var _ship_from := PackedFloat64Array([0.0, 0.0, 0.0])
+var _enemy_from: Dictionary[Enemy, PackedFloat64Array] = {}
 
 
 func _init() -> void:
@@ -74,6 +85,8 @@ func fire(ship: Ship) -> bool:
 func clear() -> void:
 	shells.clear()
 	target = null
+	enemies.clear()
+	wreck = null
 	report = ""
 
 
@@ -91,7 +104,38 @@ func place_target(ship: Ship) -> void:
 	target.vz = ship.vz
 
 
+# Puts a new enemy ahead, in place of any other, moving and headed as the ship
+# is. Returns whether it did: not from a dock, in cruise (it could not keep up)
+# or into the ground.
+func place_enemy(ship: Ship, limits: ShipLimits, planets: Array[Planet]) -> bool:
+	if ship.docked_at != null:
+		return false
+	if ship.drive_active:
+		report = "No enemy while cruising"
+		return false
+	var nose := (ship.orientation * Vector3.FORWARD).normalized()
+	var enemy := Enemy.new(limits)
+	enemy.ship.x = ship.x + nose.x * ENEMY_AHEAD
+	enemy.ship.y = ship.y + nose.y * ENEMY_AHEAD
+	enemy.ship.z = ship.z + nose.z * ENEMY_AHEAD
+	for planet in planets:
+		if planet.altitude(enemy.ship.x, enemy.ship.y, enemy.ship.z) < ENEMY_ROOM:
+			report = "No room for an enemy there"
+			return false
+	enemy.ship.vx = ship.vx
+	enemy.ship.vy = ship.vy
+	enemy.ship.vz = ship.vz
+	enemy.ship.orientation = ship.orientation
+	enemies = [enemy]
+	wreck = null
+	report = ""
+	return true
+
+
 func begin(ship: Ship) -> void:
+	_enemy_from.clear()
+	for enemy in enemies:
+		_enemy_from[enemy] = _place_of(enemy.ship)
 	_ship_from[0] = ship.x
 	_ship_from[1] = ship.y
 	_ship_from[2] = ship.z
@@ -105,10 +149,17 @@ func step(dt: float, ship: Ship, planets: Array[Planet]) -> void:
 	if target != null:
 		target_from = PackedFloat64Array([target.x, target.y, target.z])
 		target.step(dt, planets)
+	if wreck != null:
+		wreck.step(dt, planets)
+	for enemy in enemies:
+		enemy.step(dt, planets)
 	for shell: Shell in shells.duplicate():
 		var from := PackedFloat64Array([shell.x, shell.y, shell.z])
 		shell.step(dt, planets)
-		if target != null and _passes_within(from, shell, target_from,
+		var struck := _enemy_struck(from, shell)
+		if struck != null:
+			_hit_enemy(shell, struck)
+		elif target != null and _passes_within(from, shell, target_from,
 				PackedFloat64Array([target.x, target.y, target.z]), TARGET_RADIUS):
 			_hit_target(shell, ship)
 		elif shell.age > SAFE_SECONDS and _passes_within(from, shell, _ship_from,
@@ -126,6 +177,13 @@ func settle(ship: Ship, planets: Array[Planet]) -> void:
 			shells.erase(shell)
 		elif shell.age > LONGEST or _distance(shell, ship) > FARTHEST:
 			shells.erase(shell)
+	for enemy: Enemy in enemies.duplicate():
+		var away := Vector3(enemy.ship.x - ship.x, enemy.ship.y - ship.y, enemy.ship.z - ship.z)
+		if away.length() > ENEMY_LOST:
+			report = "The enemy is out of reach"
+			enemies.erase(enemy)
+	if wreck != null and wreck.age > FLASH:
+		wreck = null
 	if target != null:
 		var ground := target.below_ground(planets)
 		if ground != null:
@@ -180,6 +238,40 @@ func _passes_within(from: PackedFloat64Array, shell: Shell, other_from: PackedFl
 	var ny := py + dy * along
 	var nz := pz + dz * along
 	return nx * nx + ny * ny + nz * nz <= radius * radius
+
+
+func _place_of(ship: Ship) -> PackedFloat64Array:
+	return PackedFloat64Array([ship.x, ship.y, ship.z])
+
+
+# The enemy the shell met during the step, or null.
+func _enemy_struck(from: PackedFloat64Array, shell: Shell) -> Enemy:
+	for enemy in enemies:
+		var to := _place_of(enemy.ship)
+		if _passes_within(from, shell, _enemy_from.get(enemy, to), to, SHIP_RADIUS):
+			return enemy
+	return null
+
+
+func _hit_enemy(shell: Shell, enemy: Enemy) -> void:
+	var a := shell.vx - enemy.ship.vx
+	var b := shell.vy - enemy.ship.vy
+	var c := shell.vz - enemy.ship.vz
+	var energy := enemy.take_hit(shell)
+	shells.erase(shell)
+	if enemy.hull > 0.0:
+		report = "Hit the enemy at %d m/s: %d kJ, hull %d%% left" % [roundi(sqrt(a * a + b * b + c * c)),
+				roundi(energy / 1000.0), ceili(enemy.health() * 100.0)]
+		return
+	report = "Enemy destroyed"
+	enemies.erase(enemy)
+	wreck = Shell.new()
+	wreck.x = enemy.ship.x
+	wreck.y = enemy.ship.y
+	wreck.z = enemy.ship.z
+	wreck.vx = enemy.ship.vx
+	wreck.vy = enemy.ship.vy
+	wreck.vz = enemy.ship.vz
 
 
 # The shell stops in what it hits, and the two keep their momentum.

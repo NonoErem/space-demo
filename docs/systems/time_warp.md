@@ -29,6 +29,8 @@ Where a body pulls harder than the engines (near the sun) is never clear.
 Stations are not checked: flying past one, warp carries the ship out of docking
 range at once.
 
+No speed is allowed while an enemy ship is around (`combat.md`).
+
 When a condition stops holding, time returns to normal (not one step down) and
 the screen says why. Docking and undocking also return it to normal. Asking for
 more speed when it is not allowed says what is in the way.

@@ -24,11 +24,12 @@ const NOTICE := 10.0  # s
 const STILL := 1e-4  # rad/s, slower counts as not turning
 
 # Why time cannot run faster.
-enum Block { NONE, CONTROLS, OUTSIDE, ASSIST, ENGINE, SLOWING, TURNING, TOO_CLOSE }
+enum Block { NONE, CONTROLS, OUTSIDE, ASSIST, ENGINE, SLOWING, TURNING, TOO_CLOSE, ENEMY }
 
 var level := 0  # index into FACTORS
 var block := Block.NONE   # what the last check found
 var block_planet: Planet  # the one too close
+var enemy_near := false    # no faster time then; see watch()
 var _dropped := false
 var _docked_at: Station  # to notice docking and undocking, which end warp
 
@@ -64,6 +65,8 @@ func check(ship: Ship, planets: Array[Planet], limits: ShipLimits, throttle: flo
 		block = Block.CONTROLS
 	elif ship.crew_outside:
 		block = Block.OUTSIDE  # whoever is out there lives in normal time
+	elif enemy_near:
+		block = Block.ENEMY
 	elif resting:
 		pass
 	elif not coasting:
@@ -82,6 +85,12 @@ func check(ship: Ship, planets: Array[Planet], limits: ShipLimits, throttle: flo
 		if block_planet != null:
 			block = Block.TOO_CLOSE
 	return block
+
+
+# Notes whether there is an enemy. advance() does, and so should a caller of
+# faster() who may just have brought one.
+func watch(gunnery: Gunnery) -> void:
+	enemy_near = not gunnery.enemies.is_empty()
 
 
 # One step up, if allowed. Returns whether it was.
@@ -112,8 +121,13 @@ func advance(ship: Ship, limits: ShipLimits, dt: float, planets: Array[Planet],
 	if ship.docked_at != _docked_at:
 		_docked_at = ship.docked_at
 		level = 0
+	if gunnery != null:
+		watch(gunnery)
 	if level > 0:
 		_drop_if_blocked(ship, planets, limits, throttle, steering, cruise, assist, lift)
+	if level > 0 and gunnery != null:
+		while gunnery.shells.size() > Gunnery.MOST_SHELLS_FAST:
+			gunnery.shells.pop_front()
 	var total := dt * factor()
 	var count := factor() if level <= POWERED else maxi(ceili(total / MAX_STEP), 1)
 	var step := total / count

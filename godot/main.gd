@@ -341,6 +341,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_dock()
 	elif key.physical_keycode == KEY_B:
 		_ship.place_target()
+	elif key.physical_keycode == KEY_K:
+		_ship.place_enemy()
 	elif key.physical_keycode == KEY_SPACE and _ship.get_state().landed_on == null:
 		_ship.cruising = not _ship.cruising
 		if _ship.cruising and _throttle == 0.0:
@@ -467,6 +469,8 @@ func _warp_block_text() -> String:
 			return "wait for the cruise drive to slow down"
 		TimeWarp.Block.TURNING:
 			return "%sstop turning (%s)" % [how, _key_name(KEY_C)]
+		TimeWarp.Block.ENEMY:
+			return "an enemy is near"
 		TimeWarp.Block.TOO_CLOSE:
 			return "too close to %s" % warp.block_planet.name
 	return ""
@@ -949,9 +953,9 @@ func _cannon_text() -> String:
 		return ""
 	var state := _ship.get_state()
 	var recoil := gunnery.weapon.recoil_speed(Ship.MASS)
-	var text := "\nCannon: hold click to fire (%s kg at %d m/s, each shot pushes you back %.2f m/s), %s new target" % [
+	var text := "\nCannon: hold click to fire (%s kg at %d m/s, each shot pushes you back %.2f m/s), %s new target, %s new enemy" % [
 		String.num(gunnery.weapon.projectile_mass, 2).trim_suffix(".0"), roundi(gunnery.weapon.muzzle_speed),
-		recoil, _key_name(KEY_B)]
+		recoil, _key_name(KEY_B), _key_name(KEY_K)]
 	if gunnery.fired > 0:
 		text += "\nFired %d: %.2f m/s of recoil in all" % [gunnery.fired, gunnery.fired * recoil]
 	var target := gunnery.target
@@ -959,6 +963,14 @@ func _cannon_text() -> String:
 		var away := Vector3(target.x - state.x, target.y - state.y, target.z - state.z)
 		var moving := Vector3(target.vx - state.vx, target.vy - state.vy, target.vz - state.vz)
 		text += "\nTarget %s away, moving at %.1f m/s from you" % [_distance_text(away.length()), moving.length()]
+	for enemy in gunnery.enemies:
+		var other := enemy.ship
+		var away := Vector3(other.x - state.x, other.y - state.y, other.z - state.z)
+		var moving := Vector3(other.vx - state.vx, other.vy - state.vy, other.vz - state.vz)
+		var closing := -moving.dot(away.normalized())
+		text += "\nEnemy %s away, %s at %d m/s, hull %d%%" % [_distance_text(away.length()),
+				"closing" if closing >= 0.0 else "moving away", roundi(absf(closing)),
+				ceili(enemy.health() * 100.0)]
 	if not gunnery.shells.is_empty():
 		text += "\n" + _shell_text(gunnery.shells[-1])
 	if not gunnery.report.is_empty():

@@ -183,10 +183,10 @@ func _test_held_and_docked() -> bool:
 	var planets: Array[Planet] = []
 	var ship := Ship.new()
 	var gunnery := Gunnery.new()
-	for i in 600:
+	for i in 1800:
 		gunnery.fire(ship)
 		_fly(ship, gunnery, planets, DT)
-	_check(gunnery.fired == 50, "%d shots in 10 s" % gunnery.fired)
+	_check(gunnery.fired == 150, "%d shots in 30 s" % gunnery.fired)
 	_check(gunnery.shells.size() == Gunnery.MOST_SHELLS, "only so many are followed")
 	var still := Ship.new()
 	still.kick(1.0, 0.0, 0.0)
