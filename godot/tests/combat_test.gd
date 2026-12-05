@@ -23,7 +23,9 @@ var _none: Array[Planet] = []
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	for test: Callable in [_test_placing, _test_circles, _test_keeps_off_the_ground, _test_hit_energy, _test_destroyed,
-			_test_crossing_fire, _test_lost_and_cleared, _test_warp]:
+			_test_crossing_fire, _test_lost_and_cleared, _test_warp, _test_distance_and_closing,
+			_test_lead_hits, _test_lead_under_gravity, _test_lead_by_a_moon,
+			_test_no_shot]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -214,4 +216,140 @@ func _test_warp() -> bool:
 	warp.advance(ship, _limits, DT, _none, [], 0, 0, 0, 0, false, false, 0, false, gunnery)
 	_check(warp.factor() == 1 and warp.block == TimeWarp.Block.ENEMY, "an enemy ends it")
 	_check(not warp.faster(ship, _none, _limits, 0.0, false, false, true), "and refuses it")
+	return true
+
+
+func _test_distance_and_closing() -> bool:
+	var gunnery := Gunnery.new()
+	var ship := Ship.new()
+	var other := Ship.new()
+	other.x = 300.0
+	other.z = -400.0
+	other.vz = 100.0
+	var aim := gunnery.aim_at(ship, other, _none)
+	_check(absf(aim["distance"] - 500.0) < 1e-6 and absf(aim["closing"] - 80.0) < 1e-6,
+			"500 m, closing at 80: %f %f" % [aim["distance"], aim["closing"]])
+	other.vz = -100.0
+	_check(gunnery.aim_at(ship, other, _none)["closing"] < 0.0, "drawing away")
+	return true
+
+
+# The nose put on the lead, a shot hits a ship that flies straight, whatever the
+# two are doing; put on the ship itself, it misses.
+func _test_lead_hits() -> bool:
+	var cases: Array[Dictionary] = [
+		{"at": Vector3(0, 0, -1500), "theirs": Vector3(120, 0, 0), "mine": Vector3.ZERO},
+		{"at": Vector3(400, 300, -900), "theirs": Vector3(-60, 40, 80), "mine": Vector3(90, 0, -50)},
+		{"at": Vector3(0, -200, 800), "theirs": Vector3(0, 100, -30), "mine": Vector3(0, 0, 200)},
+		# Leaving nearly as fast as a shell, and coming faster than one.
+		{"at": Vector3(0, 0, -500), "theirs": Vector3(0, 0, -800), "mine": Vector3.ZERO},
+		{"at": Vector3(100, 0, -3000), "theirs": Vector3(0, 0, 1500), "mine": Vector3.ZERO},
+	]
+	for case in cases:
+		_check(_shot(case, true), "lead hits %s" % case["at"])
+		# Straight away or straight at: there the lead is the target itself.
+		if (case["at"] as Vector3).cross(case["theirs"]).length() > 1.0 and case["theirs"].z != 1500.0:
+			_check(not _shot(case, false), "straight at it misses %s" % case["at"])
+	# While the nose is still turning, too.
+	var turning: Dictionary = cases[0].duplicate()
+	turning["turn"] = 0.8
+	_check(_shot(turning, true), "lead hits while turning")
+	return true
+
+
+# One shot from rest at the origin or as the case says. True if it hits.
+func _shot(case: Dictionary, lead: bool, planets := _none) -> bool:
+	var gunnery := Gunnery.new()
+	var ship := Ship.new()
+	var up: float = case.get("up", 0.0)
+	var mine: Vector3 = case["mine"]
+	# Around an orbiting body, places and velocities are relative to it.
+	var body: Planet = case.get("body")
+	var bx := 0.0 if body == null else body.x
+	var by := 0.0 if body == null else body.y
+	var bz := 0.0 if body == null else body.z
+	var carried := Vector3.ZERO if body == null else Vector3(body.vx, body.vy, body.vz)
+	ship.x = bx
+	ship.y = by + up
+	ship.z = bz
+	ship.vx = carried.x + mine.x
+	ship.vy = carried.y + mine.y
+	ship.vz = carried.z + mine.z
+	ship.turn_y = case.get("turn", 0.0)
+	var enemy := Enemy.new(_limits)
+	var at: Vector3 = case["at"]
+	var theirs: Vector3 = case["theirs"]
+	enemy.ship.x = bx + at.x
+	enemy.ship.y = by + up + at.y
+	enemy.ship.z = bz + at.z
+	# The swing depends on where the nose is, so aim a second time once turned.
+	for i in 2:
+		enemy.ship.vx = carried.x + theirs.x
+		enemy.ship.vy = carried.y + theirs.y
+		enemy.ship.vz = carried.z + theirs.z
+		var aim := gunnery.aim_at(ship, enemy.ship, planets)
+		var way: Vector3 = aim["lead"] if lead else aim["offset"]
+		ship.orientation = Quaternion(Vector3.FORWARD, way.normalized())
+	gunnery.fire(ship)
+	# Both are moved by hand: the shell by its own rules, the ship straight on.
+	var shell := gunnery.shells[0]
+	for i in 600:
+		var from := Vector3(shell.x - enemy.ship.x, shell.y - enemy.ship.y, shell.z - enemy.ship.z)
+		shell.step(DT, planets)
+		var moved := PackedFloat64Array([0.0, 0.0, 0.0]) if body == null else body.motion(DT)
+		enemy.ship.x += theirs.x * DT + moved[0]
+		enemy.ship.y += theirs.y * DT + moved[1]
+		enemy.ship.z += theirs.z * DT + moved[2]
+		for planet in planets:
+			planet.advance(DT)
+		var to := Vector3(shell.x - enemy.ship.x, shell.y - enemy.ship.y, shell.z - enemy.ship.z)
+		if Geometry3D.get_closest_point_to_segment(Vector3.ZERO, from, to).length() <= Gunnery.SHIP_RADIUS:
+			return true
+	return false
+
+
+# Near a planet the shell falls and an assisted ship does not: aim above it.
+func _test_lead_under_gravity() -> bool:
+	var planets: Array[Planet] = [Planet.new("p", 0.0, 0.0, 0.0, 100000.0, 9.8)]
+	var case := {"at": Vector3(0, 0, -3000), "theirs": Vector3.ZERO, "mine": Vector3.ZERO, "up": 150000.0}
+	_check(_shot(case, true, planets), "lead hits over a planet")
+	_check(not _shot(case, false, planets), "the shell falls short of a straight aim")
+	var gunnery := Gunnery.new()
+	var ship := Ship.new()
+	ship.y = 150000.0
+	var other := Ship.new()
+	other.y = 150000.0
+	other.z = -3000.0
+	_check(gunnery.aim_at(ship, other, planets)["lead"].y > Gunnery.SHIP_RADIUS, "aim above")
+	return true
+
+
+# By a moon, the planet pulls the shell and the moon alike: only the difference
+# makes the shell fall.
+func _test_lead_by_a_moon() -> bool:
+	var planet := Planet.new("p", 0.0, 0.0, 0.0, 1000000.0, 9.8)
+	var moon := Planet.new("m", 0.0, 0.0, 0.0, 10000.0, 9.8)
+	moon.orbit(planet, 2000000.0, 0.0)
+	var planets: Array[Planet] = [planet, moon]
+	var case := {"at": Vector3(0, 0, -3000), "theirs": Vector3.ZERO, "mine": Vector3.ZERO,
+			"up": 15000.0, "body": moon}
+	_check(_shot(case, true, planets), "lead hits by a moon")
+	return true
+
+
+func _test_no_shot() -> bool:
+	var gunnery := Gunnery.new()
+	var ship := Ship.new()
+	var other := Ship.new()
+	other.z = -500.0
+	other.vz = -1500.0  # faster than a shell
+	var aim := gunnery.aim_at(ship, other, _none)
+	_check(not aim.has("lead") and aim["distance"] == 500.0, "nothing to lead")
+	other.vz = 0.0
+	for near: float in [0.0, -5.0]:
+		other.z = near
+		_check(not gunnery.aim_at(ship, other, _none).has("lead"), "nearer than the muzzle: %f" % near)
+	other.z = -500.0
+	gunnery.weapon = null
+	_check(not gunnery.aim_at(ship, other, _none).has("lead"), "no cannon, no lead")
 	return true

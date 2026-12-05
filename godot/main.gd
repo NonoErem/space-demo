@@ -34,6 +34,7 @@ const CabinObjects := preload("res://cabin_objects.gd")
 const Gun := preload("res://gun.gd")
 const Stars := preload("res://stars.gd")
 const CannonView := preload("res://cannon_view.gd")
+const AimView := preload("res://aim_view.gd")
 const Gunnery := preload("res://core/gunnery.gd")
 const Shell := preload("res://core/shell.gd")
 const Portal := preload("res://core/portal.gd")
@@ -145,6 +146,7 @@ var _gun: Gun
 var _crosshair := Label.new()  # while the gun is drawn
 var _cannon_view := CannonView.new()
 var _sight := Label.new()  # where the cannon points, from the seat
+var _aim_view := AimView.new()
 var _trigger := false      # the mouse button went down for the cannon
 var _clicked := false      # and has not been answered yet, however briefly
 var _on_planet: Planet  # the one the player is standing on outside, or null
@@ -188,6 +190,10 @@ func _ready() -> void:
 	_sight.add_theme_color_override("font_outline_color", Color.BLACK)
 	_sight.visible = false
 	$Hud.add_child(_sight)
+	_aim_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_aim_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_aim_view.visible = false
+	$Hud.add_child(_aim_view)
 	_world.add_child(_cannon_view)
 	_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_map.visible = false
@@ -936,14 +942,35 @@ func _draw_hud() -> void:
 	_draw_sight()
 
 
-# Marks the way the nose points, which is where shells leave.
+# Marks the way the nose points, which is where shells leave, and helps to aim at
+# the enemy.
 func _draw_sight() -> void:
 	var camera := get_viewport().get_camera_3d()
-	var far := Vector3(0.0, 0.0, -10000.0)  # the ship stands still in the scene
-	_sight.visible = _seated and _ship.docked_at == null and not _map.visible \
-			and camera != null and not camera.is_position_behind(far)
+	var shown := _seated and _ship.docked_at == null and not _map.visible and camera != null
+	var gunnery := _ship.gunnery()
+	var aim := {}
+	if shown and not gunnery.enemies.is_empty():
+		aim = gunnery.aim_at(_ship.get_state(), gunnery.enemies[0].ship, _planets)
+	# Far off, or at the range of the lead: then the two marks match when the aim
+	# is right, from the outside view too.
+	var reach := 10000.0
+	if aim.has("lead"):
+		reach = (aim["lead"] as Vector3).length()
+	var far := Vector3(0.0, 0.0, -reach)  # the ship stands still in the scene
+	_sight.visible = shown and not camera.is_position_behind(far)
 	if _sight.visible:
 		_sight.position = camera.unproject_position(far) - _sight.size / 2.0
+	if aim.is_empty():
+		_aim_view.clear()
+		return
+	var turn := _ship.get_state().orientation.inverse()
+	var lead_point: Variant = null
+	if aim.has("lead"):
+		lead_point = turn * (aim["lead"] as Vector3)
+	var closing: float = aim["closing"]
+	_aim_view.show_aim(camera, turn * (aim["offset"] as Vector3), lead_point,
+			"%s  %s %d m/s" % [_distance_text(aim["distance"]),
+			"closing" if closing >= 0.0 else "leaving", roundi(absf(closing))])
 
 
 # The cannon, its target and its latest shell. Starts with a line break.
@@ -964,11 +991,9 @@ func _cannon_text() -> String:
 		var moving := Vector3(target.vx - state.vx, target.vy - state.vy, target.vz - state.vz)
 		text += "\nTarget %s away, moving at %.1f m/s from you" % [_distance_text(away.length()), moving.length()]
 	for enemy in gunnery.enemies:
-		var other := enemy.ship
-		var away := Vector3(other.x - state.x, other.y - state.y, other.z - state.z)
-		var moving := Vector3(other.vx - state.vx, other.vy - state.vy, other.vz - state.vz)
-		var closing := -moving.dot(away.normalized())
-		text += "\nEnemy %s away, %s at %d m/s, hull %d%%" % [_distance_text(away.length()),
+		var aim := gunnery.aim_at(state, enemy.ship, _planets)
+		var closing: float = aim["closing"]
+		text += "\nEnemy %s away, %s at %d m/s, hull %d%%" % [_distance_text(aim["distance"]),
 				"closing" if closing >= 0.0 else "moving away", roundi(absf(closing)),
 				ceili(enemy.health() * 100.0)]
 	if not gunnery.shells.is_empty():

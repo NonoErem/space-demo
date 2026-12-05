@@ -23,7 +23,7 @@
 20. [x] Experiment: dialogue. Talk to someone on foot in the village, then
     conversations that remember facts
 21. [x] Space combat, step 1: an enemy ship to shoot down
-22. [ ] Aiming help
+22. [x] Aiming help
 23. [ ] An enemy that fights
 24. [ ] Damage to engines, thrusters and cannon
 

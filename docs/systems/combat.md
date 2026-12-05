@@ -1,7 +1,7 @@
 # Space combat
 
-Built one step at a time. Step 1: an enemy ship to shoot down. It does not shoot
-back yet.
+Built one step at a time. So far: an enemy ship to shoot down, and help to aim at
+it. It does not shoot back yet.
 
 ## The enemy
 
@@ -27,17 +27,40 @@ back yet.
   one-second flash.
 - The shell's momentum goes into the ship (0.05 m/s for 1 kg into 20 t).
 
+## Aiming help
+
+Seen from the seat, while there is an enemy and the map is closed.
+
+- A red box round the enemy, with its distance and how fast it is closing or
+  leaving. When it is out of view, an arrow at the edge of the screen points to it.
+- A yellow circle: put the sight on it and shoot. It is where to point the nose so
+  that a shell and the enemy arrive at the same place together, from both
+  velocities, the shell's speed, its fall under gravity and the swing of a turning
+  nose.
+- With a circle shown, the sight marks the nose at that same range, so the two
+  also match in the outside view.
+- No circle if the shell cannot catch it, such as one leaving faster than a
+  shell, or if it is within 10 m, nearer than the muzzle.
+- It takes the enemy to keep its velocity, and the enemy to be held against
+  gravity, as flight assist does. Against a turning ship it is slightly off, more
+  so far away: at 700 m the circling enemy is still hit.
+- The shell's air drag is left aside. In thick air, far shells arrive late and so
+  have also fallen further: on the ground, 0.3 s late and 5 m low at 1.5 km, over
+  half a second and 13 m low at 2 km. Aim a little high, and further ahead of a
+  moving ship.
+
 ## In code
 
 - `core/enemy.gd`: the ship, its controls and its hull.
-- `core/gunnery.gd`: places and moves enemies and decides what shells hit.
+- `core/gunnery.gd`: places and moves enemies, decides what shells hit, and
+  works out distance, closing speed and lead (`aim_at`).
 - `cannon_view.gd`: draws them.
+- `aim_view.gd`: draws the box, the arrow and the circle.
 
 ## Next
 
-1. Aiming help: marker, distance, closing speed, and where to aim.
-2. An enemy that fights.
-3. Damage to engines, thrusters and cannon.
+1. An enemy that fights.
+2. Damage to engines, thrusters and cannon.
 
 Later: missiles, several ships, sides, orders. Not planned yet: shields,
 ammunition, sound.

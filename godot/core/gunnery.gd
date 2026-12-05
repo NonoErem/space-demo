@@ -191,6 +191,68 @@ func settle(ship: Ship, planets: Array[Planet]) -> void:
 			target = null
 
 
+# What a pilot needs to shoot at another ship, as offsets from this one in world
+# axes: "offset" (to it, m), "distance" (m) and "closing" (m/s, negative when it
+# is drawing away). Where there is a shot, also "lead" (the way to point the nose,
+# as long as the range at which shell and ship meet, m) and "seconds" (the shell's
+# flight). It takes the other ship to keep its velocity, and leaves the shell's
+# air drag aside.
+func aim_at(ship: Ship, other: Ship, planets: Array[Planet]) -> Dictionary:
+	var px := other.x - ship.x
+	var py := other.y - ship.y
+	var pz := other.z - ship.z
+	var ux := other.vx - ship.vx
+	var uy := other.vy - ship.vy
+	var uz := other.vz - ship.vz
+	var distance := sqrt(px * px + py * py + pz * pz)
+	var aim := {
+		"offset": Vector3(px, py, pz),
+		"distance": distance,
+		"closing": 0.0 if distance == 0.0 else -(px * ux + py * uy + pz * uz) / distance,
+	}
+	if weapon == null or weapon.muzzle_speed <= 0.0:
+		return aim
+	# A turning ship swings its muzzle, as in fire().
+	var nose := (ship.orientation * Vector3.FORWARD).normalized()
+	var swing := (ship.orientation * Vector3(ship.turn_x, ship.turn_y, ship.turn_z)).cross(nose * MUZZLE_AHEAD)
+	ux -= swing.x
+	uy -= swing.y
+	uz -= swing.z
+	# The shell falls as in Shell.step(); a ship under assist does not.
+	var fall := Ship.gravity_at(ship.x, ship.y, ship.z, planets)
+	var body := ship.reference_body(planets)
+	if body != null:
+		var frame := Ship.gravity_at(body.x, body.y, body.z, planets)
+		for i in 3:
+			fall[i] -= frame[i]
+	# After t seconds the nose must point at p + u t - fall t^2 / 2, and the shell
+	# is then MUZZLE_AHEAD + muzzle_speed t along it. Newton's method finds the
+	# first t where the two lengths agree: from t = 0, it follows the slope of the
+	# gap between them to where that would close.
+	var t := 0.0
+	for i in 30:
+		var half := 0.5 * t * t
+		var x := px + ux * t - fall[0] * half
+		var y := py + uy * t - fall[1] * half
+		var z := pz + uz * t - fall[2] * half
+		var reach := sqrt(x * x + y * y + z * z)
+		var gap := reach - MUZZLE_AHEAD - weapon.muzzle_speed * t
+		if t == 0.0 and gap <= 0.0:
+			break  # nearer than the muzzle
+		if absf(gap) < 1e-3:
+			aim["lead"] = Vector3(x, y, z)
+			aim["seconds"] = t
+			break
+		var slope := (x * (ux - fall[0] * t) + y * (uy - fall[1] * t) + z * (uz - fall[2] * t)) / reach \
+				- weapon.muzzle_speed
+		if slope >= 0.0:
+			break  # the shell does not gain on it
+		t -= gap / slope
+		if not (t > 0.0 and t <= LONGEST):
+			break
+	return aim
+
+
 # Where a shell is going, from where it is now, air left aside: OrbitPath.read()
 # around the body that rules there, with "planet" added. {} if there is no path.
 static func path_of(shell: Shell, planets: Array[Planet]) -> Dictionary:
