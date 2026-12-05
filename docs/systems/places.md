@@ -15,6 +15,8 @@ Only `main_full.tscn` has a place.
 - The ground has no decorative rocks inside it.
 - On foot, houses and tree trunks are solid: for the player, thrown objects and
   bullets. Crowns are not, and one cannot go into a house.
+- Somebody stands on the pad, and can be talked to: see
+  [dialogue.md](dialogue.md).
 - Within 12 m of the ship nothing is solid, in case it landed among them.
 - The shooting targets beside the ship take no account of the village: a house
   may stand in front of one.
@@ -31,8 +33,9 @@ serves. Things stand on the curving ground.
 `data/places_full.json` is a list of places, named by `places` in a systems file.
 Each has `name`, `body`, `direction` (from the planet's centre, as the planet is
 before it has turned), `radius` (at most a tenth of the planet's), optionally `pad_radius`, `houses` as
-`[east, north, width, depth, height, turn in degrees]` and `trees` as
-`[east, north, height]`. Everything is centred within the radius. The pad is not
+`[east, north, width, depth, height, turn in degrees]`, `trees` as
+`[east, north, height]` and `residents` as `{"at": [east, north], "dialogue":
+a file in res://data/}`. Everything is centred within the radius. The pad is not
 a rule: only the data keeps it clear.
 
 ## In code
@@ -41,9 +44,10 @@ a rule: only the data keeps it clear.
   Positions are double precision; what is within it is relative to its centre.
 - `village_solid.gd`: the collision shapes, made when the player first steps out
   and kept until the ship leaves. They are in the ship's frame, where a landed
-  ship's surroundings stand still.
+  ship's surroundings stand still. It also remembers where residents stand.
 - `village_view.gd`: one MultiMesh for each of walls, roofs, trunks and crowns,
   so that moving the world costs a few nodes however many things there are.
+  Residents are the exception, with two nodes each.
 
 ## How many things it takes
 
@@ -69,4 +73,4 @@ standing in it. Boxes and eight-sided cones, no shadows.
 
 ## Later
 
-Perhaps the ship colliding, hills and people.
+Perhaps the ship colliding, hills, and more people.

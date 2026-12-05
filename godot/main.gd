@@ -14,7 +14,8 @@ const Station := preload("res://core/station.gd")
 const StationList := preload("res://core/station_list.gd")
 const Dialogue := preload("res://core/dialogue.gd")
 const Relations := preload("res://core/relations.gd")
-const DockScreen := preload("res://dock_screen.gd")
+const TalkScreen := preload("res://talk_screen.gd")
+const Resident := preload("res://core/resident.gd")
 const Interior := preload("res://interior.gd")
 const Character := preload("res://character.gd")
 const Ground := preload("res://ground.gd")
@@ -121,7 +122,8 @@ var _space_color: Color
 var _stations: Array[Station] = []
 var _station_meshes: Array[Node3D] = []
 var _relations := Relations.new()
-var _dock_screen := DockScreen.new()
+var _talk_screen := TalkScreen.new()
+var _talking := false  # on foot, to somebody; docked talk goes with the dock
 var _target := 0  # planets first, then stations, portals and places
 var _ground := Ground.new()
 var _dust := MultiMesh.new()
@@ -168,8 +170,8 @@ func _ready() -> void:
 	_target = _planets.size() if not _stations.is_empty() else maxi(_planets.size() - 1, 0)
 	_world.add_child(_ground)
 	_world.add_child(_stars)
-	add_child(_dock_screen)
-	_dock_screen.undock_requested.connect(_undock)
+	add_child(_talk_screen)
+	_talk_screen.leave_requested.connect(_leave_talk)
 	$Hud.add_child(_prompt)
 	_crosshair.text = "+"
 	_crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -284,18 +286,28 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if key.physical_keycode == KEY_COMMA:
 		_ship.slower_time()
 		return
+	if _talking:
+		if key.physical_keycode == KEY_E:
+			_leave_talk()
+		elif key.physical_keycode >= KEY_1 and key.physical_keycode <= KEY_9:
+			_talk_screen.press(key.physical_keycode - KEY_1)
+		return
 	if _ship.docked_at != null:
 		if key.physical_keycode == KEY_F:
 			_undock()
 		elif key.physical_keycode >= KEY_1 and key.physical_keycode <= KEY_9:
-			_dock_screen.press(key.physical_keycode - KEY_1)
+			_talk_screen.press(key.physical_keycode - KEY_1)
 		return
 	if _on_planet != null:
 		if key.physical_keycode == KEY_F:
 			_get_in()
 		elif key.physical_keycode == KEY_E:
-			_gun.draw(false, _character)  # hands are needed
-			_loose.use(_character)
+			var resident := _resident_to_talk_to()
+			_gun.draw(false, _character)  # hands are needed, and nobody talks at gunpoint
+			if resident != null:
+				_start_talk(resident)
+			else:
+				_loose.use(_character)
 		else:
 			_gun_key(key.physical_keycode, _loose)
 		return
@@ -565,12 +577,37 @@ func _dock() -> void:
 	_throttle = 0.0
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE  # for the buttons
 	var station := _ship.docked_at
-	_dock_screen.open(station.name, Dialogue.load_file(station.dialogue_path), _relations, _key_name(KEY_F))
+	_talk_screen.open("Docked at %s  (%s to undock)" % [station.name, _key_name(KEY_F)],
+			Dialogue.load_file(station.dialogue_path), _relations, "Undock")
 
 
 func _undock() -> void:
-	_dock_screen.close()
+	_talk_screen.close()
 	_ship.undock()
+
+
+# Who E would talk to now, or null.
+func _resident_to_talk_to() -> Resident:
+	if _on_planet == null:
+		return null
+	return _solid.resident_to_talk_to(_character.position, _character.is_on_floor(), _loose.held == null)
+
+
+func _start_talk(resident: Resident) -> void:
+	_talking = true
+	_character.active = false  # stands still, and the mouse is free for the replies
+	_talk_screen.open("Talking  (%s to leave)" % _key_name(KEY_E),
+			Dialogue.load_file(resident.dialogue_path), _relations, "Leave")
+
+
+# The button of the talk panel, or the key.
+func _leave_talk() -> void:
+	if not _talking:
+		_undock()
+		return
+	_talking = false
+	_talk_screen.close()
+	_character.active = true
 
 
 # -1, 0 or 1. Physical keys keep the same positions on any keyboard layout.
@@ -755,7 +792,7 @@ func _draw_sky() -> void:
 # Holding the right button looks through a glass, from wherever one looks.
 func _zoom() -> void:
 	var zoom := ZOOM if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and _ship.docked_at == null \
-			and not _map.visible else 1.0
+			and not _talking and not _map.visible else 1.0
 	var view := 2.0 * rad_to_deg(atan(tan(deg_to_rad(VIEW / 2.0)) / zoom))
 	for camera: Camera3D in [_outside_camera, _interior.seat_camera, _character.camera]:
 		camera.fov = view
@@ -1182,12 +1219,17 @@ func _path_end(altitude: float, planet: Planet) -> String:
 func _draw_prompt() -> void:
 	var state := _ship.get_state()
 	_prompt.text = ""
-	if _on_planet != null:
+	if _talking:
+		pass  # the panel says what can be done
+	elif _on_planet != null:
 		var lines := PackedStringArray()
+		var resident := _resident_to_talk_to()
 		var thing := _loose.aimed(_character)
 		if _loose.held != null:
 			lines.append("Press %s to put down, click to throw" % _key_name(KEY_E)
 					if _loose.has_room(_character) else "No room to let go here: step back or turn")
+		elif resident != null:
+			lines.append("Press %s to talk" % _key_name(KEY_E))
 		elif thing != null:
 			var verb := "pick up the" if thing is LooseBody else "take a"
 			lines.append("Press %s to %s %s" % [_key_name(KEY_E), verb, _loose.kind_of(thing).name])

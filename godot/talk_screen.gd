@@ -1,14 +1,15 @@
-# The screen shown while docked. It only displays a conversation and sends the
-# player's choices to it.
+# The panel for talking to somebody, docked or on foot. It only displays a
+# conversation and sends the player's choices to it.
 extends CanvasLayer
 
-signal undock_requested
+signal leave_requested
 
 const Conversation := preload("res://core/conversation.gd")
 const Dialogue := preload("res://core/dialogue.gd")
 const Relations := preload("res://core/relations.gd")
 
-var _dialogue: Dialogue  # null if the station has nobody to talk to
+var _dialogue: Dialogue  # null if there is nobody to talk to
+var _leave_text := ""
 var _relations: Relations
 var _conversation: Conversation
 var _title := Label.new()
@@ -41,10 +42,12 @@ func _init() -> void:
 	visible = false
 
 
-func open(station_name: String, dialogue: Dialogue, relations: Relations, undock_key := "F") -> void:
+# `leave_text` names the button offered once the conversation is over.
+func open(title: String, dialogue: Dialogue, relations: Relations, leave_text: String) -> void:
 	_dialogue = dialogue
 	_relations = relations
-	_title.text = "Docked at %s  (%s to undock)" % [station_name, undock_key]
+	_title.text = title
+	_leave_text = leave_text
 	visible = true
 	_talk()
 
@@ -89,7 +92,7 @@ func _show() -> void:
 		for i in replies.size():
 			_add_choice(replies[i], _choose.bind(i))
 	if _conversation == null or _conversation.is_over():
-		_add_choice("Undock", undock_requested.emit)
+		_add_choice(_leave_text, leave_requested.emit)
 
 
 func _mood_text() -> String:

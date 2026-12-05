@@ -9,6 +9,7 @@ const PlanetList := preload("res://core/planet_list.gd")
 const Station := preload("res://core/station.gd")
 const StationList := preload("res://core/station_list.gd")
 const Dialogue := preload("res://core/dialogue.gd")
+const SystemList := preload("res://core/system_list.gd")
 const Relations := preload("res://core/relations.gd")
 const Conversation := preload("res://core/conversation.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
@@ -78,6 +79,13 @@ func _test_game_data() -> bool:
 		_check(dialogue != null, "the dialogue of %s loads" % station.name)
 		if dialogue != null:
 			_check_every_node_is_used(dialogue)
+	for system in SystemList.load_file("res://data/systems_full.json"):
+		for place in system.places:
+			for resident in place.residents:
+				var dialogue := Dialogue.load_file(resident.dialogue_path)
+				_check(dialogue != null, "a dialogue of %s loads" % place.name)
+				if dialogue != null:
+					_check_every_node_is_used(dialogue)
 	return true
 
 

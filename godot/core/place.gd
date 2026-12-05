@@ -6,6 +6,7 @@ extends RefCounted
 
 const Planet := preload("res://core/planet.gd")
 const Surface := preload("res://core/surface.gd")
+const Resident := preload("res://core/resident.gd")
 
 var name := ""
 var body: Planet
@@ -15,6 +16,7 @@ var pad_radius := 0.0  # m, the landing pad at its centre; 0 for none
 var houses: Array[PackedFloat64Array] = []
 # Each tree: east, north, height (m).
 var trees: Array[PackedFloat64Array] = []
+var residents: Array[Resident] = []
 # Unit directions from the planet's centre, in its own turning coordinates (as
 # they are when it has not turned).
 var _up := PackedFloat64Array([0.0, 1.0, 0.0])

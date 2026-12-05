@@ -1,0 +1,167 @@
+# Talking to somebody on foot in the running game. Run headless:
+# godot --headless --fixed-fps 60 --path godot --script res://tests/talk_scene_test.gd
+extends SceneTree
+
+const Place := preload("res://core/place.gd")
+const Resident := preload("res://core/resident.gd")
+const ErrorCounter := preload("res://tests/error_counter.gd")
+
+var _failures := 0
+var _errors := ErrorCounter.new()
+var _main: Node
+var _ship: Node3D
+var _character: CharacterBody3D
+var _screen: CanvasLayer
+var _stood := Vector3.ZERO
+var _frames := 0
+
+
+func _initialize() -> void:
+	OS.add_logger(_errors)
+	_main = load("res://main_full.tscn").instantiate()
+	root.add_child(_main)
+
+
+# Frames apart, so that deferred button actions have happened.
+func _physics_process(_delta: float) -> bool:
+	_frames += 1
+	if _errors.script_count > 0:
+		printerr("FAIL: script error, see above")
+		quit(1)
+		return true
+	match _frames:
+		10:
+			_ship = _main.get_node("Ship")
+			_character = _main.get("_character")
+			_screen = _main.get("_talk_screen")
+			_land()
+		120:
+			_main.call("_set_seated", false)
+			_character.position = Vector3(0.0, -1.29, 4.3)
+			_main.call("_go_out")
+			_check(_main.get("_on_planet") != null, "outside")
+			_character.position = _by_resident(6.0)
+		180:
+			_check(not _prompt().contains("to talk"), "too far to talk: %s" % _prompt())
+			_key(KEY_E)
+		185:
+			_check(not _screen.visible, "and E does nothing")
+			_character.position = _by_resident(1.5)
+		240:
+			_check(_prompt().contains("to talk"), "near enough: %s" % _prompt())
+			_key(KEY_Q)  # draws the gun
+		245:
+			_key(KEY_E)
+		250:
+			_check(_screen.visible and not _character.active, "E talks, and the player stands still")
+			_check(not _main.get("_gun").drawn, "with the gun away")
+			var title: Label = _screen.get("_title")
+			_check(title.text.contains("to leave"), "title: %s" % title.text)
+			var speaker: Label = _screen.get("_speaker")
+			_check(speaker.text.contains("pad warden"), "speaker: %s" % speaker.text)
+			_check(_prompt().is_empty(), "no prompt behind the panel")
+			_stood = _character.position
+			_hold(KEY_W, true)
+			_key(KEY_Q)
+		280:
+			_hold(KEY_W, false)
+			_check(_character.position == _stood, "no walking")
+			_check(not _main.get("_gun").drawn, "no drawing the gun")
+			_key(KEY_1)
+		285:
+			var relations: RefCounted = _main.get("_relations")
+			_check(relations.opinion("pad_warden") == 1, "key 1 picks the first reply")
+			_key(KEY_2)  # goodbye
+		290:
+			_key(KEY_1)  # ends it
+		295:
+			var buttons: VBoxContainer = _screen.get("_choices")
+			_check(buttons.get_child_count() == 2 and (buttons.get_child(1) as Button).text.contains("Leave"),
+					"talk again or leave")
+			_key(KEY_2)
+		300:
+			_check(not _screen.visible and _character.active, "the button leaves")
+			_check(_main.get("_on_planet") != null and _ship.docked_at == null, "still on foot")
+			_key(KEY_E)
+		305:
+			_check(_screen.visible, "can talk again")
+			var line: Label = _screen.get("_line")
+			_check(line.text.begins_with("There you are again"), "remembered: %s" % line.text)
+			_key(KEY_E)
+		310:
+			_check(not _screen.visible and _character.active, "E leaves")
+			# As if the ship had landed right beside them.
+			var solid: Node3D = _main.get("_solid")
+			var state: RefCounted = _ship.get_state()
+			var place: Place = _main.get("_places")[0]
+			var aside := place.frame() * Vector3(14.0, 0.0, 0.0)
+			state.x += aside.x
+			state.y += aside.y
+			state.z += aside.z
+			_check(_solid_residents(solid) == 1, "solid from afar")
+			solid.build(_main.get("_places"), state)
+			_check(_solid_residents(solid) == 0, "not solid beside the ship")
+			var feet: Vector3 = state.orientation.inverse() * (Vector3(place.x - state.x, place.y - state.y,
+					place.z - state.z) + place.frame() * place.local(18.0, 0.0))
+			_check(solid.resident_to_talk_to(feet, true, true) == place.residents[0], "but they can still be talked to")
+			_check(_errors.count == 0, "%d error(s)" % _errors.count)
+			print("OK" if _failures == 0 else "FAIL: %d check(s)" % _failures)
+			quit(0 if _failures == 0 else 1)
+			return true
+	return false
+
+
+func _check(passed: bool, what: String) -> void:
+	if not passed:
+		_failures += 1
+		print("FAIL ", what)
+
+
+# Puts the ship down level on the pad.
+func _land() -> void:
+	var place: Place = _main.get("_places")[0]
+	var at := place.frame() * place.local(0.0, 0.0, 3.999)
+	var state: RefCounted = _ship.get_state()
+	state.x = place.x + at.x
+	state.y = place.y + at.y
+	state.z = place.z + at.z
+	state.orientation = place.frame().get_rotation_quaternion()
+	_ship.match_reference()
+
+
+func _solid_residents(solid: Node3D) -> int:
+	var count := 0
+	for body in solid.find_children("*", "StaticBody3D", true, false):
+		if body.get_meta("what") == "somebody":
+			count += body.get_child_count()
+	return count
+
+
+# A spot `away` metres from the resident, towards the pad's centre, in the ship's frame.
+func _by_resident(away: float) -> Vector3:
+	var place: Place = _main.get("_places")[0]
+	var resident: Resident = place.residents[0]
+	var state: RefCounted = _ship.get_state()
+	var toward := Vector2(resident.east, resident.north)
+	toward -= toward.normalized() * away
+	var at := Vector3(place.x - state.x, place.y - state.y, place.z - state.z) \
+			+ place.frame() * place.local(toward.x, toward.y, 0.05)
+	return state.orientation.inverse() * at
+
+
+func _prompt() -> String:
+	return (_main.get("_prompt") as Label).text
+
+
+func _key(code: Key) -> void:
+	_hold(code, true)
+	_hold(code, false)
+
+
+func _hold(code: Key, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.keycode = code
+	event.pressed = pressed
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()

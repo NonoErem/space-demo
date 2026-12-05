@@ -31,6 +31,10 @@ Nothing steers in mid-air. The same legs therefore give:
 The screen shows gravity, air, the last jump and the distance to the ship. Air
 does not affect the player, and the planet's spin is not felt.
 
+## Talking
+
+E talks to somebody within reach: see [dialogue.md](dialogue.md).
+
 ## Objects
 
 Going out puts a rack beside the ship, to the right of where one comes out.

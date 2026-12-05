@@ -1,4 +1,5 @@
-# The look of a place: houses, trees and a landing pad. No game rules here.
+# The look of a place: houses, trees, a landing pad and who stands there. No game
+# rules here.
 #
 # A MultiMesh draws many copies of one mesh as a single node. The world is moved
 # around the ship every frame, and Godot updates each node it moves, so this
@@ -20,6 +21,13 @@ const ROOFS := Color(0.55, 0.22, 0.16)
 const TRUNKS := Color(0.32, 0.22, 0.14)
 const LEAVES := Color(0.13, 0.35, 0.17)
 const PAD := Color(0.35, 0.36, 0.38)
+const COAT := Color(0.95, 0.5, 0.05)  # bright, to be found
+const SKIN := Color(0.6, 0.42, 0.32)
+
+# A resident: a body with a head on top, feet on the ground.
+const BODY_RADIUS := 0.3
+const BODY_HEIGHT := 1.5
+const HEAD_RADIUS := 0.17
 
 
 # Godot does not correct the lighting of a slope in a MultiMesh when it is
@@ -73,6 +81,20 @@ func _init(place: Place) -> void:
 		pad.material_override = _material(PAD)
 		add_child(pad)
 
+	if not place.residents.is_empty():
+		var people := Node3D.new()
+		add_child(people)
+		var torso := CapsuleMesh.new()
+		torso.radius = BODY_RADIUS
+		torso.height = BODY_HEIGHT
+		var head := SphereMesh.new()
+		head.radius = HEAD_RADIUS
+		head.height = HEAD_RADIUS * 2.0
+		for resident in place.residents:
+			var at := place.local(resident.east, resident.north)
+			_add_one(people, torso, COAT, at + Vector3.UP * BODY_HEIGHT / 2.0)
+			_add_one(people, head, SKIN, at + Vector3.UP * (BODY_HEIGHT + HEAD_RADIUS))
+
 
 # Where it is from the ship, in world axes, and how it is turned.
 func show_at(offset: Vector3, turned: Basis) -> void:
@@ -90,6 +112,14 @@ func _round(top: float, bottom: float) -> CylinderMesh:
 	mesh.radial_segments = 8
 	mesh.rings = 0
 	return mesh
+
+
+func _add_one(parent: Node3D, shape: Mesh, color: Color, at: Vector3) -> void:
+	var node := MeshInstance3D.new()
+	node.mesh = shape
+	node.material_override = _material(color)
+	node.position = at
+	parent.add_child(node)
 
 
 func _add_many(shape: Mesh, color: Color, transforms: Array[Transform3D]) -> void:

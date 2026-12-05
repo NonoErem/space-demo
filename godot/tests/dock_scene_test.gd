@@ -39,7 +39,7 @@ func _process(_delta: float) -> bool:
 		quit(1)
 		return true
 	var ship: Node3D = _main.get_node("Ship")
-	var screen: CanvasLayer = _main.get("_dock_screen")
+	var screen: CanvasLayer = _main.get("_talk_screen")
 	_step += 1
 	match _step:
 		2:

@@ -1,6 +1,7 @@
 [
 	{
 		"name": "Hamlet", "body": "Cradle", "direction": [0, 1, 0], "radius": 200, "pad_radius": 30,
+		"residents": [{"at": [18.0, 0.0], "dialogue": "res://data/dialogue/pad_warden.json"}],
 		"houses": [
 			[-26.0, 52.0, 6.3, 6.6, 3.7, 30],
 			[75.9, 28.9, 7.7, 5.2, 3.2, -80],

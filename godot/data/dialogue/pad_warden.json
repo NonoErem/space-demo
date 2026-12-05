@@ -1,0 +1,63 @@
+{
+	"id": "pad_warden",
+	"name": "Tam Orrel, pad warden",
+	"greetings": { "hostile": "cold", "neutral": "hello", "friendly": "welcome_back" },
+	"nodes": {
+		"hello": {
+			"text": "That was you coming down? Nobody uses the pad much. Welcome to Hamlet.",
+			"replies": [
+				{ "text": "Glad to be here.", "next": "village", "opinion": 1 },
+				{ "text": "What is this place?", "next": "village" },
+				{ "text": "Move along. I am busy.", "next": "rude", "opinion": -1 }
+			]
+		},
+		"welcome_back": {
+			"text": "There you are again. The pad has not gone anywhere.",
+			"replies": [
+				{ "text": "How is the village?", "next": "village" },
+				{ "text": "What do you do here?", "next": "job" },
+				{ "text": "Just stretching my legs.", "next": "bye" }
+			]
+		},
+		"cold": {
+			"text": "Busy, are you? Then do not let me keep you.",
+			"replies": [
+				{ "text": "I was short with you. Sorry.", "next": "forgiven", "opinion": 2 },
+				{ "text": "Right." }
+			]
+		},
+		"village": {
+			"text": "Twenty houses, a lot of trees, and the best view of the sunrise on Cradle. We spin once a day, so you get one.",
+			"replies": [
+				{ "text": "What do you do here?", "next": "job" },
+				{ "text": "Goodbye.", "next": "bye" }
+			]
+		},
+		"job": {
+			"text": "I keep the pad swept and count who lands. It is not a long count.",
+			"replies": [
+				{ "text": "Tell me about the village.", "next": "village" },
+				{ "text": "Goodbye.", "next": "bye" }
+			]
+		},
+		"rude": {
+			"text": "On my own pad. Well.",
+			"replies": [
+				{ "text": "Sorry. Rough landing.", "next": "forgiven", "opinion": 1 },
+				{ "text": "(Say nothing)" }
+			]
+		},
+		"forgiven": {
+			"text": "No harm done. Rough landings I have seen.",
+			"replies": [
+				{ "text": "Thanks." }
+			]
+		},
+		"bye": {
+			"text": "Mind the trees when you take off.",
+			"replies": [
+				{ "text": "(End the conversation)" }
+			]
+		}
+	}
+}

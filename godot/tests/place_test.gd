@@ -5,6 +5,9 @@ extends SceneTree
 const SystemList := preload("res://core/system_list.gd")
 const PlaceList := preload("res://core/place_list.gd")
 const Place := preload("res://core/place.gd")
+const Dialogue := preload("res://core/dialogue.gd")
+const Resident := preload("res://core/resident.gd")
+const Surface := preload("res://core/surface.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 var _failures := 0
@@ -13,7 +16,7 @@ var _errors := ErrorCounter.new()
 
 func _initialize() -> void:
 	OS.add_logger(_errors)
-	for test: Callable in [_test_data, _test_turning, _test_poles, _test_bad_data]:
+	for test: Callable in [_test_data, _test_reach, _test_turning, _test_poles, _test_bad_data]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -36,6 +39,12 @@ func _test_data() -> bool:
 	var village := systems[0].places[0]
 	_check(village.name == "Hamlet" and village.body == systems[0].planets[1], "on Cradle")
 	_check(village.houses.size() == 20 and village.trees.size() == 300, "houses and trees")
+	_check(village.residents.size() == 1, "somebody lives there")
+	var warden := village.residents[0]
+	_check(Dialogue.load_file(warden.dialogue_path) != null, "with something to say")
+	var from_centre := Vector2(warden.east, warden.north).length()
+	_check(from_centre > Surface.SOLID_CLEAR + 1.0 and from_centre < village.pad_radius,
+			"on the pad, clear of a ship at its centre")
 	# The game starts at the origin, straight above it.
 	var down := village.frame().inverse() * Vector3(-village.x, -village.y, -village.z)
 	_check(absf(down.y - 115000.0) < 10.0 and Vector2(down.x, down.z).length() < 10.0,
@@ -45,6 +54,17 @@ func _test_data() -> bool:
 				"the pad is clear of houses")
 	for tree in village.trees:
 		_check(Vector2(tree[0], tree[1]).length() > village.pad_radius + 5.0, "and of trees")
+	return true
+
+
+func _test_reach() -> bool:
+	var feet := PackedVector3Array([Vector3(10, 0, 0), Vector3(13, 0, 0)])
+	_check(Resident.within_reach(Vector3(7.5, 0, 0), feet, true, true) == 0, "at the reach")
+	_check(Resident.within_reach(Vector3(7.49, 0, 0), feet, true, true) == -1, "just beyond it")
+	_check(Resident.within_reach(Vector3(12, 0, 0), feet, true, true) == 1, "the nearest of two")
+	_check(Resident.within_reach(Vector3(10, 0, 0), feet, false, true) == -1, "not in mid-air")
+	_check(Resident.within_reach(Vector3(10, 0, 0), feet, true, false) == -1, "not with full hands")
+	_check(Resident.within_reach(Vector3.ZERO, PackedVector3Array(), true, true) == -1, "nobody there")
 	return true
 
 
@@ -93,13 +113,19 @@ func _test_bad_data() -> bool:
 	var path := "user://bad_places.json"
 	var planets := SystemList.load_file("res://data/systems_full.json")[0].planets
 	var good := '[{"name": "A", "body": "Cradle", "direction": [0, 1, 0], "radius": 50, "pad_radius": 10,' \
-			+ ' "houses": [[20, 0, 5, 5, 3, 90]], "trees": [[-20, 0, 4]]}]'
+			+ ' "houses": [[20, 0, 5, 5, 3, 90]], "trees": [[-20, 0, 4]],' \
+			+ ' "residents": [{"at": [0, 5], "dialogue": "res://data/dialogue/a.json"}]}]'
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	file.store_string(good)
 	file.close()
 	var places := PlaceList.load_file(path, planets)
 	_check(places.size() == 1 and absf(places[0].houses[0][5] - PI / 2.0) < 1e-9, "a good one")
-	for change: Array in [['"Cradle"', '"Nowhere"'], ['"Cradle"', '5'], ['[0, 1, 0]', '[0, 0, 0]'],
+	_check(places[0].residents.size() == 1 and places[0].residents[0].north == 5.0, "and its resident")
+	for change: Array in [['[0, 5]', '[0, 60]'], ['[0, 5]', '[0]'], ['"res://data/dialogue/a.json"', '7'],
+			['res://data/dialogue/a.json', 'res://main.gd'], ['res://data/', 'res://data/../'],
+			['[{"at": [0, 5], "dialogue": "res://data/dialogue/a.json"}]', '[3]'],
+			['[{"at": [0, 5], "dialogue": "res://data/dialogue/a.json"}]', '3'],
+			['"Cradle"', '"Nowhere"'], ['"Cradle"', '5'], ['[0, 1, 0]', '[0, 0, 0]'],
 			['"radius": 50', '"radius": 0'], ['"pad_radius": 10', '"pad_radius": 60'],
 			['[20, 0, 5, 5, 3, 90]', '[20, 0, 5, 5, 3]'], ['[20, 0, 5, 5, 3, 90]', '[20, 0, 5, 5, 0, 90]'],
 			['[-20, 0, 4]', '[-60, 0, 4]'], ['[-20, 0, 4]', '"oak"'], ['"name": "A"', '"title": "A"'],

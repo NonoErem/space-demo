@@ -1,15 +1,21 @@
 # What can be walked and bumped into of the places around a landed ship. It sits
 # in the ship's frame with the ground (outdoors.gd): a landed ship rides its
-# planet, so the places stand still there. No game rules here.
+# planet, so the places stand still there. It also remembers where their
+# residents stand. No game rules here.
 extends Node3D
 
 const Place := preload("res://core/place.gd")
+const Resident := preload("res://core/resident.gd")
 const Ship := preload("res://core/ship.gd")
 const Surface := preload("res://core/surface.gd")
 const Outdoors := preload("res://outdoors.gd")
 const VillageView := preload("res://village_view.gd")
 
 const BEYOND := 150.0  # m past walking range, still solid for thrown things
+
+# Those who are here, and where their feet are, in the ship's frame.
+var _residents: Array[Resident] = []
+var _feet := PackedVector3Array()
 
 
 func is_built() -> bool:
@@ -30,6 +36,7 @@ func build(places: Array[Place], ship: Ship) -> void:
 		var from_ship := Transform3D(to_ship * place.frame(), to_ship * offset)
 		var houses := _body("a house")
 		var trees := _body("a tree")
+		var people := _body("somebody")
 		for house in place.houses:
 			var at := place.local(house[0], house[1])
 			var size := Vector3(house[2], house[4], house[3])  # width, height, depth
@@ -48,14 +55,34 @@ func build(places: Array[Place], ship: Ship) -> void:
 			trunk.radius = VillageView.TRUNK_RADIUS
 			trunk.height = tree[2] * 0.3
 			_add(trees, trunk, Transform3D(Basis.IDENTITY, at + Vector3.UP * trunk.height / 2.0))
+		for resident in place.residents:
+			var at := place.local(resident.east, resident.north)
+			# By the ship they are still seen, so they can still be talked to.
+			_residents.append(resident)
+			_feet.append(from_ship * at)
+			if _by_ship(from_ship * at, VillageView.BODY_RADIUS):
+				continue
+			var person := CapsuleShape3D.new()
+			person.radius = VillageView.BODY_RADIUS
+			person.height = VillageView.BODY_HEIGHT + VillageView.HEAD_RADIUS * 2.0
+			_add(people, person, Transform3D(Basis.IDENTITY, at + Vector3.UP * person.height / 2.0))
 		var root := Node3D.new()
 		root.transform = from_ship
 		root.add_child(houses)
 		root.add_child(trees)
+		root.add_child(people)
 		add_child(root)  # last, so that the shapes enter the physics together
 
 
+# Who the player, with their feet there in the ship's frame, can talk to, or null.
+func resident_to_talk_to(from: Vector3, on_ground: bool, hands_empty: bool) -> Resident:
+	var i := Resident.within_reach(from, _feet, on_ground, hands_empty)
+	return null if i < 0 else _residents[i]
+
+
 func clear() -> void:
+	_residents.clear()
+	_feet.clear()
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()

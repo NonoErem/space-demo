@@ -3,6 +3,7 @@ extends RefCounted
 
 const Place := preload("res://core/place.gd")
 const Planet := preload("res://core/planet.gd")
+const Resident := preload("res://core/resident.gd")
 
 # A place is small beside its planet: its ground is measured flat from its centre.
 const LARGEST := 0.1  # of the planet's radius
@@ -12,7 +13,7 @@ const LARGEST := 0.1  # of the planet's radius
 # the planets given), "direction" from its centre before any spin, "radius" (at
 # most a tenth of the planet's), optionally "pad_radius", and lists of "houses"
 # [east, north, width, depth, height, turn in degrees] and "trees" [east, north,
-# height].
+# height], and "residents": {"at": [east, north], "dialogue": a file in data/}.
 static func load_file(path: String, planets: Array[Planet]) -> Array[Place]:
 	var places: Array[Place] = []
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -34,7 +35,8 @@ static func _place(entry: Variant, planets: Array[Planet]) -> Place:
 	if not entry is Dictionary or not entry.get("name") is String or not entry.get("body") is String \
 			or not _are_numbers(entry.get("direction"), 3) or not _is_number(entry.get("radius")) \
 			or not _is_number(entry.get("pad_radius", 0.0)) \
-			or not entry.get("houses", []) is Array or not entry.get("trees", []) is Array:
+			or not entry.get("houses", []) is Array or not entry.get("trees", []) is Array \
+			or not entry.get("residents", []) is Array:
 		return null
 	var radius: float = entry["radius"]
 	var pad: float = entry.get("pad_radius", 0.0)
@@ -66,8 +68,27 @@ static func _place(entry: Variant, planets: Array[Planet]) -> Place:
 			if not _stands(tree, 3, radius) or tree[2] <= 0.0:
 				return null
 			place.trees.append(PackedFloat64Array(tree))
+		for someone: Variant in entry.get("residents", []):
+			var resident := _resident(someone, radius)
+			if resident == null:
+				return null
+			place.residents.append(resident)
 		return place
 	return null
+
+
+# null if the entry is no use. The dialogue itself is checked when it is read.
+static func _resident(entry: Variant, radius: float) -> Resident:
+	if not entry is Dictionary or not _stands(entry.get("at"), 2, radius) or not entry.get("dialogue") is String:
+		return null
+	var path: String = entry["dialogue"]
+	if not path.begins_with("res://data/") or path.contains(".."):
+		return null
+	var resident := Resident.new()
+	resident.east = entry["at"][0]
+	resident.north = entry["at"][1]
+	resident.dialogue_path = path
+	return resident
 
 
 # A list of `size` numbers, starting with east and north inside the place.

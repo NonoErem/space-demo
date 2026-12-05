@@ -43,7 +43,7 @@ func _physics_process(_delta: float) -> bool:
 			_check(_village.visible, "drawn from near")
 			var away := _village.global_position.length()
 			_check(absf(away - 300.0) < 2.0, "300 m below: %f" % away)
-			_check(_village.get_child_count() == 5, "walls, roofs, trunks, crowns and pad")
+			_check(_village.get_child_count() == 6, "walls, roofs, trunks, crowns, pad and people")
 			_check((_village.get_child(2) as MultiMeshInstance3D).multimesh.instance_count == 300, "the trees")
 			# Slopes are only lit rightly if not stretched across themselves.
 			var roof := _instance_scale(1)
@@ -104,7 +104,7 @@ func _physics_process(_delta: float) -> bool:
 			character.position = Vector3(0.0, -3.9, 9.5)
 			_main.call("_get_in")
 			var shapes := _shapes()
-			_check(_main.get("_on_planet") == null and shapes == 20 * 2 + 300, "aboard, shapes kept: %d" % shapes)
+			_check(_main.get("_on_planet") == null and shapes == 20 * 2 + 300 + 1, "aboard, shapes kept: %d" % shapes)
 			character.position = Vector3(0.0, -1.29, 4.3)
 			_main.call("_go_out")
 			_check(_main.get("_on_planet") != null and _shapes() == shapes, "out again: %d" % _shapes())
