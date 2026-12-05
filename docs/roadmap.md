@@ -25,7 +25,11 @@
 21. [x] Space combat, step 1: an enemy ship to shoot down
 22. [x] Aiming help
 23. [x] An enemy that fights
-24. [ ] Damage to engines, thrusters and cannon
+24. [ ] Damage to engines, thrusters and cannon (put off)
+25. [x] Ship builder, step 1: designs, their rules and figures
+26. [ ] Walk inside a design
+27. [ ] A build screen
+28. [ ] Fly a design: its outside, flight and hits
 
 Later, not in scope yet: organisation management, politics, planet exploration
 (beyond the village of step 19), commanding ships in combat, RPG progression.

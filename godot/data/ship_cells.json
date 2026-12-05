@@ -1,0 +1,10 @@
+[
+	{"name": "cockpit", "mass": 1200.0, "walkable": true, "job": "cockpit"},
+	{"name": "room", "mass": 900.0, "walkable": true},
+	{"name": "airlock", "mass": 1100.0, "walkable": true, "job": "airlock"},
+	{"name": "hull", "mass": 500.0},
+	{"name": "tank", "mass": 1500.0},
+	{"name": "engine", "mass": 1800.0, "job": "engine", "thrust": 250000.0},
+	{"name": "thruster", "mass": 400.0, "job": "thruster", "thrust": 75000.0},
+	{"name": "cannon", "mass": 700.0, "job": "cannon"}
+]

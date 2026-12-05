@@ -16,5 +16,8 @@ portals between them (`docs/systems/portals.md`).
 
 `dialogue/`: one conversation per character; see `core/dialogue.gd`.
 
+`ship_cells.json`: the kinds of cell ships are built from; `ships/`: ship
+designs (`docs/systems/ship_builder.md`).
+
 `weapons.json` and `ship_weapons.json`: the hand guns and the ship's cannon;
 fields in `docs/systems/weapons.md`.

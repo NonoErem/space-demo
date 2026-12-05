@@ -1,0 +1,254 @@
+# A ship as a builder makes it: cells on a grid, each of one kind, and windows in
+# the outer walls of the walkable ones. One deck for now: every cell at y = 0,
+# though cells keep a height so that decks can come later.
+#
+# Ship axes as everywhere: +X right, +Y up, -Z forward. Cell (i, j, k) has its
+# middle at (i, j, k) times CELL.
+#
+# From the cells come the ship's figures (fill()): its mass, how hard its engines
+# push it, and how fast its thrusters turn it, which depends on how its mass is
+# spread (the moment of inertia: mass far from the middle turns slowly).
+extends RefCounted
+
+const CellKind := preload("res://core/cell_kind.gd")
+const ShipLimits := preload("res://core/ship_limits.gd")
+
+const CELL := Vector3(2.0, 2.6, 2.0)  # m: room for a person
+# Today's ship reaches its top speed after 4 s of full thrust, and its top turn
+# rates after 0.5 s of full turning: built ships do the same.
+const TOP_SPEED_SECONDS := 4.0
+const TOP_TURN_SECONDS := 0.5
+const FLAT: Array[Vector3i] = [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK]  # on the deck
+const ALL_SIDES: Array[Vector3i] = [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK,
+		Vector3i.UP, Vector3i.DOWN]
+const SIDE_NAMES: Dictionary[String, Vector3i] = {"left": Vector3i.LEFT, "right": Vector3i.RIGHT,
+		"front": Vector3i.FORWARD, "back": Vector3i.BACK, "top": Vector3i.UP, "bottom": Vector3i.DOWN}
+const FARTHEST := 1000  # cells from the middle, along any axis
+
+var name := ""
+var cells: Dictionary[Vector3i, CellKind] = {}
+# Faces with a window, each as face(). A face is shared by the two cells beside it.
+var windows: Dictionary[Vector3i, bool] = {}
+
+
+# The face of a cell on one side: in half cells, so that both cells beside it
+# give the same one.
+static func face(cell: Vector3i, side: Vector3i) -> Vector3i:
+	return cell * 2 + side
+
+
+func add_window(cell: Vector3i, side: Vector3i) -> void:
+	windows[face(cell, side)] = true
+
+
+# What is wrong with the design, in words. Empty when it can be built.
+func problems() -> Array[String]:
+	var found: Array[String] = []
+	if cells.is_empty():
+		found.append("There are no cells")
+		return found
+	for at: Vector3i in cells:
+		if at.y != 0:
+			found.append("Only one deck for now: %s is not on it" % at)
+	if _reached(cells.keys()[0], func(_at: Vector3i) -> bool: return true).size() < cells.size():
+		found.append("The ship is not in one piece")
+	var cockpits := _with_job("cockpit")
+	var airlocks := _with_job("airlock")
+	if cockpits.size() != 1:
+		found.append("It needs one cockpit, not %d" % cockpits.size())
+	if airlocks.size() != 1:
+		found.append("It needs one airlock, not %d" % airlocks.size())
+	if _with_job("engine").is_empty():
+		found.append("It needs an engine")
+	if _with_job("thruster").is_empty():
+		found.append("It needs a thruster, to turn")
+	if cockpits.size() == 1:
+		var cockpit: Vector3i = cockpits[0]
+		var walkable := _reached(cockpit, func(at: Vector3i) -> bool: return cells[at].walkable)
+		for at: Vector3i in cells:
+			if cells[at].walkable and not walkable.has(at):
+				found.append("%s cannot be walked to from the cockpit" % at)
+		for at: Vector3i in cells:
+			if at.x == cockpit.x and at.y == cockpit.y and at.z < cockpit.z:
+				found.append("Nothing may be in front of the cockpit, but %s is" % at)
+				break
+		if not windows.has(face(cockpit, Vector3i.FORWARD)):
+			found.append("The cockpit needs its front window")
+	for airlock: Vector3i in airlocks:
+		if FLAT.all(func(side: Vector3i) -> bool: return cells.has(airlock + side)):
+			found.append("The airlock at %s has no way out" % airlock)
+	for engine: Vector3i in _with_job("engine"):
+		for at: Vector3i in cells:
+			if at.x == engine.x and at.y == engine.y and at.z > engine.z:
+				found.append("The engine at %s blows into %s" % [engine, at])
+				break
+	if not _with_job("thruster").is_empty():
+		var turning := turn_acceleration()
+		for axis: int in 3:
+			if turning[axis] <= 0.0:
+				found.append("It cannot %s: put thrusters further from the middle" % ["pitch", "yaw", "roll"][axis])
+	for window: Vector3i in windows:
+		if not _window_fits(window):
+			found.append("The window at %s is not between a walkable cell and outside" % window)
+	return found
+
+
+func mass() -> float:
+	var total := 0.0
+	for kind: CellKind in cells.values():
+		total += kind.mass
+	return total
+
+
+# In m, ship axes.
+func centre_of_mass() -> Vector3:
+	var total := mass()
+	if total <= 0.0:
+		return Vector3.ZERO
+	var sum := Vector3.ZERO
+	for at: Vector3i in cells:
+		sum += middle(at) * cells[at].mass
+	return sum / total
+
+
+# About the axes through the centre of mass, in kg m^2: x for pitching, y for
+# yawing, z for rolling. Each cell is a solid block of its size.
+func inertia() -> Vector3:
+	var centre := centre_of_mass()
+	var block := Vector3(CELL.y * CELL.y + CELL.z * CELL.z, CELL.x * CELL.x + CELL.z * CELL.z,
+			CELL.x * CELL.x + CELL.y * CELL.y) / 12.0
+	var total := Vector3.ZERO
+	for at: Vector3i in cells:
+		var d := middle(at) - centre
+		var m := cells[at].mass
+		total += m * (block + Vector3(d.y * d.y + d.z * d.z, d.x * d.x + d.z * d.z, d.x * d.x + d.y * d.y))
+	return total
+
+
+# The turn accelerations it can reach, rad/s^2, as inertia(). A thruster turns the
+# ship about an axis with its push times its distance from that axis (through the
+# centre of mass), pushing at right angles to both.
+func turn_acceleration() -> Vector3:
+	var centre := centre_of_mass()
+	var torque := Vector3.ZERO
+	for at: Vector3i in _with_job("thruster"):
+		var d := middle(at) - centre
+		var push := cells[at].thrust
+		torque += push * Vector3(sqrt(d.y * d.y + d.z * d.z), sqrt(d.x * d.x + d.z * d.z),
+				sqrt(d.x * d.x + d.y * d.y))
+	var resists := inertia()
+	return Vector3(
+			torque.x / resists.x if resists.x > 0.0 else 0.0,
+			torque.y / resists.y if resists.y > 0.0 else 0.0,
+			torque.z / resists.z if resists.z > 0.0 else 0.0)
+
+
+func thrust(job: String) -> float:
+	var total := 0.0
+	for at: Vector3i in _with_job(job):
+		total += cells[at].thrust
+	return total
+
+
+# Sets what the cells decide in limits; leaves the rest as it is.
+func fill(limits: ShipLimits) -> void:
+	var total := mass()
+	if total <= 0.0:
+		return
+	limits.acceleration = thrust("engine") / total
+	limits.max_speed = limits.acceleration * TOP_SPEED_SECONDS
+	limits.lift_acceleration = thrust("thruster") / total
+	var turning := turn_acceleration()
+	limits.pitch_acceleration = turning.x
+	limits.yaw_acceleration = turning.y
+	limits.roll_acceleration = turning.z
+	limits.max_pitch_rate = turning.x * TOP_TURN_SECONDS
+	limits.max_yaw_rate = turning.y * TOP_TURN_SECONDS
+	limits.max_roll_rate = turning.z * TOP_TURN_SECONDS
+
+
+static func middle(cell: Vector3i) -> Vector3:
+	return Vector3(cell) * CELL
+
+
+# From parsed JSON: {"name", "cells": [{"at": [i, j, k], "kind"}], "windows":
+# [{"at": [i, j, k], "side": "left"}]}. Null, with errors reported, if unreadable.
+# It returns RefCounted because a script cannot name its own type without
+# class_name: callers declare the type.
+static func from_data(data: Variant, kinds: Dictionary[String, CellKind], where := "") -> RefCounted:
+	var design := new()
+	if not data is Dictionary or not data.get("cells") is Array or not data.get("name", "") is String \
+			or not data.get("windows", []) is Array:
+		push_error("%s: expected a ship design" % where)
+		return null
+	design.name = data.get("name", "")
+	for entry: Variant in data["cells"]:
+		var at: Variant = _cell(entry)
+		# Kinds are typed: asking it about anything but words is an error.
+		if at == null or not entry.get("kind") is String or not kinds.has(entry["kind"]) \
+				or design.cells.has(at):
+			push_error("%s: invalid cell %s" % [where, entry])
+			return null
+		design.cells[at] = kinds[entry["kind"]]
+	for entry: Variant in data.get("windows", []):
+		var at: Variant = _cell(entry)
+		if at == null or not entry.get("side") is String or not SIDE_NAMES.has(entry["side"]):
+			push_error("%s: invalid window %s" % [where, entry])
+			return null
+		design.add_window(at, SIDE_NAMES[entry["side"]])
+	return design
+
+
+static func load_file(path: String, kinds: Dictionary[String, CellKind]) -> RefCounted:
+	return from_data(JSON.parse_string(FileAccess.get_file_as_string(path)), kinds, path)
+
+
+static func _cell(entry: Variant) -> Variant:
+	if not entry is Dictionary or not entry.get("at") is Array or entry["at"].size() != 3:
+		return null
+	var at := Vector3i.ZERO
+	for i in 3:
+		var value: Variant = entry["at"][i]
+		if value is int:
+			value = float(value)
+		if not value is float or not is_finite(value) or value != roundf(value) or absf(value) > FARTHEST:
+			return null
+		at[i] = int(value)
+	return at
+
+
+func _with_job(job: String) -> Array[Vector3i]:
+	var found: Array[Vector3i] = []
+	for at: Vector3i in cells:
+		if cells[at].job == job:
+			found.append(at)
+	return found
+
+
+# The cells reached from one, from neighbour to neighbour, through those that pass.
+func _reached(start: Vector3i, passes: Callable) -> Dictionary[Vector3i, bool]:
+	var seen: Dictionary[Vector3i, bool] = {start: true}
+	var next: Array[Vector3i] = [start]
+	while not next.is_empty():
+		var at: Vector3i = next.pop_back()
+		for side: Vector3i in ALL_SIDES:
+			var other: Vector3i = at + side
+			if cells.has(other) and not seen.has(other) and passes.call(other):
+				seen[other] = true
+				next.append(other)
+	return seen
+
+
+# A window goes between a walkable cell and nothing. The face is odd along the
+# axis it crosses, and even along the others.
+func _window_fits(window: Vector3i) -> bool:
+	for axis in 3:
+		if absi(window[axis]) % 2 == 1:
+			var side := Vector3i.ZERO
+			side[axis] = 1
+			var a := (window - side) / 2
+			var b := (window + side) / 2
+			var inside_a := cells.has(a) and cells[a].walkable
+			var inside_b := cells.has(b) and cells[b].walkable
+			return (inside_a and not cells.has(b)) or (inside_b and not cells.has(a))
+	return false
