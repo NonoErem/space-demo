@@ -1,4 +1,4 @@
-# Draws the cannon's shells and target, and enemy ships. Add it under the World node: positions
+# Draws the shells of both sides, the target and enemy ships. Add it under the World node: positions
 # are from the ship, along the world's axes. The rules are in core/gunnery.gd.
 extends Node3D
 
@@ -9,48 +9,38 @@ const ViewMath := preload("res://view_math.gd")
 
 # Small things far off are drawn at least this big, in radians seen.
 const SHELL_SEEN := 0.0025
+const INCOMING_SEEN := 0.006  # head on they show no streak
 const TARGET_SEEN := 0.006
 const STREAK := 0.05  # s of flight drawn behind a shell
 const ENEMY_SEEN := 0.012
 const FLASH_RADIUS := 40.0  # m, at its largest
+const SHELL_COLOR := Color(1.0, 0.85, 0.2)
+const INCOMING_COLOR := Color(1.0, 0.25, 0.9)  # the enemy's, told apart
 
 var _dots: Array[MeshInstance3D] = []
 var _streaks := MeshInstance3D.new()
+var _incoming_dots: Array[MeshInstance3D] = []
+var _incoming_streaks := MeshInstance3D.new()
 var _target := _ball(Color(0.2, 1.0, 0.4))
 var _enemies: Array[Node3D] = []
 var _flash := _ball(Color(1.0, 0.55, 0.15))
 
 
 func _init() -> void:
-	_streaks.mesh = ImmediateMesh.new()
-	_streaks.material_override = _look(Color(1.0, 0.85, 0.2))
-	add_child(_streaks)
+	for lines: Array in [[_streaks, SHELL_COLOR], [_incoming_streaks, INCOMING_COLOR]]:
+		var streaks: MeshInstance3D = lines[0]
+		streaks.mesh = ImmediateMesh.new()
+		streaks.material_override = _look(lines[1])
+		add_child(streaks)
 	add_child(_target)
 	add_child(_flash)
 	_flash.visible = false
 
 
 func show_state(gunnery: Gunnery, ship: Ship) -> void:
-	while _dots.size() < gunnery.shells.size():
-		var dot := _ball(Color(1.0, 0.85, 0.2))
-		_dots.append(dot)
-		add_child(dot)
-	var lines := _streaks.mesh as ImmediateMesh
-	lines.clear_surfaces()
-	if not gunnery.shells.is_empty():
-		lines.surface_begin(Mesh.PRIMITIVE_LINES)
-	for i in _dots.size():
-		_dots[i].visible = i < gunnery.shells.size()
-		if not _dots[i].visible:
-			continue
-		var shell := gunnery.shells[i]
-		var ratio := _place(_dots[i], shell, ship, 0.2, SHELL_SEEN)
-		var relative := Vector3(shell.vx - ship.vx, shell.vy - ship.vy, shell.vz - ship.vz)
-		lines.surface_add_vertex(_dots[i].position)
-		# No longer than what it has flown, or it would reach back into the cockpit.
-		lines.surface_add_vertex(_dots[i].position - relative * minf(STREAK, shell.age) * ratio)
-	if not gunnery.shells.is_empty():
-		lines.surface_end()
+	_show_shells(gunnery.shells, _dots, _streaks, SHELL_COLOR, SHELL_SEEN, ship)
+	_show_shells(gunnery.incoming, _incoming_dots, _incoming_streaks, INCOMING_COLOR, INCOMING_SEEN,
+			ship)
 	_show_enemies(gunnery, ship)
 	_flash.visible = gunnery.wreck != null
 	if _flash.visible:
@@ -59,6 +49,31 @@ func show_state(gunnery: Gunnery, ship: Ship) -> void:
 	_target.visible = gunnery.target != null
 	if _target.visible:
 		_place(_target, gunnery.target, ship, Gunnery.TARGET_RADIUS, TARGET_SEEN)
+
+
+# Each shell is a dot, with a streak behind it along its way as seen from the ship.
+func _show_shells(shells: Array[Shell], dots: Array[MeshInstance3D], streaks: MeshInstance3D,
+		color: Color, seen: float, ship: Ship) -> void:
+	while dots.size() < shells.size():
+		var dot := _ball(color)
+		dots.append(dot)
+		add_child(dot)
+	var lines := streaks.mesh as ImmediateMesh
+	lines.clear_surfaces()
+	if not shells.is_empty():
+		lines.surface_begin(Mesh.PRIMITIVE_LINES)
+	for i in dots.size():
+		dots[i].visible = i < shells.size()
+		if not dots[i].visible:
+			continue
+		var shell := shells[i]
+		var ratio := _place(dots[i], shell, ship, 0.2, seen)
+		var relative := Vector3(shell.vx - ship.vx, shell.vy - ship.vy, shell.vz - ship.vz)
+		lines.surface_add_vertex(dots[i].position)
+		# No longer than what it has flown, or it would reach back into the cockpit.
+		lines.surface_add_vertex(dots[i].position - relative * minf(STREAK, shell.age) * ratio)
+	if not shells.is_empty():
+		lines.surface_end()
 
 
 func _show_enemies(gunnery: Gunnery, ship: Ship) -> void:

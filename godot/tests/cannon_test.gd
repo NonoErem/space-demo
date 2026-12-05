@@ -38,7 +38,7 @@ func _check(passed: bool, what: String) -> void:
 
 func _fly(ship: Ship, gunnery: Gunnery, planets: Array[Planet], seconds: float, dt := DT) -> void:
 	for i in roundi(seconds / dt):
-		gunnery.begin(ship)
+		gunnery.begin(ship, planets, dt)
 		ship.step(0.0, 0.0, 0.0, 0.0, ShipLimits.new(), dt, false, planets, [], false)
 		gunnery.step(dt, ship, planets)
 		for planet in planets:

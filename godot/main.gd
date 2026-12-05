@@ -54,6 +54,8 @@ const STEP_OUT_BEHIND := 9.5  # m behind the ship's centre
 const WARP_MESSAGE_SECONDS := 4.0
 const FLASH_SECONDS := 0.8  # for the light of a passage to fade
 const FLASH_COLOR := Color(0.7, 0.88, 1.0, 0.9)
+const HIT_COLOR := Color(1.0, 0.2, 0.1, 0.25)   # a shell into the hull
+const LOST_COLOR := Color(1.0, 0.35, 0.1, 0.9)  # the ship destroyed
 const PORTAL_PROMPT_RANGE := 3000.0  # m
 
 const THROTTLE_PER_SECOND := 0.5
@@ -117,6 +119,8 @@ var _village_views: Array[VillageView] = []
 var _solid := VillageSolid.new()  # while the ship stays where one went out
 var _colors: Array[Color] = []
 var _flash := ColorRect.new()
+var _hull_seen := 1.0  # the ship's, as last shown, to tell when it is hit
+var _lost_seen := 0
 var _planets: Array[Planet] = []
 var _planet_meshes: Array[MeshInstance3D] = []
 var _haze_meshes: Dictionary[int, MeshInstance3D] = {}  # by planet index
@@ -380,6 +384,7 @@ func _process(delta: float) -> void:
 	_draw_map()
 	_draw_hud()
 	_draw_warp(delta)
+	_watch_hull()
 	_flash.color.a = move_toward(_flash.color.a, 0.0, delta * FLASH_COLOR.a / FLASH_SECONDS)
 	_flash.visible = _flash.color.a > 0.0
 
@@ -942,6 +947,19 @@ func _draw_hud() -> void:
 	_draw_sight()
 
 
+# A red flash for each hit, a strong one when the ship is destroyed.
+func _watch_hull() -> void:
+	var gunnery := _ship.gunnery()
+	if gunnery.lost > _lost_seen:
+		_flash.color = LOST_COLOR
+		_flash.visible = true
+	elif gunnery.health() < _hull_seen:
+		_flash.color = HIT_COLOR
+		_flash.visible = true
+	_lost_seen = gunnery.lost
+	_hull_seen = gunnery.health()
+
+
 # Marks the way the nose points, which is where shells leave, and helps to aim at
 # the enemy.
 func _draw_sight() -> void:
@@ -980,9 +998,10 @@ func _cannon_text() -> String:
 		return ""
 	var state := _ship.get_state()
 	var recoil := gunnery.weapon.recoil_speed(Ship.MASS)
-	var text := "\nCannon: hold click to fire (%s kg at %d m/s, each shot pushes you back %.2f m/s), %s new target, %s new enemy" % [
+	var text := "\nCannon: hold click to fire (%s kg at %d m/s, each shot pushes you back %.2f m/s), %s new target, %s new fight" % [
 		String.num(gunnery.weapon.projectile_mass, 2).trim_suffix(".0"), roundi(gunnery.weapon.muzzle_speed),
 		recoil, _key_name(KEY_B), _key_name(KEY_K)]
+	text += "\nYour hull %d%%" % ceili(gunnery.health() * 100.0)
 	if gunnery.fired > 0:
 		text += "\nFired %d: %.2f m/s of recoil in all" % [gunnery.fired, gunnery.fired * recoil]
 	var target := gunnery.target

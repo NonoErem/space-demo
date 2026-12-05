@@ -128,12 +128,14 @@ func advance(ship: Ship, limits: ShipLimits, dt: float, planets: Array[Planet],
 	if level > 0 and gunnery != null:
 		while gunnery.shells.size() > Gunnery.MOST_SHELLS_FAST:
 			gunnery.shells.pop_front()
+		while gunnery.incoming.size() > Gunnery.MOST_SHELLS_FAST:
+			gunnery.incoming.pop_front()
 	var total := dt * factor()
 	var count := factor() if level <= POWERED else maxi(ceili(total / MAX_STEP), 1)
 	var step := total / count
 	for i in count:
 		if gunnery != null:
-			gunnery.begin(ship)
+			gunnery.begin(ship, planets, step)
 		if travel != null:
 			travel.begin(ship)
 		ship.step(throttle, pitch, yaw, roll, limits, step, cruise, planets, stations, assist, lift,

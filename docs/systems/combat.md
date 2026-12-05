@@ -1,21 +1,39 @@
 # Space combat
 
-Built one step at a time. So far: an enemy ship to shoot down, and help to aim at
-it. It does not shoot back yet.
+Built one step at a time. So far: an enemy ship that fights, and help to aim at
+it.
 
-## The enemy
+## A fight
 
-- From the seat, K puts one 600 m ahead, moving and headed as your ship is. A new
-  one replaces it. Not when docked or cruising, nor within 50 m of a surface.
-- It is a ship like yours, with the same limits, flown by the same rules with
-  flight assist on. It circles at half speed (50 m/s, about 420 m radius), and
-  thrusts upwards when within 30 m of a surface.
-- Flight assist keeps it moving relative to the nearby planet or moon. If you are
-  in orbit, it brakes to that and is soon left far behind.
+- From the seat, K starts one: an enemy appears 600 m ahead, moving and headed as
+  your ship is, and both hulls are whole. It replaces any other. Not when docked
+  or cruising, nor within 50 m of a surface.
 - Beyond 50 km it is forgotten. It also stays behind when you go through a
   portal.
 - There is no faster time while one is around.
 - Ships do not collide.
+
+## The enemy
+
+- It is a ship like yours, with the same limits and cannon, flown by the same
+  rules with flight assist on.
+- Staying off the ground comes first: if it is, or in 4 s would be, below 50 m, it
+  noses up, rolls upright and thrusts away.
+- It attacks in passes: it closes in, eases off inside 400 m, breaks away at
+  200 m and turns back at 600 m.
+- It steers at its own lead point (see Aiming help), turning harder the further
+  off it is and as fast as the point itself moves.
+- It fires within 1 km when its nose is near enough that point, in bursts of 1 s
+  with 1 s between. Its aim wanders by up to about 1.7 degrees each way, so that
+  it is not perfect.
+- It leaves a docked ship alone.
+- A landed ship is nearly safe from it: its dives stop too high to shoot well.
+- Flight assist keeps it moving relative to the nearby planet or moon. If you are
+  in orbit, it brakes to that and is soon left far behind.
+
+Measured in headless duels from the start of a fight, with the ship's controls
+held: its first hit comes after 4 to 7 s; a ship holding still is destroyed after
+about 20 s, one turning hard after 30 to 40 s.
 
 ## Hits and damage
 
@@ -23,8 +41,11 @@ it. It does not shoot back yet.
 - Damage is the energy of the meeting: half the shell's mass times the square of
   the speed at which shell and ship meet. At 1,000 m/s that is 500 kJ; chasing a
   ship that flees at 500 m/s, a quarter of it.
-- The hull takes 5 MJ, so about ten hits. Then the ship is destroyed, with a
-  one-second flash.
+- Each hull takes 5 MJ, so about ten hits; your own shells coming back count too.
+  An enemy is then destroyed, with a one-second flash.
+- When your ship is destroyed, the screen flashes, the fight is over and your hull
+  is whole again, where you are. A smaller flash marks each hit. Nothing on the
+  ship breaks yet.
 - The shell's momentum goes into the ship (0.05 m/s for 1 kg into 20 t).
 
 ## Aiming help
@@ -49,18 +70,20 @@ Seen from the seat, while there is an enemy and the map is closed.
   half a second and 13 m low at 2 km. Aim a little high, and further ahead of a
   moving ship.
 
+Your hull is shown with the cannon's readouts, from the seat.
+
 ## In code
 
-- `core/enemy.gd`: the ship, its controls and its hull.
-- `core/gunnery.gd`: places and moves enemies, decides what shells hit, and
-  works out distance, closing speed and lead (`aim_at`).
-- `cannon_view.gd`: draws them.
+- `core/enemy.gd`: the enemy ship, how it flies and when it shoots, and its hull.
+  It can also circle or hold its place, for tests.
+- `core/gunnery.gd`: places and moves enemies, fires for them, decides what shells
+  hit, keeps your hull, and works out distance, closing speed and lead (`aim_at`).
+- `cannon_view.gd`: draws enemies and shells, theirs in pink.
 - `aim_view.gd`: draws the box, the arrow and the circle.
 
 ## Next
 
-1. An enemy that fights.
-2. Damage to engines, thrusters and cannon.
+1. Damage to engines, thrusters and cannon.
 
 Later: missiles, several ships, sides, orders. Not planned yet: shields,
 ammunition, sound.

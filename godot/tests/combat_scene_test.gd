@@ -3,11 +3,13 @@
 extends SceneTree
 
 const ErrorCounter := preload("res://tests/error_counter.gd")
+const Enemy := preload("res://core/enemy.gd")
 
 var _failures := 0
 var _errors := ErrorCounter.new()
 var _main: Node
 var _frames := 0
+var _drawn := false
 
 
 func _initialize() -> void:
@@ -41,6 +43,8 @@ func _physics_process(_delta: float) -> bool:
 			_check(ship.gunnery().enemies.size() == 1, "K brings an enemy")
 		30:
 			_check("Enemy " in label.text and "hull 100%" in label.text, "shown: " + label.text)
+			_check("Your hull 100%" in label.text, "and yours: " + label.text)
+			ship.gunnery().hull *= 0.5  # as a hit would
 			var aids: Variant = _main.get("_aim_view")
 			_check(aids.visible and aids.box != null and aids.lead != null and aids.arrow == null
 					and "m/s" in aids.text, "marked: " + aids.text)
@@ -70,7 +74,7 @@ func _physics_process(_delta: float) -> bool:
 			_check("an enemy is near" in _main.get("_warp_message"), _main.get("_warp_message"))
 			var enemy: Variant = ship.gunnery().enemies[0]
 			enemy.hull = 1.0
-			enemy.circling = false
+			enemy.mode = Enemy.Mode.HOLD
 			# Just ahead of the nose, where any shot meets it.
 			var state: Variant = ship.get_state()
 			var nose: Vector3 = state.orientation * Vector3.FORWARD
@@ -81,6 +85,14 @@ func _physics_process(_delta: float) -> bool:
 			enemy.ship.vy = state.vy
 			enemy.ship.vz = state.vz
 			ship.fire_cannon()
+		32:
+			# A hit flashes red, faintly; the loss of the ship strongly.
+			var flash: ColorRect = _main.get("_flash")
+			_check(flash.visible and flash.color.g < 0.5 and flash.color.a < 0.3, "red flash")
+			ship.gunnery().lost += 1
+		34:
+			var flash: ColorRect = _main.get("_flash")
+			_check(flash.visible and flash.color.a > 0.6, "a strong flash: %f" % flash.color.a)
 		50:
 			_check(ship.gunnery().enemies.is_empty() and "Enemy destroyed" in label.text, label.text)
 			_check(not _main.get("_aim_view").visible, "no markers without an enemy")
@@ -89,10 +101,22 @@ func _physics_process(_delta: float) -> bool:
 			_check(view.edge_point(Vector2(1, 0), screen) == Vector2(960, 300), "arrow right")
 			_check(view.edge_point(Vector2(0, -3), screen) == Vector2(500, 40), "arrow up")
 			_check(view.edge_point(Vector2.ZERO, screen) == Vector2(500, 560), "dead astern: down")
-		120:
+		60:
+			# A new fight: in time it opens fire, and its shells are drawn.
+			_press(KEY_K)
+			_check(ship.gunnery().health() == 1.0, "whole again")
+		810:
 			_check(_errors.count == 0 and _errors.script_count == 0,
 					"%d engine error(s), %d script error(s)" % [_errors.count, _errors.script_count])
 			print("OK" if _failures == 0 else "FAIL: %d check(s)" % _failures)
 			quit(0 if _failures == 0 else 1)
 			return true
+	# Once its shells are on the way, they are drawn.
+	if _frames > 60 and _frames < 800 and not _drawn and not ship.gunnery().incoming.is_empty():
+		var dots: Array = _main.get("_cannon_view").get("_incoming_dots")
+		_drawn = not dots.is_empty() and dots[0].visible
+	if _frames == 800:
+		var gunnery: Variant = ship.gunnery()
+		_check(_drawn, "its shells are drawn")
+		_check(gunnery.health() < 1.0 or gunnery.lost > 1, "it hits: %f" % gunnery.health())
 	return false

@@ -25,7 +25,11 @@ func _initialize() -> void:
 	for test: Callable in [_test_placing, _test_circles, _test_keeps_off_the_ground, _test_hit_energy, _test_destroyed,
 			_test_crossing_fire, _test_lost_and_cleared, _test_warp, _test_distance_and_closing,
 			_test_lead_hits, _test_lead_under_gravity, _test_lead_by_a_moon,
-			_test_no_shot]:
+			_test_no_shot,
+			_test_turns_round, _test_duel_still, _test_duel_circling, _test_keeps_its_distance,
+			_test_fights_off_the_ground, _test_leaves_the_docked, _test_enemy_shot, _test_new_fight,
+			_test_keeps_up_with_none_to_fight, _test_rolls_upright, _test_follows_and_bursts,
+			_test_last_shot, _test_incoming_forgotten]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -44,7 +48,7 @@ func _check(passed: bool, what: String) -> void:
 
 func _run(gunnery: Gunnery, ship: Ship, seconds: float, planets := _none) -> void:
 	for i in roundi(seconds / DT):
-		gunnery.begin(ship)
+		gunnery.begin(ship, planets, DT)
 		ship.step(0.0, 0.0, 0.0, 0.0, _limits, DT, false, planets)
 		gunnery.step(DT, ship, planets)
 		for planet in planets:
@@ -56,7 +60,7 @@ func _run(gunnery: Gunnery, ship: Ship, seconds: float, planets := _none) -> voi
 func _sitting(gunnery: Gunnery, ship: Ship) -> Enemy:
 	gunnery.place_enemy(ship, _limits, _none)
 	var enemy := gunnery.enemies[0]
-	enemy.circling = false
+	enemy.mode = Enemy.Mode.HOLD
 	return enemy
 
 
@@ -89,6 +93,7 @@ func _test_circles() -> bool:
 	var ship := Ship.new()
 	gunnery.place_enemy(ship, _limits, _none)
 	var enemy := gunnery.enemies[0]
+	enemy.mode = Enemy.Mode.CIRCLE
 	_run(gunnery, ship, 10.0)
 	_check(absf(enemy.ship.speed - 50.0) < 0.5, "at half speed: %f" % enemy.ship.speed)
 	var from := Vector3(enemy.ship.x, enemy.ship.y, enemy.ship.z)
@@ -111,6 +116,7 @@ func _test_keeps_off_the_ground() -> bool:
 	limits.descent_rate = 0.25
 	limits.level_altitude = 100.0
 	var enemy := Enemy.new(limits)
+	enemy.mode = Enemy.Mode.CIRCLE
 	enemy.ship.y = 100060.0
 	enemy.ship.orientation = Quaternion(Vector3.RIGHT, -0.3) * Quaternion(Vector3.FORWARD, PI)
 	var nose := enemy.ship.orientation * Vector3.FORWARD
@@ -139,7 +145,7 @@ func _test_hit_energy() -> bool:
 		_check(absf(enemy.hull - (Enemy.HULL - case[1])) < 1.0, "off the hull")
 	# The momentum goes into the ship: 1 kg at 1000 m/s into 20 t.
 	var pushed := Enemy.new(_limits)
-	pushed.circling = false
+	pushed.mode = Enemy.Mode.HOLD
 	var shell := Shell.new()
 	shell.vz = -1000.0
 	pushed.take_hit(shell)
@@ -182,7 +188,7 @@ func _test_crossing_fire() -> bool:
 	shell.vz = -960.0  # 16 m a step
 	shell.age = 5.0
 	gunnery.shells.append(shell)
-	gunnery.begin(ship)
+	gunnery.begin(ship, _none, DT)
 	gunnery.step(DT, ship, _none)
 	_check(gunnery.shells.is_empty(), "met half way")
 	return true
@@ -353,3 +359,252 @@ func _test_no_shot() -> bool:
 	gunnery.weapon = null
 	_check(not gunnery.aim_at(ship, other, _none).has("lead"), "no cannon, no lead")
 	return true
+
+
+# The ship's limits as in the game, for duels.
+func _real_limits() -> ShipLimits:
+	var limits := ShipLimits.new(100.0, 25.0, 1.2, 0.8, 2.0)
+	limits.pitch_acceleration = 2.4
+	limits.yaw_acceleration = 1.6
+	limits.roll_acceleration = 4.0
+	limits.ground_clearance = 4.0
+	limits.lift_speed = 20.0
+	limits.descent_rate = 0.25
+	limits.level_altitude = 100.0
+	return limits
+
+
+# A fight against a ship whose controls are held. Ends when the ship is
+# destroyed. Returns what happened, for as long as the seconds given.
+func _duel(throttle: float, yaw: float, seconds: float, planets := _none, up := 0.0) -> Dictionary:
+	var limits := _real_limits()
+	var gunnery := Gunnery.new()
+	var ship := Ship.new()
+	ship.y = up
+	gunnery.place_enemy(ship, limits, planets)
+	var enemy := gunnery.enemies[0]
+	var seen := {"lost_at": -1.0, "first_hit": -1.0, "nearest": INF, "farthest": 0.0, "lowest": INF,
+			"gunnery": gunnery}
+	for i in roundi(seconds / DT):
+		gunnery.begin(ship, planets, DT)
+		ship.step(throttle, 0.0, yaw, 0.0, limits, DT, false, planets)
+		gunnery.step(DT, ship, planets)
+		gunnery.settle(ship, planets)
+		if seen["first_hit"] < 0.0 and gunnery.hull < Enemy.HULL:
+			seen["first_hit"] = i * DT
+		if gunnery.lost > 0:
+			seen["lost_at"] = i * DT
+			break
+		var away := Vector3(enemy.ship.x - ship.x, enemy.ship.y - ship.y, enemy.ship.z - ship.z).length()
+		seen["nearest"] = minf(seen["nearest"], away)
+		seen["farthest"] = maxf(seen["farthest"], away)
+		for planet in planets:
+			seen["lowest"] = minf(seen["lowest"], planet.altitude(enemy.ship.x, enemy.ship.y, enemy.ship.z))
+	return seen
+
+
+# Behind its quarry and facing the other way, it turns and faces it.
+func _test_turns_round() -> bool:
+	var limits := _real_limits()
+	var enemy := Enemy.new(limits)
+	enemy.ship.z = -800.0  # heading -Z, away from the ship at the origin
+	var quarry := Ship.new()
+	var gunnery := Gunnery.new()
+	var off := INF
+	for i in 360:
+		var aim := gunnery.aim_at(enemy.ship, quarry, _none)
+		enemy.decide(DT, _none, aim)
+		enemy.step(DT, _none)
+		off = (enemy.ship.orientation * Vector3.FORWARD).angle_to(aim["offset"])
+		if off < 0.1:
+			break
+	_check(off < 0.1, "facing it within 6 s: %f rad off" % off)
+	return true
+
+
+# A ship that holds still is hit and in the end destroyed, but not at once.
+func _test_duel_still() -> bool:
+	var seen := _duel(0.0, 0.0, 60.0)
+	_check(seen["first_hit"] > 2.0 and seen["first_hit"] < 10.0, "first hit at %f s" % seen["first_hit"])
+	_check(seen["lost_at"] > 12.0 and seen["lost_at"] < 35.0, "destroyed at %f s" % seen["lost_at"])
+	var gunnery: Gunnery = seen["gunnery"]
+	_check(gunnery.report == "Your ship is destroyed" and gunnery.enemies.is_empty()
+			and gunnery.incoming.is_empty() and gunnery.hull == Enemy.HULL,
+			"the fight is over and the hull whole again: " + gunnery.report)
+	return true
+
+
+# Moving makes it take longer.
+func _test_duel_circling() -> bool:
+	var still: float = _duel(0.0, 0.0, 90.0)["lost_at"]
+	var circling: float = _duel(1.0, 1.0, 90.0)["lost_at"]
+	_check(circling > still + 5.0, "circling %f s, still %f s" % [circling, still])
+	return true
+
+
+func _test_keeps_its_distance() -> bool:
+	var seen := _duel(0.0, 0.0, 60.0)
+	# Passes: in close, then out again.
+	_check(seen["nearest"] > 100.0 and seen["nearest"] < 300.0 and seen["farthest"] > 500.0
+			and seen["farthest"] < 900.0,
+			"between %f and %f m" % [seen["nearest"], seen["farthest"]])
+	return true
+
+
+# Against a ship low over a planet it still shoots, without flying into it.
+func _test_fights_off_the_ground() -> bool:
+	for height: float in [60.0, 2000.0]:
+		var planets: Array[Planet] = [Planet.new("p", 0.0, 0.0, 0.0, 100000.0, 9.8)]
+		var seen := _duel(0.0, 0.0, 90.0, planets, 100000.0 + height)
+		_check(seen["lowest"] > 25.0, "from %f m up, lowest %f" % [height, seen["lowest"]])
+		_check(seen["lost_at"] > 0.0, "from %f m up, it destroys the ship" % height)
+	return true
+
+
+func _test_leaves_the_docked() -> bool:
+	var gunnery := Gunnery.new()
+	var ship := Ship.new()
+	gunnery.place_enemy(ship, _limits, _none)
+	var docks: Array[Station] = [Station.new()]
+	_check(ship.dock(docks), "docked")
+	_run(gunnery, ship, 20.0)
+	_check(gunnery.incoming.is_empty() and gunnery.hull == Enemy.HULL, "no shot at it")
+	gunnery.incoming.append(_coming(5.0))
+	_run(gunnery, ship, 0.1)
+	_check(gunnery.hull == Enemy.HULL, "nor harm from one already on its way")
+	return true
+
+
+# What an enemy shell does: damage and a push, to the ship and nothing else.
+func _test_enemy_shot() -> bool:
+	var gunnery := Gunnery.new()
+	var ship := Ship.new()
+	gunnery.place_target(ship)
+	var shell := Shell.new()
+	shell.z = -500.0 - 1.0  # about to go through the target
+	shell.vz = 1000.0
+	shell.age = 0.1
+	gunnery.incoming.append(shell)
+	_run(gunnery, ship, 0.1)
+	_check(gunnery.target.mass == Gunnery.TARGET_MASS and gunnery.incoming.size() == 1, "past the target")
+	# Unassisted from here, so that the push stays.
+	var planets: Array[Planet] = []
+	for i in 40:
+		gunnery.begin(ship, planets, DT)
+		ship.step(0.0, 0.0, 0.0, 0.0, _limits, DT, false, planets, [], false)
+		gunnery.step(DT, ship, planets)
+	_check(gunnery.incoming.is_empty() and absf(gunnery.hull - (Enemy.HULL - 500000.0)) < 100.0,
+			"into the ship: %f J left" % gunnery.hull)
+	_check(gunnery.report.begins_with("You are hit") and "90%" in gunnery.report, gunnery.report)
+	_check(absf(ship.vz - 1000.0 / 20001.0) < 1e-4, "pushed: %f" % ship.vz)
+	return true
+
+
+func _test_new_fight() -> bool:
+	var gunnery := Gunnery.new()
+	var ship := Ship.new()
+	gunnery.place_enemy(ship, _limits, _none)
+	_check(gunnery.enemies[0].mode == Enemy.Mode.FIGHT, "it fights")
+	gunnery.hull = 1.0
+	gunnery.incoming.append(Shell.new())
+	gunnery.place_enemy(ship, _limits, _none)
+	_check(gunnery.health() == 1.0 and gunnery.incoming.is_empty(), "both whole, nothing on its way")
+	gunnery.incoming.append(Shell.new())
+	gunnery.clear()
+	_check(gunnery.incoming.is_empty(), "cleared")
+	return true
+
+
+# An enemy shell about to meet a ship at the origin, from this far off.
+func _coming(away: float) -> Shell:
+	var shell := Shell.new()
+	shell.z = -away
+	shell.vz = 1000.0
+	shell.age = 1.0
+	return shell
+
+
+# A diving enemy with nothing to fight still pulls out.
+func _test_keeps_up_with_none_to_fight() -> bool:
+	var planets: Array[Planet] = [Planet.new("p", 0.0, 0.0, 0.0, 100000.0, 9.8)]
+	var enemy := Enemy.new(_real_limits())
+	enemy.ship.y = 100100.0
+	enemy.ship.orientation = Quaternion(Vector3.RIGHT, -1.5)  # nose down
+	enemy.ship.vy = -100.0
+	var lowest := INF
+	for i in 600:
+		enemy.decide(DT, planets, {})
+		enemy.step(DT, planets)
+		lowest = minf(lowest, planets[0].altitude(enemy.ship.x, enemy.ship.y, enemy.ship.z))
+	_check(enemy.ship.landed_on == null and lowest > 10.0, "pulls out: lowest %f" % lowest)
+	return true
+
+
+func _test_rolls_upright() -> bool:
+	var planets: Array[Planet] = [Planet.new("p", 0.0, 0.0, 0.0, 100000.0, 9.8)]
+	for roll: float in [PI * 0.9, -PI * 0.6]:
+		var enemy := Enemy.new(_real_limits())
+		enemy.ship.y = 100040.0
+		enemy.ship.orientation = Quaternion(Vector3.FORWARD, roll)
+		for i in 120:
+			enemy.decide(DT, planets, {})
+			enemy.step(DT, planets)
+		var up := (enemy.ship.orientation * Vector3.UP).dot(Vector3.UP)
+		_check(up > 0.7, "upright from %f rad: %f" % [roll, up])
+	return true
+
+
+# Its nose follows a point that moves, without trailing behind; and it shoots in
+# bursts, half the time.
+func _test_follows_and_bursts() -> bool:
+	var enemy := Enemy.new(_real_limits())
+	var off := 0.0
+	var firing := 0
+	for i in 720:
+		var way := Quaternion(Vector3.UP, -0.2 * i * DT) * Vector3(0.0, 0.0, -500.0)
+		enemy.decide(DT, _none, {"offset": way, "distance": 500.0, "lead": way})
+		enemy.step(DT, _none)
+		if i >= 240:  # once on it
+			off += (enemy.ship.orientation * Vector3.FORWARD).angle_to(way) / 480.0
+		if enemy.shooting:
+			firing += 1
+	_check(off < 0.05, "on it, %f rad off on average" % off)
+	_check(firing > 120 and firing <= 360, "fires %d steps of 720" % firing)
+	return true
+
+
+# The shot that destroys the ship ends the fight: one right behind it does no
+# harm to the ship made whole.
+func _test_last_shot() -> bool:
+	var gunnery := Gunnery.new()
+	var ship := Ship.new()
+	gunnery.hull = 1.0
+	gunnery.incoming.append(_coming(5.0))
+	gunnery.incoming.append(_coming(6.0))
+	_run(gunnery, ship, DT)
+	_check(gunnery.lost == 1 and gunnery.hull == Enemy.HULL and gunnery.incoming.is_empty(),
+			"lost %d, %f J" % [gunnery.lost, gunnery.hull])
+	return true
+
+
+func _test_incoming_forgotten() -> bool:
+	var gunnery := Gunnery.new()
+	var ship := Ship.new()
+	var planets: Array[Planet] = [Planet.new("p", 0.0, -100100.0, 0.0, 100000.0, 9.8)]
+	var down := Shell.new()
+	down.y = -150.0
+	var far := Shell.new()
+	far.x = Gunnery.ENEMY_LOST + 10.0
+	gunnery.incoming.append_array([down, far])
+	gunnery.settle(ship, planets)
+	_check(gunnery.incoming.is_empty(), "in the ground or far off: %d kept" % gunnery.incoming.size())
+	for i in 30:
+		var shell := Shell.new()
+		shell.x = 1000.0 + i * 100.0
+		gunnery.incoming.append(shell)
+	var warp := TimeWarp.new()
+	warp.faster(ship, _none, _limits, 0.0, false, false, false)
+	warp.advance(ship, _limits, DT, _none, [], 0, 0, 0, 0, false, false, 0, false, gunnery)
+	_check(gunnery.incoming.size() == Gunnery.MOST_SHELLS_FAST, "few in fast time: %d" % gunnery.incoming.size())
+	return true
+

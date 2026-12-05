@@ -1,6 +1,6 @@
-# The ship's cannon: firing it, the shells in flight, and what they hit: the
-# practice target, enemy ships and the ship itself. It moves the target and the
-# enemies too. The cannon points along the nose.
+# The cannons: the ship's and the enemies', their shells in flight, and what they
+# hit: the practice target, enemy ships and the ship itself, whose hull it keeps.
+# It moves the target and the enemies too. A cannon points along its ship's nose.
 #
 # Each step of the simulation: begin() before the ship moves, step() after it has
 # and before the planets do, settle() after they have (see time_warp.gd).
@@ -32,7 +32,10 @@ const LONGEST := 7200.0        # s in flight before a shell is forgotten
 const FARTHEST := 2000000.0    # m from the ship
 
 var weapon: Weapon  # null if the data could not be read
-var shells: Array[Shell] = []  # oldest first
+var shells: Array[Shell] = []  # the ship's, oldest first
+var incoming: Array[Shell] = []  # the enemies', oldest first
+var hull := Enemy.HULL         # J the ship still takes
+var lost := 0                  # times the ship has been destroyed
 var target: Shell              # null if there is none
 var enemies: Array[Enemy] = []
 var wreck: Shell               # where a ship was just destroyed, or null
@@ -60,6 +63,15 @@ func fire(ship: Ship) -> bool:
 	if not can_fire(ship):
 		return false
 	_cooldown = weapon.interval
+	shells.append(_shot_from(ship))
+	if shells.size() > MOST_SHELLS:
+		shells.pop_front()
+	fired += 1
+	return true
+
+
+# A shell as it leaves the cannon of a ship, which feels the recoil.
+func _shot_from(ship: Ship) -> Shell:
 	var nose := (ship.orientation * Vector3.FORWARD).normalized()
 	# A turning ship also swings its muzzle.
 	var swing := (ship.orientation * Vector3(ship.turn_x, ship.turn_y, ship.turn_z)).cross(nose * MUZZLE_AHEAD)
@@ -72,18 +84,21 @@ func fire(ship: Ship) -> bool:
 	shell.vx = ship.vx + swing.x + nose.x * weapon.muzzle_speed
 	shell.vy = ship.vy + swing.y + nose.y * weapon.muzzle_speed
 	shell.vz = ship.vz + swing.z + nose.z * weapon.muzzle_speed
-	shells.append(shell)
-	if shells.size() > MOST_SHELLS:
-		shells.pop_front()
-	fired += 1
 	var recoil := weapon.recoil_speed(Ship.MASS)
 	ship.kick(-nose.x * recoil, -nose.y * recoil, -nose.z * recoil)
-	return true
+	return shell
 
 
-# Forgets the shells and the target, such as when the ship leaves them behind.
+# How much of the ship's hull is left, 0 to 1.
+func health() -> float:
+	return hull / Enemy.HULL
+
+
+# Forgets the shells, the target and the enemies, such as when the ship leaves
+# them behind. The hull stays as it is.
 func clear() -> void:
 	shells.clear()
+	incoming.clear()
 	target = null
 	enemies.clear()
 	wreck = null
@@ -104,9 +119,9 @@ func place_target(ship: Ship) -> void:
 	target.vz = ship.vz
 
 
-# Puts a new enemy ahead, in place of any other, moving and headed as the ship
-# is. Returns whether it did: not from a dock, in cruise (it could not keep up)
-# or into the ground.
+# Starts a fight: puts a new enemy ahead, in place of any other, moving and
+# headed as the ship is, and makes the ship's hull whole. Returns whether it
+# did: not from a dock, in cruise (it could not keep up) or into the ground.
 func place_enemy(ship: Ship, limits: ShipLimits, planets: Array[Planet]) -> bool:
 	if ship.docked_at != null:
 		return false
@@ -127,15 +142,26 @@ func place_enemy(ship: Ship, limits: ShipLimits, planets: Array[Planet]) -> bool
 	enemy.ship.vz = ship.vz
 	enemy.ship.orientation = ship.orientation
 	enemies = [enemy]
+	incoming.clear()
+	hull = Enemy.HULL
 	wreck = null
 	report = ""
 	return true
 
 
-func begin(ship: Ship) -> void:
+# The enemies decide here what to do, and fire, while all are at the same time.
+func begin(ship: Ship, planets: Array[Planet], dt: float) -> void:
 	_enemy_from.clear()
 	for enemy in enemies:
 		_enemy_from[enemy] = _place_of(enemy.ship)
+		# A docked ship is left alone.
+		var aim := {} if ship.docked_at != null else aim_at(enemy.ship, ship, planets)
+		enemy.decide(dt, planets, aim)
+		if enemy.shooting and enemy.cooldown <= 1e-9 and weapon != null:
+			enemy.cooldown = weapon.interval
+			incoming.append(_shot_from(enemy.ship))
+			if incoming.size() > MOST_SHELLS:
+				incoming.pop_front()
 	_ship_from[0] = ship.x
 	_ship_from[1] = ship.y
 	_ship_from[2] = ship.z
@@ -164,7 +190,14 @@ func step(dt: float, ship: Ship, planets: Array[Planet]) -> void:
 			_hit_target(shell, ship)
 		elif shell.age > SAFE_SECONDS and _passes_within(from, shell, _ship_from,
 				PackedFloat64Array([ship.x, ship.y, ship.z]), SHIP_RADIUS):
-			_hit_ship(shell, ship)
+			_hit_ship(shell, ship, true)
+	for shell: Shell in incoming.duplicate():
+		if not incoming.has(shell):
+			continue  # gone with the fight, as the ship was destroyed
+		var from := PackedFloat64Array([shell.x, shell.y, shell.z])
+		shell.step(dt, planets)
+		if ship.docked_at == null and _passes_within(from, shell, _ship_from, _place_of(ship), SHIP_RADIUS):
+			_hit_ship(shell, ship, false)
 
 
 # Ends what has reached a surface or gone too long or far. The shells and the
@@ -177,6 +210,10 @@ func settle(ship: Ship, planets: Array[Planet]) -> void:
 			shells.erase(shell)
 		elif shell.age > LONGEST or _distance(shell, ship) > FARTHEST:
 			shells.erase(shell)
+	for shell: Shell in incoming.duplicate():
+		# Missed, theirs are soon of no interest.
+		if shell.below_ground(planets) != null or _distance(shell, ship) > ENEMY_LOST:
+			incoming.erase(shell)
 	for enemy: Enemy in enemies.duplicate():
 		var away := Vector3(enemy.ship.x - ship.x, enemy.ship.y - ship.y, enemy.ship.z - ship.z)
 		if away.length() > ENEMY_LOST:
@@ -352,8 +389,19 @@ func _hit_target(shell: Shell, ship: Ship) -> void:
 	shells.erase(shell)
 
 
-func _hit_ship(shell: Shell, ship: Ship) -> void:
-	var share := shell.mass / (shell.mass + Ship.MASS)
-	ship.kick((shell.vx - ship.vx) * share, (shell.vy - ship.vy) * share, (shell.vz - ship.vz) * share)
-	report = "Your own shell came back and hit the ship after %s" % time_text(shell.age)
+# Destroyed, the ship is made whole again where it is, and the fight is over.
+func _hit_ship(shell: Shell, ship: Ship, own: bool) -> void:
+	var energy := Enemy.impact(shell, ship)
+	hull = maxf(hull - energy, 0.0)
+	var what := "Your own shell came back and hit the ship after %s" % time_text(shell.age) if own \
+			else "You are hit: %d kJ" % roundi(energy / 1000.0)
 	shells.erase(shell)
+	incoming.erase(shell)
+	if hull > 0.0:
+		report = "%s, hull %d%% left" % [what, ceili(health() * 100.0)]
+		return
+	report = "Your ship is destroyed"
+	lost += 1
+	hull = Enemy.HULL
+	enemies.clear()
+	incoming.clear()

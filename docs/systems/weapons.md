@@ -91,7 +91,7 @@ backwards.
 ### In the game
 
 - From the seat, hold the left mouse button to fire; B puts out a new target and
-  K an enemy ship.
+  K a fight with an enemy ship.
 - The open ring marks where the nose points.
 - The screen shows the recoil so far, the target, the last shell and its path:
   the orbit with its lowest and highest points, or when it will come down. The

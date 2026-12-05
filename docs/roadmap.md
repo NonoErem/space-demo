@@ -24,7 +24,7 @@
     conversations that remember facts
 21. [x] Space combat, step 1: an enemy ship to shoot down
 22. [x] Aiming help
-23. [ ] An enemy that fights
+23. [x] An enemy that fights
 24. [ ] Damage to engines, thrusters and cannon
 
 Later, not in scope yet: organisation management, politics, planet exploration
