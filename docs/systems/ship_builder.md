@@ -114,7 +114,14 @@ scene to build:
   cell's whole height.
 - One starts on the cockpit's floor: midway to the door if it is on the same
   deck, else just behind the seat.
-- Walls stand the cell's whole height, past a shared slab.
+- Walls stand the cell's whole height, past a shared slab, but stop under the
+  floor of a walkable cell above them; so do the corner pieces that close
+  outside corners, each by what is above it. Nothing drawn overlaps, where it
+  would flicker. The walls one collides with still stand the whole cell, so
+  that those in a line merge into one box with no seam to catch on.
+- A cell with any walkable cell of the deck above it, straight up, beside or
+  diagonal, has its ceiling in its top too (2.4 m of headroom): the walls up
+  there stand on it.
 - `cell_at()` counts a point up to 5 cm under a floor as above it, where feet
   may be. `keep_inside()` keeps something within its own deck's walls, and
   between the floor at the bottom of the shaft it is in and the ceiling at its

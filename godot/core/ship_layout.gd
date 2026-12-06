@@ -5,7 +5,10 @@
 #
 # Decks: a walkable cell above another shares one slab with it, in the top of the
 # lower one, which has that much less headroom. Ladders one above the other are
-# open between them: a shaft.
+# open between them: a shaft. A floor of the deck above also reaches into the
+# top of the cells below it, so walls there stop under it, and a ceiling below
+# any walkable cell of the deck above, even beside or diagonal, is in the top of
+# its cell too: the walls up there stand on it.
 #
 # Ship axes (+X right, +Y up, -Z forward), with the centre of mass at the origin:
 # the ship turns about it.
@@ -16,7 +19,7 @@ const ShipDesign := preload("res://core/ship_design.gd")
 const SLAB := 0.2          # m: floors, ceilings and walls, outside the walkable space
 const WINDOW_SIDE := 0.2   # m of wall each side of a window
 const WINDOW_LOW := -0.5   # m from the cell's middle height: the bottom of a window
-const WINDOW_HIGH := 1.0
+const WINDOW_HIGH := 1.0  # under the top of a wall that stops under a floor above (1.1)
 const DOOR_WIDTH := 1.2
 const DOOR_HIGH := 0.9     # m from the cell's middle height: the top of the door
 const SEAT_BACK := 1.4     # m behind the cockpit's front wall
@@ -53,6 +56,7 @@ var _walkable: Dictionary[Vector3i, bool] = {}
 var _open_up: Dictionary[Vector3i, bool] = {}   # ladders with a ladder above
 var _ladder: Dictionary[Vector3i, bool] = {}
 var _shared_up: Dictionary[Vector3i, bool] = {}  # walkable cells with one slab shared with the cell above
+var _low_ceiling: Dictionary[Vector3i, bool] = {}  # walkable cells with their ceiling in their top
 
 
 # Null, with an error, for a design that cannot be built.
@@ -100,10 +104,10 @@ func floor_at(cell: Vector3i) -> float:
 	return middle(cell).y - ShipDesign.CELL.y / 2.0
 
 
-# Where the walkable space of a cell stops: lower under a shared slab, and at the
-# top of the cell in a shaft that goes on.
+# Where the walkable space of a cell stops: lower under a ceiling in its top, and
+# at the top of the cell in a shaft that goes on.
 func ceiling_at(cell: Vector3i) -> float:
-	return middle(cell).y + ShipDesign.CELL.y / 2.0 - (SLAB if _shared_up.has(cell) else 0.0)
+	return middle(cell).y + ShipDesign.CELL.y / 2.0 - (SLAB if _low_ceiling.has(cell) else 0.0)
 
 
 # The nearest place to a point where something can be: radius off every wall,
@@ -219,6 +223,13 @@ func _build(design: ShipDesign) -> void:
 			_open_up[at] = true
 		elif _walkable.has(at + Vector3i.UP):
 			_shared_up[at] = true
+	for at: Vector3i in _walkable:
+		if _open_up.has(at):
+			continue
+		for dx: int in [-1, 0, 1]:
+			for dz: int in [-1, 0, 1]:
+				if _walkable.has(at + Vector3i(dx, 1, dz)):
+					_low_ceiling[at] = true
 	var cockpit := Vector3i.ZERO
 	for at: Vector3i in design.cells:
 		if design.cells[at].job == "cockpit":
@@ -231,10 +242,13 @@ func _build(design: ShipDesign) -> void:
 		# is listed with the floors, which one walks on.
 		if not _walkable.has(at + Vector3i.DOWN):
 			floors.append(_box(mid + Vector3(-half.x, -half.y - SLAB, -half.z), mid + Vector3(half.x, -half.y, half.z)))
+		var under := half.y - (SLAB if _low_ceiling.has(at) else 0.0)  # its underside
+		var low := mid + Vector3(-half.x, under, -half.z)
+		var high := mid + Vector3(half.x, under + SLAB, half.z)
 		if _shared_up.has(at):
-			floors.append(_box(mid + Vector3(-half.x, half.y - SLAB, -half.z), mid + Vector3(half.x, half.y, half.z)))
+			floors.append(_box(low, high))
 		elif not _open_up.has(at):
-			ceilings.append(_box(mid + Vector3(-half.x, half.y, -half.z), mid + Vector3(half.x, half.y + SLAB, half.z)))
+			ceilings.append(_box(low, high))
 		if not _open_up.has(at) and (at.x + at.y + at.z - cockpit.x - cockpit.y - cockpit.z) % 2 == 0:
 			lamps.append(Vector3(mid.x, ceiling_at(at) - LAMP_BELOW, mid.z))
 		for side: Vector3i in ShipDesign.FLAT:
@@ -321,17 +335,24 @@ func _add_wall(design: ShipDesign, at: Vector3i, side: Vector3i) -> void:
 	var out := Vector3(side)
 	var across := Vector3(absf(out.z), 0.0, absf(out.x))  # along the wall
 	var plane := mid + out * half.x  # cells are as wide as they are long
-	# A slab longer at an end where nothing walkable is beside the cell, to close
-	# the outside corner there; flush with the cell where something is, so as not
-	# to stand in it.
+	# To collide with: the cell's whole height, past a shared slab too, and longer
+	# at an end where nothing walkable is beside the cell, to close the outside
+	# corner there. All alike, so that walls in a line merge into one box.
 	var ends: Array[Vector3] = []
 	for way: float in [-1.0, 1.0]:
 		var beside := Vector3i(across * way)
 		ends.append(across * way * (half.x + (0.0 if _walkable.has(at + beside) else SLAB)))
-	# The cell's whole height: past a shared slab too.
-	var wall := _box(plane + ends[0] + Vector3(0.0, -half.y, 0.0),
-			plane + out * SLAB + ends[1] + Vector3(0.0, half.y, 0.0))
-	walls.append(wall)
+	walls.append(_box(plane + ends[0] + Vector3(0.0, -half.y, 0.0),
+			plane + out * SLAB + ends[1] + Vector3(0.0, half.y, 0.0)))
+	# To draw: under the floor of a walkable cell above, which would flicker with
+	# it, and so the corner pieces apart, each by what is above it.
+	var wall := _box(plane - across * half.x + Vector3(0.0, -half.y, 0.0),
+			plane + out * SLAB + across * half.x + Vector3(0.0, _wall_top(at + side), 0.0))
+	for way: float in [-1.0, 1.0]:
+		var beside := Vector3i(across * way)
+		if not _walkable.has(at + beside):
+			wall_pieces.append(_box(plane + across * way * half.x + Vector3(0.0, -half.y, 0.0),
+					plane + out * SLAB + across * way * (half.x + SLAB) + Vector3(0.0, _wall_top(at + side + beside), 0.0)))
 	var face := ShipDesign.face(at, side)
 	var hole := AABB()
 	if design.windows.has(face):
@@ -347,6 +368,12 @@ func _add_wall(design: ShipDesign, at: Vector3i, side: Vector3i) -> void:
 		door_centre = Vector3(plane.x, floor_at(at), plane.z)
 		door_out = out
 	wall_pieces.append_array(_cut(wall, hole))
+
+
+# How high above the middle of a cell, not walkable, a wall in it goes: to its
+# top, or to the floor of a walkable cell above.
+func _wall_top(column: Vector3i) -> float:
+	return ShipDesign.CELL.y / 2.0 - (SLAB if _walkable.has(column + Vector3i.UP) else 0.0)
 
 
 # A box less a hole that goes right through it: up to four pieces round it.

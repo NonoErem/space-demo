@@ -20,7 +20,7 @@ func _initialize() -> void:
 	_kinds = CellKindList.load_file("res://data/ship_cells.json")
 	for test: Callable in [_test_starter, _test_walls, _test_openings, _test_places, _test_keep_inside,
 			_test_l_shape, _test_merged, _test_furniture, _test_unbuildable, _test_decks, _test_shaft,
-			_test_cockpit_above, _test_rungs_straight]:
+			_test_cockpit_above, _test_rungs_straight, _test_no_overlap]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -365,3 +365,77 @@ func _test_rungs_straight() -> bool:
 			and is_equal_approx(layout.ladders[0].position.z, layout.ladders[1].position.z),
 			"one above the other: %s" % [layout.ladders])
 	return true
+
+
+# Nothing drawn overlaps anything else drawn, where it would flicker: floors,
+# ceilings and wall pieces. Walls meet at outside corners, out of sight, so two
+# walls may share a corner.
+func _test_no_overlap() -> bool:
+	var two: ShipDesign = ShipDesign.load_file("res://data/ships/two_decks.json", _kinds)
+	var narrow := _decks()
+	narrow.name = "Decks"
+	var wide := _decks()
+	wide.name = "Wide upper deck"
+	# Upper rooms only diagonal from a lower one, or above only the corner of a
+	# lower wall: beside the ladders.
+	var offset := _decks()
+	offset.name = "Offset decks"
+	for at: Vector3i in [Vector3i(-1, 0, 2), Vector3i(-1, 0, 3), Vector3i(1, 1, 2), Vector3i(1, 1, 3)]:
+		offset.cells[at] = _kinds["room"]
+	# A wider upper deck: over the thruster and engine, out past the bottom deck.
+	for at: Vector3i in [Vector3i(1, 1, 0), Vector3i(1, 1, 1), Vector3i(-1, 1, 1), Vector3i(1, 1, 2)]:
+		wide.cells[at] = _kinds["room"]
+	for design: ShipDesign in [_starter(), two, narrow, wide, offset]:
+		_check(design.problems().is_empty(), "%s buildable: %s" % [design.name, design.problems()])
+		var layout: ShipLayout = ShipLayout.of(design)
+		var flat: Array[AABB] = layout.floors + layout.ceilings
+		var found := 0
+		for i: int in flat.size():
+			for j: int in range(i + 1, flat.size()):
+				found += _overlap(design.name, flat[i], flat[j], found)
+			for piece: AABB in layout.wall_pieces:
+				found += _overlap(design.name, flat[i], piece, found)
+		_check(found == 0, "%s: %d overlap(s)" % [design.name, found])
+		_check(_closed(design, layout), "%s: closed at the top of every wall" % design.name)
+		# To collide with, walls stand whole cells, so that those in a line merge.
+		_check(layout.walls.all(func(box: AABB) -> bool:
+				return absf(box.size.y / ShipDesign.CELL.y - roundf(box.size.y / ShipDesign.CELL.y)) < 1e-3),
+				"%s: walls to collide with, the whole height" % design.name)
+	return true
+
+
+# Whether something drawn fills the top of every wall's slab and of its corner
+# pieces, just under the top of its cell: nothing stops too low.
+func _closed(design: ShipDesign, layout: ShipLayout) -> bool:
+	var shell: Array[AABB] = layout.floors + layout.ceilings + layout.wall_pieces
+	shell.append(layout.door)
+	for at: Vector3i in design.cells:
+		if not design.cells[at].walkable:
+			continue
+		var mid := layout.middle(at)
+		for side: Vector3i in ShipDesign.FLAT:
+			if layout.is_walkable(at + side):
+				continue
+			var out := Vector3(side)
+			var across := Vector3(absf(out.z), 0.0, absf(out.x))
+			var alongs: Array[float] = [-0.9, 0.0, 0.9]
+			for way: int in [-1, 1]:
+				if not layout.is_walkable(at + Vector3i(across * way)):
+					alongs.append(way * (1.0 + ShipLayout.SLAB / 2.0))
+			for along: float in alongs:
+				var point := mid + out * (1.0 + ShipLayout.SLAB / 2.0) + across * along \
+						+ Vector3(0.0, 1.3 - ShipLayout.SLAB / 2.0, 0.0)
+				if not shell.any(func(box: AABB) -> bool: return box.has_point(point)):
+					print("  open at %s, by %s side %s" % [point, at, side])
+					return false
+	return true
+
+
+# 1 if two boxes share more than rounding (printing the first few), else 0.
+func _overlap(design: String, a: AABB, b: AABB, found: int) -> int:
+	var shared := a.intersection(b).size
+	if shared.x < 1e-4 or shared.y < 1e-4 or shared.z < 1e-4:
+		return 0
+	if found < 3:
+		print("  %s: %s overlaps %s" % [design, a, b])
+	return 1
