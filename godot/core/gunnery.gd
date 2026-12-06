@@ -3,6 +3,10 @@
 # It moves the target and the enemies too. The ship's cannon can swivel a little
 # from the nose; the enemies' point along theirs.
 #
+# Shells hit enemies within SHIP_RADIUS of their centre. Once fitted to a hull
+# (fit()), they hit the ship only where its path crosses one of the hull's boxes,
+# and leave from its cannon; until then the ship is a sphere too.
+#
 # Each step of the simulation: begin() before the ship moves, step() after it has
 # and before the planets do, settle() after they have (see time_warp.gd).
 extends RefCounted
@@ -15,8 +19,10 @@ const WeaponList := preload("res://core/weapon_list.gd")
 const OrbitPath := preload("res://core/orbit_path.gd")
 const Enemy := preload("res://core/enemy.gd")
 const ShipLimits := preload("res://core/ship_limits.gd")
+const ShipHull := preload("res://core/ship_hull.gd")
 
-const MUZZLE_AHEAD := 10.0  # m ahead of the ship's centre
+const MUZZLE_AHEAD := 10.0  # m ahead of the ship's centre, for a ship with no hull
+const ENEMY_MUZZLE := Vector3(0.0, 0.0, -MUZZLE_AHEAD)  # ship axes
 const SWIVEL := deg_to_rad(10.0)  # how far from the nose the ship's cannon turns
 const SHIP_RADIUS := 8.0    # m, what a shell must pass within to hit a ship
 const SAFE_SECONDS := 1.0   # a new shell cannot hit the ship
@@ -43,6 +49,10 @@ var enemies: Array[Enemy] = []
 var wreck: Shell               # where a ship was just destroyed, or null
 var report := ""               # the last thing a shell or the target did
 var fired := 0
+var shape: Array[AABB] = []  # the ship's solid boxes in its axes; empty, a sphere
+var muzzle := ENEMY_MUZZLE  # where the ship's shells leave, in its axes
+var armed := true  # whether the ship has a cannon that fires
+var _shape_reach := SHIP_RADIUS  # nothing of the shape is farther from the centre
 var _cooldown := 0.0
 var _ship_from := PackedFloat64Array([0.0, 0.0, 0.0])
 var _enemy_from: Dictionary[Enemy, PackedFloat64Array] = {}
@@ -54,9 +64,17 @@ func _init() -> void:
 		weapon = weapons[0]
 
 
+# The ship's real shape and cannon (see ShipHull), in place of a sphere.
+func fit(hull: ShipHull) -> void:
+	shape = hull.solid.duplicate()
+	_shape_reach = hull.reach
+	muzzle = hull.muzzle
+	armed = hull.has_cannon
+
+
 # Not from a dock, nor while the cruise drive moves space round the ship.
 func can_fire(ship: Ship) -> bool:
-	return weapon != null and _cooldown <= 1e-9 and ship.docked_at == null and not ship.drive_active
+	return weapon != null and armed and _cooldown <= 1e-9 and ship.docked_at == null and not ship.drive_active
 
 
 # Where the cannon points when asked to point some way (world axes): that way,
@@ -79,24 +97,25 @@ func fire(ship: Ship, way := Vector3.ZERO) -> bool:
 	if not can_fire(ship):
 		return false
 	_cooldown = weapon.interval
-	shells.append(_shot_from(ship, swivelled(ship, way)))
+	shells.append(_shot_from(ship, swivelled(ship, way), muzzle))
 	if shells.size() > MOST_SHELLS:
 		shells.pop_front()
 	fired += 1
 	return true
 
 
-# A shell as it leaves the cannon of a ship, pointing along barrel (unit length).
-# The ship feels the recoil.
-func _shot_from(ship: Ship, barrel: Vector3) -> Shell:
+# A shell as it leaves the cannon of a ship, from mouth (ship axes) along barrel
+# (world axes, unit length). The ship feels the recoil.
+func _shot_from(ship: Ship, barrel: Vector3, mouth: Vector3) -> Shell:
+	var at := ship.orientation * mouth
 	# A turning ship also swings its muzzle.
-	var swing := (ship.orientation * Vector3(ship.turn_x, ship.turn_y, ship.turn_z)).cross(barrel * MUZZLE_AHEAD)
+	var swing := (ship.orientation * Vector3(ship.turn_x, ship.turn_y, ship.turn_z)).cross(at)
 	var shell := Shell.new()
 	shell.mass = weapon.projectile_mass
 	shell.drag_area = weapon.drag_area
-	shell.x = ship.x + barrel.x * MUZZLE_AHEAD
-	shell.y = ship.y + barrel.y * MUZZLE_AHEAD
-	shell.z = ship.z + barrel.z * MUZZLE_AHEAD
+	shell.x = ship.x + at.x
+	shell.y = ship.y + at.y
+	shell.z = ship.z + at.z
 	shell.vx = ship.vx + swing.x + barrel.x * weapon.muzzle_speed
 	shell.vy = ship.vy + swing.y + barrel.y * weapon.muzzle_speed
 	shell.vz = ship.vz + swing.z + barrel.z * weapon.muzzle_speed
@@ -175,7 +194,8 @@ func begin(ship: Ship, planets: Array[Planet], dt: float) -> void:
 		enemy.decide(dt, planets, aim)
 		if enemy.shooting and enemy.cooldown <= 1e-9 and weapon != null:
 			enemy.cooldown = weapon.interval
-			incoming.append(_shot_from(enemy.ship, (enemy.ship.orientation * Vector3.FORWARD).normalized()))
+			incoming.append(_shot_from(enemy.ship, (enemy.ship.orientation * Vector3.FORWARD).normalized(),
+					ENEMY_MUZZLE))
 			if incoming.size() > MOST_SHELLS:
 				incoming.pop_front()
 	_ship_from[0] = ship.x
@@ -204,15 +224,14 @@ func step(dt: float, ship: Ship, planets: Array[Planet]) -> void:
 		elif target != null and _passes_within(from, shell, target_from,
 				PackedFloat64Array([target.x, target.y, target.z]), TARGET_RADIUS):
 			_hit_target(shell, ship)
-		elif shell.age > SAFE_SECONDS and _passes_within(from, shell, _ship_from,
-				PackedFloat64Array([ship.x, ship.y, ship.z]), SHIP_RADIUS):
+		elif shell.age > SAFE_SECONDS and _strikes_ship(from, shell, ship):
 			_hit_ship(shell, ship, true)
 	for shell: Shell in incoming.duplicate():
 		if not incoming.has(shell):
 			continue  # gone with the fight, as the ship was destroyed
 		var from := PackedFloat64Array([shell.x, shell.y, shell.z])
 		shell.step(dt, planets)
-		if ship.docked_at == null and _passes_within(from, shell, _ship_from, _place_of(ship), SHIP_RADIUS):
+		if ship.docked_at == null and _strikes_ship(from, shell, ship):
 			_hit_ship(shell, ship, false)
 
 
@@ -248,9 +267,10 @@ func settle(ship: Ship, planets: Array[Planet]) -> void:
 # axes: "offset" (to it, m), "distance" (m) and "closing" (m/s, negative when it
 # is drawing away). Where there is a shot, also "lead" (the way to point the cannon,
 # as long as the range at which shell and ship meet, m) and "seconds" (the shell's
-# flight). It takes the other ship to keep its velocity, and leaves the shell's
-# air drag aside.
-func aim_at(ship: Ship, other: Ship, planets: Array[Planet], swivels := false) -> Dictionary:
+# flight), from the muzzle at mouth (ship axes; the ship's own is muzzle). It
+# takes the other ship to keep its velocity, and leaves the shell's air drag aside.
+func aim_at(ship: Ship, other: Ship, planets: Array[Planet], swivels := false,
+		mouth := ENEMY_MUZZLE) -> Dictionary:
 	var px := other.x - ship.x
 	var py := other.y - ship.y
 	var pz := other.z - ship.z
@@ -265,9 +285,11 @@ func aim_at(ship: Ship, other: Ship, planets: Array[Planet], swivels := false) -
 	}
 	if weapon == null or weapon.muzzle_speed <= 0.0:
 		return aim
-	# A turning ship swings its muzzle, which is along the nose or, if the cannon
+	# A turning ship swings its muzzle. The cannon points along the nose or, if it
 	# swivels, towards the lead.
 	var turning := ship.orientation * Vector3(ship.turn_x, ship.turn_y, ship.turn_z)
+	var at := ship.orientation * mouth
+	var swing := turning.cross(at)
 	var barrel := (ship.orientation * Vector3.FORWARD).normalized()
 	# The shell falls as in Shell.step(); a ship under assist does not.
 	var fall := Ship.gravity_at(ship.x, ship.y, ship.z, planets)
@@ -276,21 +298,22 @@ func aim_at(ship: Ship, other: Ship, planets: Array[Planet], swivels := false) -
 		var frame := Ship.gravity_at(body.x, body.y, body.z, planets)
 		for i in 3:
 			fall[i] -= frame[i]
-	# After t seconds the cannon must point at p + u t - fall t^2 / 2, and the shell
-	# is then MUZZLE_AHEAD + muzzle_speed t along it. Newton's method finds the
-	# first t where the two lengths agree: from t = 0, it follows the slope of the
-	# gap between them to where that would close.
+	if distance <= at.length():
+		return aim  # nearer than the muzzle
+	# After t seconds the cannon must point from the muzzle at p + u t - fall t^2 / 2,
+	# and the shell is then muzzle_speed t along it. Newton's method finds the first
+	# t where the two lengths agree: from t = 0, it follows the slope of the gap
+	# between them to where that would close.
 	var t := 0.0
 	for i in 30:
 		var half := 0.5 * t * t
-		var swing := turning.cross(barrel * MUZZLE_AHEAD)
-		var x := px + (ux - swing.x) * t - fall[0] * half
-		var y := py + (uy - swing.y) * t - fall[1] * half
-		var z := pz + (uz - swing.z) * t - fall[2] * half
+		var x := px - at.x + (ux - swing.x) * t - fall[0] * half
+		var y := py - at.y + (uy - swing.y) * t - fall[1] * half
+		var z := pz - at.z + (uz - swing.z) * t - fall[2] * half
 		var reach := sqrt(x * x + y * y + z * z)
-		var gap := reach - MUZZLE_AHEAD - weapon.muzzle_speed * t
-		if t == 0.0 and gap <= 0.0:
-			break  # nearer than the muzzle
+		var gap := reach - weapon.muzzle_speed * t
+		if reach == 0.0:
+			break
 		var next_barrel := swivelled(ship, Vector3(x, y, z)) if swivels else barrel
 		var settled := next_barrel.distance_to(barrel) < 1e-5
 		barrel = next_barrel
@@ -355,6 +378,24 @@ func _passes_within(from: PackedFloat64Array, shell: Shell, other_from: PackedFl
 	var ny := py + dy * along
 	var nz := pz + dz * along
 	return nx * nx + ny * ny + nz * nz <= radius * radius
+
+
+# Whether the shell hit the ship during the step: its path, seen from the ship and
+# in the ship's axes, crosses one of its boxes. The ship's turn during one step is
+# left aside.
+func _strikes_ship(from: PackedFloat64Array, shell: Shell, ship: Ship) -> bool:
+	var to := _place_of(ship)
+	if shape.is_empty():
+		return _passes_within(from, shell, _ship_from, to, SHIP_RADIUS)
+	if not _passes_within(from, shell, _ship_from, to, _shape_reach):
+		return false
+	var back := ship.orientation.inverse()
+	var a := back * Vector3(from[0] - _ship_from[0], from[1] - _ship_from[1], from[2] - _ship_from[2])
+	var b := back * Vector3(shell.x - to[0], shell.y - to[1], shell.z - to[2])
+	for box: AABB in shape:
+		if box.intersects_segment(a, b) != null:  # also when inside, even standing still
+			return true
+	return false
 
 
 func _place_of(ship: Ship) -> PackedFloat64Array:

@@ -201,6 +201,14 @@ func problems() -> Array[String]:
 			if along > 0.0 and off.is_equal_approx(blows * along):
 				found.append("The engine at %s blows into %s" % [engine, at])
 				break
+	for cannon: Vector3i in _with_job("cannon"):
+		var fires := Vector3(facing_of(cannon))
+		for at: Vector3i in cells:
+			var off := Vector3(at - cannon)
+			var along := off.dot(fires)
+			if along > 0.0 and off.is_equal_approx(fires * along):
+				found.append("The cannon at %s fires into %s" % [cannon, at])
+				break
 	if not _with_job("thruster").is_empty():
 		var turning := turn_acceleration()
 		for axis: int in 3:

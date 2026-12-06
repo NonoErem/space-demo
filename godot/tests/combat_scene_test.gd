@@ -45,13 +45,13 @@ func _sight_middle() -> Vector2:
 	return sight.position + sight.size / 2.0
 
 
-# From outside, the cannon tilts as the mouse lies from the ship on screen.
+# From outside, the cannon tilts as the mouse lies from its muzzle on screen.
 func _check_mouse_outside(ship: Node3D) -> void:
 	_main.set("_outside", true)
 	_main.call("_set_seated", true)
 	var state: Variant = ship.get_state()
 	var camera: Camera3D = _main.get_node("Ship/Camera")
-	var on_ship := camera.unproject_position(Vector3.ZERO)
+	var on_ship := camera.unproject_position(ship.gunnery().muzzle)
 	var still := _sight_middle()
 	_move_mouse(on_ship)
 	var nose: Vector3 = state.orientation * Vector3.FORWARD
@@ -158,7 +158,8 @@ func _physics_process(_delta: float) -> bool:
 			ship.get_state().orientation = turned
 			# From outside too, the sight is on the circle when the nose is on the lead.
 			var enemy_ship: Variant = ship.gunnery().enemies[0].ship
-			var lead: Vector3 = ship.gunnery().aim_at(ship.get_state(), enemy_ship, _main.get("_planets"))["lead"]
+			var lead: Vector3 = ship.gunnery().aim_at(ship.get_state(), enemy_ship, _main.get("_planets"), false,
+					ship.gunnery().muzzle)["lead"]
 			ship.get_state().orientation = Quaternion(Vector3.FORWARD, lead.normalized())
 			_main.set("_outside", true)
 			_main.call("_set_seated", true)

@@ -120,6 +120,9 @@ func _test_panels() -> bool:
 	var engine := hull.blocks[Vector3i(0, 0, 5)]
 	_check(hull.exhausts.any(func(panel: AABB) -> bool: return is_equal_approx(panel.position.z, engine.end.z)),
 			"exhausts behind the engines")
+	var cannon := hull.blocks[Vector3i(1, 0, -1)]
+	_check(hull.has_cannon and hull.muzzle.is_equal_approx(Vector3(cannon.get_center().x, cannon.get_center().y,
+			cannon.position.z)), "the muzzle on the cannon's front face: %s" % hull.muzzle)
 	# Turned right, an engine blows to the left: the other one taken away.
 	design.remove(Vector3i(1, 0, 5))
 	design.facing[Vector3i(0, 0, 5)] = Vector3i.RIGHT

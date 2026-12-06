@@ -10,6 +10,9 @@ const ShipLimits := preload("res://core/ship_limits.gd")
 const Planet := preload("res://core/planet.gd")
 const Station := preload("res://core/station.gd")
 const TimeWarp := preload("res://core/time_warp.gd")
+const ShipDesign := preload("res://core/ship_design.gd")
+const ShipHull := preload("res://core/ship_hull.gd")
+const CellKindList := preload("res://core/cell_kind_list.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const DT := 1.0 / 60.0
@@ -30,7 +33,8 @@ func _initialize() -> void:
 			_test_fights_off_the_ground, _test_leaves_the_docked, _test_enemy_shot, _test_new_fight,
 			_test_keeps_up_with_none_to_fight, _test_rolls_upright, _test_follows_and_bursts,
 			_test_last_shot, _test_incoming_forgotten,
-			_test_swivel, _test_lead_rolling_swivelled]:
+			_test_swivel, _test_lead_rolling_swivelled, _test_hull_shape, _test_hull_muzzle,
+			_test_lead_from_the_cannon]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -630,7 +634,7 @@ func _test_swivel() -> bool:
 		if angle > 0.0:
 			_check(left.dot(right) > 0.0, "on the side asked")
 		var out := Vector3(shell.x, shell.y, shell.z)
-		_check(out.angle_to(left) < 1e-3 and absf(out.length() - Gunnery.MUZZLE_AHEAD) < 1e-3, "from the muzzle")
+		_check(out.is_equal_approx(nose * Gunnery.MUZZLE_AHEAD), "from the muzzle, wherever it points: %s" % out)
 		# The recoil is along the shot.
 		var planets: Array[Planet] = []
 		shooter.step(0.0, 0.0, 0.0, 0.0, _limits, DT, false, planets, [], false)
@@ -662,3 +666,111 @@ func _test_lead_rolling_swivelled() -> bool:
 	_check(nearest < 0.3, "through the middle: %f m off" % nearest)
 	return true
 
+
+# From the real cannon, beside the nose, turning swings the muzzle more: the lead
+# allows for that too.
+func _test_lead_from_the_cannon() -> bool:
+	var gunnery := Gunnery.new()
+	gunnery.fit(_starter_hull())
+	_check(absf(gunnery.muzzle.x) > 0.5, "the cannon is off the middle: %s" % gunnery.muzzle)
+	var ship := Ship.new()
+	ship.turn_z = 2.0
+	ship.turn_y = 0.8
+	var other := Ship.new()
+	var way := Vector3(sin(0.1), 0.05, -cos(0.1)) * 700.0
+	other.x = way.x
+	other.y = way.y
+	other.z = way.z
+	other.vx = 30.0
+	var aim := gunnery.aim_at(ship, other, _none, true, gunnery.muzzle)
+	_check(aim.has("lead"), "a lead")
+	gunnery.fire(ship, aim["lead"])
+	var shell := gunnery.shells[0]
+	var nearest := INF
+	for i in 90:
+		var from := Vector3(shell.x - other.x, shell.y - other.y, shell.z - other.z)
+		shell.step(DT, _none)
+		other.x += other.vx * DT
+		var to := Vector3(shell.x - other.x, shell.y - other.y, shell.z - other.z)
+		nearest = minf(nearest, Geometry3D.get_closest_point_to_segment(Vector3.ZERO, from, to).length())
+	_check(nearest < 0.3, "from the cannon, through the middle: %f m off" % nearest)
+	return true
+
+
+func _starter_hull() -> ShipHull:
+	var kinds := CellKindList.load_file("res://data/ship_cells.json")
+	return ShipHull.of(ShipDesign.load_file("res://data/ships/starter.json", kinds))
+
+
+# Whether an enemy shell going from one place to another (ship axes) in a step
+# hits the turned ship.
+func _shot_hits(gunnery: Gunnery, ship: Ship, from: Vector3, to: Vector3) -> bool:
+	gunnery.begin(ship, _none, DT)
+	var shell := Shell.new()
+	shell.mass = 1.0
+	var at := ship.orientation * from
+	var going := ship.orientation * (to - from) / DT
+	shell.x = ship.x + at.x
+	shell.y = ship.y + at.y
+	shell.z = ship.z + at.z
+	shell.vx = ship.vx + going.x
+	shell.vy = ship.vy + going.y
+	shell.vz = ship.vz + going.z
+	gunnery.incoming.append(shell)
+	# The ship moves straight on, as the shell does.
+	ship.x += ship.vx * DT
+	ship.y += ship.vy * DT
+	ship.z += ship.vz * DT
+	gunnery.step(DT, ship, _none)
+	var hit := not gunnery.incoming.has(shell)  # a hit takes it, even with no energy
+	gunnery.incoming.clear()
+	return hit
+
+
+# Fitted to its hull, the ship is hit only where it is solid, however it is turned.
+func _test_hull_shape() -> bool:
+	var hull := _starter_hull()
+	var gunnery := Gunnery.new()
+	var ship := Ship.new()
+	ship.x = 5000.0
+	ship.vz = -50.0
+	ship.orientation = Quaternion(Vector3.UP, 0.9) * Quaternion(Vector3.RIGHT, 0.3)
+	_check(_shot_hits(gunnery, ship, Vector3(0.0, 3.0, 20.0), Vector3(0.0, 3.0, -20.0)),
+			"a sphere before it is fitted")
+	gunnery.fit(hull)
+	var room := hull.blocks[Vector3i(0, 0, 2)].get_center()
+	_check(_shot_hits(gunnery, ship, room + Vector3(20.0, 0.0, 0.0), room - Vector3(20.0, 0.0, 0.0)),
+			"through a room")
+	var above := room + Vector3(0.0, 1.5, 0.0)  # just over the roof, 1.3 m above the middle
+	_check(not _shot_hits(gunnery, ship, above + Vector3(20.0, 0.0, 0.0), above - Vector3(20.0, 0.0, 0.0)),
+			"just over the roof")
+	var beside := hull.middle(Vector3i(-2, 0, 0))  # no cell there
+	_check(not _shot_hits(gunnery, ship, beside + Vector3(0.0, 20.0, 0.0), beside - Vector3(0.0, 20.0, 0.0)),
+			"beside the cockpit, where there is nothing")
+	var foot := hull.feet[0].get_center()
+	_check(_shot_hits(gunnery, ship, foot + Vector3(0.0, 0.0, 20.0), foot - Vector3(0.0, 0.0, 20.0)), "a foot")
+	# Ending inside, as a slow shell might.
+	_check(_shot_hits(gunnery, ship, room + Vector3(0.0, 0.0, 0.5), room), "ends inside")
+	_check(_shot_hits(gunnery, ship, room, room), "drifts inside, with the ship")
+	return true
+
+
+# Its shells leave from the cannon's front face; without a cannon facing forwards,
+# none do.
+func _test_hull_muzzle() -> bool:
+	var hull := _starter_hull()
+	var gunnery := Gunnery.new()
+	gunnery.fit(hull)
+	var ship := Ship.new()
+	ship.orientation = Quaternion(Vector3.UP, 0.5)
+	_check(gunnery.fire(ship), "fires")
+	var shell := gunnery.shells[0]
+	_check(Vector3(shell.x, shell.y, shell.z).is_equal_approx(ship.orientation * hull.muzzle),
+			"from the cannon: %s" % Vector3(shell.x, shell.y, shell.z))
+	var kinds := CellKindList.load_file("res://data/ship_cells.json")
+	var design := ShipDesign.load_file("res://data/ships/starter.json", kinds)
+	design.remove(Vector3i(1, 0, -1))
+	var unarmed := Gunnery.new()
+	unarmed.fit(ShipHull.of(design))
+	_check(not unarmed.armed and not unarmed.fire(Ship.new()), "no cannon, no shot")
+	return true

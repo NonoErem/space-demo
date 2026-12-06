@@ -182,6 +182,10 @@ func _test_rules() -> bool:
 			d.windows.erase(ShipDesign.face(Vector3i(0, 0, 0), Vector3i.LEFT))
 			d.door = ShipDesign.face(Vector3i(0, 0, 1), Vector3i.RIGHT)],
 		["blows into", func(d: ShipDesign) -> void: d.cells[Vector3i(1, 0, 4)] = _kinds["hull"]],
+		# Anything along the cannon's line, however far.
+		["cannon at (5, 0, 5) fires into (5, 0, 3)", func(d: ShipDesign) -> void:
+			d.cells[Vector3i(5, 0, 5)] = _kinds["cannon"]
+			d.cells[Vector3i(5, 0, 3)] = _kinds["hull"]],
 		["window", func(d: ShipDesign) -> void: d.add_window(Vector3i(1, 0, 1), Vector3i.RIGHT)],
 		["window", func(d: ShipDesign) -> void: d.add_window(Vector3i(0, 0, 0), Vector3i.RIGHT)],
 		["window", func(d: ShipDesign) -> void: d.add_window(Vector3i(1, 0, 0), Vector3i.UP)],

@@ -40,7 +40,13 @@ Its cannon, unlike yours, does not swivel: it points along its nose.
 
 ## Hits and damage
 
-- A cannon shell hits when it passes within 8 m of the ship's centre.
+- A cannon shell hits your ship where its path crosses the hull: during each
+  step, the path seen from the ship and turned into the ship's axes is tested
+  against the hull's boxes (`ShipHull.solid`: cells, legs and feet). Over the
+  roof or between the legs, it misses. The ship's turn during one step is left
+  aside.
+- It hits the enemy, which has no design yet, when it passes within 8 m of its
+  centre.
 - Damage is the energy of the meeting: half the shell's mass times the square of
   the speed at which shell and ship meet. At 1,000 m/s that is 500 kJ; chasing a
   ship that flees at 500 m/s, a quarter of it.
@@ -63,9 +69,10 @@ Seen from the seat, while there is an enemy and the map is closed.
   velocities, the shell's speed, its fall under gravity and the swing of a turning
   nose.
 - With a circle shown, the sight marks the cannon's line at that same range, so
-  the two also match in the outside view.
+  the two also match in the outside view. Both are drawn from the muzzle, where
+  the lead is measured from.
 - No circle if the shell cannot catch it, such as one leaving faster than a
-  shell, or if it is within 10 m, nearer than the muzzle.
+  shell, or if it is nearer than the muzzle.
 - It takes the enemy to keep its velocity, and the enemy to be held against
   gravity, as flight assist does. Against a turning ship it is slightly off, more
   so far away: at 700 m the circling enemy is still hit.

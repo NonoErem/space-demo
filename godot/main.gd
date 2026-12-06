@@ -983,7 +983,7 @@ func _enemy_aim() -> Dictionary:
 	var gunnery := _ship.gunnery()
 	if gunnery.enemies.is_empty():
 		return {}
-	return gunnery.aim_at(_ship.get_state(), gunnery.enemies[0].ship, _planets, true)
+	return gunnery.aim_at(_ship.get_state(), gunnery.enemies[0].ship, _planets, true, gunnery.muzzle)
 
 
 # How far along the cannon the sight is: far off, or at the range of the lead, so
@@ -1016,9 +1016,9 @@ func _cannon_way() -> Vector3:
 
 
 # World axes: towards where the ray from the camera through the mouse is as far
-# from the ship, at the scene's origin, as the sight.
+# from the cannon's muzzle as the sight. The scene is in ship axes.
 func _way_under_mouse(camera: Camera3D, state: Ship) -> Vector3:
-	var from := camera.project_ray_origin(_cursor)
+	var from := camera.project_ray_origin(_cursor) - _ship.gunnery().muzzle
 	var ray := camera.project_ray_normal(_cursor)
 	var along := -from.dot(ray)
 	var reach := _sight_reach(_enemy_aim())
@@ -1029,17 +1029,17 @@ func _way_under_mouse(camera: Camera3D, state: Ship) -> Vector3:
 # Ship axes: the nose, tilted as the mouse lies from the ship on screen. As many
 # pixels move the sight about as far.
 func _way_from_ship(camera: Camera3D) -> Vector3:
-	var offset: Vector2 = _cursor - camera.unproject_position(Vector3.ZERO)
+	var offset: Vector2 = _cursor - camera.unproject_position(_ship.gunnery().muzzle)
 	# Pixels to the screen at 1 m, the camera's view being measured top to bottom.
 	var focal := get_viewport().get_visible_rect().size.y / 2.0 / tan(deg_to_rad(camera.fov) / 2.0)
 	return Vector3(offset.x / focal, -offset.y / focal, -1.0).normalized()
 
 
-# Marks the way the cannon points, which is where shells leave, and how far it can
-# swivel, and helps to aim at the enemy.
+# Marks the way the cannon points from its muzzle, where shells leave, and how far
+# it can swivel, and helps to aim at the enemy.
 func _draw_sight() -> void:
 	var camera := get_viewport().get_camera_3d()
-	var shown := _seated and _ship.docked_at == null and not _map.visible and camera != null
+	var shown := _seated and _ship.docked_at == null and not _map.visible and camera != null 			and _ship.gunnery().armed
 	if not shown:
 		_sight.visible = false
 		_aim_view.clear()
@@ -1048,7 +1048,8 @@ func _draw_sight() -> void:
 	var aim := _enemy_aim()
 	var reach := _sight_reach(aim)
 	var turn := state.orientation.inverse()
-	var far := turn * _cannon_way() * reach  # the ship stands still in the scene
+	# The ship stands still in the scene, in its own axes.
+	var far := _ship.gunnery().muzzle + turn * _cannon_way() * reach
 	_sight.visible = not camera.is_position_behind(far)
 	if _sight.visible:
 		_sight.position = camera.unproject_position(far) - _sight.size / 2.0
@@ -1063,7 +1064,7 @@ func _show_enemy_aim(camera: Camera3D, aim: Dictionary) -> void:
 	var turn := _ship.get_state().orientation.inverse()
 	var lead_point: Variant = null
 	if aim.has("lead"):
-		lead_point = turn * (aim["lead"] as Vector3)
+		lead_point = _ship.gunnery().muzzle + turn * (aim["lead"] as Vector3)  # from the muzzle
 	var closing: float = aim["closing"]
 	_aim_view.show_aim(camera, turn * (aim["offset"] as Vector3), lead_point,
 			"%s  %s %d m/s" % [_distance_text(aim["distance"]),
@@ -1075,6 +1076,9 @@ func _cannon_text() -> String:
 	var gunnery := _ship.gunnery()
 	if gunnery.weapon == null:
 		return ""
+	if not gunnery.armed:
+		return "
+No cannon facing forwards. Your hull %d%%" % ceili(gunnery.health() * 100.0)
 	var state := _ship.get_state()
 	var recoil := gunnery.weapon.recoil_speed(Ship.MASS)
 	var text := "\nCannon: aim with the mouse, hold click to fire (%s kg at %d m/s, each shot pushes you back %.2f m/s), %s new target, %s new fight" % [

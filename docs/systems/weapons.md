@@ -68,6 +68,11 @@ backwards.
 
 ### Rules (`core/gunnery.gd`, `core/shell.gd`)
 
+- A shell leaves from the middle of the front face of the cannon cell (of the
+  forward-facing cannons, the one farthest front, then nearest the middle), and
+  from there whichever way the cannon swivels. A design with no cannon facing
+  forwards cannot fire, and shows no sight. The enemy's leave 10 m ahead of its
+  centre.
 - A shell keeps the ship's velocity, plus the swing of the muzzle if the ship is
   turning, plus the muzzle speed.
 - It coasts in the world, not in the ship's frame, under the same gravity as the
@@ -95,9 +100,9 @@ backwards.
 - The cannon swivels up to 10 degrees from the nose with the mouse
   (`Gunnery.swivelled`); further out, it stops at the edge.
 - In the cockpit it points under the cursor.
-- Outside, it tilts from the nose the way the cursor lies from the ship on screen:
-  above the ship tilts up, right of it turns right, further tilts more. With the
-  cursor on the ship, it points along the nose. The sight moves about as many
+- Outside, it tilts from the nose the way the cursor lies from the muzzle on
+  screen: above it tilts up, right of it turns right, further tilts more. With
+  the cursor on the muzzle, it points along the nose. The sight moves about as many
   pixels as the mouse, fewer with a near enemy (about three quarters at 100 m).
 - Sitting down or undocking forgets the mouse: the cannon points along the nose
   until a move is seen. Freeing a captured mouse, as sitting down does, counts as

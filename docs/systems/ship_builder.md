@@ -18,9 +18,9 @@ figures come from it.
   - Solid: engine (pushes forwards), thruster (turns the ship, and pushes up,
     down and sideways), cannon, tank, hull.
 - Each cell faces one of the four ways on the deck, forwards if not given. An
-  engine pushes the way it faces and blows the other; a cannon will fire the way
-  it faces. Only engines facing forwards count for now, and the cockpit must
-  face forwards.
+  engine pushes the way it faces and blows the other; a cannon fires the way it
+  faces. Only engines and cannons facing forwards count for now, and the cockpit
+  must face forwards.
 - Windows go in the outer walls of walkable cells, not yet in floors or ceilings.
 - The airlock has one door, in one of its walls on the deck.
 
@@ -36,7 +36,8 @@ A design can be built only if:
 - the airlock's door is in one of its walls on the deck, opens outside and is not
   a window too;
 - nothing is anywhere in an engine's exhaust, even one that does not face
-  forwards (it may still cross the place outside the door);
+  forwards (it may still cross the place outside the door), nor anywhere in
+  front of a cannon;
 - every window is between a walkable cell and outside;
 - its thrusters can pitch, yaw and roll it (not all in one line);
 - every cell is within 1,000 cells of the middle.
@@ -153,6 +154,8 @@ inside:
 - `reach`, how far the farthest corner of a block or foot is from the centre of
   mass, sets how far away the outside view is (4 times it, about 33 m for the
   starter).
+- `muzzle`, where the cannon's shells leave (`weapons.md`), and the solid boxes
+  are what shells hit (`combat.md`).
 
 ## In code
 
@@ -169,5 +172,5 @@ inside:
 
 ## Next
 
-4. Hits on the design's real shape, and flying a saved design. Its outside and
-   flight figures are done.
+4. Flying a saved design. Its outside, flight figures, hits on its real shape and
+   the cannon's muzzle are done (`combat.md`, `weapons.md`).
