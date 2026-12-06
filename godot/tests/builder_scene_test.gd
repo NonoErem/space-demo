@@ -1,0 +1,158 @@
+# The build screen with the mouse and keys: putting and removing cells, a window,
+# turning an engine, zooming, and saving and loading a design.
+# Run: godot --headless --fixed-fps 60 --path godot --script res://tests/builder_scene_test.gd
+extends SceneTree
+
+const ErrorCounter := preload("res://tests/error_counter.gd")
+const ShipDesign := preload("res://core/ship_design.gd")
+
+const SAVE_DIR := "user://test_ships"
+
+var _errors := ErrorCounter.new()
+var _builder: Control
+var _frames := 0
+var _failures := 0
+
+
+func _initialize() -> void:
+	OS.add_logger(_errors)
+	_clean()
+	_builder = load("res://builder.tscn").instantiate()
+	_builder.set("save_dir", SAVE_DIR)
+	root.add_child(_builder)
+	# Headless, the window is tiny: the screen gets a size of its own.
+	_builder.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_builder.size = Vector2(1152.0, 648.0)
+
+
+func _check(passed: bool, what: String) -> void:
+	print("%s: %s" % ["PASS" if passed else "FAIL", what])
+	if not passed:
+		_failures += 1
+
+
+func _clean() -> void:
+	if DirAccess.dir_exists_absolute(SAVE_DIR):
+		for file in DirAccess.get_files_at(SAVE_DIR):
+			DirAccess.remove_absolute(SAVE_DIR.path_join(file))
+		DirAccess.remove_absolute(SAVE_DIR)
+
+
+func _view() -> Control:
+	return _builder.get("view")
+
+
+func _design() -> ShipDesign:
+	return _builder.get("design")
+
+
+func _text(label: String) -> String:
+	return (_builder.get(label) as Label).text
+
+
+# A click in the view, at an offset from a cell's middle in cells. Events go
+# straight to the view, in its own coordinates, as the GUI would pass them.
+func _click(cell: Vector3i, button := MOUSE_BUTTON_LEFT, off := Vector2.ZERO) -> void:
+	var at: Vector2 = _view().call("screen_of", cell) + off * float(_view().get("cell_size"))
+	for pressed: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = button
+		event.pressed = pressed
+		event.position = at
+		_view().call("_gui_input", event)
+
+
+func _move_to(cell: Vector3i) -> void:
+	var event := InputEventMouseMotion.new()
+	event.position = _view().call("screen_of", cell)
+	_view().call("_gui_input", event)
+
+
+func _key(code: Key) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.physical_keycode = code
+		event.keycode = code
+		event.pressed = pressed
+		_builder.call("_unhandled_key_input", event)
+
+
+func _physics_process(_delta: float) -> bool:
+	_frames += 1
+	if _frames < 5:
+		return false
+	_check(_design().name == "Starter" and _text("_problems") == "Can be built", "opens on the starter")
+	_check("20.4 t" in _text("_figures") and "24.5 m/s2" in _text("_figures"), _text("_figures"))
+
+	_builder.call("choose_tool", "tank")
+	_click(Vector3i(5, 0, 2))
+	_check(_design().cells.has(Vector3i(5, 0, 2)) and _design().cells[Vector3i(5, 0, 2)].name == "tank",
+			"a click puts a tank")
+	_check("21.9 t" in _text("_figures"), "the figures follow: %s" % _text("_figures"))
+	_click(Vector3i(5, 0, 2), MOUSE_BUTTON_RIGHT)
+	_check(not _design().cells.has(Vector3i(5, 0, 2)), "a right click takes it away")
+
+	_click(Vector3i(0, 0, 0), MOUSE_BUTTON_RIGHT)
+	_check("It needs one cockpit, not 0" in _text("_problems"), "without the cockpit: " + _text("_problems"))
+	_builder.call("choose_tool", "cockpit")
+	_click(Vector3i(0, 0, 0))
+	_check("The cockpit needs its front window" in _text("_problems"), "its windows went with it")
+	_builder.call("choose_tool", "Window")
+	_check(_view().get("walls_mode"), "the window tool picks walls")
+	_click(Vector3i(0, 0, 0), MOUSE_BUTTON_LEFT, Vector2(0.05, -0.45))
+	_check(_design().windows.has(ShipDesign.face(Vector3i(0, 0, 0), Vector3i.FORWARD))
+			and _text("_problems") == "Can be built", "a click by the front edge puts the window back")
+	_click(Vector3i(0, 0, 0), MOUSE_BUTTON_LEFT, Vector2(-0.45, 0.1))
+	_check(_design().windows.has(ShipDesign.face(Vector3i(0, 0, 0), Vector3i.LEFT)), "and by the left edge, one there")
+
+	_move_to(Vector3i(0, 0, 5))
+	_key(KEY_R)
+	_check(_design().facing_of(Vector3i(0, 0, 5)) == Vector3i.RIGHT, "R turns the engine under the mouse")
+	_move_to(Vector3i(1, 0, 2))
+	_key(KEY_R)
+	_check(_design().facing_of(Vector3i(1, 0, 2)) == Vector3i.FORWARD, "but not a room")
+	_move_to(Vector3i(0, 0, 5))
+	_view().set("mouse_inside", false)  # gone over a panel
+	_key(KEY_R)
+	_check(_design().facing_of(Vector3i(0, 0, 5)) == Vector3i.RIGHT, "nor with the mouse out of the view")
+
+	var size: float = _view().get("cell_size")
+	var under := Vector3i(3, 0, -2)
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel.pressed = true
+	wheel.position = _view().call("screen_of", under) + Vector2(5.0, 5.0)
+	_view().call("_gui_input", wheel)
+	_check(float(_view().get("cell_size")) > size, "the wheel zooms in")
+	_check(_view().call("cell_at", wheel.position) == under, "about the mouse")
+	_check(_view().size.x > 400.0, "the view takes the middle: %s" % _view().size)
+
+	(_builder.get("_name") as LineEdit).text = "Test Ship"
+	_check(_builder.call("save") and FileAccess.file_exists(SAVE_DIR.path_join("test_ship.json")), "saved")
+	var saved := (_builder.get("_saved") as OptionButton)
+	_check(saved.item_count == 2 and saved.get_item_text(1) == "test_ship.json", "listed")
+	(_builder.get("_name") as LineEdit).text = "test ship"
+	_check(_builder.call("save") and _text("_status") == "Replaced test_ship.json", "saving again says so")
+	(_builder.get("_name") as LineEdit).text = "Test Ship"
+	_builder.call("save")
+	var cells := _design().cells.size()
+	_click(Vector3i(4, 0, 2), MOUSE_BUTTON_RIGHT)
+	_check(_design().cells.size() == cells, "with the window tool, a right click only takes windows away")
+	_builder.call("choose_tool", "room")
+	_click(Vector3i(4, 0, 2), MOUSE_BUTTON_RIGHT)
+	_check(_design().cells.size() == cells - 1, "changed after saving")
+	saved.select(1)
+	_check(_builder.call("load_chosen") and _design().cells.size() == cells and _design().name == "Test Ship"
+			and _design().facing_of(Vector3i(0, 0, 5)) == Vector3i.RIGHT, "loaded as saved")
+	saved.select(0)
+	_check(_builder.call("load_chosen") and _design().facing_of(Vector3i(0, 0, 5)) == Vector3i.FORWARD,
+			"and the starter again")
+	(_builder.get("_name") as LineEdit).text = "  "
+	_check(not _builder.call("save") and "name" in _text("_status"), "not without a name")
+
+	_clean()
+	_check(_errors.count == 0 and _errors.script_count == 0,
+			"%d engine error(s), %d script error(s)" % [_errors.count, _errors.script_count])
+	print("OK" if _failures == 0 else "FAIL: %d check(s)" % _failures)
+	quit(0 if _failures == 0 else 1)
+	return true

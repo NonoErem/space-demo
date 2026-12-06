@@ -28,7 +28,7 @@
 24. [ ] Damage to engines, thrusters and cannon (put off)
 25. [x] Ship builder, step 1: designs, their rules and figures
 26. [x] Walk inside a design
-27. [ ] A build screen
+27. [x] A build screen
 28. [ ] Fly a design: its outside, flight and hits
 
 Later, not in scope yet: organisation management, politics, planet exploration

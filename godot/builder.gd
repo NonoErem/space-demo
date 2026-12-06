@@ -1,0 +1,204 @@
+# The build screen: a ship design to change cell by cell, with what is wrong with
+# it and the figures it gives, and designs to save and load. It runs on its own
+# (builder.tscn); the game does not use what is built here yet.
+#
+# Left: what a click puts. Middle: the deck from above (design_view.gd). Right:
+# the design's problems and figures, saving and loading.
+extends Control
+
+const ShipDesign := preload("res://core/ship_design.gd")
+const ShipLimits := preload("res://core/ship_limits.gd")
+const CellKind := preload("res://core/cell_kind.gd")
+const CellKindList := preload("res://core/cell_kind_list.gd")
+const DesignView := preload("res://design_view.gd")
+
+const CELL_KINDS := "res://data/ship_cells.json"
+const STARTER := "res://data/ships/starter.json"
+const WINDOW := "Window"
+const DOOR := "Door"
+const PANEL_WIDTH := 300.0
+
+# Where designs are saved; tests use another folder.
+var save_dir := "user://ships"
+var design: ShipDesign
+var tool := ""  # a cell kind's name, WINDOW or DOOR
+var view := DesignView.new()
+var kinds: Dictionary[String, CellKind] = {}
+
+var _tools := ButtonGroup.new()
+var _name := LineEdit.new()
+var _problems := Label.new()
+var _figures := Label.new()
+var _saved := OptionButton.new()
+var _status := Label.new()
+
+
+func _ready() -> void:
+	kinds = CellKindList.load_file(CELL_KINDS)
+	var starter: ShipDesign = ShipDesign.load_file(STARTER, kinds)
+	if kinds.is_empty() or starter == null:
+		push_error("Builder: cannot read %s or %s" % [CELL_KINDS, STARTER])
+		return
+	var columns := HBoxContainer.new()
+	columns.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(columns)
+	columns.add_child(_tool_panel())
+	view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	view.cell_pressed.connect(_on_cell)
+	view.wall_pressed.connect(_on_wall)
+	columns.add_child(view)
+	columns.add_child(_info_panel())
+	_list_saved()
+	show_design(starter)
+	choose_tool(kinds.keys()[0])
+
+
+func show_design(shown: ShipDesign) -> void:
+	design = shown
+	view.design = design
+	_name.text = design.name
+	_changed()
+
+
+func choose_tool(chosen: String) -> void:
+	tool = chosen
+	view.walls_mode = chosen == WINDOW or chosen == DOOR
+	for button: BaseButton in _tools.get_buttons():
+		button.set_pressed_no_signal(button.text == chosen)
+	view.queue_redraw()
+
+
+# R turns the engine or cannon under the mouse.
+func _unhandled_key_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key != null and key.pressed and not key.echo and key.physical_keycode == KEY_R and view.mouse_inside:
+		if design.turn(view.hovered_cell):
+			_changed()
+		get_viewport().set_input_as_handled()
+
+
+# Left puts what the tool puts; right takes the cell away.
+func _on_cell(cell: Vector3i, button: MouseButton) -> void:
+	var changed := design.remove(cell) if button == MOUSE_BUTTON_RIGHT else design.place(cell, kinds[tool])
+	if changed:
+		_changed()
+
+
+func _on_wall(wall: Vector3i, button: MouseButton) -> void:
+	var changed := false
+	if button == MOUSE_BUTTON_RIGHT:
+		if design.windows.has(wall):
+			changed = design.toggle_window(wall)
+	elif tool == WINDOW:
+		changed = design.toggle_window(wall)
+	else:
+		changed = design.set_door(wall)
+	if changed:
+		_changed()
+
+
+func _changed() -> void:
+	var problems := design.problems()
+	_problems.text = "Can be built" if problems.is_empty() \
+			else "Cannot be built yet:\n- " + "\n- ".join(problems)
+	_problems.modulate = Color(0.6, 1.0, 0.6) if problems.is_empty() else Color(1.0, 0.75, 0.6)
+	var limits := ShipLimits.new()
+	design.fill(limits)
+	_figures.text = "\n".join([
+			"%d cells, %.1f t" % [design.cells.size(), design.mass() / 1000.0],
+			"Acceleration %.1f m/s2, top speed %.0f m/s" % [limits.acceleration, limits.max_speed],
+			"Thrusters lift %.1f m/s2" % limits.lift_acceleration,
+			"Turning, rad/s2 (pitch, yaw, roll):",
+			"  %.2f, %.2f, %.2f" % [limits.pitch_acceleration, limits.yaw_acceleration, limits.roll_acceleration],
+			"Top turn rates, rad/s:",
+			"  %.2f, %.2f, %.2f" % [limits.max_pitch_rate, limits.max_yaw_rate, limits.max_roll_rate]])
+	view.queue_redraw()
+
+
+# Saves under the name in the box, even with problems left: it can be finished later.
+func save() -> bool:
+	var named := _name.text.strip_edges()
+	if named.is_empty():
+		_status.text = "Give it a name first"
+		return false
+	design.name = named
+	DirAccess.make_dir_recursive_absolute(save_dir)
+	var path := save_path(named)
+	var replacing := FileAccess.file_exists(path)
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		_status.text = "Could not save to %s" % path
+		return false
+	file.store_string(JSON.stringify(design.to_data(), "\t") + "\n")
+	file.close()
+	_status.text = ("Replaced %s" if replacing else "Saved as %s") % path.get_file()
+	_list_saved()
+	return true
+
+
+func save_path(named: String) -> String:
+	return save_dir.path_join(named.to_lower().replace(" ", "_").validate_filename() + ".json")
+
+
+# The design chosen in the list: the starter first, then those saved.
+func load_chosen() -> bool:
+	var path := STARTER if _saved.selected <= 0 else save_dir.path_join(_saved.get_item_text(_saved.selected))
+	var loaded: ShipDesign = ShipDesign.load_file(path, kinds)
+	if loaded == null:
+		_status.text = "Could not read %s" % path.get_file()
+		return false
+	show_design(loaded)
+	_status.text = "Loaded %s" % path.get_file()
+	return true
+
+
+func _list_saved() -> void:
+	_saved.clear()
+	_saved.add_item("Starter")
+	var names := DirAccess.get_files_at(save_dir) if DirAccess.dir_exists_absolute(save_dir) else PackedStringArray()
+	for file in names:
+		if file.get_extension() == "json":
+			_saved.add_item(file)
+
+
+func _tool_panel() -> Control:
+	var panel := VBoxContainer.new()
+	panel.custom_minimum_size.x = 140.0
+	var title := Label.new()
+	title.text = "Click to put"
+	panel.add_child(title)
+	for named: String in kinds.keys() + [WINDOW, DOOR]:
+		var button := Button.new()
+		button.text = named
+		button.toggle_mode = true
+		button.button_group = _tools
+		button.pressed.connect(choose_tool.bind(named))
+		panel.add_child(button)
+	var help := Label.new()
+	help.text = "Right click: remove\nR: turn an engine\nor cannon\nWheel: zoom\nMiddle drag: move"
+	help.modulate = Color(1.0, 1.0, 1.0, 0.6)
+	panel.add_child(help)
+	return panel
+
+
+func _info_panel() -> Control:
+	var panel := VBoxContainer.new()
+	panel.custom_minimum_size.x = PANEL_WIDTH
+	_name.placeholder_text = "Name"
+	panel.add_child(_name)
+	for label: Label in [_problems, _figures]:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size.x = PANEL_WIDTH
+		panel.add_child(label)
+	var save_button := Button.new()
+	save_button.text = "Save"
+	save_button.pressed.connect(save)
+	panel.add_child(save_button)
+	panel.add_child(_saved)
+	var load_button := Button.new()
+	load_button.text = "Load"
+	load_button.pressed.connect(load_chosen)
+	panel.add_child(load_button)
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	panel.add_child(_status)
+	return panel

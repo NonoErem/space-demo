@@ -24,6 +24,9 @@ const ALL_SIDES: Array[Vector3i] = [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORW
 const SIDE_NAMES: Dictionary[String, Vector3i] = {"left": Vector3i.LEFT, "right": Vector3i.RIGHT,
 		"front": Vector3i.FORWARD, "back": Vector3i.BACK, "top": Vector3i.UP, "bottom": Vector3i.DOWN}
 const FARTHEST := 1000  # cells from the middle, along any axis
+# A quarter turn clockwise, seen from above.
+const TURNED: Dictionary[Vector3i, Vector3i] = {Vector3i.FORWARD: Vector3i.RIGHT, Vector3i.RIGHT: Vector3i.BACK,
+		Vector3i.BACK: Vector3i.LEFT, Vector3i.LEFT: Vector3i.FORWARD}
 
 var name := ""
 var cells: Dictionary[Vector3i, CellKind] = {}
@@ -48,6 +51,89 @@ func add_window(cell: Vector3i, side: Vector3i) -> void:
 
 func facing_of(cell: Vector3i) -> Vector3i:
 	return facing.get(cell, Vector3i.FORWARD)
+
+
+# Building, one change at a time. Each returns whether it changed anything.
+# Windows that no longer fit go, and the door goes with its airlock; what is
+# left wrong is in problems().
+
+# Puts a cell of a kind there, in place of any other, facing forwards.
+func place(cell: Vector3i, kind: CellKind) -> bool:
+	if cell.y != 0 or absi(cell.x) > FARTHEST or absi(cell.z) > FARTHEST \
+			or (cells.get(cell) == kind and not facing.has(cell)):
+		return false
+	cells[cell] = kind
+	facing.erase(cell)
+	_tidy()
+	return true
+
+
+func remove(cell: Vector3i) -> bool:
+	if not cells.erase(cell):
+		return false
+	facing.erase(cell)
+	_tidy()
+	return true
+
+
+# Engines and cannons turn a quarter clockwise, seen from above.
+func turn(cell: Vector3i) -> bool:
+	if not cells.has(cell) or not ["engine", "cannon"].has(cells[cell].job):
+		return false
+	var next: Vector3i = TURNED[facing_of(cell)]
+	if next == Vector3i.FORWARD:
+		facing.erase(cell)
+	else:
+		facing[cell] = next
+	return true
+
+
+# A window in a wall between a walkable cell and outside, or none if one is there.
+func toggle_window(wall: Vector3i) -> bool:
+	if windows.has(wall):
+		windows.erase(wall)
+		return true
+	if wall == door or not _window_fits(wall):
+		return false
+	windows[wall] = true
+	return true
+
+
+# The door in a wall of the airlock that leads outside, in place of any window.
+func set_door(wall: Vector3i) -> bool:
+	var pair := _beside(wall)
+	if wall == door or pair.is_empty():
+		return false
+	for i in 2:
+		var cell := pair[i]
+		if cells.has(cell) and cells[cell].job == "airlock" and not cells.has(pair[1 - i]):
+			windows.erase(wall)
+			door = wall
+			return true
+	return false
+
+
+# The data from_data() reads, cells in rows from the front, left to right.
+func to_data() -> Dictionary:
+	var names: Dictionary[Vector3i, String] = {}
+	for side: String in SIDE_NAMES:
+		names[SIDE_NAMES[side]] = side
+	var at: Array[Vector3i] = []
+	at.assign(cells.keys())
+	at.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return a.z < b.z or (a.z == b.z and a.x < b.x))
+	var cell_list: Array[Dictionary] = []
+	for cell: Vector3i in at:
+		var entry := {"at": [cell.x, cell.y, cell.z], "kind": cells[cell].name}
+		if facing_of(cell) != Vector3i.FORWARD:
+			entry["facing"] = names[facing_of(cell)]
+		cell_list.append(entry)
+	var window_list: Array[Dictionary] = []
+	for wall: Vector3i in windows:
+		window_list.append(_wall_data(wall, names))
+	var data := {"name": name, "cells": cell_list, "windows": window_list}
+	if door != Vector3i.ZERO:
+		data["door"] = _wall_data(door, names)
+	return data
 
 
 # The thrust of the engines that face forwards: the others cannot be used yet.
@@ -264,6 +350,44 @@ static func _cell(entry: Variant) -> Variant:
 	return at
 
 
+# After a change: windows that no longer fit go, and the door without its airlock.
+func _tidy() -> void:
+	for wall: Vector3i in windows.keys():
+		if not _window_fits(wall):
+			windows.erase(wall)
+	if door != Vector3i.ZERO and not _beside(door).any(
+			func(cell: Vector3i) -> bool: return cells.has(cell) and cells[cell].job == "airlock"):
+		door = Vector3i.ZERO
+
+
+# The two cells either side of a wall on the deck, or none if it is not one.
+static func _beside(wall: Vector3i) -> Array[Vector3i]:
+	var pair: Array[Vector3i] = []
+	if absi(wall.y) % 2 == 1 or absi(wall.x) % 2 + absi(wall.z) % 2 != 1:
+		return pair
+	return _either_side(wall)
+
+
+static func _either_side(wall: Vector3i) -> Array[Vector3i]:
+	var side := Vector3i.ZERO
+	for axis in 3:
+		if absi(wall[axis]) % 2 == 1:
+			side[axis] = 1
+			break
+	return [(wall - side) / 2, (wall + side) / 2]
+
+
+# A face as data: from the cell inside it, walkable if one of them is. Floors and
+# ceilings too, as data may hold them.
+func _wall_data(wall: Vector3i, names: Dictionary[Vector3i, String]) -> Dictionary:
+	var pair := _either_side(wall)
+	var cell := pair[0]
+	for other: Vector3i in pair:
+		if cells.has(other) and (cells[other].walkable or not cells.has(cell)):
+			cell = other
+	return {"at": [cell.x, cell.y, cell.z], "side": names[wall - cell * 2]}
+
+
 func _with_job(job: String) -> Array[Vector3i]:
 	var found: Array[Vector3i] = []
 	for at: Vector3i in cells:
@@ -287,16 +411,11 @@ func _reached(start: Vector3i, passes: Callable) -> Dictionary[Vector3i, bool]:
 
 
 # A window goes between a walkable cell and nothing, in a wall: not in a floor or
-# ceiling yet. The face is odd along the
-# axis it crosses, and even along the others.
+# ceiling yet, nor on a corner or edge (see _beside()).
 func _window_fits(window: Vector3i) -> bool:
-	for axis in 3:
-		if absi(window[axis]) % 2 == 1 and axis != 1:
-			var side := Vector3i.ZERO
-			side[axis] = 1
-			var a := (window - side) / 2
-			var b := (window + side) / 2
-			var inside_a := cells.has(a) and cells[a].walkable
-			var inside_b := cells.has(b) and cells[b].walkable
-			return (inside_a and not cells.has(b)) or (inside_b and not cells.has(a))
-	return false
+	var pair := _beside(window)
+	if pair.is_empty():
+		return false
+	var inside_a := cells.has(pair[0]) and cells[pair[0]].walkable
+	var inside_b := cells.has(pair[1]) and cells[pair[1]].walkable
+	return (inside_a and not cells.has(pair[1])) or (inside_b and not cells.has(pair[0]))

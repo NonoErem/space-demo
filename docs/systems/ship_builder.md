@@ -1,9 +1,9 @@
 # Ship builder
 
-Built one step at a time. So far, with no screen yet: ship designs, their rules
-and figures, and the inside a design gives. The ship's cabin in the game is the
-starter's inside (`interior.md`); its outside and flight figures are not from the
-design yet.
+Built one step at a time. So far: ship designs, their rules and figures, the
+inside a design gives, and a build screen that runs on its own. The ship's cabin
+in the game is the starter's inside (`interior.md`); its outside and flight
+figures are not from the design yet.
 
 ## Cells
 
@@ -94,6 +94,42 @@ scene to build:
 In the starter the door is on the left at the back, as the engines are behind
 the airlock: one now steps out beside the ship rather than behind it.
 
+## The build screen (`godot/builder.tscn`)
+
+Run on its own, apart from the game:
+
+```powershell
+& "D:\SDK\Godot\Godot_v4.6-stable_win64.exe" --path godot res://builder.tscn
+```
+
+- It opens on the starter. The deck is seen from above, front at the top. An
+  arrow shows which way engines, cannons and the cockpit face; windows are blue
+  edges, the door orange, the centre of mass a pink cross.
+- Left: what a click puts, any cell kind, a window or the door. A left click puts
+  it; a right click takes a cell away, or a window with the window or door tool.
+  With those two a click picks the wall of the cell nearest the mouse. The door
+  is moved by putting it elsewhere; it cannot be taken away alone.
+- R turns the engine or cannon under the mouse a quarter clockwise, while the
+  mouse is over the deck. The wheel
+  zooms about the mouse; dragging with the middle button moves the view.
+- Right: what is wrong with the design (`problems()`), and its figures, both kept
+  up to date; then saving and loading.
+- Each change is one of the design's edits:
+  - `place()` puts a cell of a kind in place of any other, facing forwards.
+  - `remove()` takes one away.
+  - `turn()` turns an engine or cannon.
+  - `toggle_window()` adds or removes a window, where one fits.
+  - `set_door()` puts the door in a wall of the airlock that leads outside, in
+    place of a window.
+
+  Windows that no longer fit after a change go, among them any in a floor or
+  ceiling that a design file had. The door goes with its airlock; a cell built
+  outside it leaves it, shut, and `problems()` says so.
+- Save writes the design under its name to `user://ships/<name>.json`, problems
+  and all, in the format of `data/ships/starter.json` (`to_data()`). Names that
+  differ only in capitals or spaces give the same file, which is replaced: the
+  screen says so. Load reads one back, or the starter. The game does not use saved designs yet.
+
 ## In code
 
 - `core/cell_kind.gd`, `core/cell_kind_list.gd`: the kinds of cell.
@@ -102,8 +138,9 @@ the airlock: one now steps out beside the ship rather than behind it.
 - `core/ship_layout.gd`: the inside of a design.
 - `godot/interior.gd`: builds that inside in the game; `godot/ship_node.gd`
   loads the design.
+- `godot/builder.gd`, `godot/design_view.gd`: the build screen, and its view of
+  the deck.
 
 ## Next
 
-3. A build screen.
 4. The outside and flight from a design; hits on its real shape.
