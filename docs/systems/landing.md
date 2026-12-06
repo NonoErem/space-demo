@@ -46,7 +46,11 @@ up thrust.
 Below 100 m, the ship levels itself while the pilot is not pitching or rolling,
 once it has stopped turning in those directions.
 Releasing the controls therefore also cancels a nose-up or nose-down attitude
-there.
+there. Not for a ship whose thrusters are weaker than gravity: level, it would
+sink, so it stays as the pilot left it, to climb nose up on its engines. Such
+a ship takes off by holding Shift to leave the ground, then pitching up and
+opening the throttle. Resting on the ground with the throttle closed, it still
+levels, so that a tilted ship can land.
 
 ## Cruise
 

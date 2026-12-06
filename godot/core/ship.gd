@@ -305,12 +305,19 @@ func _fly(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLi
 	var before := _forward(orientation)
 	var halfway := _forward(_turned(orientation, first[0], first[1], first[2], 1.0))
 	orientation = _turned(orientation, whole[0], whole[1], whole[2], 1.0)
-	# Near the ground, assist keeps the ship level unless the pilot steers.
+	# Near the ground, assist keeps the ship level unless the pilot steers, or
+	# its thrusters cannot hold it up level: then it climbs nose up, on its engines.
+	# Resting on the ground with the engines off, it levels anyway, to land.
 	if assist and not drive_active and _input(pitch, -1.0) == 0.0 and _input(roll, -1.0) == 0.0 \
 			and turn_x == 0.0 and turn_z == 0.0:
 		var ground := nearest_planet(planets)
-		if ground != null and height_above(ground, limits) <= _limit(limits.level_altitude):
-			_level(ground, _limit(limits.level_rate) * dt)
+		if ground != null:
+			var height := height_above(ground, limits)
+			var g := _felt_gravity(planets)
+			var held_up := _limit(limits.lift_acceleration) >= _length(g[0], g[1], g[2])
+			var resting := height <= GROUND_TOLERANCE and _input(throttle, 0.0) == 0.0
+			if height <= _limit(limits.level_altitude) and (held_up or resting):
+				_level(ground, _limit(limits.level_rate) * dt)
 
 	if assist or drive_active:
 		# Fly in the turning frame, then turn the ship along with it.

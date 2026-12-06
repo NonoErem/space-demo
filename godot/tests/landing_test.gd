@@ -247,6 +247,27 @@ func _test_auto_level() -> bool:
 	inverted.orientation = Quaternion(Vector3.FORWARD, PI)
 	_fly(inverted, 8.0, 0.0)
 	_check(inverted.tilt(_planets[0]) < 0.001, "rolls over from upside down")
+	# Thrusters weaker than gravity: level, it would sink, so it stays nose up.
+	var heavy := ShipLimits.new(100.0, 25.0, 1.0, 1.0, 1.0)
+	heavy.ground_clearance = 4.0
+	heavy.lift_acceleration = 9.0
+	heavy.level_altitude = 100.0
+	heavy.level_rate = _limits.level_rate
+	var nose_up := _ship_at(50.0)
+	nose_up.orientation = tipped
+	for i in roundi(2.0 / DT):
+		nose_up.step(0.0, 0, 0, 0, heavy, DT, false, _planets, [], true)
+	_check(nose_up.orientation.is_equal_approx(tipped), "not when the thrusters cannot hold it up")
+	# But resting tilted on the ground with the engines off, it levels and lands.
+	var resting := _ship_at(0.5)
+	resting.orientation = Quaternion(Vector3.FORWARD, deg_to_rad(30.0))
+	for i in roundi(2.0 / DT):
+		resting.step(0.0, 0, 0, 0, heavy, DT, false, _planets, [], false)
+	_check(resting.landing_fault == Ship.Fault.TILTED, "a heavy ship rests tilted")
+	for i in roundi(4.0 / DT):
+		resting.step(0.0, 0, 0, 0, heavy, DT, false, _planets, [], true)
+	_check(resting.landed_on != null and resting.landing_fault == Ship.Fault.NONE,
+			"and assist levels it on the ground, to land")
 	return true
 
 
