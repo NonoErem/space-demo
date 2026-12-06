@@ -26,6 +26,7 @@ var feet: Array[AABB] = []
 var windows: Array[AABB] = []   # panels on the outer faces
 var door := AABB()
 var exhausts: Array[AABB] = []  # on the face each engine blows from
+var exhaust_out: Array[Vector3] = []  # which way each of them blows, unit, in the same order
 var thrusters: Array[AABB] = []  # on every outward face of a thruster cell: it has no one direction
 var bottom := 0.0  # of the hull
 var ground_clearance := 0.0  # m from the centre of mass down to the bottom of the feet
@@ -88,6 +89,7 @@ func _build(design: ShipDesign) -> void:
 			var face := ShipDesign.face(cell, blows)
 			exhausts.append(_panel(design, face, _span(face) * 0.8,
 					-half.y * 0.8, half.y * 0.8))
+			exhaust_out.append(Vector3(blows))
 		elif design.cells[cell].job == "thruster":
 			for side: Vector3i in ShipDesign.FLAT:
 				if not design.cells.has(cell + side):

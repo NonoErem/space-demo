@@ -1,7 +1,12 @@
 # The ship seen from outside, built from its design's hull (core/ship_hull.gd):
 # a block per cell in the colour of its kind, the landing legs, dark windows, the
 # door, the engines' exhausts and the thrusters, each glowing by how hard it is
-# working (set_thrust). In the ship's frame, like the interior.
+# working (set_thrust), and a plume of particles behind each engine that is on.
+# In the ship's frame, like the interior.
+#
+# The particles are worked out on the CPU (CPUParticles3D): they run in the
+# headless tests and need no shader. All their settings are in _plume() and
+# _drive_plume(), so that moving them to the GPU one day changes only those.
 extends Node3D
 
 const ShipDesign := preload("res://core/ship_design.gd")
@@ -18,10 +23,17 @@ const EXHAUST_GLOW := 2.0   # emission multiplier at full throttle
 const THRUSTER_COLOR := Color(0.6, 0.75, 1.0)
 const THRUSTER_IDLE := Color(0.25, 0.28, 0.32)  # close to the hull, barely lit
 const THRUSTER_GLOW := 1.5  # emission multiplier at full use
+const PLUME_PARTICLES := 48     # per engine
+const PLUME_LIFETIME := 0.5     # s
+const PLUME_SPEED := Vector2(3.0, 12.0)  # m/s, just on and at full throttle: how long the plume is
+const PLUME_SPREAD := 8.0       # degrees off the way the engine blows
+const PLUME_SIZE := 0.8         # m across a particle as it leaves; it shrinks to a fifth
+const PLUME_END := Color(1.0, 0.2, 0.05, 0.0)  # what it fades to
 
 var _materials: Dictionary[String, StandardMaterial3D] = {}  # by colour, and whether it glows
 var _exhaust_material: StandardMaterial3D
 var _thruster_material: StandardMaterial3D
+var _plumes: Array[CPUParticles3D] = []  # one per exhaust
 
 
 # Builds it, once.
@@ -35,8 +47,9 @@ func build(design: ShipDesign, hull: ShipHull) -> void:
 	if hull.door.has_volume():
 		_box(hull.door, DOOR_COLOR)
 	_exhaust_material = _material(EXHAUST_COLOR, true)
-	for box: AABB in hull.exhausts:
-		_box(box, EXHAUST_COLOR, true)
+	for i: int in hull.exhausts.size():
+		_box(hull.exhausts[i], EXHAUST_COLOR, true)
+		_plumes.append(_plume(hull.exhausts[i], hull.exhaust_out[i]))
 	_thruster_material = _material(THRUSTER_COLOR, true)
 	for box: AABB in hull.thrusters:
 		_box(box, THRUSTER_COLOR, true)
@@ -44,10 +57,74 @@ func build(design: ShipDesign, hull: ShipHull) -> void:
 
 
 # How hard the engines and the thrusters are working, 0 to 1 each: how bright
-# their glow is.
+# their glow is, and whether the engines' plumes are on and how long they are.
 func set_thrust(throttle: float, maneuvering: float) -> void:
 	_glow(_exhaust_material, EXHAUST_IDLE, EXHAUST_COLOR, EXHAUST_GLOW, throttle)
 	_glow(_thruster_material, THRUSTER_IDLE, THRUSTER_COLOR, THRUSTER_GLOW, maneuvering)
+	var speed := lerpf(PLUME_SPEED.x, PLUME_SPEED.y, clampf(throttle, 0.0, 1.0))
+	for plume: CPUParticles3D in _plumes:
+		_drive_plume(plume, throttle > 0.0, speed)
+
+
+# Whether each engine's plume is blowing, in the order of the hull's exhausts.
+func plumes_on() -> Array[bool]:
+	var on: Array[bool] = []
+	for plume: CPUParticles3D in _plumes:
+		on.append(plume.emitting)
+	return on
+
+
+# Particles leaving the outer face of an exhaust panel, the way it blows: glowing
+# squares that face the camera, fading and shrinking. Not emitting until
+# set_thrust says the engine is on.
+func _plume(panel: AABB, out: Vector3) -> CPUParticles3D:
+	var plume := CPUParticles3D.new()
+	plume.position = panel.get_center() + out * panel.size.dot(out.abs()) / 2.0
+	plume.local_coords = true  # they go with the ship
+	plume.emitting = false
+	plume.amount = PLUME_PARTICLES
+	plume.lifetime = PLUME_LIFETIME
+	plume.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	plume.emission_box_extents = (panel.size / 2.0) * (Vector3.ONE - out.abs())
+	plume.direction = out
+	plume.spread = PLUME_SPREAD
+	plume.gravity = Vector3.ZERO  # in space; on a planet too, for now
+	plume.scale_amount_curve = Curve.new()
+	plume.scale_amount_curve.add_point(Vector2(0.0, 1.0))
+	plume.scale_amount_curve.add_point(Vector2(1.0, 0.2))
+	plume.color_ramp = Gradient.new()
+	plume.color_ramp.set_color(0, EXHAUST_COLOR)
+	plume.color_ramp.set_color(1, PLUME_END)
+	var quad := QuadMesh.new()
+	quad.size = Vector2(PLUME_SIZE, PLUME_SIZE)
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	material.vertex_color_use_as_albedo = true  # the colour ramp
+	# A soft round spot rather than a square: white in the middle, clear at the edge.
+	var spot := GradientTexture2D.new()
+	spot.width = 32
+	spot.height = 32
+	spot.fill = GradientTexture2D.FILL_RADIAL
+	spot.fill_from = Vector2(0.5, 0.5)
+	spot.fill_to = Vector2(1.0, 0.5)
+	spot.gradient = Gradient.new()
+	spot.gradient.set_color(0, Color.WHITE)
+	spot.gradient.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+	material.albedo_texture = spot
+	quad.material = material
+	plume.mesh = quad
+	add_child(plume)
+	return plume
+
+
+# On or off, and how fast new particles leave: the plume's length.
+func _drive_plume(plume: CPUParticles3D, on: bool, speed: float) -> void:
+	plume.emitting = on
+	plume.initial_velocity_min = speed * 0.8
+	plume.initial_velocity_max = speed
 
 
 func _glow(material: StandardMaterial3D, idle: Color, lit: Color, glow: float, amount: float) -> void:

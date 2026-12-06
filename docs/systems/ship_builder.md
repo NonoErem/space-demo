@@ -207,6 +207,18 @@ inside:
   The game (`godot/exterior.gd`) dims both kinds when idle and brightens them
   with the throttle, and with the largest of pitch, yaw, roll and lift asked
   for, so thrust reads from outside as well as in the cockpit's figures.
+- Behind each engine that is on, the game blows a plume of glowing particles
+  the way it blows, longer with the throttle (about 1.5 m just on, 6 m at
+  full). The ship node does not move (the world does), so the plume is a
+  straight jet, not a trail left behind. The particles are worked out on the
+  CPU (`CPUParticles3D`), which runs in the headless tests; they may move to
+  the GPU one day, and all their settings are in `_plume()` and
+  `_drive_plume()` for that. On the GPU (`GPUParticles3D`): the settings move
+  to a `ParticleProcessMaterial`, the scale curve becomes a `CurveTexture` and
+  the colour ramp a `GradientTexture1D`, and `visibility_aabb` must be set to
+  cover the jet (about 0.5 m across by 7 m along it), or the whole plume
+  vanishes when its default 8 m box leaves the screen.
+  `GPUParticles3D.convert_from_particles()` converts a node, to check against.
 - `reach`, how far the farthest corner of a block or foot is from the centre of
   mass, sets how far away the outside view is (4 times it, about 33 m for the
   starter).

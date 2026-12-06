@@ -121,6 +121,9 @@ func _test_panels() -> bool:
 	var engine := hull.blocks[Vector3i(0, 0, 5)]
 	_check(hull.exhausts.any(func(panel: AABB) -> bool: return is_equal_approx(panel.position.z, engine.end.z)),
 			"exhausts behind the engines")
+	_check(hull.exhaust_out.size() == hull.exhausts.size()
+			and hull.exhaust_out.all(func(out: Vector3) -> bool: return out.is_equal_approx(Vector3.BACK)),
+			"both blow backwards: %s" % [hull.exhaust_out])
 	for at: Vector3i in [Vector3i(-1, 0, 1), Vector3i(-1, 0, 3), Vector3i(2, 0, 1), Vector3i(2, 0, 3)]:
 		var block: AABB = hull.blocks[at]
 		var on_either_side := func(panel: AABB) -> bool:
@@ -137,6 +140,7 @@ func _test_panels() -> bool:
 	var side := turned.blocks[Vector3i(0, 0, 5)]
 	_check(turned.exhausts.any(func(panel: AABB) -> bool: return is_equal_approx(panel.end.x, side.position.x)),
 			"an engine turned right blows left")
+	_check(turned.exhaust_out == [Vector3.LEFT], "and says so: %s" % [turned.exhaust_out])
 	return true
 
 

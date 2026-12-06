@@ -85,6 +85,8 @@ func _physics_process(_delta: float) -> bool:
 			# Low over Cradle the ship goes round with it, about 0.1 deg/s.
 			_check(_main.get("_throttle") == 0.0 and ship.get_state().orientation.angle_to(Quaternion.IDENTITY) < 0.01,
 					"on foot, held flight keys do not steer")
+			var plumes_off: Array[bool] = exterior.call("plumes_on")
+			_check(not plumes_off.is_empty() and not plumes_off.has(true), "no plume with the engines off")
 			_hold(KEY_E, false)
 			_hold(KEY_UP, false)
 			_hold(KEY_W, true)
@@ -115,6 +117,8 @@ func _physics_process(_delta: float) -> bool:
 			var exhaust: StandardMaterial3D = exterior.get("_exhaust_material")
 			_check(exhaust.emission_energy_multiplier > 0.5, "the engines glow with the throttle: %f"
 					% exhaust.emission_energy_multiplier)
+			var plumes_on: Array[bool] = exterior.call("plumes_on")
+			_check(not plumes_on.is_empty() and not plumes_on.has(false), "and blow out their plumes")
 			var thruster: StandardMaterial3D = exterior.get("_thruster_material")
 			_check(thruster.emission_energy_multiplier > 0.5, "the thrusters glow as it rolls: %f"
 					% thruster.emission_energy_multiplier)
