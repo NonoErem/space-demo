@@ -106,10 +106,11 @@ func _test_panels() -> bool:
 	var design := _starter()
 	var hull: ShipHull = ShipHull.of(design)
 	_check(hull.windows.size() == 4 and hull.exhausts.size() == 2, "four windows, two exhausts")
+	_check(hull.thrusters.size() >= 4, "a panel on every thruster, at least")
 	var cockpit := hull.blocks[Vector3i(0, 0, 0)]
 	var front := hull.windows.filter(func(panel: AABB) -> bool: return is_equal_approx(panel.end.z, cockpit.position.z))
 	_check(front.size() == 1, "the front window, just in front of the cockpit")
-	for panel: AABB in hull.windows + hull.exhausts + [hull.door]:
+	for panel: AABB in hull.windows + hull.exhausts + hull.thrusters + [hull.door]:
 		_check(panel.has_volume() and panel.size.min_axis_index() != 1, "thin, upright: %s" % panel)
 		var inside := panel.get_center()
 		_check(not hull.blocks.values().any(func(box: AABB) -> bool: return box.grow(-0.001).has_point(inside)),
@@ -120,6 +121,11 @@ func _test_panels() -> bool:
 	var engine := hull.blocks[Vector3i(0, 0, 5)]
 	_check(hull.exhausts.any(func(panel: AABB) -> bool: return is_equal_approx(panel.position.z, engine.end.z)),
 			"exhausts behind the engines")
+	for at: Vector3i in [Vector3i(-1, 0, 1), Vector3i(-1, 0, 3), Vector3i(2, 0, 1), Vector3i(2, 0, 3)]:
+		var block: AABB = hull.blocks[at]
+		var on_either_side := func(panel: AABB) -> bool:
+			return is_equal_approx(panel.position.x, block.end.x) or is_equal_approx(panel.end.x, block.position.x)
+		_check(hull.thrusters.any(on_either_side), "a panel facing out of the thruster at %s" % at)
 	var cannon := hull.blocks[Vector3i(1, 0, -1)]
 	_check(hull.has_cannon and hull.muzzle.is_equal_approx(Vector3(cannon.get_center().x, cannon.get_center().y,
 			cannon.position.z)), "the muzzle on the cannon's front face: %s" % hull.muzzle)

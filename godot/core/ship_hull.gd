@@ -1,7 +1,7 @@
 # The outside of a ship design, as plain boxes for a scene to build and for
 # things to bump into: each cell's block, the landing legs and their feet, and
-# panels on the outer faces for windows, the door and the engines' exhausts. Also
-# where the cannon's shells leave.
+# panels on the outer faces for windows, the door, the engines' exhausts and the
+# thrusters. Also where the cannon's shells leave.
 #
 # Ship axes (+X right, +Y up, -Z forward), with the centre of mass at the origin,
 # as in ShipLayout.
@@ -26,6 +26,7 @@ var feet: Array[AABB] = []
 var windows: Array[AABB] = []   # panels on the outer faces
 var door := AABB()
 var exhausts: Array[AABB] = []  # on the face each engine blows from
+var thrusters: Array[AABB] = []  # on every outward face of a thruster cell: it has no one direction
 var bottom := 0.0  # of the hull
 var ground_clearance := 0.0  # m from the centre of mass down to the bottom of the feet
 var reach := 0.0  # m from the centre of mass to the farthest corner of anything solid
@@ -87,6 +88,11 @@ func _build(design: ShipDesign) -> void:
 			var face := ShipDesign.face(cell, blows)
 			exhausts.append(_panel(design, face, _span(face) * 0.8,
 					-half.y * 0.8, half.y * 0.8))
+		elif design.cells[cell].job == "thruster":
+			for side: Vector3i in ShipDesign.FLAT:
+				if not design.cells.has(cell + side):
+					var face := ShipDesign.face(cell, side)
+					thrusters.append(_panel(design, face, _span(face) * 0.5, -half.y * 0.3, half.y * 0.3))
 		elif design.cells[cell].job == "cannon" and design.facing_of(cell) == Vector3i.FORWARD:
 			var front := middle(cell) + Vector3(0.0, 0.0, -half.z)
 			if not has_cannon or _fires_before(front, muzzle):

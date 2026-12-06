@@ -112,6 +112,12 @@ func _physics_process(_delta: float) -> bool:
 			_hold(KEY_UP, false)
 			_hold(KEY_E, false)
 			_check(_main.get("_throttle") > 0.4 and ship.get_speed() > 5.0, "seated, the throttle flies the ship")
+			var exhaust: StandardMaterial3D = exterior.get("_exhaust_material")
+			_check(exhaust.emission_energy_multiplier > 0.5, "the engines glow with the throttle: %f"
+					% exhaust.emission_energy_multiplier)
+			var thruster: StandardMaterial3D = exterior.get("_thruster_material")
+			_check(thruster.emission_energy_multiplier > 0.5, "the thrusters glow as it rolls: %f"
+					% thruster.emission_energy_multiplier)
 			_heading = ship.get_state().orientation
 			_check(not _heading.is_equal_approx(Quaternion.IDENTITY), "and it rolls")
 			_check(ship.transform == Transform3D.IDENTITY, "the ship node stays still")

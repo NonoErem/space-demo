@@ -130,6 +130,16 @@ func set_controls(throttle: float, pitch: float, yaw: float, roll: float, lift :
 	_stop_turning = stop_turning
 
 
+func throttle() -> float:
+	return _throttle
+
+
+# How hard the thrusters are working, for a view to show: the largest turn or
+# strafe input asked for, whichever axis.
+func maneuvering() -> float:
+	return maxf(absf(_pitch), maxf(absf(_yaw), maxf(absf(_roll), absf(_lift))))
+
+
 func dockable_station() -> Station:
 	return _ship.dockable_station(stations)
 

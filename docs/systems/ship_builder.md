@@ -201,7 +201,12 @@ inside:
   cells only: not under a deck above that reaches out further. A bottom deck of
   one cell, or of cells in a line, stands on one leg or two.
 - Panels standing just out of the outer faces: a dark one for each window, one
-  for the door, and a glowing exhaust where each engine blows.
+  for the door, a glowing exhaust where each engine blows, and a glowing panel
+  on every outward face of a thruster cell (it has no one direction it pushes;
+  one with cells on all four sides shows none).
+  The game (`godot/exterior.gd`) dims both kinds when idle and brightens them
+  with the throttle, and with the largest of pitch, yaw, roll and lift asked
+  for, so thrust reads from outside as well as in the cockpit's figures.
 - `reach`, how far the farthest corner of a block or foot is from the centre of
   mass, sets how far away the outside view is (4 times it, about 33 m for the
   starter).

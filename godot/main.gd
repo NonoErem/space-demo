@@ -396,6 +396,7 @@ func _process(delta: float) -> void:
 	_draw_portals()
 	_draw_villages()
 	_cannon_view.show_state(_ship.gunnery(), _ship.get_state())
+	_exterior.set_thrust(_ship.throttle(), _ship.maneuvering())
 	_draw_dust(delta)
 	_draw_map()
 	_draw_hud()
