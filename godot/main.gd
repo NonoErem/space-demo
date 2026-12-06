@@ -1142,7 +1142,9 @@ func _walking_text(speed: float) -> String:
 	var landed := _ship.get_state().landed_on
 	var where := "" if landed == null else "\nLanded on %s" % landed.name
 	var moves := "%s %s %s %s walk" % [_key_name(KEY_W), _key_name(KEY_A), _key_name(KEY_S), _key_name(KEY_D)]
-	if _character.walks_light():
+	if _character.on_ladder():
+		moves += ", Space climb, Ctrl down"
+	elif _character.walks_light():
 		moves += ", Space jump"
 	elif _character.is_floating():
 		moves = "Push off with %s %s %s %s, Space up, Ctrl down; %s holds on" % [_key_name(KEY_W),

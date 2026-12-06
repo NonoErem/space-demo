@@ -10,6 +10,7 @@ const ShipLayout := preload("res://core/ship_layout.gd")
 const LAYER := 2
 const SIT_RANGE := 1.5  # m from the seat
 const DOOR_RANGE := 1.5  # m from the middle of the door
+const SAME_DECK := 0.5  # m above or below the seat's or door's floor that still counts
 # Camera near distance in here. Much closer, with a far limit of 2000 km, the
 # renderer runs out of precision and draws nothing at all.
 const NEAR := 0.15
@@ -21,6 +22,9 @@ const FLOOR_COLOR := Color(0.2, 0.21, 0.24)
 const DOOR_COLOR := Color(0.3, 0.33, 0.4)
 const CONSOLE_COLOR := Color(0.12, 0.16, 0.22)
 const SEAT_COLOR := Color(0.55, 0.25, 0.12)
+const LADDER_COLOR := Color(0.7, 0.62, 0.3)
+const RAIL := 0.05  # m: how thick rails and rungs are
+const RUNG_SPACING := 0.3  # m
 
 # The pilot's view through the window.
 var seat_camera := Camera3D.new()
@@ -55,6 +59,9 @@ func build(ship_layout: ShipLayout) -> void:
 		_mesh(box, WALL_COLOR)
 	_mesh(layout.door, DOOR_COLOR)
 
+	for rungs: AABB in layout.ladders:
+		_ladder(rungs)
+
 	_solid(layout.console, CONSOLE_COLOR)
 	for part: AABB in layout.seat_parts:
 		_solid(part, SEAT_COLOR)
@@ -70,14 +77,36 @@ func build(ship_layout: ShipLayout) -> void:
 	seat_camera.position = layout.seat + EYE_ABOVE_SEAT
 
 
-# Whether someone standing here can reach the seat.
+# Whether someone standing here can reach the seat: near it, on its deck.
 func can_sit(feet: Vector3) -> bool:
-	return Vector2(feet.x - layout.seat.x, feet.z - layout.seat.z).length() <= SIT_RANGE
+	return Vector2(feet.x - layout.seat.x, feet.z - layout.seat.z).length() <= SIT_RANGE \
+			and absf(feet.y - layout.seat.y) <= SAME_DECK
 
 
-# Whether someone standing here can use the door.
+# Whether someone standing here can use the door: near it, on its deck.
 func can_exit(feet: Vector3) -> bool:
-	return Vector2(feet.x - layout.door_centre.x, feet.z - layout.door_centre.z).length() <= DOOR_RANGE
+	return Vector2(feet.x - layout.door_centre.x, feet.z - layout.door_centre.z).length() <= DOOR_RANGE \
+			and absf(feet.y - layout.door_centre.y) <= SAME_DECK
+
+
+# Two rails up the sides of the box and rungs between them, to see, not solid: a
+# ladder is climbed from anywhere in its cell.
+func _ladder(box: AABB) -> void:
+	var along := 0 if box.size.x >= box.size.z else 2  # across the ladder
+	for end: float in [box.position[along], box.end[along] - RAIL]:
+		var rail := box
+		rail.position[along] = end
+		rail.size[along] = RAIL
+		_mesh(rail, LADDER_COLOR)
+	# A whole number of rungs, evenly spread, so that they go on evenly from one
+	# deck's ladder to the next.
+	var count := maxi(roundi(box.size.y / RUNG_SPACING), 1)
+	var step := box.size.y / count
+	for i in count:
+		var rung := box
+		rung.position.y = box.position.y + step * (i + 0.5)
+		rung.size.y = RAIL
+		_mesh(rung, LADDER_COLOR)
 
 
 func _solid(box: AABB, color: Color) -> void:

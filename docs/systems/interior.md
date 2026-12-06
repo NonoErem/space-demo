@@ -7,14 +7,19 @@ The player walks inside the ship in first person, and flies it from the seat.
 - The ship has artificial gravity: 9.8 m/s^2 towards its floor, whatever the
   ship does outside. H switches it off (`cabin.md`).
 - The player starts on foot in the cabin, between the seat and the door.
-- R sits down when within 1.5 m of the seat. R stands up again, except while
+- Ships of several decks have ladders between them (`ship_builder.md`). With the
+  gravity on, in a ladder cell one holds on instead of falling: Space climbs and
+  Ctrl goes down, at 1.5 m/s, and walking steps off it. In the top ladder, which
+  has no floor, one hangs on at the height one stepped in. With the gravity off,
+  one floats up and down the shaft as anywhere.
+- R sits down when within 1.5 m of the seat, on its deck. R stands up again, except while
   docked.
 - Flight keys, docking and target selection work only from the seat.
 - On standing up, the ship keeps its throttle, cruise and assist settings, and
   the steering is released. With assist off it therefore keeps any turn it had
   (the screen says to sit down to stop it) and, with throttle on, keeps
   accelerating.
-- Landed, F within 1.5 m of the door goes outside (`surface.md`).
+- Landed, F within 1.5 m of the door, on its deck, goes outside (`surface.md`).
 - Time warp works seated or standing (`time_warp.md`).
 - Seated, M shows the orbit map (`map.md`).
 - On foot, Q draws a gun (`weapons.md`).
@@ -29,6 +34,7 @@ The player walks inside the ship in first person, and flies it from the seat.
 | Key | On foot | Seated |
 |---|---|---|
 | W A S D | Walk | Flight controls (see `flight.md`) |
+| Space, Ctrl | On a ladder: climb, go down | Nothing |
 | Mouse | Look | Aim the cannon; hold the left button: fire |
 | Right button, held | Zoom 10 times | Zoom 10 times |
 | R | Sit, near the seat | Stand up |
@@ -52,7 +58,11 @@ The player walks inside the ship in first person, and flies it from the seat.
   `godot/interior.gd` builds it from boxes, in the ship's frame, with the seat,
   console and lamps where the layout puts them. Solid boxes that line up are
   merged: a seam between two can catch a crate pushed along it.
-  `godot/character.gd` is a `CharacterBody3D`.
+  `godot/character.gd` is a `CharacterBody3D`. Ladders are drawn as two rails
+  and rungs, and are not solid.
+- On a ladder the player moves in Godot's floating motion mode: in the grounded
+  one, the rounded bottom of the capsule slides down the edge of the floor
+  as one steps into a shaft.
 - The player and loose objects are kept inside by the walls, and also brought
   back by the layout's `keep_inside()` if a hard push carries them through.
 - The interior is on render layer 2, which the sun skips: there are no shadows,

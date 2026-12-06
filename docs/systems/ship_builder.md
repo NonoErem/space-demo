@@ -218,8 +218,5 @@ inside:
 
 ## Next
 
-Now: several decks. Done: their rules, inside and outside, and the build screen.
-Next: climbing ladders in the game.
-
 Later: damage to cells (combat step 4, put off), the enemy flying a design of
 its own, stairs, and going between the builder and the game without restarting.

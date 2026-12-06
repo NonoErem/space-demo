@@ -51,6 +51,7 @@ var seat_parts: Array[AABB] = []   # solid: the seat, then its back
 var ladders: Array[AABB] = []      # the rungs, one per ladder cell: to draw, not solid
 var _walkable: Dictionary[Vector3i, bool] = {}
 var _open_up: Dictionary[Vector3i, bool] = {}   # ladders with a ladder above
+var _ladder: Dictionary[Vector3i, bool] = {}
 var _shared_up: Dictionary[Vector3i, bool] = {}  # walkable cells with one slab shared with the cell above
 
 
@@ -84,6 +85,10 @@ func cell_at(point: Vector3) -> Vector3i:
 
 func is_walkable(cell: Vector3i) -> bool:
 	return _walkable.has(cell)
+
+
+func is_ladder(cell: Vector3i) -> bool:
+	return _ladder.has(cell)
 
 
 # Whether a cell is a ladder open to the one above (and so that one to it).
@@ -236,6 +241,7 @@ func _build(design: ShipDesign) -> void:
 			if not _walkable.has(at + side):
 				_add_wall(design, at, side)
 		if design.cells[at].job == "ladder":
+			_ladder[at] = true
 			ladders.append(_rungs(at))
 	var front := middle(cockpit).z - half.z
 	seat = Vector3(middle(cockpit).x, floor_at(cockpit), front + SEAT_BACK)

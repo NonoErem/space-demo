@@ -309,6 +309,7 @@ func _test_shaft() -> bool:
 	var low := Vector3i(0, 0, 2)
 	var high := Vector3i(0, 1, 2)
 	_check(layout.opens_up(low) and not layout.opens_up(high), "open from the lower ladder only")
+	_check(layout.is_ladder(low) and layout.is_ladder(high) and not layout.is_ladder(Vector3i(0, 1, 1)), "ladders")
 	var between := layout.middle(low) + Vector3(0.0, 1.3, 0.0)
 	_check(not (layout.floors + layout.ceilings).any(func(box: AABB) -> bool: return box.grow(0.05).has_point(between)),
 			"nothing between them")

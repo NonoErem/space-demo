@@ -21,6 +21,7 @@ const UNSPENT := 0.6  # m/s a walker keeps beyond how fast they really move
 const SHIP_GRAVITY := 9.8
 const INSIDE_LAYER := 1  # physics layer of the ship's inside
 const INSIDE_MASK := INSIDE_LAYER | 8  # and of the loose objects aboard
+const CLIMB_SPEED := 1.5  # m/s up or down a ladder
 const RADIUS := 0.3
 const HEIGHT := 1.8
 const EYE_HEIGHT := 1.7
@@ -88,10 +89,17 @@ func _physics_process(delta: float) -> void:
 		_bump(meant, delta)
 		_stay_aboard()
 		return
-	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
 	velocity.x = walk.x
 	velocity.z = walk.z
-	velocity.y = 0.0 if is_on_floor() else velocity.y - SHIP_GRAVITY * delta
+	# Holding on to a ladder: up or down as asked, else still. Moved as if
+	# floating, so as not to slide down an edge as one walks over it.
+	var climbing := on_ladder()
+	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING if climbing else CharacterBody3D.MOTION_MODE_GROUNDED
+	if climbing:
+		velocity.y = CLIMB_SPEED * (float(Input.is_physical_key_pressed(KEY_SPACE))
+				- float(Input.is_physical_key_pressed(KEY_CTRL)))
+	else:
+		velocity.y = 0.0 if is_on_floor() else velocity.y - SHIP_GRAVITY * delta
 	var meant := velocity
 	move_and_slide()
 	_bump(meant, delta)
@@ -109,6 +117,12 @@ func kick(change: Vector3) -> void:
 # On the floor with the generator off, rather than floating.
 func walks_light() -> bool:
 	return is_floating() and _walking_light
+
+
+# In a ladder of the ship, with its gravity on: one holds on to it.
+func on_ladder() -> bool:
+	return planet_gravity == 0.0 and ship != null and not is_floating() and ship.layout.is_ladder(
+			ship.layout.cell_at(position))
 
 
 # In the ship with its gravity generator off.
