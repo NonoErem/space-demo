@@ -404,6 +404,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_ship.place_target()
 	elif key.physical_keycode == KEY_K:
 		_ship.place_enemy()
+	elif key.physical_keycode == KEY_J:
+		_ship.set_auto_gunners(not _ship.gunnery().auto)
 	elif key.physical_keycode == KEY_SPACE and _ship.get_state().landed_on == null:
 		_ship.cruising = not _ship.cruising
 		if _ship.cruising and _throttle == 0.0:
@@ -642,6 +644,7 @@ func _set_gunner(cannon: int) -> void:
 	if cannon >= 0 and cannon < _ship.gunnery().turrets.size():
 		_seated = false
 		_gunner = cannon
+		_ship.man_cannon(cannon)
 		_gun_look = _turret().barrel
 		_aim_gun_camera()
 	_character.active = not _sitting()  # walking again, it takes the mouse
@@ -655,6 +658,7 @@ func _leave_gun() -> void:
 	if _gunner >= 0:
 		_ship.aim_cannon(_gunner, _ship.get_state().orientation * _turret().facing)
 	_gunner = -1
+	_ship.man_cannon(-1)
 
 
 # In a seat, the pilot's or a gunner's: not walking.
@@ -1168,6 +1172,14 @@ No cannon. Your hull %d%%" % ceili(gunnery.health() * 100.0)
 		how, String.num(gunnery.weapon.projectile_mass, 2).trim_suffix(".0"), roundi(gunnery.weapon.muzzle_speed),
 		recoil, _key_name(KEY_B), _key_name(KEY_K)]
 	text += "\nYour hull %d%%" % ceili(gunnery.health() * 100.0)
+	if gunnery.turrets.size() > (1 if _gunner >= 0 else 0):
+		text += "\nAuto gunners %s (%s from the pilot's seat)" % ["ON" if gunnery.auto else "off", _key_name(KEY_J)]
+		var busy := PackedStringArray()
+		for i in gunnery.turrets.size():
+			if gunnery.engaged(i):
+				busy.append(str(i + 1))
+		if not busy.is_empty():
+			text += ": cannon %s working at the enemy" % ", ".join(busy)
 	if gunnery.fired > 0:
 		text += "\nFired %d: %.2f m/s of recoil in all" % [gunnery.fired, gunnery.fired * recoil]
 	var target := gunnery.target

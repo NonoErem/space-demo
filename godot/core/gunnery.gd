@@ -1,7 +1,9 @@
 # The cannons: the ship's and the enemies', their shells in flight, and what they
 # hit: the practice target, enemy ships and the ship itself, whose hull it keeps.
 # It moves the target and the enemies too. The ship's cannons are turrets, each
-# turned by its own gunner (see Turret); the enemies' point along their noses.
+# turned by its own gunner (see Turret): the player at one of them, and an
+# AutoGunner at each of the others while `auto` is on. The enemies' cannons
+# point along their noses.
 #
 # Shells hit enemies within SHIP_RADIUS of their centre. Once fitted to a hull
 # (fit()), they hit the ship only where its path crosses one of the hull's boxes,
@@ -22,6 +24,7 @@ const Enemy := preload("res://core/enemy.gd")
 const ShipLimits := preload("res://core/ship_limits.gd")
 const ShipHull := preload("res://core/ship_hull.gd")
 const Turret := preload("res://core/turret.gd")
+const AutoGunner := preload("res://core/auto_gunner.gd")
 
 const MUZZLE_AHEAD := 10.0  # m ahead of the ship's centre, for a ship with no hull
 const ENEMY_MUZZLE := Vector3(0.0, 0.0, -MUZZLE_AHEAD)  # ship axes
@@ -52,6 +55,9 @@ var report := ""               # the last thing a shell or the target did
 var fired := 0
 var shape: Array[AABB] = []  # the ship's solid boxes in its axes; empty, a sphere
 var turrets: Array[Turret] = [Turret.new(ENEMY_MUZZLE)]  # the ship's cannons
+var auto := true    # whether the cannons nobody sits at fire on their own
+var manned := -1    # the cannon the player works, or -1
+var _auto_gunners: Array[AutoGunner] = [AutoGunner.new()]
 var _shape_reach := SHIP_RADIUS  # nothing of the shape is farther from the centre
 var _ship_from := PackedFloat64Array([0.0, 0.0, 0.0])
 var _enemy_from: Dictionary[Enemy, PackedFloat64Array] = {}
@@ -68,8 +74,10 @@ func fit(hull: ShipHull) -> void:
 	shape = hull.solid.duplicate()
 	_shape_reach = hull.reach
 	turrets.clear()
+	_auto_gunners.clear()
 	for i in hull.cannons.size():
 		turrets.append(Turret.new(hull.cannons[i], hull.cannon_facing[i]))
+		_auto_gunners.append(AutoGunner.new())
 
 
 # Whether the ship has a cannon.
@@ -206,9 +214,50 @@ func begin(ship: Ship, planets: Array[Planet], dt: float) -> void:
 					ENEMY_MUZZLE))
 			if incoming.size() > MOST_SHELLS:
 				incoming.pop_front()
+	_work_cannons(ship, planets, dt)
 	_ship_from[0] = ship.x
 	_ship_from[1] = ship.y
 	_ship_from[2] = ship.z
+
+
+# Each cannon nobody sits at, while auto is on, leads the nearest enemy it has a
+# shot at and fires when it is on it. Off, or with no enemy, they rest. Faster
+# time is never allowed with an enemy about (TimeWarp), so this is at normal speed.
+func _work_cannons(ship: Ship, planets: Array[Planet], dt: float) -> void:
+	# One for each cannon, even if the cannons were set by hand.
+	while _auto_gunners.size() < turrets.size():
+		_auto_gunners.append(AutoGunner.new())
+	for i in turrets.size():
+		if i == manned:
+			_auto_gunners[i].engaged = false  # the player's
+			continue
+		if not auto:
+			_auto_gunners[i].engaged = false
+			turrets[i].point(turrets[i].facing)
+			continue
+		var lead := Vector3.ZERO
+		if ship.docked_at == null:
+			# The nearest it can shoot at, in reach and inside its arc; else the
+			# nearest with a lead, to wait for at the edge.
+			var best := INF
+			for enemy in enemies:
+				var aim := aim_at(ship, enemy.ship, planets, turrets[i].mouth)
+				if not aim.has("lead"):
+					continue
+				var local: Vector3 = ship.orientation.inverse() * (aim["lead"] as Vector3)
+				var score: float = aim["distance"]
+				if local.length() > AutoGunner.RANGE or turrets[i].facing.angle_to(local) > Turret.ARC:
+					score += FARTHEST  # after every one it can shoot at
+				if score < best:
+					best = score
+					lead = local
+		if _auto_gunners[i].decide(turrets[i], lead, dt):
+			fire(ship, i)
+
+
+# Whether a cannon is working on its own at an enemy: in reach and inside its arc.
+func engaged(cannon: int) -> bool:
+	return _has(cannon) and cannon < _auto_gunners.size() and _auto_gunners[cannon].engaged
 
 
 func step(dt: float, ship: Ship, planets: Array[Planet]) -> void:

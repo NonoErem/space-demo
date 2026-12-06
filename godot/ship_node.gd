@@ -215,6 +215,16 @@ func slower_time() -> void:
 	_warp.slower()
 
 
+# The cannon the player works, or -1: its auto gunner leaves it alone.
+func man_cannon(cannon: int) -> void:
+	_gunnery.manned = cannon
+
+
+# Whether the cannons nobody sits at fire on their own at enemies.
+func set_auto_gunners(on: bool) -> void:
+	_gunnery.auto = on
+
+
 # Turns a cannon towards a way in world axes, as near as it can.
 func aim_cannon(cannon: int, way: Vector3) -> void:
 	_gunnery.point(_ship, cannon, way)

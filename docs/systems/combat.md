@@ -1,7 +1,7 @@
 # Space combat
 
-Built one step at a time. So far: an enemy ship that fights, and help to aim at
-it.
+Built one step at a time. So far: an enemy ship that fights, help to aim at it,
+and auto gunners on your cannons.
 
 ## A fight
 
@@ -31,7 +31,29 @@ it.
 - Flight assist keeps it moving relative to the nearby planet or moon. If you are
   in orbit, it brakes to that and is soon left far behind.
 
-Measured in headless duels from the start of a fight, with the ship's controls
+## Auto gunners (`core/auto_gunner.gd`)
+
+Each of your cannons nobody sits at fires on its own at enemies, while the auto
+gunners are on. They start on; J from the pilot's seat turns them off and on.
+
+- Each takes the nearest enemy it has a shot at (a lead, see Aiming help), from
+  its own muzzle, and turns its cannon towards the lead.
+- It fires within 1 km of the meeting point, when the lead is inside its
+  cannon's arc and the barrel within 16 m of it there, as the enemy does. Its aim
+  wanders by up to about 1.7 degrees on each of two axes, so that it is not
+  perfect.
+- Of several enemies, each takes the nearest it can shoot at (in reach and inside
+  its arc), else the nearest with a lead.
+- With the lead outside its arc, it waits at the edge nearest it. With no enemy
+  in reach, it turns its cannon back to the way it faces; so do they all when
+  turned off.
+- Not at the cannon the player sits at, and not docked; the cannons' own rules
+  apply too (no firing in cruise). There is no faster time while an enemy is
+  around, so they never fire in it.
+- The readouts say whether they are on, and which cannons are working at the
+  enemy (in reach and inside the arc).
+
+Measured in headless duels, with the auto gunners off, from the start of a fight, with the ship's controls
 held, with the figures flown before ship designs (the enemy now turns as fast as
 the design lets the ship, yaw half as fast again): its first hit comes after 4 to 7 s; a ship holding still is destroyed after
 about 20 s, one turning hard after 30 to 40 s.
@@ -88,8 +110,10 @@ Your hull is shown with the cannon's readouts, from either seat.
 
 - `core/enemy.gd`: the enemy ship, how it flies and when it shoots, and its hull.
   It can also circle or hold its place, for tests.
-- `core/gunnery.gd`: places and moves enemies, fires for them, decides what shells
-  hit, keeps your hull, and works out distance, closing speed and lead (`aim_at`).
+- `core/gunnery.gd`: places and moves enemies, fires for them, works the auto
+  gunners, decides what shells hit, keeps your hull, and works out distance,
+  closing speed and lead (`aim_at`).
+- `core/auto_gunner.gd`: aims and fires one cannon nobody sits at.
 - `cannon_view.gd`: draws enemies and shells, theirs in pink.
 - `aim_view.gd`: draws the box, the arrow, the circle and the ring
   of the cannon's arc.

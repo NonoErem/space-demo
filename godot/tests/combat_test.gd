@@ -13,6 +13,7 @@ const TimeWarp := preload("res://core/time_warp.gd")
 const ShipDesign := preload("res://core/ship_design.gd")
 const ShipHull := preload("res://core/ship_hull.gd")
 const Turret := preload("res://core/turret.gd")
+const AutoGunner := preload("res://core/auto_gunner.gd")
 const CellKindList := preload("res://core/cell_kind_list.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
@@ -35,7 +36,8 @@ func _initialize() -> void:
 			_test_keeps_up_with_none_to_fight, _test_rolls_upright, _test_follows_and_bursts,
 			_test_last_shot, _test_incoming_forgotten,
 			_test_turret_aim, _test_turret_turns, _test_lead_rolling_turret, _test_hull_shape,
-			_test_hull_muzzle, _test_turrets_apart, _test_lead_from_the_cannon]:
+			_test_hull_muzzle, _test_turrets_apart, _test_lead_from_the_cannon, _test_auto_gunner,
+			_test_auto_cannons]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -44,6 +46,13 @@ func _initialize() -> void:
 			"%d engine error(s), %d script error(s)" % [_errors.count, _errors.script_count])
 	print("OK" if _failures == 0 else "FAIL: %d check(s)" % _failures)
 	quit(0 if _failures == 0 else 1)
+
+
+# Cannons nobody fires but the test: these tests are not about the auto gunners.
+func _quiet() -> Gunnery:
+	var gunnery := Gunnery.new()
+	gunnery.auto = false
+	return gunnery
 
 
 func _check(passed: bool, what: String) -> void:
@@ -71,7 +80,7 @@ func _sitting(gunnery: Gunnery, ship: Ship) -> Enemy:
 
 
 func _test_placing() -> bool:
-	var gunnery := Gunnery.new()
+	var gunnery := _quiet()
 	var ship := Ship.new()
 	ship.vx = 40.0
 	_check(gunnery.place_enemy(ship, _limits, _none), "appears")
@@ -95,7 +104,7 @@ func _test_placing() -> bool:
 
 # It flies with the same controls: round and round, at half speed.
 func _test_circles() -> bool:
-	var gunnery := Gunnery.new()
+	var gunnery := _quiet()
 	var ship := Ship.new()
 	gunnery.place_enemy(ship, _limits, _none)
 	var enemy := gunnery.enemies[0]
@@ -163,7 +172,7 @@ func _test_hit_energy() -> bool:
 
 
 func _test_destroyed() -> bool:
-	var gunnery := Gunnery.new()
+	var gunnery := _quiet()
 	var ship := Ship.new()
 	var enemy := _sitting(gunnery, ship)
 	var shots := 0
@@ -185,7 +194,7 @@ func _test_destroyed() -> bool:
 
 # A shell and an enemy crossing within one step still meet.
 func _test_crossing_fire() -> bool:
-	var gunnery := Gunnery.new()
+	var gunnery := _quiet()
 	var ship := Ship.new()
 	var enemy := _sitting(gunnery, ship)
 	enemy.ship.x = -50.0
@@ -202,7 +211,7 @@ func _test_crossing_fire() -> bool:
 
 
 func _test_lost_and_cleared() -> bool:
-	var gunnery := Gunnery.new()
+	var gunnery := _quiet()
 	var ship := Ship.new()
 	var enemy := _sitting(gunnery, ship)
 	enemy.ship.z = -Gunnery.ENEMY_LOST - 10.0
@@ -215,7 +224,7 @@ func _test_lost_and_cleared() -> bool:
 
 
 func _test_warp() -> bool:
-	var gunnery := Gunnery.new()
+	var gunnery := _quiet()
 	var ship := Ship.new()
 	var warp := TimeWarp.new()
 	_check(warp.faster(ship, _none, _limits, 0.0, false, false, false), "fast alone")
@@ -233,7 +242,7 @@ func _test_warp() -> bool:
 
 
 func _test_distance_and_closing() -> bool:
-	var gunnery := Gunnery.new()
+	var gunnery := _quiet()
 	var ship := Ship.new()
 	var other := Ship.new()
 	other.x = 300.0
@@ -272,7 +281,7 @@ func _test_lead_hits() -> bool:
 
 # One shot from rest at the origin or as the case says. True if it hits.
 func _shot(case: Dictionary, lead: bool, planets := _none) -> bool:
-	var gunnery := Gunnery.new()
+	var gunnery := _quiet()
 	var ship := Ship.new()
 	var up: float = case.get("up", 0.0)
 	var mine: Vector3 = case["mine"]
@@ -327,7 +336,7 @@ func _test_lead_under_gravity() -> bool:
 	var case := {"at": Vector3(0, 0, -3000), "theirs": Vector3.ZERO, "mine": Vector3.ZERO, "up": 150000.0}
 	_check(_shot(case, true, planets), "lead hits over a planet")
 	_check(not _shot(case, false, planets), "the shell falls short of a straight aim")
-	var gunnery := Gunnery.new()
+	var gunnery := _quiet()
 	var ship := Ship.new()
 	ship.y = 150000.0
 	var other := Ship.new()
@@ -351,7 +360,7 @@ func _test_lead_by_a_moon() -> bool:
 
 
 func _test_no_shot() -> bool:
-	var gunnery := Gunnery.new()
+	var gunnery := _quiet()
 	var ship := Ship.new()
 	var other := Ship.new()
 	other.z = -500.0
@@ -386,7 +395,7 @@ func _real_limits() -> ShipLimits:
 # destroyed. Returns what happened, for as long as the seconds given.
 func _duel(throttle: float, yaw: float, seconds: float, planets := _none, up := 0.0) -> Dictionary:
 	var limits := _real_limits()
-	var gunnery := Gunnery.new()
+	var gunnery := _quiet()
 	var ship := Ship.new()
 	ship.y = up
 	gunnery.place_enemy(ship, limits, planets)
@@ -417,7 +426,7 @@ func _test_turns_round() -> bool:
 	var enemy := Enemy.new(limits)
 	enemy.ship.z = -800.0  # heading -Z, away from the ship at the origin
 	var quarry := Ship.new()
-	var gunnery := Gunnery.new()
+	var gunnery := _quiet()
 	var off := INF
 	for i in 360:
 		var aim := gunnery.aim_at(enemy.ship, quarry, _none)
@@ -470,7 +479,7 @@ func _test_fights_off_the_ground() -> bool:
 
 
 func _test_leaves_the_docked() -> bool:
-	var gunnery := Gunnery.new()
+	var gunnery := _quiet()
 	var ship := Ship.new()
 	gunnery.place_enemy(ship, _limits, _none)
 	var docks: Array[Station] = [Station.new()]
@@ -485,7 +494,7 @@ func _test_leaves_the_docked() -> bool:
 
 # What an enemy shell does: damage and a push, to the ship and nothing else.
 func _test_enemy_shot() -> bool:
-	var gunnery := Gunnery.new()
+	var gunnery := _quiet()
 	var ship := Ship.new()
 	gunnery.place_target(ship)
 	var shell := Shell.new()
@@ -509,7 +518,7 @@ func _test_enemy_shot() -> bool:
 
 
 func _test_new_fight() -> bool:
-	var gunnery := Gunnery.new()
+	var gunnery := _quiet()
 	var ship := Ship.new()
 	gunnery.place_enemy(ship, _limits, _none)
 	_check(gunnery.enemies[0].mode == Enemy.Mode.FIGHT, "it fights")
@@ -584,7 +593,7 @@ func _test_follows_and_bursts() -> bool:
 # The shot that destroys the ship ends the fight: one right behind it does no
 # harm to the ship made whole.
 func _test_last_shot() -> bool:
-	var gunnery := Gunnery.new()
+	var gunnery := _quiet()
 	var ship := Ship.new()
 	gunnery.hull = 1.0
 	gunnery.incoming.append(_coming(5.0))
@@ -596,7 +605,7 @@ func _test_last_shot() -> bool:
 
 
 func _test_incoming_forgotten() -> bool:
-	var gunnery := Gunnery.new()
+	var gunnery := _quiet()
 	var ship := Ship.new()
 	var planets: Array[Planet] = [Planet.new("p", 0.0, -100100.0, 0.0, 100000.0, 9.8)]
 	var down := Shell.new()
@@ -617,6 +626,82 @@ func _test_incoming_forgotten() -> bool:
 	return true
 
 
+# An auto gunner turns its cannon onto the lead, about it by a little, and fires
+# once on it; not beyond its reach, nor outside its arc.
+func _test_auto_gunner() -> bool:
+	var gunner := AutoGunner.new()
+	var turret := Turret.new()
+	var lead := Vector3(sin(0.3), 0.0, -cos(0.3)) * 500.0  # 0.3 rad right, within the arc
+	var fired := false
+	_check(not gunner.decide(turret, lead, DT), "not before the barrel is on it")
+	_check(gunner.engaged, "but engaged")
+	for i in 120:
+		turret.turn(DT)
+		fired = gunner.decide(turret, lead, DT) or fired
+	_check(fired, "fires once on it")
+	_check(turret.wanted.angle_to(lead.normalized()) < AutoGunner.WOBBLE * 1.5, "aims at it")
+	var strays := 0.0
+	for i in 120:
+		turret.turn(DT)
+		gunner.decide(turret, lead, DT)
+		strays = maxf(strays, turret.wanted.angle_to(lead.normalized()))
+	_check(strays > AutoGunner.WOBBLE * 0.5 and strays < AutoGunner.WOBBLE * 1.5, "straying a little: %f" % strays)
+	_check(not gunner.decide(turret, lead.normalized() * (AutoGunner.RANGE + 1.0), DT)
+			and not gunner.engaged and turret.wanted.is_equal_approx(turret.facing), "out of reach: at rest")
+	var behind := Vector3(1.0, 0.0, 1.0).normalized() * 300.0
+	for i in 120:
+		turret.turn(DT)
+		_check(not gunner.decide(turret, behind, DT), "never outside its arc")
+	_check(not gunner.engaged and absf(turret.barrel.angle_to(turret.facing) - Turret.ARC) < 1e-4,
+			"waiting at its edge")
+	_check(not gunner.decide(turret, Vector3.ZERO, DT) and turret.wanted.is_equal_approx(turret.facing),
+			"nothing to shoot")
+	return true
+
+
+# With auto on, a cannon nobody sits at shoots down an enemy ahead by itself.
+# Not the one the player works, not with auto off, nor at one behind.
+func _test_auto_cannons() -> bool:
+	var gunnery := Gunnery.new()
+	var ship := Ship.new()
+	var enemy := _sitting(gunnery, ship)
+	enemy.ship.x = 60.0  # a little to the right
+	_run(gunnery, ship, 0.5)
+	_check(gunnery.engaged(0), "engaged")
+	_run(gunnery, ship, 10.0)
+	_check(gunnery.fired > 0 and enemy.hull < Enemy.HULL and gunnery.lost == 0,
+			"fires and hits: %d shots, %s" % [gunnery.fired, gunnery.report])
+	# Two cannons, set by hand, one facing back: each takes what it can shoot at.
+	var two := Gunnery.new()
+	two.turrets = [Turret.new(Vector3(0.0, 0.0, -5.0)), Turret.new(Vector3(0.0, 0.0, 5.0), Vector3.BACK)]
+	var both := Ship.new()
+	_sitting(two, both)  # 600 m ahead
+	var behind := Enemy.new(_limits)
+	behind.mode = Enemy.Mode.HOLD
+	behind.ship.z = 800.0  # farther than the one ahead
+	two.enemies.append(behind)
+	_run(two, both, 0.5)
+	_check(two.engaged(0) and two.engaged(1), "both cannons at work")
+	_check(two.turrets[1].wanted.angle_to(Vector3.BACK) < 0.1 and two.turrets[0].wanted.angle_to(Vector3.FORWARD) < 0.1,
+			"the back one at the enemy behind, not the nearer one it cannot turn to: %s" % two.turrets[1].wanted)
+	for case: Array in [["manned", 0, true, -1.0], ["auto off", -1, false, -1.0], ["behind", -1, true, 1.0]]:
+		var quiet := Gunnery.new()
+		quiet.manned = case[1]
+		quiet.auto = case[2]
+		var still := Ship.new()
+		var other := _sitting(quiet, still)
+		other.ship.z = 400.0 * case[3]
+		_run(quiet, still, 3.0)
+		_check(quiet.fired == 0 and not quiet.engaged(0), "not when %s" % case[0])
+	var docked := Gunnery.new()
+	var at_dock := Ship.new()
+	_sitting(docked, at_dock)
+	at_dock.docked_at = Station.new()
+	_run(docked, at_dock, 2.0)
+	_check(docked.fired == 0, "not docked")
+	return true
+
+
 # Points a cannon at once, as if its barrel had had time to turn.
 func _point_now(gunnery: Gunnery, ship: Ship, way: Vector3, cannon := 0) -> void:
 	gunnery.point(ship, cannon, way)
@@ -631,7 +716,7 @@ func _test_turret_aim() -> bool:
 	var right := ship.orientation * Vector3.RIGHT
 	for angle: float in [0.0, 0.1, Turret.ARC, 1.0, 2.5]:
 		var asked := nose * cos(angle) + right * sin(angle)
-		var gunnery := Gunnery.new()
+		var gunnery := _quiet()
 		var shooter := Ship.new()
 		shooter.orientation = ship.orientation
 		_point_now(gunnery, shooter, asked * 300.0)
@@ -662,7 +747,7 @@ func _test_turret_aim() -> bool:
 # The barrel turns towards the way asked at its rate, by the shortest way, and
 # only once it gets there do shells leave that way.
 func _test_turret_turns() -> bool:
-	var gunnery := Gunnery.new()
+	var gunnery := _quiet()
 	var ship := Ship.new()
 	var asked := Vector3(sin(0.6), 0.0, -cos(0.6))  # 0.6 rad to the right, within the arc
 	gunnery.point(ship, 0, asked)
@@ -691,7 +776,7 @@ func _test_turret_turns() -> bool:
 
 # Each cannon turns and fires on its own, with its own wait between shots.
 func _test_turrets_apart() -> bool:
-	var gunnery := Gunnery.new()
+	var gunnery := _quiet()
 	gunnery.turrets = [Turret.new(Vector3(0.0, 0.0, -5.0)), Turret.new(Vector3(3.0, 0.0, 0.0), Vector3.RIGHT)]
 	var ship := Ship.new()
 	ship.orientation = Quaternion(Vector3.UP, 0.4)
@@ -711,7 +796,7 @@ func _test_turrets_apart() -> bool:
 
 # Rolling, a turned cannon's muzzle swings sideways: the lead allows for it.
 func _test_lead_rolling_turret() -> bool:
-	var gunnery := Gunnery.new()
+	var gunnery := _quiet()
 	var ship := Ship.new()
 	ship.turn_z = 2.0
 	var other := Ship.new()
@@ -735,7 +820,7 @@ func _test_lead_rolling_turret() -> bool:
 # From the real cannon, beside the nose, turning swings the muzzle more: the lead
 # allows for that too.
 func _test_lead_from_the_cannon() -> bool:
-	var gunnery := Gunnery.new()
+	var gunnery := _quiet()
 	gunnery.fit(_starter_hull())
 	var mouth := gunnery.turrets[0].mouth
 	_check(absf(mouth.x) > 0.5, "the cannon is off the middle: %s" % mouth)
@@ -797,7 +882,7 @@ func _shot_hits(gunnery: Gunnery, ship: Ship, from: Vector3, to: Vector3) -> boo
 # Fitted to its hull, the ship is hit only where it is solid, however it is turned.
 func _test_hull_shape() -> bool:
 	var hull := _starter_hull()
-	var gunnery := Gunnery.new()
+	var gunnery := _quiet()
 	var ship := Ship.new()
 	ship.x = 5000.0
 	ship.vz = -50.0
@@ -825,7 +910,7 @@ func _test_hull_shape() -> bool:
 # Its shells leave from the cannon's front face; without a cannon, none do.
 func _test_hull_muzzle() -> bool:
 	var hull := _starter_hull()
-	var gunnery := Gunnery.new()
+	var gunnery := _quiet()
 	gunnery.fit(hull)
 	var ship := Ship.new()
 	ship.orientation = Quaternion(Vector3.UP, 0.5)
@@ -836,7 +921,7 @@ func _test_hull_muzzle() -> bool:
 	var kinds := CellKindList.load_file("res://data/ship_cells.json")
 	var design := ShipDesign.load_file("res://data/ships/starter.json", kinds)
 	design.remove(Vector3i(1, 0, -1))
-	var unarmed := Gunnery.new()
+	var unarmed := _quiet()
 	unarmed.fit(ShipHull.of(design))
 	_check(not unarmed.armed() and not unarmed.fire(Ship.new()), "no cannon, no shot")
 	return true

@@ -79,6 +79,7 @@ func _check_gunner(ship: Node3D) -> void:
 	_press(KEY_R)
 	_check(_main.get("_gunner") == 0 and not _main.get("_seated"), "at the cannon")
 	_check(not character.get("active"), "not walking")
+	_check(ship.gunnery().manned == 0, "the cannon's auto gunner leaves it to the player")
 	var camera: Camera3D = _main.get("_gun_camera")
 	_check(camera.current and _main.get_node("Ship/Exterior").visible, "looking out from it")
 	_check(_look().is_equal_approx(Vector3.FORWARD), "along the barrel at first")
@@ -105,7 +106,8 @@ func _check_gunner(ship: Node3D) -> void:
 	_press(KEY_R)
 	_check(_main.get("_gunner") == 0, "and sits at the cannon again")
 	_press(KEY_R)
-	_check(_main.get("_gunner") == -1 and character.get("active"), "and stands up from it")
+	_check(_main.get("_gunner") == -1 and character.get("active") and ship.gunnery().manned == -1,
+			"and stands up from it, leaving it to its auto gunner")
 	_main.call("_set_gunner", 0)
 
 
@@ -167,6 +169,14 @@ func _physics_process(_delta: float) -> bool:
 			_main.call("_draw_sight")
 			_check(aids.visible and aids.box != null and aids.lead == null and aids.ring.is_empty(),
 					"the pilot: the box, no lead")
+			# J turns the auto gunners off and on, and the screen says so.
+			_main.call("_draw_hud")
+			_check("Auto gunners ON" in label.text, label.text)
+			_press(KEY_J)
+			_main.call("_draw_hud")
+			_check(not ship.gunnery().auto and "Auto gunners off" in label.text, "J: off")
+			_press(KEY_J)
+			_check(ship.gunnery().auto, "J: on again")
 			_main.call("_set_seated", false)
 			_main.call("_draw_sight")
 			_check(not aids.visible, "not on foot")
