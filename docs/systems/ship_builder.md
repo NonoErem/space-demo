@@ -11,11 +11,12 @@ the design chosen with "Fly this".
 - A design is a set of cells on a grid, each 2 m wide, 2.6 m high and 2 m long:
   room for a person. Cell (i, j, k) has its middle at (2i, 2.6j, 2k) m, in ship
   axes (+X right, +Y up, -Z forward).
-- One deck for now: every cell at j = 0. Cells keep a height so that decks can
-  come later without redoing designs.
+- Cells at the same j are a deck. Decks are joined by ladders one above the
+  other (see Decks).
 - Each cell is of one kind (`data/ship_cells.json`): a mass, whether one can walk
   in it, a job, and a thrust.
-  - Walkable: cockpit (with the seat), room, airlock (the way out).
+  - Walkable: cockpit (with the seat), room, airlock (the way out), ladder (up
+    and down to a ladder above or below).
   - Solid: engine (pushes forwards), thruster (turns the ship, and pushes up,
     down and sideways), cannon, tank, hull.
 - Each cell faces one of the four ways on the deck, forwards if not given. An
@@ -32,7 +33,10 @@ A design can be built only if:
 - it is in one piece;
 - it has one cockpit facing forwards, one airlock, an engine facing forwards and a
   thruster, and its engines and thrusters push;
-- every walkable cell can be walked to from the cockpit;
+- every walkable cell can be walked to from the cockpit, across a deck or up and
+  down ladders one above the other;
+- no cell is more than 3 decks above or below the cockpit's;
+- the airlock is on the bottom deck, so that its door opens onto the ground;
 - nothing is anywhere in front of the cockpit, and its front has a window;
 - the airlock's door is in one of its walls on the deck, opens outside and is not
   a window too;
@@ -73,8 +77,9 @@ A design that can be built gives its inside as plain boxes and points, for a
 scene to build:
 
 - Positions are in ship axes with the centre of mass at the origin, since the
-  ship turns about it. On one deck the floor is 1.3 m below the middle and the
-  ceiling 1.3 m above, as in the cabin so far.
+  ship turns about it. A cell's floor is 1.3 m below its middle and its ceiling
+  1.3 m above, as in the cabin so far, unless another deck is above it (see
+  Decks).
 - Each walkable cell has a floor and a ceiling. A wall stands wherever a
   walkable cell meets anything else; walls, floors and ceilings are 0.2 m thick,
   outside the walkable space. A wall is a slab longer at an end with nothing
@@ -96,6 +101,26 @@ scene to build:
   free spot to it; the loose objects start near there.
 - The walls for collisions are merged where they line up, within rounding: the
   starter's, a plain 4 m by 10 m box, are one a side.
+
+### Decks
+
+- A walkable cell above another walkable cell shares one 0.2 m slab with it, in
+  the top of the lower one: that one has 2.4 m of headroom (a person is 1.8 m).
+  The slab is the lower cell's ceiling and the upper one's floor; it is listed
+  with the floors. `cell_at()` counts a point in it as in the cell above.
+- Ladders one above the other are open between them: a shaft, with a ceiling
+  only over its top. Each ladder has rungs 0.6 m wide against the first wall,
+  from the back round to the front, that its whole shaft has (`ladders`), the
+  cell's whole height.
+- One starts on the cockpit's floor: midway to the door if it is on the same
+  deck, else just behind the seat.
+- Walls stand the cell's whole height, past a shared slab.
+- `cell_at()` counts a point up to 5 cm under a floor as above it, where feet
+  may be. `keep_inside()` keeps something within its own deck's walls, and
+  between the floor at the bottom of the shaft it is in and the ceiling at its
+  top. Out of the walkable cells, it is brought to the nearest one, on its own
+  deck if another is as near.
+- There is no lamp in a ladder with another above it.
 
 In the starter the door is on the left at the back, as the engines are behind
 the airlock: one now steps out beside the ship rather than behind it.
@@ -160,6 +185,9 @@ inside:
   it sideways, so the legs do not depend on where the design sits on the grid.
   The starter stands on its left tank, its cannon and its two engines. They reach 2.7 m below
   the hull's flat bottom, which gives `ground_clearance`: 4 m for one deck.
+  With several decks, the bottom is the lowest deck's, and the legs go under its
+  cells only: not under a deck above that reaches out further. A bottom deck of
+  one cell, or of cells in a line, stands on one leg or two.
 - Panels standing just out of the outer faces: a dark one for each window, one
   for the door, and a glowing exhaust where each engine blows.
 - `reach`, how far the farthest corner of a block or foot is from the centre of
@@ -185,6 +213,8 @@ inside:
 
 ## Next
 
+Now: several decks. Done: their rules, inside and outside. Next: choosing the
+deck on the build screen, then climbing ladders in the game.
+
 Later: damage to cells (combat step 4, put off), the enemy flying a design of
-its own, decks above one another, and going between the builder and the game
-without restarting.
+its own, stairs, and going between the builder and the game without restarting.

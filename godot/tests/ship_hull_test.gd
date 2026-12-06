@@ -19,7 +19,7 @@ var _kinds: Dictionary[String, CellKind] = {}
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	_kinds = CellKindList.load_file("res://data/ship_cells.json")
-	for test: Callable in [_test_blocks, _test_legs, _test_panels, _test_unbuildable]:
+	for test: Callable in [_test_blocks, _test_legs, _test_panels, _test_unbuildable, _test_decks]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -139,4 +139,32 @@ func _test_unbuildable() -> bool:
 	design.remove(Vector3i(0, 0, 0))
 	_expected_errors += 1
 	_check(ShipHull.of(design) == null, "refused")
+	return true
+
+# Two decks: the small ship below with a ladder behind the airlock, and above
+# it a ladder and three rooms, the front one out over the cockpit's nose.
+func _decks() -> ShipDesign:
+	var design := ShipDesign.new()
+	for entry: Array in [[Vector3i(0, 0, 0), "cockpit"], [Vector3i(0, 0, 1), "airlock"],
+			[Vector3i(1, 0, 0), "thruster"], [Vector3i(1, 0, 1), "engine"], [Vector3i(0, 0, 2), "ladder"],
+			[Vector3i(0, 1, 2), "ladder"], [Vector3i(0, 1, 1), "room"], [Vector3i(0, 1, 0), "room"],
+			[Vector3i(0, 1, -1), "room"]]:
+		design.cells[entry[0]] = _kinds[entry[1]]
+	design.add_window(Vector3i(0, 0, 0), Vector3i.FORWARD)
+	design.door = ShipDesign.face(Vector3i(0, 0, 1), Vector3i.LEFT)
+	return design
+
+
+# On the bottom deck's underside, the legs only under its cells.
+func _test_decks() -> bool:
+	var design := _decks()
+	var hull: ShipHull = ShipHull.of(design)
+	var layout: ShipLayout = ShipLayout.of(design)
+	_check(hull.blocks.size() == design.cells.size(), "a block per cell, on every deck")
+	_check(is_equal_approx(hull.bottom, layout.floor_at(Vector3i(0, 0, 0))), "flat under the bottom deck")
+	_check(is_equal_approx(hull.ground_clearance, -hull.bottom + ShipHull.LEG_LENGTH), "standing on its legs")
+	for leg: AABB in hull.legs:
+		var cell := Vector3i(roundi((leg.get_center().x - hull.origin.x) / 2.0), 0,
+				roundi((leg.get_center().z - hull.origin.z) / 2.0))
+		_check(design.cells.has(cell), "under the bottom deck, not the room out in front: %s" % cell)
 	return true

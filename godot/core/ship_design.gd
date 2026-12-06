@@ -1,6 +1,6 @@
 # A ship as a builder makes it: cells on a grid, each of one kind, and windows in
-# the outer walls of the walkable ones. One deck for now: every cell at y = 0,
-# though cells keep a height so that decks can come later.
+# the outer walls of the walkable ones. Cells at the same y are a deck; ladders
+# one above another join decks.
 #
 # Ship axes as everywhere: +X right, +Y up, -Z forward. Cell (i, j, k) has its
 # middle at (i, j, k) times CELL.
@@ -24,6 +24,7 @@ const ALL_SIDES: Array[Vector3i] = [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORW
 const SIDE_NAMES: Dictionary[String, Vector3i] = {"left": Vector3i.LEFT, "right": Vector3i.RIGHT,
 		"front": Vector3i.FORWARD, "back": Vector3i.BACK, "top": Vector3i.UP, "bottom": Vector3i.DOWN}
 const FARTHEST := 1000  # cells from the middle, along any axis
+const DECKS_AWAY := 3  # how many decks above or below the cockpit's there may be
 # A quarter turn clockwise, seen from above.
 const TURNED: Dictionary[Vector3i, Vector3i] = {Vector3i.FORWARD: Vector3i.RIGHT, Vector3i.RIGHT: Vector3i.BACK,
 		Vector3i.BACK: Vector3i.LEFT, Vector3i.LEFT: Vector3i.FORWARD}
@@ -59,7 +60,7 @@ func facing_of(cell: Vector3i) -> Vector3i:
 
 # Puts a cell of a kind there, in place of any other, facing forwards.
 func place(cell: Vector3i, kind: CellKind) -> bool:
-	if cell.y != 0 or absi(cell.x) > FARTHEST or absi(cell.z) > FARTHEST \
+	if absi(cell.y) > FARTHEST or absi(cell.x) > FARTHEST or absi(cell.z) > FARTHEST \
 			or (cells.get(cell) == kind and not facing.has(cell)):
 		return false
 	cells[cell] = kind
@@ -151,9 +152,6 @@ func problems() -> Array[String]:
 	if cells.is_empty():
 		found.append("There are no cells")
 		return found
-	for at: Vector3i in cells:
-		if at.y != 0:
-			found.append("Only one deck for now: %s is not on it" % at)
 	if _reached(cells.keys()[0], func(_at: Vector3i) -> bool: return true).size() < cells.size():
 		found.append("The ship is not in one piece")
 	var cockpits := _with_job("cockpit")
@@ -171,10 +169,14 @@ func problems() -> Array[String]:
 		found.append("It needs a thruster, to turn")
 	if cockpits.size() == 1:
 		var cockpit: Vector3i = cockpits[0]
-		var walkable := _reached(cockpit, func(at: Vector3i) -> bool: return cells[at].walkable)
+		var walkable := walked_to(cockpit)
 		for at: Vector3i in cells:
 			if cells[at].walkable and not walkable.has(at):
 				found.append("%s cannot be walked to from the cockpit" % at)
+		for at: Vector3i in cells:
+			if absi(at.y - cockpit.y) > DECKS_AWAY:
+				found.append("%s is more than %d decks from the cockpit's" % [at, DECKS_AWAY])
+				break
 		for at: Vector3i in cells:
 			if at.x == cockpit.x and at.y == cockpit.y and at.z < cockpit.z:
 				found.append("Nothing may be in front of the cockpit, but %s is" % at)
@@ -192,6 +194,8 @@ func problems() -> Array[String]:
 			found.append("The airlock's door must open outside")
 		elif windows.has(door):
 			found.append("The airlock's door cannot be a window too")
+		if airlock.y != bottom_deck():
+			found.append("The airlock must be on the bottom deck, to open onto the ground")
 	for engine: Vector3i in _with_job("engine"):
 		var blows := Vector3(-facing_of(engine))
 		for at: Vector3i in cells:
@@ -402,6 +406,39 @@ func _with_job(job: String) -> Array[Vector3i]:
 		if cells[at].job == job:
 			found.append(at)
 	return found
+
+
+# The walkable cells one can walk to from a cell: across a deck, or up and down
+# between ladders one above the other.
+func walked_to(start: Vector3i) -> Dictionary[Vector3i, bool]:
+	var seen: Dictionary[Vector3i, bool] = {start: true}
+	var next: Array[Vector3i] = [start]
+	while not next.is_empty():
+		var at: Vector3i = next.pop_back()
+		for side: Vector3i in ALL_SIDES:
+			var other: Vector3i = at + side
+			if cells.has(other) and not seen.has(other) and cells[other].walkable \
+					and (side.y == 0 or climbs(at, other)):
+				seen[other] = true
+				next.append(other)
+	return seen
+
+
+# Whether two cells, one just above the other, are ladders: open between them.
+func climbs(a: Vector3i, b: Vector3i) -> bool:
+	return absi(a.y - b.y) == 1 and a.x == b.x and a.z == b.z and cells.has(a) and cells.has(b) \
+			and cells[a].job == "ladder" and cells[b].job == "ladder"
+
+
+# The lowest y of any cell; 0 without cells.
+func bottom_deck() -> int:
+	var lowest := 0
+	var first := true
+	for at: Vector3i in cells:
+		if first or at.y < lowest:
+			lowest = at.y
+			first = false
+	return lowest
 
 
 # The cells reached from one, from neighbour to neighbour, through those that pass.

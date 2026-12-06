@@ -30,6 +30,7 @@
 26. [x] Walk inside a design
 27. [x] A build screen
 28. [x] Fly a design: its outside, flight and hits
+29. [ ] Several decks: the rules, the build screen, then climbing
 
 Later, not in scope yet: organisation management, politics, planet exploration
 (beyond the village of step 19), commanding ships in combat, RPG progression.

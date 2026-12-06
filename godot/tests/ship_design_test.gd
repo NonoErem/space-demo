@@ -42,7 +42,8 @@ func _starter() -> ShipDesign:
 
 
 func _test_data() -> bool:
-	_check(_kinds.size() == 8 and _kinds["room"].walkable and not _kinds["engine"].walkable
+	_check(_kinds.size() == 9 and _kinds["ladder"].walkable and _kinds["ladder"].job == "ladder"
+			and _kinds["room"].walkable and not _kinds["engine"].walkable
 			and _kinds["engine"].job == "engine" and _kinds["thruster"].thrust > 0.0, "cell kinds")
 	var starter := _starter()
 	_check(starter != null and starter.name == "Starter", "the starter ship")
@@ -139,15 +140,47 @@ func _small() -> ShipDesign:
 	return design
 
 
+# Two decks: the small ship below with a ladder behind the airlock, and above
+# it a ladder and three rooms, the front one out over the cockpit's nose.
+func _decks() -> ShipDesign:
+	var design := ShipDesign.new()
+	for entry: Array in [[Vector3i(0, 0, 0), "cockpit"], [Vector3i(0, 0, 1), "airlock"],
+			[Vector3i(1, 0, 0), "thruster"], [Vector3i(1, 0, 1), "engine"], [Vector3i(0, 0, 2), "ladder"],
+			[Vector3i(0, 1, 2), "ladder"], [Vector3i(0, 1, 1), "room"], [Vector3i(0, 1, 0), "room"],
+			[Vector3i(0, 1, -1), "room"]]:
+		design.cells[entry[0]] = _kinds[entry[1]]
+	design.add_window(Vector3i(0, 0, 0), Vector3i.FORWARD)
+	design.door = ShipDesign.face(Vector3i(0, 0, 1), Vector3i.LEFT)
+	return design
+
+
 func _says(design: ShipDesign, words: String) -> bool:
 	return design.problems().any(func(problem: String) -> bool: return words in problem)
 
 
 func _test_rules() -> bool:
 	_check(_small().problems().is_empty(), "the small ship: %s" % [_small().problems()])
+	_check(_decks().problems().is_empty(), "two decks: %s" % [_decks().problems()])
+	# Up only by ladders one above the other.
+	var no_shaft := _decks()
+	no_shaft.cells[Vector3i(0, 1, 2)] = _kinds["room"]
+	_check(_says(no_shaft, "(0, 1, 2) cannot be walked to"), "a room over a ladder: %s" % [no_shaft.problems()])
+	var beside := _decks()
+	beside.cells.erase(Vector3i(0, 1, 2))
+	beside.cells[Vector3i(-1, 1, 2)] = _kinds["ladder"]
+	beside.cells[Vector3i(-1, 1, 1)] = _kinds["room"]
+	_check(_says(beside, "cannot be walked to"), "a ladder beside, not above: %s" % [beside.problems()])
+	_check(_decks().walked_to(Vector3i(0, 0, 0)).has(Vector3i(0, 1, -1)), "walked to across decks")
+	_check(_decks().climbs(Vector3i(0, 0, 2), Vector3i(0, 1, 2)) and not _decks().climbs(Vector3i(0, 0, 1),
+			Vector3i(0, 1, 1)), "only ladders climb")
 	_check(_says(ShipDesign.new(), "no cells"), "empty")
 	var cases: Array[Array] = [
-		["deck", func(d: ShipDesign) -> void: d.cells[Vector3i(0, 1, 0)] = _kinds["hull"]],
+		["bottom deck", func(d: ShipDesign) -> void: d.cells[Vector3i(0, -1, 0)] = _kinds["hull"]],
+		["more than 3 decks", func(d: ShipDesign) -> void:
+			for y in range(1, 5):
+				d.cells[Vector3i(1, y, 0)] = _kinds["hull"]],
+		# A room above, with no ladder up to it.
+		["(0, 1, 1) cannot be walked to", func(d: ShipDesign) -> void: d.cells[Vector3i(0, 1, 1)] = _kinds["room"]],
 		["one piece", func(d: ShipDesign) -> void: d.cells[Vector3i(5, 0, 5)] = _kinds["hull"]],
 		["one cockpit", func(d: ShipDesign) -> void: d.cells[Vector3i(-1, 0, 0)] = _kinds["cockpit"]],
 		["one airlock", func(d: ShipDesign) -> void: d.cells[Vector3i(0, 0, 1)] = _kinds["room"]],

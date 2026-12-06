@@ -19,7 +19,8 @@ func _initialize() -> void:
 	OS.add_logger(_errors)
 	_kinds = CellKindList.load_file("res://data/ship_cells.json")
 	for test: Callable in [_test_starter, _test_walls, _test_openings, _test_places, _test_keep_inside,
-			_test_l_shape, _test_merged, _test_furniture, _test_unbuildable]:
+			_test_l_shape, _test_merged, _test_furniture, _test_unbuildable, _test_decks, _test_shaft,
+			_test_cockpit_above, _test_rungs_straight]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -249,4 +250,117 @@ func _test_unbuildable() -> bool:
 	design.door = Vector3i.ZERO
 	_expected_errors += 1
 	_check(ShipLayout.of(design) == null, "refused")
+	return true
+
+# Two decks: the small ship below with a ladder behind the airlock, and above
+# it a ladder and three rooms, the front one out over the cockpit's nose.
+func _decks() -> ShipDesign:
+	var design := ShipDesign.new()
+	for entry: Array in [[Vector3i(0, 0, 0), "cockpit"], [Vector3i(0, 0, 1), "airlock"],
+			[Vector3i(1, 0, 0), "thruster"], [Vector3i(1, 0, 1), "engine"], [Vector3i(0, 0, 2), "ladder"],
+			[Vector3i(0, 1, 2), "ladder"], [Vector3i(0, 1, 1), "room"], [Vector3i(0, 1, 0), "room"],
+			[Vector3i(0, 1, -1), "room"]]:
+		design.cells[entry[0]] = _kinds[entry[1]]
+	design.add_window(Vector3i(0, 0, 0), Vector3i.FORWARD)
+	design.door = ShipDesign.face(Vector3i(0, 0, 1), Vector3i.LEFT)
+	return design
+
+
+# Rooms one above another share one slab, in the top of the lower one.
+func _test_decks() -> bool:
+	var layout: ShipLayout = ShipLayout.of(_decks())
+	var cockpit := Vector3i(0, 0, 0)
+	var above := Vector3i(0, 1, 0)
+	_check(is_equal_approx(layout.ceiling_at(cockpit), layout.middle(cockpit).y + 1.3 - ShipLayout.SLAB)
+			and is_equal_approx(layout.ceiling_height, layout.ceiling_at(cockpit)), "less headroom under a room")
+	_check(is_equal_approx(layout.floor_at(above), layout.middle(cockpit).y + 1.3), "the floor above, on the slab")
+	var slab := layout.middle(cockpit) + Vector3(0.0, 1.3 - ShipLayout.SLAB / 2.0, 0.0)
+	var on_floor := layout.middle(above) - Vector3(0.0, 1.3 + ShipLayout.SLAB / 2.0, 0.0)
+	_check(layout.floors.any(func(box: AABB) -> bool: return box.has_point(slab))
+			and not layout.ceilings.any(func(box: AABB) -> bool: return box.has_point(slab)), "the shared slab, a floor")
+	_check(layout.floors.filter(func(box: AABB) -> bool: return box.has_point(on_floor)).size() == 1, "and no second one")
+	var walk_above := layout.middle(above) + Vector3(0.0, -1.0, 0.0)
+	_check(not layout.floors.any(func(box: AABB) -> bool: return box.has_point(walk_above))
+			and not layout.ceilings.any(func(box: AABB) -> bool: return box.has_point(walk_above))
+			and not layout.walls.any(func(box: AABB) -> bool: return box.has_point(walk_above)), "room to walk above")
+	# Feet just sunk into a floor are still above it; a head in the cockpit is in it.
+	_check(layout.cell_at(Vector3(0.0, layout.floor_at(above) - 0.01, 0.0) + layout.middle(above) * Vector3(1, 0, 1))
+			== above, "feet on the upper floor")
+	_check(layout.cell_at(layout.middle(cockpit) + Vector3(0.0, 1.0, 0.0)) == cockpit, "a head below")
+	var sunk := layout.middle(above) - Vector3(0.0, 1.3 + 0.1, 0.0)
+	_check(layout.cell_at(sunk) == above and is_equal_approx(layout.keep_inside(sunk, 0.3, 0.0, 1.8).y,
+			layout.floor_at(above)), "feet sunk into the upper floor come back up onto it")
+	# Kept under the lowered ceiling, and on the upper deck by its own walls.
+	var head := layout.keep_inside(layout.middle(cockpit) + Vector3(0.0, 0.5, 0.0), 0.3, 0.0, 1.8)
+	_check(is_equal_approx(head.y, layout.ceiling_at(cockpit) - 1.8), "under the slab: %f" % head.y)
+	var out := layout.keep_inside(layout.middle(above) + Vector3(-1.5, -1.3, 0.0), 0.3, 0.0, 1.8)
+	_check(is_equal_approx(out.x, layout.middle(above).x - 1.0 + 0.3) and is_equal_approx(out.y, layout.floor_at(above)),
+			"the upper deck's walls: %s" % out)
+	_check(layout.lamps.any(func(lamp: Vector3) -> bool: return is_equal_approx(lamp.y, layout.ceiling_at(cockpit)
+			- ShipLayout.LAMP_BELOW)), "a lamp under the lowered ceiling")
+	_check(is_equal_approx(layout.entry.y, layout.floor_at(Vector3i(0, 0, 1))), "in by the bottom deck")
+	return true
+
+
+# Ladders one above the other are open between them, and things go up and down
+# them as far as they go.
+func _test_shaft() -> bool:
+	var layout: ShipLayout = ShipLayout.of(_decks())
+	var low := Vector3i(0, 0, 2)
+	var high := Vector3i(0, 1, 2)
+	_check(layout.opens_up(low) and not layout.opens_up(high), "open from the lower ladder only")
+	var between := layout.middle(low) + Vector3(0.0, 1.3, 0.0)
+	_check(not (layout.floors + layout.ceilings).any(func(box: AABB) -> bool: return box.grow(0.05).has_point(between)),
+			"nothing between them")
+	var top := layout.middle(high) + Vector3(0.0, 1.3 + ShipLayout.SLAB / 2.0, 0.0)
+	_check(layout.ceilings.any(func(box: AABB) -> bool: return box.has_point(top)), "a ceiling over the top one")
+	var lifted := layout.keep_inside(layout.middle(low) + Vector3(0.0, 2.0, 0.0), 0.3, 0.0, 1.8)
+	_check(is_equal_approx(lifted.y, layout.middle(low).y + 2.0), "free up the shaft: %f" % lifted.y)
+	# Climbing, the head is already in the ladder above; a crate low in the upper
+	# ladder hangs into the lower one.
+	var climbing := layout.keep_inside(layout.middle(low) + Vector3(0.0, -0.2, 0.0), 0.3, 0.0, 1.8)
+	_check(is_equal_approx(climbing.y, layout.middle(low).y - 0.2), "the head up the shaft: %f" % climbing.y)
+	var crate := layout.keep_inside(layout.middle(high) + Vector3(0.0, -1.2, 0.0), 0.25, 0.25, 0.25)
+	_check(is_equal_approx(crate.y, layout.middle(high).y - 1.2), "hanging down the shaft: %f" % crate.y)
+	var raised := layout.keep_inside(layout.middle(low) + Vector3(0.0, 9.0, 0.0), 0.3, 0.0, 1.8)
+	_check(is_equal_approx(raised.y, layout.ceiling_at(high) - 1.8), "but not through its top: %f" % raised.y)
+	var dropped := layout.keep_inside(layout.middle(high) + Vector3(0.0, -6.0, 0.0), 0.3, 0.0, 1.8)
+	_check(is_equal_approx(dropped.y, layout.floor_at(low)), "nor through its bottom: %f" % dropped.y)
+	_check(not layout.lamps.any(func(lamp: Vector3) -> bool: return Vector2(lamp.x, lamp.z).is_equal_approx(
+			Vector2(layout.middle(low).x, layout.middle(low).z)) and lamp.y < layout.middle(high).y),
+			"no lamp in the open shaft")
+	# The rungs, against the back wall of each ladder, its whole height.
+	_check(layout.ladders.size() == 2, "two ladders: %d" % layout.ladders.size())
+	for rungs: AABB in layout.ladders:
+		_check(is_equal_approx(rungs.end.z, layout.middle(low).z + 1.0) and is_equal_approx(rungs.size.y, 2.6),
+				"against the back: %s" % rungs)
+	return true
+
+
+# The cockpit on the upper deck, the airlock below: one starts on the cockpit's floor.
+func _test_cockpit_above() -> bool:
+	var design := ShipDesign.new()
+	for entry: Array in [[Vector3i(0, 1, 0), "cockpit"], [Vector3i(0, 1, 1), "room"], [Vector3i(0, 1, 2), "ladder"],
+			[Vector3i(0, 0, 2), "ladder"], [Vector3i(0, 0, 1), "airlock"], [Vector3i(1, 0, 2), "engine"],
+			[Vector3i(1, 0, 1), "thruster"], [Vector3i(0, 0, 0), "hull"]]:
+		design.cells[entry[0]] = _kinds[entry[1]]
+	design.add_window(Vector3i(0, 1, 0), Vector3i.FORWARD)
+	design.door = ShipDesign.face(Vector3i(0, 0, 1), Vector3i.LEFT)
+	_check(design.problems().is_empty(), "buildable: %s" % [design.problems()])
+	var layout: ShipLayout = ShipLayout.of(design)
+	_check(layout.cell_at(layout.start).y == 1 and is_equal_approx(layout.start.y, layout.floor_at(Vector3i(0, 1, 0))),
+			"on the cockpit's floor: %s" % layout.start)
+	return true
+
+
+# Rungs straight up a shaft, on a wall it has all the way up, even when the lower
+# ladder has one earlier in the order.
+func _test_rungs_straight() -> bool:
+	var design := _decks()
+	design.cells[Vector3i(0, 1, 3)] = _kinds["room"]  # behind the upper ladder
+	_check(design.problems().is_empty(), "buildable: %s" % [design.problems()])
+	var layout: ShipLayout = ShipLayout.of(design)
+	_check(layout.ladders.size() == 2 and is_equal_approx(layout.ladders[0].position.x, layout.ladders[1].position.x)
+			and is_equal_approx(layout.ladders[0].position.z, layout.ladders[1].position.z),
+			"one above the other: %s" % [layout.ladders])
 	return true

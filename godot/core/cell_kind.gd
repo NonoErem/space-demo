@@ -2,7 +2,7 @@
 extends RefCounted
 
 # What the rules look for. Other cells only add mass.
-const JOBS: Array[String] = ["", "cockpit", "airlock", "engine", "thruster", "cannon"]
+const JOBS: Array[String] = ["", "cockpit", "airlock", "engine", "thruster", "cannon", "ladder"]
 
 var name := ""
 var mass := 0.0        # kg

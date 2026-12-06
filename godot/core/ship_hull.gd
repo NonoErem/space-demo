@@ -52,8 +52,9 @@ func middle(cell: Vector3i) -> Vector3:
 func _build(design: ShipDesign) -> void:
 	var half := ShipDesign.CELL / 2.0
 	origin = -design.centre_of_mass()
-	# One deck: every cell's bottom. With more, it will be the lowest one's.
-	bottom = origin.y - half.y
+	# The bottom deck's; the legs stand under it.
+	var lowest := design.bottom_deck()
+	bottom = origin.y + lowest * ShipDesign.CELL.y - half.y
 	ground_clearance = -(bottom - LEG_LENGTH)
 	var all: Array[AABB] = []
 	for cell: Vector3i in design.cells:
@@ -62,7 +63,7 @@ func _build(design: ShipDesign) -> void:
 		all.append(block)
 	solid = ShipLayout.merged(all)
 	for corner: Vector2i in CORNERS:
-		var under := _farthest(design, corner)
+		var under := _farthest(design, corner, lowest)
 		var at := middle(under)
 		var leg := AABB(Vector3(at.x - LEG_WIDTH / 2.0, bottom - LEG_LENGTH + FOOT_SIZE.y, at.z - LEG_WIDTH / 2.0),
 				Vector3(LEG_WIDTH, LEG_LENGTH - FOOT_SIZE.y, LEG_WIDTH))
@@ -93,13 +94,15 @@ func _build(design: ShipDesign) -> void:
 				has_cannon = true
 
 
-# The cell farthest out one way. Of those as far, the one farthest front or back
-# of the centre of mass, then the one nearest it sideways: wherever the design
-# sits on the grid, the same cells.
-func _farthest(design: ShipDesign, corner: Vector2i) -> Vector3i:
+# The cell of the bottom deck farthest out one way. Of those as far, the one
+# farthest front or back of the centre of mass, then the one nearest it sideways:
+# wherever the design sits on the grid, the same cells.
+func _farthest(design: ShipDesign, corner: Vector2i, deck: int) -> Vector3i:
 	var best := Vector3i.ZERO
 	var first := true
 	for cell: Vector3i in design.cells:
+		if cell.y != deck:
+			continue
 		if first or _before(cell, best, corner):
 			best = cell
 			first = false

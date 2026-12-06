@@ -65,7 +65,7 @@ func _test_place_and_remove() -> bool:
 	var design := _starter()
 	var cells := design.cells.size()
 	_check(not design.place(Vector3i(0, 0, 0), _kinds["cockpit"]), "the same again changes nothing")
-	_check(not design.place(Vector3i(0, 1, 0), _kinds["room"]), "one deck")
+	_check(design.place(Vector3i(0, 1, 0), _kinds["room"]) and design.remove(Vector3i(0, 1, 0)), "on another deck")
 	_check(not design.place(Vector3i(ShipDesign.FARTHEST + 1, 0, 0), _kinds["room"]), "not too far out")
 	_check(design.place(Vector3i(5, 0, 2), _kinds["tank"]) and design.cells.size() == cells + 1, "a new cell")
 	_check(design.remove(Vector3i(5, 0, 2)) and design.cells.size() == cells, "and gone again")
