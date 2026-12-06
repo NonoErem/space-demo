@@ -29,7 +29,7 @@
 25. [x] Ship builder, step 1: designs, their rules and figures
 26. [x] Walk inside a design
 27. [x] A build screen
-28. [ ] Fly a design: its outside, flight and hits
+28. [x] Fly a design: its outside, flight and hits
 
 Later, not in scope yet: organisation management, politics, planet exploration
 (beyond the village of step 19), commanding ships in combat, RPG progression.

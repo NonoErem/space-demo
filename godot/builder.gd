@@ -1,6 +1,7 @@
 # The build screen: a ship design to change cell by cell, with what is wrong with
 # it and the figures it gives, and designs to save and load. It runs on its own
-# (builder.tscn); the game does not use what is built here yet.
+# (builder.tscn). "Fly this" chooses the design for the game, from its next start
+# (flown_design.gd).
 #
 # Left: what a click puts. Middle: the deck from above (design_view.gd). Right:
 # the design's problems and figures, saving and loading.
@@ -11,6 +12,7 @@ const ShipLimits := preload("res://core/ship_limits.gd")
 const CellKind := preload("res://core/cell_kind.gd")
 const CellKindList := preload("res://core/cell_kind_list.gd")
 const DesignView := preload("res://design_view.gd")
+const FlownDesign := preload("res://flown_design.gd")
 
 const CELL_KINDS := "res://data/ship_cells.json"
 const STARTER := "res://data/ships/starter.json"
@@ -20,6 +22,7 @@ const PANEL_WIDTH := 300.0
 
 # Where designs are saved; tests use another folder.
 var save_dir := "user://ships"
+var flown_file := FlownDesign.PATH
 var design: ShipDesign
 var tool := ""  # a cell kind's name, WINDOW or DOOR
 var view := DesignView.new()
@@ -125,15 +128,37 @@ func save() -> bool:
 	DirAccess.make_dir_recursive_absolute(save_dir)
 	var path := save_path(named)
 	var replacing := FileAccess.file_exists(path)
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	if file == null:
+	if not _write_design(path):
 		_status.text = "Could not save to %s" % path
 		return false
-	file.store_string(JSON.stringify(design.to_data(), "\t") + "\n")
-	file.close()
 	_status.text = ("Replaced %s" if replacing else "Saved as %s") % path.get_file()
 	_list_saved()
 	return true
+
+
+# Saves it, and makes it the ship the game flies from its next start. Only a design
+# that can be built.
+func fly() -> bool:
+	if not design.problems().is_empty():
+		_status.text = "It cannot be built yet, so it cannot be flown"
+		return false
+	if not save():
+		return false
+	if not _write_design(flown_file):
+		_status.text = "Saved, but could not write %s" % flown_file
+		return false
+	_status.text = "Saved. The game flies %s from its next start" % design.name
+	return true
+
+
+# The design as JSON, as in data/ships/starter.json. Returns whether it was written.
+func _write_design(path: String) -> bool:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return false
+	var written := file.store_string(JSON.stringify(design.to_data(), "\t") + "\n")
+	file.close()
+	return written
 
 
 func save_path(named: String) -> String:
@@ -194,6 +219,11 @@ func _info_panel() -> Control:
 	save_button.text = "Save"
 	save_button.pressed.connect(save)
 	panel.add_child(save_button)
+	var fly_button := Button.new()
+	fly_button.text = "Fly this"
+	fly_button.tooltip_text = "Save it and fly it in the game, from its next start"
+	fly_button.pressed.connect(fly)
+	panel.add_child(fly_button)
 	panel.add_child(_saved)
 	var load_button := Button.new()
 	load_button.text = "Load"

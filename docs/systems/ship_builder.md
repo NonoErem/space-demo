@@ -1,9 +1,10 @@
 # Ship builder
 
 Built one step at a time. So far: ship designs, their rules and figures, the
-inside a design gives, and a build screen that runs on its own. The ship in the
-game is the starter: its cabin (`interior.md`), its outside and its flight
-figures come from it.
+inside and outside a design gives, and a build screen that runs on its own. The
+ship in the game is built from a design: its cabin (`interior.md`), outside,
+flight figures, what shells hit and where its own leave. It is the starter, or
+the design chosen with "Fly this".
 
 ## Cells
 
@@ -133,8 +134,18 @@ Run on its own, apart from the game:
 - Save writes the design under its name to `user://ships/<name>.json`, problems
   and all, in the format of `data/ships/starter.json` (`to_data()`). Names that
   differ only in capitals or spaces give the same file, which is replaced: the
-  screen says so. Load reads one back, or the starter. The game does not use
-  saved designs yet.
+  screen says so. Load reads one back, or the starter.
+- Fly this saves the design, then copies it to `user://flown_ship.json`
+  (`flown_design.gd`), only if it can be built. A copy, so that saving other
+  designs later changes nothing.
+
+## Flying a design
+
+The game starts with `start.tscn`: it loads the full game, gives its ship the
+design in `user://flown_ship.json` if there is one, then hands over. Its first
+line says "Flying <name>"; if the design cannot be read or built, it says why
+and the ship is the starter. Without that file, the starter, saying nothing.
+Tests load the game's scenes directly, so they always fly the starter.
 
 ## The outside (`core/ship_hull.gd`)
 
@@ -169,8 +180,11 @@ inside:
   the hull solid for walking outside.
 - `godot/builder.gd`, `godot/design_view.gd`: the build screen, and its view of
   the deck.
+- `godot/start.gd`, `godot/flown_design.gd`: the game's first scene, and the
+  design it flies.
 
 ## Next
 
-4. Flying a saved design. Its outside, flight figures, hits on its real shape and
-   the cannon's muzzle are done (`combat.md`, `weapons.md`).
+Later: damage to cells (combat step 4, put off), the enemy flying a design of
+its own, decks above one another, and going between the builder and the game
+without restarting.

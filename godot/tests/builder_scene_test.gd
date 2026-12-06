@@ -7,6 +7,8 @@ const ErrorCounter := preload("res://tests/error_counter.gd")
 const ShipDesign := preload("res://core/ship_design.gd")
 
 const SAVE_DIR := "user://test_ships"
+const FLOWN := "user://test_builder_flown.json"
+const CellKindList := preload("res://core/cell_kind_list.gd")
 
 var _errors := ErrorCounter.new()
 var _builder: Control
@@ -19,6 +21,7 @@ func _initialize() -> void:
 	_clean()
 	_builder = load("res://builder.tscn").instantiate()
 	_builder.set("save_dir", SAVE_DIR)
+	_builder.set("flown_file", FLOWN)
 	root.add_child(_builder)
 	# Headless, the window is tiny: the screen gets a size of its own.
 	_builder.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
@@ -147,10 +150,23 @@ func _physics_process(_delta: float) -> bool:
 	saved.select(0)
 	_check(_builder.call("load_chosen") and _design().facing_of(Vector3i(0, 0, 5)) == Vector3i.FORWARD,
 			"and the starter again")
+	# Flown: saved, and copied for the game.
+	(_builder.get("_name") as LineEdit).text = "Flown Test"
+	_check(_builder.call("fly") and "flies Flown Test" in _text("_status"), "fly this: %s" % _text("_status"))
+	var flown: ShipDesign = ShipDesign.load_file(FLOWN, CellKindList.load_file("res://data/ship_cells.json"))
+	_check(flown != null and flown.name == "Flown Test" and flown.cells.size() == _design().cells.size()
+			and FileAccess.file_exists(SAVE_DIR.path_join("flown_test.json")), "copied for the game, and saved")
+	_click(Vector3i(0, 0, 0), MOUSE_BUTTON_RIGHT)  # no cockpit
+	(_builder.get("_name") as LineEdit).text = "Broken"
+	_check(not _builder.call("fly") and "cannot be flown" in _text("_status"), "not one that cannot be built")
+	flown = ShipDesign.load_file(FLOWN, CellKindList.load_file("res://data/ship_cells.json"))
+	_check(flown.name == "Flown Test" and not FileAccess.file_exists(SAVE_DIR.path_join("broken.json")),
+			"and nothing changes")
 	(_builder.get("_name") as LineEdit).text = "  "
 	_check(not _builder.call("save") and "name" in _text("_status"), "not without a name")
 
 	_clean()
+	DirAccess.remove_absolute(FLOWN)
 	_check(_errors.count == 0 and _errors.script_count == 0,
 			"%d engine error(s), %d script error(s)" % [_errors.count, _errors.script_count])
 	print("OK" if _failures == 0 else "FAIL: %d check(s)" % _failures)

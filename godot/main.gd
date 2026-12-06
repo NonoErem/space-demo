@@ -52,6 +52,7 @@ const LARGE_RADIUS := 1000000.0  # m
 const VIEW := 75.0  # degrees from top to bottom, the cameras' usual
 const ZOOM := 10.0  # how much the right button magnifies
 const WARP_MESSAGE_SECONDS := 4.0
+const NOTICE_SECONDS := 10.0
 const FLASH_SECONDS := 0.8  # for the light of a passage to fade
 const FLASH_COLOR := Color(0.7, 0.88, 1.0, 0.9)
 # Where the outside view looks from: this way from the ship, so many times as
@@ -500,6 +501,13 @@ func _warp_block_text() -> String:
 		TimeWarp.Block.TOO_CLOSE:
 			return "too close to %s" % warp.block_planet.name
 	return ""
+
+
+# Shows a line for a while, where time warp's messages go: such as which ship this
+# is, at the start.
+func show_notice(text: String) -> void:
+	_warp_message = text
+	_warp_message_left = NOTICE_SECONDS
 
 
 func _draw_warp(delta: float) -> void:
