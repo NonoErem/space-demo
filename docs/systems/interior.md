@@ -46,6 +46,7 @@ seat, and works each cannon from its gunner's seat (`weapons.md`).
 | B | Nothing | Target for the cannon | Target for the cannon |
 | K | Nothing | Fight an enemy ship | Fight an enemy ship |
 | J | Nothing | Auto gunners on or off | Nothing |
+| P | Nothing | AI pilot on or off | Nothing |
 | H | Gravity generator | Gravity generator | Gravity generator |
 | V | Nothing | Cockpit or outside view | Nothing |
 | Esc / click | Free / capture the mouse | Mouse is already free | Free / capture the mouse (that click does not fire) |

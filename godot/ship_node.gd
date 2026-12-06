@@ -19,6 +19,7 @@ const Surface := preload("res://core/surface.gd")
 const Cabin := preload("res://core/cabin.gd")
 const Gunnery := preload("res://core/gunnery.gd")
 const Travel := preload("res://core/travel.gd")
+const AiPilot := preload("res://core/ai_pilot.gd")
 const ShipDesign := preload("res://core/ship_design.gd")
 const ShipLayout := preload("res://core/ship_layout.gd")
 const ShipHull := preload("res://core/ship_hull.gd")
@@ -64,6 +65,7 @@ var _ship := Ship.new()
 var _warp := TimeWarp.new()
 var _cabin := Cabin.new()
 var _gunnery := Gunnery.new()
+var _ai := AiPilot.new()
 var _throttle := 0.0
 var _pitch := 0.0
 var _yaw := 0.0
@@ -149,6 +151,7 @@ func dock() -> bool:
 	if not _ship.dock(stations):
 		return false
 	cruising = false
+	_ai.on = false  # it does not fly from a dock
 	set_controls(0.0, 0.0, 0.0, 0.0)
 	return true
 
@@ -223,6 +226,32 @@ func man_cannon(cannon: int) -> void:
 # Whether the cannons nobody sits at fire on their own at enemies.
 func set_auto_gunners(on: bool) -> void:
 	_gunnery.auto = on
+
+
+# Turns the AI pilot on or off. Returns why it cannot be on, or "".
+func set_ai_pilot(on: bool) -> String:
+	var why := AiPilot.why_not(_ship, assisted, cruising) if on else ""
+	_ai.on = on and why == ""
+	return why
+
+
+# The AI pilot's state. Read it, do not change it.
+func ai_pilot() -> AiPilot:
+	return _ai
+
+
+# Lets the AI pilot set the controls for this frame, the player working cannon
+# gunner (or -1). It lets go, and is off, once it cannot fly. Returns why then,
+# or "".
+func fly_by_ai(gunner: int, delta: float) -> String:
+	var why := AiPilot.why_not(_ship, assisted, cruising)
+	if why != "":
+		_ai.on = false
+		return why
+	_ai.decide(_ship, get_limits(), _gunnery, planets, gunner, delta)
+	var p := _ai.pilot
+	set_controls(p.throttle, p.pitch, p.yaw, p.roll, p.lift)
+	return ""
 
 
 # Turns a cannon towards a way in world axes, as near as it can.

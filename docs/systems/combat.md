@@ -1,7 +1,8 @@
 # Space combat
 
 Built one step at a time. So far: enemy ships that fight, as many as wanted,
-help to aim at them, and auto gunners on your cannons.
+help to aim at them, auto gunners on your cannons, and an AI pilot to fly your
+ship while you work one.
 
 ## A fight
 
@@ -25,7 +26,8 @@ help to aim at them, and auto gunners on your cannons.
 - It attacks in passes: it closes in, eases off inside 400 m, breaks away at
   200 m and turns back at 600 m.
 - It steers at its own lead point (see Aiming help), turning harder the further
-  off it is and as fast as the point itself moves.
+  off it is and as fast as the point itself moves. The flying (steering, the
+  ground, the passes) is `core/pilot.gd`, shared with your AI pilot.
 - It fires within 1 km when its nose is near enough that point, in bursts of 1 s
   with 1 s between. Its aim wanders by up to about 1.7 degrees each way, so that
   it is not perfect.
@@ -62,6 +64,28 @@ the design lets the ship, yaw half as fast again): its first hit comes after 4 t
 about 20 s, one turning hard after 30 to 40 s.
 
 Its cannon, unlike yours, does not turn: it points along its nose.
+
+## AI pilot (`core/ai_pilot.gd`)
+
+It flies your ship in a fight, so that you can work a cannon. P from the pilot's
+seat turns it on and off; it starts off. It stays on when you leave the seat.
+
+- It flies as the enemy does (`core/pilot.gd`): the ground first, then passes at
+  the nearest enemy, breaking away at 200 m and turning back at 600 m.
+- Beyond 1 km of the enemy it closes in, nose first, at full throttle. Within it, it turns
+  the ship so that a cannon faces the enemy's lead: the one you sit at, or else
+  the one that turns least. Turning a cannon to the side or back may take a roll.
+  It only thrusts as much as that cannon looks ahead, so with one facing back it
+  lets assist hold the ship.
+- With no enemy it lets go of the controls, and flight assist holds the ship.
+- It needs flight assist, and does not fly docked, on the ground or in cruise:
+  P says why not, and it turns itself off if any of these comes about.
+- Any flying key from the pilot's seat takes the controls back.
+- The readouts say whether it is on and what it is doing.
+
+Measured in headless duels against one enemy, with the auto gunners on: it shoots
+it down after about 6 s with one cannon facing ahead (hull 38% left), 8 s with
+one on each side (78% left).
 
 ## Hits and damage
 
@@ -114,12 +138,15 @@ Your hull is shown with the cannon's readouts, from either seat.
 
 ## In code
 
-- `core/enemy.gd`: the enemy ship, how it flies and when it shoots, and its hull.
+- `core/enemy.gd`: the enemy ship, what it flies at and when it shoots, and its
+  hull.
   It can also circle or hold its place, for tests.
 - `core/gunnery.gd`: places and moves enemies, fires for them, works the auto
   gunners, decides what shells hit, keeps your hull, and works out distance,
   closing speed and lead (`aim_at`).
 - `core/auto_gunner.gd`: aims and fires one cannon nobody sits at.
+- `core/pilot.gd`: flies a ship by its controls, for the enemy and the AI pilot.
+- `core/ai_pilot.gd`: flies your ship in a fight.
 - `cannon_view.gd`: draws enemies and shells, theirs in pink.
 - `aim_view.gd`: draws the box, the arrow, the circle and the ring
   of the cannon's arc.

@@ -281,6 +281,17 @@ func _physics_process(delta: float) -> void:
 		if _trigger or _clicked:
 			_ship.fire_cannon(_gunner)  # as often as it can
 	_clicked = false
+	if _ship.ai_pilot().on:
+		if _seated and _flying_keys_down():
+			_ship.set_ai_pilot(false)
+			_throttle = _ship.throttle()  # no jump
+			show_notice("AI pilot off: you have the controls")
+		else:
+			var why := _ship.fly_by_ai(_gunner, delta)
+			if why == "":
+				return
+			_throttle = _ship.throttle()  # no jump
+			show_notice("AI pilot off: " + why)
 	if not _seated:
 		_ship.set_controls(_throttle, 0.0, 0.0, 0.0)
 		return
@@ -295,6 +306,24 @@ func _physics_process(delta: float) -> void:
 
 	_ship.set_controls(_throttle, _axis(KEY_W, KEY_S), _axis(KEY_A, KEY_D), _axis(KEY_Q, KEY_E),
 			_axis(KEY_CTRL, KEY_SHIFT), Input.is_physical_key_pressed(KEY_C))
+
+
+# Takes the controls back from the AI pilot, if it is on: cruise and flight
+# assist off are not for it.
+func _take_controls() -> void:
+	if _ship.ai_pilot().on:
+		_ship.set_ai_pilot(false)
+		_throttle = _ship.throttle()  # no jump
+		show_notice("AI pilot off: you have the controls")
+
+
+# Whether a key that flies the ship is held: it takes the controls back from the
+# AI pilot.
+func _flying_keys_down() -> bool:
+	for key: Key in [KEY_W, KEY_S, KEY_A, KEY_D, KEY_Q, KEY_E, KEY_UP, KEY_DOWN, KEY_X, KEY_C, KEY_SHIFT, KEY_CTRL]:
+		if Input.is_physical_key_pressed(key):
+			return true
+	return false
 
 
 # At a cannon, the mouse aims and holding the button fires. Only a press that no
@@ -407,13 +436,20 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_ship.place_enemy()
 	elif key.physical_keycode == KEY_J:
 		_ship.set_auto_gunners(not _ship.gunnery().auto)
+	elif key.physical_keycode == KEY_P:
+		var why := _ship.set_ai_pilot(not _ship.ai_pilot().on)
+		show_notice("AI pilot: " + why if why != "" else "AI pilot %s" % ("ON" if _ship.ai_pilot().on else "off"))
+		if not _ship.ai_pilot().on:
+			_throttle = _ship.throttle()  # no jump
 	elif key.physical_keycode == KEY_SPACE and _ship.get_state().landed_on == null:
+		_take_controls()
 		_ship.cruising = not _ship.cruising
 		if _ship.cruising and _throttle == 0.0:
 			_throttle = 1.0
 		elif not _ship.cruising and not _ship.assisted:
 			_throttle = 0.0  # it would otherwise become full thrust
 	elif key.physical_keycode == KEY_G:
+		_take_controls()
 		# Throttle means something else in each mode, so start again from zero:
 		# without assist the ship coasts, with it the ship brakes.
 		_ship.assisted = not _ship.assisted
@@ -1169,6 +1205,8 @@ No cannon. Your hull %d%%" % ceili(gunnery.health() * 100.0)
 		how, String.num(gunnery.weapon.projectile_mass, 2).trim_suffix(".0"), roundi(gunnery.weapon.muzzle_speed),
 		recoil, _key_name(KEY_B), _key_name(KEY_K)]
 	text += "\nYour hull %d%%" % ceili(gunnery.health() * 100.0)
+	var ai := _ship.ai_pilot()
+	text += "\nAI pilot %s (%s from the pilot's seat)" % ["ON: " + ai.doing_text() if ai.on else "off", _key_name(KEY_P)]
 	if gunnery.turrets.size() > (1 if _gunner >= 0 else 0):
 		text += "\nAuto gunners %s (%s from the pilot's seat)" % ["ON" if gunnery.auto else "off", _key_name(KEY_J)]
 		var busy := PackedStringArray()
