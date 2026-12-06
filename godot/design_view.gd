@@ -1,6 +1,7 @@
-# The deck of a ship design seen from above, front at the top: cells, which way
-# engines and cannons face, windows and the door. It turns clicks into the cell or
-# wall under the mouse; what they do is up to the builder.
+# One deck of a ship design seen from above, front at the top: cells, which way
+# engines and cannons face, windows and the door, and faintly the deck below. It
+# turns clicks into the cell or wall under the mouse on that deck; what they do is
+# up to the builder.
 extends Control
 
 const ShipDesign := preload("res://core/ship_design.gd")
@@ -19,8 +20,10 @@ const WINDOW_COLOR := Color(0.55, 0.85, 1.0)
 const DOOR_COLOR := Color(1.0, 0.65, 0.2)
 const HOVER_COLOR := Color(1.0, 1.0, 1.0, 0.8)
 const CENTRE_COLOR := Color(1.0, 0.3, 0.6)
+const BELOW_ALPHA := 0.25  # how much the deck below shows
 
 var design: ShipDesign
+var deck := 0  # the y of the cells shown
 var cell_size := 40.0  # px on screen
 var pan := Vector2.ZERO  # px from the middle of the view to the middle of cell (0, 0, 0)
 var walls_mode := false  # clicks pick walls, not cells
@@ -37,6 +40,14 @@ func _init() -> void:
 	mouse_exited.connect(func() -> void: mouse_inside = false)
 
 
+# Shows another deck. What the mouse is over is then on it, even before it moves.
+func set_deck(shown: int) -> void:
+	deck = shown
+	hovered_cell.y = deck
+	hovered_wall.y = deck * 2
+	queue_redraw()
+
+
 # Where the middle of a cell is on screen, in the view.
 func screen_of(cell: Vector3i) -> Vector2:
 	return size / 2.0 + pan + Vector2(cell.x, cell.z) * cell_size
@@ -44,7 +55,7 @@ func screen_of(cell: Vector3i) -> Vector2:
 
 func cell_at(point: Vector2) -> Vector3i:
 	var at := (point - size / 2.0 - pan) / cell_size
-	return Vector3i(roundi(at.x), 0, roundi(at.y))
+	return Vector3i(roundi(at.x), deck, roundi(at.y))
 
 
 # The wall of the cell under the point that is nearest to it.
@@ -121,6 +132,13 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var font_size := int(clampf(cell_size * 0.28, 8.0, 16.0))
 	for cell: Vector3i in design.cells:
+		if cell.y == deck - 1:
+			var faint := CellColors.of(design.cells[cell])
+			faint.a = BELOW_ALPHA
+			draw_rect(Rect2(screen_of(cell) - Vector2.ONE * cell_size / 2.0, Vector2.ONE * cell_size).grow(-1.0), faint)
+	for cell: Vector3i in design.cells:
+		if cell.y != deck:
+			continue
 		var kind := design.cells[cell]
 		var middle := screen_of(cell)
 		var square := Rect2(middle - Vector2.ONE * cell_size / 2.0, Vector2.ONE * cell_size).grow(-1.0)
@@ -134,8 +152,9 @@ func _draw() -> void:
 			draw_string(font, Vector2(square.position.x + 3.0, square.end.y - 3.0), label, HORIZONTAL_ALIGNMENT_LEFT,
 					square.size.x - 4.0, font_size, Color(0.0, 0.0, 0.0, 0.75))
 	for wall: Vector3i in design.windows:
-		_wall_line(wall, WINDOW_COLOR, 4.0)
-	if design.door != Vector3i.ZERO:
+		if wall.y == deck * 2:
+			_wall_line(wall, WINDOW_COLOR, 4.0)
+	if design.door != Vector3i.ZERO and design.door.y == deck * 2:
 		_wall_line(design.door, DOOR_COLOR, 6.0)
 	if not design.cells.is_empty():
 		var centre := design.centre_of_mass()

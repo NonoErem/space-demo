@@ -3,8 +3,8 @@
 # (builder.tscn). "Fly this" chooses the design for the game, from its next start
 # (flown_design.gd).
 #
-# Left: what a click puts. Middle: the deck from above (design_view.gd). Right:
-# the design's problems and figures, saving and loading.
+# Left: what a click puts, and which deck. Middle: that deck from above
+# (design_view.gd). Right: the design's problems and figures, saving and loading.
 extends Control
 
 const ShipDesign := preload("res://core/ship_design.gd")
@@ -16,6 +16,7 @@ const FlownDesign := preload("res://flown_design.gd")
 
 const CELL_KINDS := "res://data/ship_cells.json"
 const STARTER := "res://data/ships/starter.json"
+const BUILT_IN := "res://data/ships"  # designs that come with the game, the starter first
 const WINDOW := "Window"
 const DOOR := "Door"
 const PANEL_WIDTH := 300.0
@@ -33,7 +34,9 @@ var _name := LineEdit.new()
 var _problems := Label.new()
 var _figures := Label.new()
 var _saved := OptionButton.new()
+var _paths: Array[String] = []  # of the designs in _saved
 var _status := Label.new()
+var _deck := Label.new()
 
 
 func _ready() -> void:
@@ -60,7 +63,19 @@ func show_design(shown: ShipDesign) -> void:
 	design = shown
 	view.design = design
 	_name.text = design.name
+	var deck := 0
+	for at: Vector3i in design.cells:
+		if design.cells[at].job == "cockpit":
+			deck = at.y
+			break
+	show_deck(deck)
 	_changed()
+
+
+# Shows another deck, as far as cells may be.
+func show_deck(shown: int) -> void:
+	view.set_deck(clampi(shown, -ShipDesign.FARTHEST, ShipDesign.FARTHEST))
+	_deck.text = "Deck %d" % view.deck
 
 
 func choose_tool(chosen: String) -> void:
@@ -71,12 +86,17 @@ func choose_tool(chosen: String) -> void:
 	view.queue_redraw()
 
 
-# R turns the engine or cannon under the mouse.
+# R turns the engine or cannon under the mouse; Page Up and Page Down change deck.
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
-	if key != null and key.pressed and not key.echo and key.physical_keycode == KEY_R and view.mouse_inside:
+	if key == null or not key.pressed or key.echo:
+		return
+	if key.physical_keycode == KEY_R and view.mouse_inside:
 		if design.turn(view.hovered_cell):
 			_changed()
+		get_viewport().set_input_as_handled()
+	elif key.physical_keycode == KEY_PAGEUP or key.physical_keycode == KEY_PAGEDOWN:
+		show_deck(view.deck + (1 if key.physical_keycode == KEY_PAGEUP else -1))
 		get_viewport().set_input_as_handled()
 
 
@@ -165,9 +185,9 @@ func save_path(named: String) -> String:
 	return save_dir.path_join(named.to_lower().replace(" ", "_").validate_filename() + ".json")
 
 
-# The design chosen in the list: the starter first, then those saved.
+# The design chosen in the list: those built in, the starter first, then those saved.
 func load_chosen() -> bool:
-	var path := STARTER if _saved.selected <= 0 else save_dir.path_join(_saved.get_item_text(_saved.selected))
+	var path := _paths[_saved.selected] if _saved.selected >= 0 else STARTER
 	var loaded: ShipDesign = ShipDesign.load_file(path, kinds)
 	if loaded == null:
 		_status.text = "Could not read %s" % path.get_file()
@@ -179,11 +199,21 @@ func load_chosen() -> bool:
 
 func _list_saved() -> void:
 	_saved.clear()
-	_saved.add_item("Starter")
+	_paths.clear()
+	var built_in: Array[String] = [STARTER]
+	for file in DirAccess.get_files_at(BUILT_IN):
+		if file.get_extension() == "json" and BUILT_IN.path_join(file) != STARTER:
+			built_in.append(BUILT_IN.path_join(file))
+	for path in built_in:
+		var shown: ShipDesign = ShipDesign.load_file(path, kinds)
+		var named := shown.name if shown != null else path.get_file()
+		_saved.add_item(named + " (built in)")
+		_paths.append(path)
 	var names := DirAccess.get_files_at(save_dir) if DirAccess.dir_exists_absolute(save_dir) else PackedStringArray()
 	for file in names:
 		if file.get_extension() == "json":
 			_saved.add_item(file)
+			_paths.append(save_dir.path_join(file))
 
 
 func _tool_panel() -> Control:
@@ -199,8 +229,14 @@ func _tool_panel() -> Control:
 		button.button_group = _tools
 		button.pressed.connect(choose_tool.bind(named))
 		panel.add_child(button)
+	panel.add_child(_deck)
+	for way: int in [1, -1]:
+		var button := Button.new()
+		button.text = "Deck up (PgUp)" if way > 0 else "Deck down (PgDn)"
+		button.pressed.connect(func() -> void: show_deck(view.deck + way))
+		panel.add_child(button)
 	var help := Label.new()
-	help.text = "Right click: remove\nR: turn an engine\nor cannon\nWheel: zoom\nMiddle drag: move"
+	help.text = "Right click: remove\nR: turn an engine\nor cannon\nWheel: zoom\nMiddle drag: move\nThe deck below\nshows faintly"
 	help.modulate = Color(1.0, 1.0, 1.0, 0.6)
 	panel.add_child(help)
 	return panel

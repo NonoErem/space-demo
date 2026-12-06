@@ -133,9 +133,12 @@ Run on its own, apart from the game:
 & "D:\SDK\Godot\Godot_v4.6-stable_win64.exe" --path godot res://builder.tscn
 ```
 
-- It opens on the starter. The deck is seen from above, front at the top. An
-  arrow shows which way engines, cannons and the cockpit face; windows are blue
-  edges, the door orange, the centre of mass a pink cross.
+- It opens on the starter. One deck is seen from above, front at the top, with
+  the deck below it faint underneath. An arrow shows which way engines, cannons
+  and the cockpit face; windows are blue edges, the door orange, the centre of
+  mass a pink cross.
+- Page Up and Page Down, or the two buttons under the tools, show the deck above
+  or below; clicks act on the deck shown. A design opens on its cockpit's deck.
 - Left: what a click puts, any cell kind, a window or the door. A left click puts
   it; a right click takes a cell away, or a window with the window or door tool.
   With those two a click picks the wall of the cell nearest the mouse. The door
@@ -159,7 +162,9 @@ Run on its own, apart from the game:
 - Save writes the design under its name to `user://ships/<name>.json`, problems
   and all, in the format of `data/ships/starter.json` (`to_data()`). Names that
   differ only in capitals or spaces give the same file, which is replaced: the
-  screen says so. Load reads one back, or the starter.
+  screen says so. Load reads one back: first those that come with the game
+  (`data/ships/`: the starter, and "Two decks", the starter with a second deck
+  over its middle and a ladder up to it), then those saved.
 - Fly this saves the design, then copies it to `user://flown_ship.json`
   (`flown_design.gd`), only if it can be built. A copy, so that saving other
   designs later changes nothing.
@@ -213,8 +218,8 @@ inside:
 
 ## Next
 
-Now: several decks. Done: their rules, inside and outside. Next: choosing the
-deck on the build screen, then climbing ladders in the game.
+Now: several decks. Done: their rules, inside and outside, and the build screen.
+Next: climbing ladders in the game.
 
 Later: damage to cells (combat step 4, put off), the enemy flying a design of
 its own, stairs, and going between the builder and the game without restarting.

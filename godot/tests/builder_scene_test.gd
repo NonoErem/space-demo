@@ -133,7 +133,9 @@ func _physics_process(_delta: float) -> bool:
 	(_builder.get("_name") as LineEdit).text = "Test Ship"
 	_check(_builder.call("save") and FileAccess.file_exists(SAVE_DIR.path_join("test_ship.json")), "saved")
 	var saved := (_builder.get("_saved") as OptionButton)
-	_check(saved.item_count == 2 and saved.get_item_text(1) == "test_ship.json", "listed")
+	_check(saved.item_count == 3 and saved.get_item_text(0) == "Starter (built in)"
+			and saved.get_item_text(1) == "Two decks (built in)" and saved.get_item_text(2) == "test_ship.json",
+			"listed after those built in")
 	(_builder.get("_name") as LineEdit).text = "test ship"
 	_check(_builder.call("save") and _text("_status") == "Replaced test_ship.json", "saving again says so")
 	(_builder.get("_name") as LineEdit).text = "Test Ship"
@@ -144,7 +146,7 @@ func _physics_process(_delta: float) -> bool:
 	_builder.call("choose_tool", "room")
 	_click(Vector3i(4, 0, 2), MOUSE_BUTTON_RIGHT)
 	_check(_design().cells.size() == cells - 1, "changed after saving")
-	saved.select(1)
+	saved.select(2)
 	_check(_builder.call("load_chosen") and _design().cells.size() == cells and _design().name == "Test Ship"
 			and _design().facing_of(Vector3i(0, 0, 5)) == Vector3i.RIGHT, "loaded as saved")
 	saved.select(0)
@@ -164,6 +166,33 @@ func _physics_process(_delta: float) -> bool:
 			"and nothing changes")
 	(_builder.get("_name") as LineEdit).text = "  "
 	_check(not _builder.call("save") and "name" in _text("_status"), "not without a name")
+
+	# Decks: the one shown is the one clicked on.
+	saved.select(1)
+	_check(_builder.call("load_chosen") and _design().name == "Two decks" and _text("_problems") == "Can be built",
+			"the two decks built in: %s" % _text("_problems"))
+	_check(int(_view().get("deck")) == 0 and _text("_deck") == "Deck 0", "opens on the cockpit's deck")
+	# R after changing deck, the mouse still: on the deck shown, not the one left.
+	_move_to(Vector3i(1, 0, -1))  # the cannon
+	_key(KEY_PAGEUP)
+	_key(KEY_R)
+	_check(_design().facing_of(Vector3i(1, 0, -1)) == Vector3i.FORWARD, "the cannon below is not turned")
+	_key(KEY_PAGEDOWN)
+	_key(KEY_PAGEUP)
+	_check(int(_view().get("deck")) == 1 and _text("_deck") == "Deck 1", "page up: the deck above")
+	_builder.call("choose_tool", "room")
+	_click(Vector3i(0, 1, 0))
+	_check(_design().cells.has(Vector3i(0, 1, 0)) and _design().cells[Vector3i(0, 0, 0)].job == "cockpit",
+			"a room on the upper deck, over the cockpit")
+	_click(Vector3i(0, 1, 3), MOUSE_BUTTON_RIGHT)
+	_check(not _design().cells.has(Vector3i(0, 1, 3)) and _design().cells.has(Vector3i(0, 0, 3)),
+			"taken away up there only")
+	_key(KEY_PAGEDOWN)
+	_key(KEY_PAGEDOWN)
+	_check(int(_view().get("deck")) == -1, "and below the bottom one")
+	_click(Vector3i(0, -1, 4))
+	_check(_design().cells.has(Vector3i(0, -1, 4)) and "bottom deck" in _text("_problems"),
+			"a cell under the airlock: %s" % _text("_problems"))
 
 	_clean()
 	DirAccess.remove_absolute(FLOWN)
