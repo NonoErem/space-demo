@@ -196,12 +196,22 @@ func _test_braking_room() -> bool:
 		_run(warp, ship, planets, 1)
 		frames += 1
 	_check(warp.factor() == 1, "dropped while falling")
-	for i in 3600:  # assist on
+	for i in 10800:  # assist on: the thrusters brake the fall, less gravity
 		_run(warp, ship, planets, 1, 0.0, 0.0, true)
 	_check(planets[0].altitude(ship.x, ship.y, ship.z) > 1000.0 and ship.landing_fault == Ship.Fault.NONE
 			and ship.relative_speed(planets) < 1.0,
-			"the engines stop in time: %f" % planets[0].altitude(ship.x, ship.y, ship.z))
-	# Where gravity beats the engines is always too close.
+			"the thrusters stop it in time: %f, %f m/s" % [planets[0].altitude(ship.x, ship.y, ship.z),
+			ship.relative_speed(planets)])
+	# A thruster figure that is not a number counts as none: too close, not clear.
+	var broken := ShipLimits.new(100.0, 25.0, 1.2, 0.8, 2.0)
+	broken.lift_acceleration = NAN
+	var falling := _ship(20000.0)
+	falling.vx = 0.0
+	falling.vy = -1000.0
+	var still := TimeWarp.new()
+	_check(still.check(falling, planets, broken, 0.0, false, false, false) == TimeWarp.Block.TOO_CLOSE,
+			"no thrusters, no room to stop: %d" % still.check(falling, planets, broken, 0.0, false, false, false))
+	# Where gravity beats the thrusters is always too close.
 	var heavy: Array[Planet] = [Planet.new("sun", 0, 0, 0, 1000000.0, 98.0)]
 	var near := Ship.new()
 	near.y = 1500000.0

@@ -22,9 +22,11 @@ So at x10 one can take off, climb out of the air, cruise and land. Steering by
 hand is left to normal speed: the ship would turn ten times as fast on screen.
 
 "Well clear" is at least 5 km above every surface, or above its air. Closing on
-one, there must also be 10 s at the present speed plus the engines' stopping
-distance before getting that low, so that switching assist on stops the ship.
-Where a body pulls harder than the engines (near the sun) is never clear.
+one, there must also be 10 s at the present speed plus the stopping distance
+before getting that low, so that switching assist on stops the ship. A level
+ship falls across its nose, so it is the thrusters that brake it, with what
+they have left over gravity there. Where a body pulls harder than the thrusters
+push (near the sun) is never clear.
 
 Stations are not checked: flying past one, warp carries the ship out of docking
 range at once.

@@ -28,7 +28,7 @@ func _initialize() -> void:
 	_limits.lift_acceleration = 15.0
 	_limits.descent_rate = 0.25
 	_limits.level_altitude = 100.0
-	for test: Callable in [_test_thrusters, _test_assisted_landing, _test_take_off,
+	for test: Callable in [_test_thrusters, _test_weak_thrusters, _test_thruster_room, _test_braked_descent, _test_assisted_landing, _test_take_off,
 			_test_unassisted_landing, _test_hard_landing, _test_sliding_contact,
 			_test_tilted, _test_auto_level, _test_cruise_floor, _test_cruise_while_landed,
 			_test_shallow_cruise_slide]:
@@ -67,9 +67,13 @@ func _height(ship: Ship) -> float:
 
 func _test_thrusters() -> bool:
 	var ship := _ship_at(500.0)
+	# The thrusters (15 m/s^2) first hold the ship up; what they have left over
+	# gravity (about 5.2 m/s^2 here) speeds the climb up.
 	_fly(ship, 2.0, 1.0)
-	_check(absf(ship.vy - 20.0) < 1e-6 and absf(ship.vz) < 1e-6, "assisted lift climbs: %f" % ship.vy)
-	_fly(ship, 2.0, 0.0)
+	_check(ship.vy > 10.0 and ship.vy < 11.0, "assisted lift climbs with what the thrusters have left: %f" % ship.vy)
+	_fly(ship, 3.0, 1.0)
+	_check(absf(ship.vy - 20.0) < 1e-6 and absf(ship.vz) < 1e-6, "up to 20 m/s: %f" % ship.vy)
+	_fly(ship, 5.0, 0.0)
 	_check(ship.speed < 1e-6, "and stops when released: %f" % ship.speed)
 	var forward := _ship_at(500.0)
 	_fly(forward, 6.0, 1.0, true, 1.0)
@@ -78,6 +82,67 @@ func _test_thrusters() -> bool:
 	var raw := _ship_at(500.0)
 	_fly(raw, 1.0, 1.0, false)
 	_check(absf(raw.vy - (15.0 - 9.8)) < 0.1, "unassisted lift is thrust against gravity: %f" % raw.vy)
+	return true
+
+
+# Thrusters weaker than gravity: assist cannot hold the ship up on them, and
+# Shift cannot lift it; the engines, nose up, still can.
+func _test_weak_thrusters() -> bool:
+	var weak := ShipLimits.new(100.0, 25.0, 1.0, 1.0, 1.0)
+	weak.ground_clearance = 4.0
+	weak.lift_speed = 20.0
+	weak.lift_acceleration = 9.0  # under the planet's 9.8
+	weak.descent_rate = 0.25
+	weak.level_altitude = 100.0
+	var level := _ship_at(500.0)
+	for i in roundi(2.0 / DT):
+		level.step(0.0, 0, 0, 0, weak, DT, false, _planets, [], true, 1.0)
+	_check(level.vy < 0.0 and _height(level) < 500.0, "Shift cannot lift it: %f m/s" % level.vy)
+	var up := _ship_at(500.0)
+	up.orientation = Quaternion(Vector3.RIGHT, PI / 2.0)  # nose up
+	for i in roundi(5.0 / DT):
+		up.step(1.0, 0, 0, 0, weak, DT, false, _planets, [], true, 0.0)
+	_check(up.vy > 50.0 and _height(up) > 600.0, "the engines, nose up, still climb: %f m/s, %f m up"
+			% [up.vy, _height(up)])
+	# Levelled off while going up: the thrusters let gravity take the climb away.
+	var coasting := _ship_at(500.0)
+	coasting.vy = 20.0
+	for i in roundi(2.0 / DT):
+		coasting.step(0.0, 0, 0, 0, weak, DT, false, _planets, [], true, 0.0)
+	_check(coasting.vy < 1.0 and coasting.vy > -2.0, "gravity takes a climb away: %f m/s" % coasting.vy)
+	return true
+
+
+# Gravity held, the thrusters have more room sideways and down than up.
+func _test_thruster_room() -> bool:
+	var g := 9.8 * pow(RADIUS / (GROUND + 500.0), 2.0)
+	var down := _ship_at(500.0)
+	_fly(down, 0.5, -1.0)
+	_check(down.vy < -10.0, "Ctrl goes down faster than letting go: %f m/s" % down.vy)
+	var side := _ship_at(500.0)
+	side.vx = 50.0
+	_fly(side, 2.0, 0.0)
+	var expected := 50.0 - 2.0 * sqrt(15.0 * 15.0 - g * g)
+	_check(absf(side.vx - expected) < 0.1, "sideways drift goes at sqrt(lift^2 - g^2): %f, %f" % [side.vx, expected])
+	return true
+
+
+# Thrusters just stronger than gravity: the assisted descent is no faster than
+# they can stop, and it lands softly.
+func _test_braked_descent() -> bool:
+	var weak := ShipLimits.new(100.0, 25.0, 1.0, 1.0, 1.0)
+	weak.ground_clearance = 4.0
+	weak.lift_speed = 20.0
+	weak.lift_acceleration = 11.0
+	weak.descent_rate = 0.25
+	weak.level_altitude = 100.0
+	var ship := _ship_at(1000.0)
+	var frames := 0
+	while ship.landed_on == null and frames < roundi(300.0 / DT):
+		ship.step(0.0, 0, 0, 0, weak, DT, false, _planets, [], true, -1.0)
+		frames += 1
+	_check(ship.landed_on != null and ship.landing_fault == Ship.Fault.NONE,
+			"lands softly after %f s: fault %d" % [frames * DT, ship.landing_fault])
 	return true
 
 

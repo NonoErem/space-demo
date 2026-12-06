@@ -28,6 +28,7 @@ func _initialize() -> void:
 	_limits.approach_rate = 0.5
 	_limits.ground_clearance = 4.0
 	_limits.roll_acceleration = 4.0
+	_limits.lift_acceleration = 15.0  # thrusters, about the starter's
 	for test: Callable in [_test_data, _test_opening, _test_round_trip, _test_fast, _test_warp,
 			_test_cruise_there, _test_held, _test_axes, _test_freed, _test_bad_data]:
 		if not test.call():

@@ -106,7 +106,9 @@ func _physics_process(_delta: float) -> bool:
 			_hold(KEY_SHIFT, true)
 			_next()
 		5:
-			if elapsed < 120:
+			# The thrusters hold the ship up first: what they have left over gravity
+			# (about 4.9 m/s^2 for the starter) takes it up.
+			if elapsed < 180:
 				return false
 			_hold(KEY_SHIFT, false)
 			_check(state.landed_on == null and state.height_above(ship.planets[1], ship.get_limits()) > 10.0,

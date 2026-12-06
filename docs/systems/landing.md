@@ -9,11 +9,13 @@ They push along the ship's own up, and are ignored in cruise.
 
 | | Assist on | Assist off |
 |---|---|---|
-| Effect | Target vertical speed, 20 m/s | Thrust, from the design (14.7 m/s^2 for the starter) |
+| Effect | Target vertical speed, 20 m/s, reached with what the thrusters have left after holding the ship up (about 4.9 m/s^2 for the starter on Cradle); none if they are weaker than gravity | Thrust, from the design (14.7 m/s^2 for the starter) |
 | Released | Vertical drift is removed | Gravity acts |
 
 With assist on, a descent on the thrusters slows near the ground: at most
-`height x 0.25` m/s, never less than 3 m/s. Diving nose first is not slowed.
+`height x 0.25` m/s, and no faster than the thrusters, less gravity, can stop
+in that height (`sqrt(2 x braking x height)`), never less than 3 m/s. Diving
+nose first is not slowed.
 
 ## Touching the ground
 

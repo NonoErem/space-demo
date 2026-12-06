@@ -81,7 +81,7 @@ func check(ship: Ship, planets: Array[Planet], limits: ShipLimits, throttle: flo
 	elif ship.turn_speed() > STILL:
 		block = Block.TURNING
 	else:
-		block_planet = _too_close(ship, planets, limits.acceleration)
+		block_planet = _too_close(ship, planets, Ship._limit(limits.lift_acceleration))
 		if block_planet != null:
 			block = Block.TOO_CLOSE
 	return block
@@ -164,9 +164,11 @@ func _drop_if_blocked(ship: Ship, planets: Array[Planet], limits: ShipLimits, th
 	return true
 
 
-# The first planet the ship is, or is about to be, too close to; or null. Where
-# one pulls harder than the engines is always too close.
-func _too_close(ship: Ship, planets: Array[Planet], acceleration: float) -> Planet:
+# The first planet the ship is, or is about to be, too close to; or null. lift:
+# the thrusters' acceleration, which is what assist brakes a fall across the nose
+# with, less gravity. Where a planet pulls harder than they push is always too
+# close.
+func _too_close(ship: Ship, planets: Array[Planet], lift: float) -> Planet:
 	for planet in planets:
 		var rx := ship.x - planet.x
 		var ry := ship.y - planet.y
@@ -178,10 +180,10 @@ func _too_close(ship: Ship, planets: Array[Planet], acceleration: float) -> Plan
 			closing = -((ship.vx - planet.vx) * rx + (ship.vy - planet.vy) * ry
 					+ (ship.vz - planet.vz) * rz) / distance
 		var speed := maxf(closing, 0.0)
-		var needed := speed * NOTICE
-		if acceleration > 0.0:
-			needed += speed * speed / (2.0 * acceleration)
 		var ratio := planet.radius / maxf(distance, planet.radius)
-		if room < needed or planet.surface_gravity * ratio * ratio > acceleration:
+		var braking := lift - planet.surface_gravity * ratio * ratio
+		if braking <= 0.0:
+			return planet
+		if room < speed * NOTICE + speed * speed / (2.0 * braking):
 			return planet
 	return null

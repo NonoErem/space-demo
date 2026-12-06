@@ -594,8 +594,17 @@ func _step_assisted(throttle: float, vertical_input: float, limits: ShipLimits, 
 	# Halved before adding, so that two huge speeds cannot overflow.
 	var distance := (0.5 * start + 0.5 * along) * ramp + along * (dt - ramp)
 
-	# The engines move the drift towards what the vertical thrusters ask for
-	# (usually none) as fast as they can.
+	# Gravity, split into the part along the nose, which the engines hold as they
+	# hold the speed, and the part across it, which only the thrusters can.
+	var g := PackedFloat64Array([0.0, 0.0, 0.0]) if drive_active else _felt_gravity(planets)
+	var g_along := g[0] * before[0] + g[1] * before[1] + g[2] * before[2]
+	var across_x := g[0] - before[0] * g_along
+	var across_y := g[1] - before[1] * g_along
+	var across_z := g[2] - before[2] * g_along
+	var across := _length(across_x, across_y, across_z)
+	# In cruise the drive does it all; otherwise the thrusters hold the ship up,
+	# and with that move the drift towards what they are asked for (usually none).
+	var lift := acceleration if drive_active else _limit(limits.lift_acceleration)
 	var climb := 0.0 if drive_active else _climb_speed(vertical_input, limits, planets)
 	var up := _up(orientation)
 	var wanted_x := up[0] * climb
@@ -605,19 +614,36 @@ func _step_assisted(throttle: float, vertical_input: float, limits: ShipLimits, 
 	var off_y := drift_y - wanted_y
 	var off_z := drift_z - wanted_z
 	var off := _length(off_x, off_y, off_z)
-	var kept := maxf(off - acceleration * dt, 0.0) / off if off > 0.0 else 0.0
+	# They push any way across the nose, up to lift. Gravity held, the drift can
+	# change the way u it must (against off) by the most k for which the push
+	# k u - gravity still fits: lift - across straight up, sqrt(lift^2 - across^2)
+	# sideways, lift + across down. Weaker than gravity, they can still let it
+	# work the way it pulls (down), and then gravity's pull is in k.
+	var room := 0.0
+	var pulled := across > lift  # by the rest of gravity, below
+	if off > 0.0:
+		var pulls := -(off_x * across_x + off_y * across_y + off_z * across_z) / off  # gravity along u
+		var reach := pulls * pulls - across * across + lift * lift
+		if not pulled or (pulls > 0.0 and reach >= 0.0):
+			room = pulls + sqrt(maxf(reach, 0.0))
+			pulled = false
+	var kept := maxf(off - room * dt, 0.0) / off if off > 0.0 else 0.0
 	var new_drift_x := wanted_x + off_x * kept
 	var new_drift_y := wanted_y + off_y * kept
 	var new_drift_z := wanted_z + off_z * kept
-	# They cancel gravity too, unless it is stronger than they are.
-	if not drive_active:
-		var g := _felt_gravity(planets)
-		var pull := _length(g[0], g[1], g[2])
-		if pull > acceleration:
-			var excess := (1.0 - acceleration / pull) * dt
-			new_drift_x += g[0] * excess
-			new_drift_y += g[1] * excess
-			new_drift_z += g[2] * excess
+	# Gravity stronger than what holds it pulls the ship: across the nose, more
+	# than the thrusters; along it, more than the engines (but the speed hold
+	# above brings the speed along the nose back each step: see flight.md).
+	if pulled:
+		var excess := (1.0 - lift / across) * dt
+		new_drift_x += across_x * excess
+		new_drift_y += across_y * excess
+		new_drift_z += across_z * excess
+	if absf(g_along) > acceleration:
+		var excess_along := (1.0 - acceleration / absf(g_along)) * g_along * dt
+		new_drift_x += before[0] * excess_along
+		new_drift_y += before[1] * excess_along
+		new_drift_z += before[2] * excess_along
 
 	var forward := _forward(orientation)
 	var floor_planet := _move(
@@ -681,14 +707,19 @@ func _apply_drag(planets: Array[Planet], dt: float) -> void:
 		_set_velocity(air[0] + a * kept, air[1] + b * kept, air[2] + c * kept)
 
 
-# The assisted vertical speed asked for. Descending slows down near the ground.
+# The assisted vertical speed asked for. Descending slows down near the ground,
+# and is never faster than the thrusters, less gravity, can still stop.
 func _climb_speed(vertical_input: float, limits: ShipLimits, planets: Array[Planet]) -> float:
 	var climb := vertical_input * _limit(limits.lift_speed)
 	var planet := nearest_planet(planets)
 	var rate := _limit(limits.descent_rate)
 	if climb >= 0.0 or planet == null or rate == 0.0:
 		return climb
-	return maxf(climb, -maxf(_limit(limits.settle_speed), height_above(planet, limits) * rate))
+	var height := height_above(planet, limits)
+	var g := _felt_gravity(planets)
+	var braking := maxf(_limit(limits.lift_acceleration) - _length(g[0], g[1], g[2]), 0.0)
+	var fastest := minf(height * rate, sqrt(2.0 * maxf(height, 0.0)) * sqrt(braking))
+	return maxf(climb, -maxf(_limit(limits.settle_speed), fastest))
 
 
 # Moves by (dx, dy, dz) without going below the floor: the ground, or in cruise

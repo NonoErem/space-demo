@@ -19,6 +19,7 @@ func _initialize() -> void:
 	OS.add_logger(_errors)
 	_limits.cruise_speed = 50000.0
 	_limits.cruise_acceleration = 5000.0
+	_limits.lift_acceleration = 15.0  # weaker than the engines, to tell them apart
 	_limits.min_altitude = 1000.0
 	_limits.approach_rate = 0.5
 	for test: Callable in [_test_gravity_law, _test_free_fall, _test_circular_orbit,
@@ -132,9 +133,9 @@ func _test_assist_recovers() -> bool:
 	var empty: Array[Planet] = []
 	ship.vx = 500.0  # sideways, as left by unassisted flight
 	_fly(ship, 10.0, 0.0, empty, true)
-	_check(absf(ship.vx - 250.0) < 1e-6 and not ship.drive_active,
-			"drift is removed at engine thrust, not faster: %f" % ship.vx)
-	_fly(ship, 11.0, 0.0, empty, true)
+	_check(absf(ship.vx - 350.0) < 1e-6 and not ship.drive_active,
+			"drift is removed at the thrusters' thrust, not faster: %f" % ship.vx)
+	_fly(ship, 24.0, 0.0, empty, true)
 	_check(ship.speed == 0.0, "until stopped: %f" % ship.speed)
 
 	var backwards := Ship.new()
@@ -145,10 +146,14 @@ func _test_assist_recovers() -> bool:
 
 
 func _test_weak_engines() -> bool:
+	# Level, gravity (7.4 m/s^2 up here) is across the nose: the thrusters hold it.
 	var weak := ShipLimits.new(100.0, 5.0)
+	weak.lift_acceleration = 5.0
 	var ship := _ship_above()
-	ship.step(0, 0, 0, 0, weak, 1.0, false, _planet(), [], true)
-	_check(ship.vx < -2.0 and ship.x < 115000.0, "sinks when gravity beats the engines")
+	var planets := _planet()
+	for i in 60:
+		ship.step(0, 0, 0, 0, weak, 1.0 / 60.0, false, planets, [], true)
+	_check(ship.vx < -2.0 and ship.x < 115000.0, "sinks when gravity beats the thrusters: %f" % ship.vx)
 	return true
 
 

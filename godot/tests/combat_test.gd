@@ -118,6 +118,7 @@ func _test_keeps_off_the_ground() -> bool:
 	var limits := ShipLimits.new(100.0, 25.0, 1.2, 0.8, 2.0)
 	limits.ground_clearance = 4.0
 	limits.lift_speed = 20.0
+	limits.lift_acceleration = 15.0  # thrusters, about the starter's
 	limits.descent_rate = 0.25
 	limits.level_altitude = 100.0
 	var enemy := Enemy.new(limits)
@@ -374,6 +375,7 @@ func _real_limits() -> ShipLimits:
 	limits.roll_acceleration = 4.0
 	limits.ground_clearance = 4.0
 	limits.lift_speed = 20.0
+	limits.lift_acceleration = 15.0  # thrusters, about the starter's
 	limits.descent_rate = 0.25
 	limits.level_altitude = 100.0
 	return limits

@@ -7,7 +7,7 @@ The ship has a real velocity. A **flight assist** (G) chooses how it is flown.
 | Feel | Arcade: goes where the nose points | Newtonian |
 | Throttle | Target speed, fraction of the top speed | Thrust, fraction of full thrust |
 | Zero throttle | Brakes to a stop and hovers | Coasts |
-| Gravity | Cancelled by the engines | Acts fully |
+| Gravity | Held: along the nose by the engines, across it by the thrusters | Acts fully |
 | Air | Held against by the engines | Slows the ship (`atmosphere.md`) |
 
 ## State and controls
@@ -48,10 +48,23 @@ acceleration of 0 means that axis starts and stops instantly.
 ## Assisted flight
 
 - Speed along the nose moves towards the target at the ship's acceleration.
-- Sideways velocity (left over from unassisted flight) is removed at that same
-  acceleration, so switching assist back on in orbit takes a while to stop.
-- If gravity were stronger than the engines, the ship would sink. Neither
-  planet is.
+- Gravity is split: the part along the nose is held by the engines, the part
+  across it by the thrusters. With assist the thrusters push any way across the
+  nose, up to their thrust over the mass; without it, only along the ship's up.
+- Holding gravity, they also move the velocity across the nose towards what
+  Shift and Ctrl ask for (none when released). How fast depends on the way:
+  their thrust less gravity straight up, `sqrt(thrust^2 - gravity^2)` sideways,
+  thrust plus gravity down. Sideways velocity left over from unassisted flight
+  is removed that way, so switching assist back on in orbit takes a while to
+  stop.
+- Where gravity across the nose is stronger than the thrusters, the ship sinks
+  and Shift cannot lift it: a design too heavy for its thrusters takes off nose
+  up, on its engines.
+- Not yet honest: gravity along the nose. The speed along the nose is held at
+  the target as if gravity did not pull that way, so a nose-up ship whose
+  engines are weaker than gravity still hovers, and a nose-down one is held
+  with zero throttle, though the engines only push forward.
+- In cruise the drive does all of this, at its own acceleration.
 
 ## Unassisted flight
 
