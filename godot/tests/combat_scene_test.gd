@@ -214,6 +214,22 @@ func _physics_process(_delta: float) -> bool:
 			_check(view.edge_point(Vector2(1, 0), screen) == Vector2(960, 300), "arrow right")
 			_check(view.edge_point(Vector2(0, -3), screen) == Vector2(500, 40), "arrow up")
 			_check(view.edge_point(Vector2.ZERO, screen) == Vector2(500, 560), "dead astern: down")
+		55:
+			# K again and again adds enemies; the nearest few are listed, and aimed at.
+			for i in 5:
+				_press(KEY_K)
+			var gunnery: Variant = ship.gunnery()
+			_check(gunnery.enemies.size() == 5, "five enemies: %d" % gunnery.enemies.size())
+			_main.call("_draw_hud")
+			_check(label.text.count("Enemy ") == 3 and "and 2 more" in label.text, label.text)
+			var state: Variant = ship.get_state()
+			var nearest := INF
+			for enemy: Variant in gunnery.enemies:
+				nearest = minf(nearest, Vector3(enemy.ship.x - state.x, enemy.ship.y - state.y,
+						enemy.ship.z - state.z).length())
+			var aim: Dictionary = _main.call("_enemy_aim")
+			_check(is_equal_approx(aim["distance"], nearest), "the aim on the nearest")
+			gunnery.clear()
 		60:
 			# A new fight: in time it opens fire, and its shells are drawn.
 			_press(KEY_K)

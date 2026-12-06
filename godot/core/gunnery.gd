@@ -34,10 +34,11 @@ const TARGET_AHEAD := 500.0  # m
 const TARGET_RADIUS := 10.0
 const TARGET_MASS := 100.0   # kg
 const TARGET_DRAG := 1.0     # m^2
-const MOST_SHELLS := 100      # 20 s of fire
+const MOST_SHELLS := 100      # 20 s of fire; of the enemies', 20 s for each enemy
 const MOST_SHELLS_FAST := 10  # more would make time warp stutter
 const ENEMY_AHEAD := 600.0    # m, where a new enemy appears
 const ENEMY_ROOM := 50.0      # m it needs above a surface to appear
+const ENEMY_SPREAD := 150.0   # m between the places new enemies appear
 const ENEMY_LOST := 50000.0   # m, an enemy farther off is forgotten
 const FLASH := 1.0            # s a destroyed ship is still seen
 const LONGEST := 7200.0        # s in flight before a shell is forgotten
@@ -170,34 +171,71 @@ func place_target(ship: Ship) -> void:
 	target.vz = ship.vz
 
 
-# Starts a fight: puts a new enemy ahead, in place of any other, moving and
-# headed as the ship is, and makes the ship's hull whole. Returns whether it
-# did: not from a dock, in cruise (it could not keep up) or into the ground.
+# Adds an enemy ahead, moving and headed as the ship is, at the first free place
+# (see enemy_spot). The first starts a fight: the ship's hull is made whole.
+# Returns whether it did: not from a dock, in cruise (it could not keep up), nor
+# with no place clear of the ground.
 func place_enemy(ship: Ship, limits: ShipLimits, planets: Array[Planet]) -> bool:
 	if ship.docked_at != null:
 		return false
 	if ship.drive_active:
 		report = "No enemy while cruising"
 		return false
-	var nose := (ship.orientation * Vector3.FORWARD).normalized()
+	var spot := PackedFloat64Array()
+	# An enemy can block one place at most, being further than that from the
+	# next; so of these, at least 9 are free of enemies, and only the ground can
+	# leave none.
+	for i in enemies.size() + 9:
+		spot = _enemy_place(ship, i, planets)
+		if not spot.is_empty():
+			break
+	if spot.is_empty():
+		report = "No room for an enemy there"
+		return false
 	var enemy := Enemy.new(limits)
-	enemy.ship.x = ship.x + nose.x * ENEMY_AHEAD
-	enemy.ship.y = ship.y + nose.y * ENEMY_AHEAD
-	enemy.ship.z = ship.z + nose.z * ENEMY_AHEAD
-	for planet in planets:
-		if planet.altitude(enemy.ship.x, enemy.ship.y, enemy.ship.z) < ENEMY_ROOM:
-			report = "No room for an enemy there"
-			return false
+	enemy.ship.x = spot[0]
+	enemy.ship.y = spot[1]
+	enemy.ship.z = spot[2]
 	enemy.ship.vx = ship.vx
 	enemy.ship.vy = ship.vy
 	enemy.ship.vz = ship.vz
 	enemy.ship.orientation = ship.orientation
-	enemies = [enemy]
-	incoming.clear()
-	hull = Enemy.HULL
-	wreck = null
+	if enemies.is_empty():
+		incoming.clear()
+		hull = Enemy.HULL
+		wreck = null
+	enemies.append(enemy)
 	report = ""
 	return true
+
+
+# Where new enemies appear, in the ship's axes: the first ENEMY_AHEAD ahead, then
+# in a cross round it: right, left, above, below, ENEMY_SPREAD further out each time.
+static func enemy_spot(index: int) -> Vector3:
+	var ahead := Vector3(0.0, 0.0, -ENEMY_AHEAD)
+	if index <= 0:
+		return ahead
+	var ways: Array[Vector3] = [Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN]
+	return ahead + ways[(index - 1) % 4] * ENEMY_SPREAD * (floori((index - 1) / 4.0) + 1)
+
+
+# A place in world axes for a new enemy, or empty if that place is too near the
+# ground or another enemy.
+func _enemy_place(ship: Ship, index: int, planets: Array[Planet]) -> PackedFloat64Array:
+	var off := ship.orientation * enemy_spot(index)
+	var x := ship.x + off.x
+	var y := ship.y + off.y
+	var z := ship.z + off.z
+	for planet in planets:
+		if planet.altitude(x, y, z) < ENEMY_ROOM:
+			return PackedFloat64Array()
+	for other in enemies:
+		var a := other.ship.x - x
+		var b := other.ship.y - y
+		var c := other.ship.z - z
+		if a * a + b * b + c * c < ENEMY_SPREAD * ENEMY_SPREAD / 4.0:
+			return PackedFloat64Array()
+	return PackedFloat64Array([x, y, z])
 
 
 # The enemies decide here what to do, and fire, while all are at the same time.
@@ -212,7 +250,7 @@ func begin(ship: Ship, planets: Array[Planet], dt: float) -> void:
 			enemy.cooldown = weapon.interval
 			incoming.append(_shot_from(enemy.ship, (enemy.ship.orientation * Vector3.FORWARD).normalized(),
 					ENEMY_MUZZLE))
-			if incoming.size() > MOST_SHELLS:
+			while incoming.size() > MOST_SHELLS * enemies.size():
 				incoming.pop_front()
 	_work_cannons(ship, planets, dt)
 	_ship_from[0] = ship.x
@@ -237,22 +275,37 @@ func _work_cannons(ship: Ship, planets: Array[Planet], dt: float) -> void:
 			continue
 		var lead := Vector3.ZERO
 		if ship.docked_at == null:
-			# The nearest it can shoot at, in reach and inside its arc; else the
-			# nearest with a lead, to wait for at the edge.
-			var best := INF
-			for enemy in enemies:
-				var aim := aim_at(ship, enemy.ship, planets, turrets[i].mouth)
-				if not aim.has("lead"):
-					continue
-				var local: Vector3 = ship.orientation.inverse() * (aim["lead"] as Vector3)
-				var score: float = aim["distance"]
-				if local.length() > AutoGunner.RANGE or turrets[i].facing.angle_to(local) > Turret.ARC:
-					score += FARTHEST  # after every one it can shoot at
-				if score < best:
-					best = score
-					lead = local
+			var aim := choose_enemy(ship, planets, i, AutoGunner.RANGE, true)
+			if aim.has("lead"):
+				lead = ship.orientation.inverse() * (aim["lead"] as Vector3)
 		if _auto_gunners[i].decide(turrets[i], lead, dt):
 			fire(ship, i)
+
+
+# The enemy to aim at with a cannon, as aim_at() from its muzzle: the nearest it
+# can shoot at, with a lead within reach and inside its arc; else the nearest,
+# only one with a lead if need_lead. For no cannon (-1), simply the nearest, from
+# ahead. {} if there is none.
+func choose_enemy(ship: Ship, planets: Array[Planet], cannon := -1, reach := INF,
+		need_lead := false) -> Dictionary:
+	var turret: Turret = turrets[cannon] if _has(cannon) else null
+	var mouth := turret.mouth if turret != null else ENEMY_MUZZLE
+	var best := {}
+	var best_score := INF
+	for enemy in enemies:
+		var aim := aim_at(ship, enemy.ship, planets, mouth)
+		if need_lead and not aim.has("lead"):
+			continue
+		var score: float = aim["distance"]
+		if turret != null:
+			var lead: Vector3 = ship.orientation.inverse() * (aim["lead"] as Vector3) if aim.has("lead") \
+					else Vector3.ZERO
+			if lead.is_zero_approx() or lead.length() > reach or turret.facing.angle_to(lead) > Turret.ARC:
+				score += FARTHEST  # after every one it can shoot at
+		if score < best_score:
+			best_score = score
+			best = aim
+	return best
 
 
 # Whether a cannon is working on its own at an enemy: in reach and inside its arc.
@@ -310,7 +363,7 @@ func settle(ship: Ship, planets: Array[Planet]) -> void:
 	for enemy: Enemy in enemies.duplicate():
 		var away := Vector3(enemy.ship.x - ship.x, enemy.ship.y - ship.y, enemy.ship.z - ship.z)
 		if away.length() > ENEMY_LOST:
-			report = "The enemy is out of reach"
+			report = "An enemy is out of reach"
 			enemies.erase(enemy)
 	if wreck != null and wreck.age > FLASH:
 		wreck = null

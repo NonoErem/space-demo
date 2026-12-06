@@ -51,6 +51,7 @@ const VillageSolid := preload("res://village_solid.gd")
 # kilometres below the surface.
 const LARGE_RADIUS := 1000000.0  # m
 const VIEW := 75.0  # degrees from top to bottom, the cameras' usual
+const ENEMIES_LISTED := 3  # in the readouts, the nearest
 const GUN_LOOK_SPEED := 0.0025  # radians per pixel of mouse movement, at a cannon
 const GUN_EYE_OUT := 0.6  # m out of the cannon's face, where its gunner looks from
 const ZOOM := 10.0  # how much the right button magnifies
@@ -1066,15 +1067,11 @@ func _watch_hull() -> void:
 	_hull_seen = gunnery.health()
 
 
-# What Gunnery.aim_at says of the enemy, from the cannon in use, or {} without
-# an enemy.
+# What Gunnery.aim_at says of the enemy to aim at, or {} without an enemy: for a
+# gunner, from the cannon, the one Gunnery.choose_enemy picks; for the pilot, the
+# nearest.
 func _enemy_aim() -> Dictionary:
-	var gunnery := _ship.gunnery()
-	if gunnery.enemies.is_empty():
-		return {}
-	if not gunnery.armed():
-		return gunnery.aim_at(_ship.get_state(), gunnery.enemies[0].ship, _planets)
-	return gunnery.aim_at(_ship.get_state(), gunnery.enemies[0].ship, _planets, _turret().mouth)
+	return _ship.gunnery().choose_enemy(_ship.get_state(), _planets, _gunner)
 
 
 # The cannon at whose seat the player sits, or else the first. Only while the
@@ -1168,7 +1165,7 @@ No cannon. Your hull %d%%" % ceili(gunnery.health() * 100.0)
 	var state := _ship.get_state()
 	var recoil := gunnery.weapon.recoil_speed(Ship.MASS)
 	var how := "hold click to fire" if _gunner >= 0 else "sit at one to fire"
-	var text := "\nCannon: %s (%s kg at %d m/s, each shot pushes you back %.2f m/s), %s new target, %s new fight" % [
+	var text := "\nCannon: %s (%s kg at %d m/s, each shot pushes you back %.2f m/s), %s new target, %s add an enemy" % [
 		how, String.num(gunnery.weapon.projectile_mass, 2).trim_suffix(".0"), roundi(gunnery.weapon.muzzle_speed),
 		recoil, _key_name(KEY_B), _key_name(KEY_K)]
 	text += "\nYour hull %d%%" % ceili(gunnery.health() * 100.0)
@@ -1187,12 +1184,20 @@ No cannon. Your hull %d%%" % ceili(gunnery.health() * 100.0)
 		var away := Vector3(target.x - state.x, target.y - state.y, target.z - state.z)
 		var moving := Vector3(target.vx - state.vx, target.vy - state.vy, target.vz - state.vz)
 		text += "\nTarget %s away, moving at %.1f m/s from you" % [_distance_text(away.length()), moving.length()]
+	# The nearest few; the rest are only counted.
+	var near: Array[Dictionary] = []
 	for enemy in gunnery.enemies:
 		var aim := gunnery.aim_at(state, enemy.ship, _planets)
+		aim["health"] = enemy.health()
+		near.append(aim)
+	near.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["distance"] < b["distance"])
+	for aim: Dictionary in near.slice(0, ENEMIES_LISTED):
 		var closing: float = aim["closing"]
 		text += "\nEnemy %s away, %s at %d m/s, hull %d%%" % [_distance_text(aim["distance"]),
 				"closing" if closing >= 0.0 else "moving away", roundi(absf(closing)),
-				ceili(enemy.health() * 100.0)]
+				ceili((aim["health"] as float) * 100.0)]
+	if near.size() > ENEMIES_LISTED:
+		text += "\nand %d more" % (near.size() - ENEMIES_LISTED)
 	if not gunnery.shells.is_empty():
 		text += "\n" + _shell_text(gunnery.shells[-1])
 	if not gunnery.report.is_empty():

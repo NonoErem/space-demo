@@ -1,14 +1,17 @@
 # Space combat
 
-Built one step at a time. So far: an enemy ship that fights, help to aim at it,
-and auto gunners on your cannons.
+Built one step at a time. So far: enemy ships that fight, as many as wanted,
+help to aim at them, and auto gunners on your cannons.
 
 ## A fight
 
-- From either seat, K starts one: an enemy appears 600 m ahead, moving and headed as
-  your ship is, and both hulls are whole. It replaces any other. Not when docked
-  or cruising, nor within 50 m of a surface.
-- Beyond 50 km it is forgotten. It also stays behind when you go through a
+- From either seat, K adds an enemy, moving and headed as your ship is: the first
+  600 m ahead, the next ones in a cross round that place (right, left, above,
+  below, 150 m further out each time), at the first place with no enemy within
+  75 m and 50 m clear of any surface. Not when docked or cruising.
+- The first enemy starts a fight: your hull is made whole. Adding more does not
+  mend it. There is no limit to how many; each costs a little time every step.
+- Beyond 50 km an enemy is forgotten. It also stays behind when you go through a
   portal.
 - There is no faster time while one is around.
 - Ships do not collide.
@@ -73,7 +76,8 @@ Its cannon, unlike yours, does not turn: it points along its nose.
   the speed at which shell and ship meet. At 1,000 m/s that is 500 kJ; chasing a
   ship that flees at 500 m/s, a quarter of it.
 - Each hull takes 5 MJ, so about ten hits; your own shells coming back count too.
-  An enemy is then destroyed, with a one-second flash.
+  An enemy is then destroyed, with a one-second flash. There is one flash at a
+  time: a second enemy destroyed within the second moves it there.
 - When your ship is destroyed, the screen flashes, the fight is over and your hull
   is whole again, where you are. A smaller flash marks each hit. Nothing on the
   ship breaks yet.
@@ -82,7 +86,9 @@ Its cannon, unlike yours, does not turn: it points along its nose.
 ## Aiming help
 
 Seen from a gunner's seat while there is an enemy; from the pilot's seat only
-the box and the arrow, while the map is closed.
+the box and the arrow, while the map is closed. With several enemies, it is for
+the nearest; at a gunner's seat, the nearest whose lead is inside the cannon's
+arc, if any is. The readouts list the three nearest and count the rest.
 
 - A red box round the enemy, with its distance and how fast it is closing or
   leaving. When it is out of view, an arrow at the edge of the screen points to it.
@@ -122,5 +128,5 @@ Your hull is shown with the cannon's readouts, from either seat.
 
 1. Damage to engines, thrusters and cannon.
 
-Later: missiles, several ships, sides, orders. Not planned yet: shields,
+Later: missiles, enemies that fight as a group, sides, orders. Not planned yet: shields,
 ammunition, sound.

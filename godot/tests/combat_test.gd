@@ -37,7 +37,7 @@ func _initialize() -> void:
 			_test_last_shot, _test_incoming_forgotten,
 			_test_turret_aim, _test_turret_turns, _test_lead_rolling_turret, _test_hull_shape,
 			_test_hull_muzzle, _test_turrets_apart, _test_lead_from_the_cannon, _test_auto_gunner,
-			_test_auto_cannons]:
+			_test_auto_cannons, _test_placed_above, _test_choose_enemy]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -88,9 +88,38 @@ func _test_placing() -> bool:
 	_check(enemy.ship.z == -600.0 and enemy.ship.vx == 40.0 and enemy.health() == 1.0,
 			"ahead, moving as the ship does, whole")
 	gunnery.place_enemy(ship, _limits, _none)
-	_check(gunnery.enemies.size() == 1 and gunnery.enemies[0] != enemy, "a new one replaces it")
-	var ground: Array[Planet] = [Planet.new("p", 0.0, 0.0, -100600.0, 100000.0, 9.8)]
+	_check(gunnery.enemies.size() == 2 and gunnery.enemies[0] == enemy, "a second one joins it")
+	var second := gunnery.enemies[1]
+	_check(is_equal_approx(second.ship.x, Gunnery.ENEMY_SPREAD) and second.ship.z == -600.0,
+			"beside it, to the right: %f" % second.ship.x)
+	for i in 6:
+		gunnery.place_enemy(ship, _limits, _none)
+	_check(gunnery.enemies.size() == 8, "as many as asked")
+	for i in gunnery.enemies.size():
+		for j in i:
+			var a := gunnery.enemies[i].ship
+			var b := gunnery.enemies[j].ship
+			_check(Vector3(a.x - b.x, a.y - b.y, a.z - b.z).length() >= Gunnery.ENEMY_SPREAD - 1e-6,
+					"spread out: %d and %d" % [i, j])
+	# A place that is free again, as its enemy flew off, is taken first.
+	enemy.ship.x = 5000.0
+	gunnery.place_enemy(ship, _limits, _none)
+	var newest := gunnery.enemies[-1]
+	_check(newest.ship.x == 0.0 and newest.ship.z == -600.0, "the place ahead again")
+	_check(Gunnery.enemy_spot(5).is_equal_approx(Vector3(Gunnery.ENEMY_SPREAD * 2.0, 0.0, -600.0))
+			and Gunnery.enemy_spot(4).is_equal_approx(Vector3(0.0, -Gunnery.ENEMY_SPREAD, -600.0)),
+			"rings further out")
+	# Turned, they appear the same way round it.
+	var turned := _quiet()
+	var heading := Ship.new()
+	heading.orientation = Quaternion(Vector3.UP, PI / 2.0)  # nose to -X, right to -Z
+	turned.place_enemy(heading, _limits, _none)
+	turned.place_enemy(heading, _limits, _none)
+	var right := turned.enemies[1].ship
+	_check(is_equal_approx(right.x, -600.0) and is_equal_approx(right.z, -Gunnery.ENEMY_SPREAD),
+			"to the turned ship's right: %f %f" % [right.x, right.z])
 	gunnery.enemies.clear()
+	var ground: Array[Planet] = [Planet.new("p", 0.0, 0.0, -100600.0, 100000.0, 9.8)]
 	_check(not gunnery.place_enemy(ship, _limits, ground) and gunnery.enemies.is_empty()
 			and "No room" in gunnery.report, "not into the ground")
 	ship.drive_active = true
@@ -99,6 +128,49 @@ func _test_placing() -> bool:
 	var docks: Array[Station] = [Station.new()]
 	var still := Ship.new()
 	_check(still.dock(docks) and not gunnery.place_enemy(still, _limits, _none), "not from a dock")
+	return true
+
+
+# Landed, the places ahead and to the sides are in the ground: one above is taken.
+func _test_placed_above() -> bool:
+	var gunnery := _quiet()
+	var ground: Array[Planet] = [Planet.new("p", 0.0, -100000.0, 0.0, 100000.0, 9.8)]
+	var ship := Ship.new()  # on the ground, nose level
+	_check(gunnery.place_enemy(ship, _limits, ground), "appears: %s" % gunnery.report)
+	var enemy := gunnery.enemies[0].ship
+	var above := Gunnery.enemy_spot(3)
+	_check(above.y > 0.0 and is_equal_approx(enemy.y, above.y) and is_equal_approx(enemy.z, above.z),
+			"above the place ahead: %f %f" % [enemy.y, enemy.z])
+	_check(ground[0].altitude(enemy.x, enemy.y, enemy.z) >= Gunnery.ENEMY_ROOM, "clear of the ground")
+	return true
+
+
+# Which enemy a cannon aims at: the nearest it can shoot at, else the nearest.
+func _test_choose_enemy() -> bool:
+	var gunnery := _quiet()
+	gunnery.turrets = [Turret.new(Vector3(0.0, 0.0, -5.0))]  # facing ahead
+	var ship := Ship.new()
+	_check(gunnery.choose_enemy(ship, _none, 0).is_empty(), "none without enemies")
+	var ahead := Enemy.new(_limits)
+	ahead.ship.z = -600.0
+	var beside := Enemy.new(_limits)
+	beside.ship.x = 300.0  # nearer, but outside the cannon's arc
+	gunnery.enemies.append(ahead)
+	gunnery.enemies.append(beside)
+	var pilot := gunnery.choose_enemy(ship, _none)
+	_check(is_equal_approx(pilot["distance"], 300.0), "for the pilot, the nearest: %s" % pilot["distance"])
+	var gunner := gunnery.choose_enemy(ship, _none, 0)
+	_check(is_equal_approx(gunner["distance"], 600.0), "for the cannon, the one in its arc: %s" % gunner["distance"])
+	var near := gunnery.choose_enemy(ship, _none, 0, 400.0)
+	_check(is_equal_approx(near["distance"], 300.0), "with neither in reach, the nearest: %s" % near["distance"])
+	# One it has no shot at, as it runs faster than a shell, is left out if a
+	# lead is needed.
+	beside.ship.vx = 1.0e5
+	_check(not gunnery.choose_enemy(ship, _none, 0, 400.0).has("lead"), "no lead on the runaway")
+	var led := gunnery.choose_enemy(ship, _none, 0, 400.0, true)
+	_check(is_equal_approx(led["distance"], 600.0) and led.has("lead"), "only one with a lead")
+	ahead.ship.vz = -1.0e5
+	_check(gunnery.choose_enemy(ship, _none, 0, INF, true).is_empty(), "none with a lead")
 	return true
 
 
@@ -525,10 +597,15 @@ func _test_new_fight() -> bool:
 	gunnery.hull = 1.0
 	gunnery.incoming.append(Shell.new())
 	gunnery.place_enemy(ship, _limits, _none)
-	_check(gunnery.health() == 1.0 and gunnery.incoming.is_empty(), "both whole, nothing on its way")
+	_check(gunnery.hull == 1.0 and gunnery.incoming.size() == 1 and gunnery.enemies.size() == 2,
+			"another joins the fight: no mending")
 	gunnery.incoming.append(Shell.new())
 	gunnery.clear()
 	_check(gunnery.incoming.is_empty(), "cleared")
+	gunnery.hull = 1.0
+	gunnery.incoming.append(Shell.new())
+	gunnery.place_enemy(ship, _limits, _none)
+	_check(gunnery.health() == 1.0 and gunnery.incoming.is_empty(), "a new fight: whole, nothing on its way")
 	return true
 
 
