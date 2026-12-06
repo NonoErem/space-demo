@@ -1,7 +1,7 @@
 # The outside of a ship design, as plain boxes for a scene to build and for
 # things to bump into: each cell's block, the landing legs and their feet, and
 # panels on the outer faces for windows, the door, the engines' exhausts and the
-# thrusters. Also where the cannon's shells leave.
+# thrusters. Also where each cannon's shells leave.
 #
 # Ship axes (+X right, +Y up, -Z forward), with the centre of mass at the origin,
 # as in ShipLayout.
@@ -31,10 +31,10 @@ var thrusters: Array[AABB] = []  # on every outward face of a thruster cell: it 
 var bottom := 0.0  # of the hull
 var ground_clearance := 0.0  # m from the centre of mass down to the bottom of the feet
 var reach := 0.0  # m from the centre of mass to the farthest corner of anything solid
-# The middle of the front face of the cannon that fires: of those facing forwards,
-# the one farthest front, then nearest the middle. None without one.
-var has_cannon := false
-var muzzle := Vector3.ZERO
+# Each cannon's muzzle, the middle of the face it faces, and that way (unit), in
+# the order of ShipDesign.cannons().
+var cannons: Array[Vector3] = []
+var cannon_facing: Array[Vector3] = []
 
 
 # Null, with an error, for a design that cannot be built.
@@ -95,11 +95,10 @@ func _build(design: ShipDesign) -> void:
 				if not design.cells.has(cell + side):
 					var face := ShipDesign.face(cell, side)
 					thrusters.append(_panel(design, face, _span(face) * 0.5, -half.y * 0.3, half.y * 0.3))
-		elif design.cells[cell].job == "cannon" and design.facing_of(cell) == Vector3i.FORWARD:
-			var front := middle(cell) + Vector3(0.0, 0.0, -half.z)
-			if not has_cannon or _fires_before(front, muzzle):
-				muzzle = front
-				has_cannon = true
+	for cell: Vector3i in design.cannons():
+		var fires := Vector3(design.facing_of(cell))
+		cannons.append(middle(cell) + fires * half)
+		cannon_facing.append(fires)
 
 
 # The cell of the bottom deck farthest out one way. Of those as far, the one
@@ -127,15 +126,6 @@ func _before(cell: Vector3i, other: Vector3i, corner: Vector2i) -> bool:
 	if not is_equal_approx(along, other_along):
 		return along > other_along
 	return absf(middle(cell).x) < absf(middle(other).x)
-
-
-# Farther front, then nearer the middle, then on the left.
-static func _fires_before(front: Vector3, other: Vector3) -> bool:
-	if not is_equal_approx(front.z, other.z):
-		return front.z < other.z
-	if not is_equal_approx(absf(front.x), absf(other.x)):
-		return absf(front.x) < absf(other.x)
-	return front.x < other.x
 
 
 # How wide a wall is, along it.

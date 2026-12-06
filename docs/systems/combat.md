@@ -36,7 +36,7 @@ held, with the figures flown before ship designs (the enemy now turns as fast as
 the design lets the ship, yaw half as fast again): its first hit comes after 4 to 7 s; a ship holding still is destroyed after
 about 20 s, one turning hard after 30 to 40 s.
 
-Its cannon, unlike yours, does not swivel: it points along its nose.
+Its cannon, unlike yours, does not turn: it points along its nose.
 
 ## Hits and damage
 
@@ -64,7 +64,7 @@ Seen from the seat, while there is an enemy and the map is closed.
 - A red box round the enemy, with its distance and how fast it is closing or
   leaving. When it is out of view, an arrow at the edge of the screen points to it.
 - A yellow circle: put the sight on it and shoot, by moving the mouse, flying, or
-  both (see `weapons.md` for the swivel). It is where to point the cannon so
+  both (see `weapons.md` for how far the cannon turns). It is where to point the cannon so
   that a shell and the enemy arrive at the same place together, from both
   velocities, the shell's speed, its fall under gravity and the swing of a turning
   nose.
@@ -90,8 +90,8 @@ Your hull is shown with the cannon's readouts, from the seat.
 - `core/gunnery.gd`: places and moves enemies, fires for them, decides what shells
   hit, keeps your hull, and works out distance, closing speed and lead (`aim_at`).
 - `cannon_view.gd`: draws enemies and shells, theirs in pink.
-- `aim_view.gd`: draws the box, the arrow, the circle and the
-  swivel ring.
+- `aim_view.gd`: draws the box, the arrow, the circle and the ring
+  of the cannon's arc.
 
 ## Next
 

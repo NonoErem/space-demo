@@ -5,6 +5,7 @@ extends SceneTree
 const ErrorCounter := preload("res://tests/error_counter.gd")
 const Enemy := preload("res://core/enemy.gd")
 const Gunnery := preload("res://core/gunnery.gd")
+const Turret := preload("res://core/turret.gd")
 
 var _failures := 0
 var _errors := ErrorCounter.new()
@@ -51,7 +52,7 @@ func _check_mouse_outside(ship: Node3D) -> void:
 	_main.call("_set_seated", true)
 	var state: Variant = ship.get_state()
 	var camera: Camera3D = _main.get_node("Ship/Camera")
-	var on_ship := camera.unproject_position(ship.gunnery().muzzle)
+	var on_ship := camera.unproject_position(ship.gunnery().turrets[0].mouth)
 	var still := _sight_middle()
 	_move_mouse(on_ship)
 	var nose: Vector3 = state.orientation * Vector3.FORWARD
@@ -67,12 +68,12 @@ func _check_mouse_outside(ship: Node3D) -> void:
 				"and the sight with it: %s for %f pixels %s" % [moved, step, way])
 	_move_mouse(on_ship + Vector2(root.size.y, 0.0))
 	var off := (_main.call("_cannon_way") as Vector3).angle_to(nose)
-	_check(absf(off - Gunnery.SWIVEL) < 1e-3, "outside too no further than its swivel: %f" % off)
+	_check(absf(off - Turret.ARC) < 1e-3, "outside too no further than its arc: %f" % off)
 	_main.set("_outside", false)
 	_main.call("_set_seated", true)
 
 
-# The cannon follows the mouse, no further than its swivel, and the sight shows
+# The cannon follows the mouse, no further than its arc, and the sight shows
 # where it points, from the seat and from outside.
 func _check_mouse(ship: Node3D) -> void:
 	var nose: Vector3 = ship.get_state().orientation * Vector3.FORWARD
@@ -82,18 +83,18 @@ func _check_mouse(ship: Node3D) -> void:
 	var to := still + Vector2(root.size.y * 0.04, -root.size.y * 0.03)
 	_move_mouse(to)
 	var off := (_main.call("_cannon_way") as Vector3).angle_to(nose)
-	_check(off > 0.02 and off < Gunnery.SWIVEL, "turned %f rad" % off)
+	_check(off > 0.02 and off < Turret.ARC, "turned %f rad" % off)
 	_check(_sight_middle().distance_to(to) < root.size.y * 0.003,
 			"the sight is under the mouse: %f pixels" % _sight_middle().distance_to(to))
-	_move_mouse(middle + Vector2(root.size.x * 0.5, 0.0))
+	_move_mouse(middle + Vector2(root.size.x * 2.0, 0.0))  # far off the screen
 	off = (_main.call("_cannon_way") as Vector3).angle_to(nose)
-	_check(absf(off - Gunnery.SWIVEL) < 1e-3, "no further than its swivel: %f" % off)
+	_check(absf(off - Turret.ARC) < 1e-3, "no further than its arc: %f" % off)
 	_main.call("_set_seated", true)
 	_check((_main.call("_cannon_way") as Vector3).angle_to(nose) < 1e-3, "and the nose again on sitting down")
 	_check_mouse_outside(ship)
 	var aids: Variant = _main.get("_aim_view")
 	_main.call("_draw_sight")
-	_check(aids.visible and aids.ring.size() > 8, "the swivel is marked")
+	_check(aids.visible and aids.ring.size() > 8, "the arc is marked")
 	# Zoomed from outside, it stays where it was.
 	var camera: Camera3D = _main.get_node("Ship/Camera")
 	var fov := camera.fov
@@ -125,15 +126,17 @@ func _physics_process(_delta: float) -> bool:
 			_press(KEY_K)
 			_check(ship.gunnery().enemies.size() == 1, "K brings an enemy")
 		10:
-			# With an enemy, the sight is still under the mouse; a click fires that way.
+			# With an enemy, the sight is still under the mouse; once the barrel has
+			# turned there, a click fires that way.
 			var to := _sight_middle() + Vector2(root.size.y * 0.04, 0.0)
 			_move_mouse(to)
 			_check(_sight_middle().distance_to(to) < root.size.y * 0.003, "under the mouse with an enemy")
+		16:
 			var click := InputEventMouseButton.new()
 			click.button_index = MOUSE_BUTTON_LEFT
 			click.pressed = true
 			_main.call("_unhandled_input", click)
-		12:
+		18:
 			var shells: Array = ship.gunnery().shells
 			_check(shells.size() == 1, "the click fires")
 			if shells.size() == 1:
@@ -158,8 +161,8 @@ func _physics_process(_delta: float) -> bool:
 			ship.get_state().orientation = turned
 			# From outside too, the sight is on the circle when the nose is on the lead.
 			var enemy_ship: Variant = ship.gunnery().enemies[0].ship
-			var lead: Vector3 = ship.gunnery().aim_at(ship.get_state(), enemy_ship, _main.get("_planets"), false,
-					ship.gunnery().muzzle)["lead"]
+			var lead: Vector3 = ship.gunnery().aim_at(ship.get_state(), enemy_ship, _main.get("_planets"),
+					ship.gunnery().turrets[0].mouth)["lead"]
 			ship.get_state().orientation = Quaternion(Vector3.FORWARD, lead.normalized())
 			_main.set("_outside", true)
 			_main.call("_set_seated", true)
@@ -187,6 +190,9 @@ func _physics_process(_delta: float) -> bool:
 			enemy.ship.vx = state.vx
 			enemy.ship.vy = state.vy
 			enemy.ship.vz = state.vz
+			# The cannon along the nose, and the mouse in the middle to keep it there.
+			_move_mouse(Vector2(root.size) / 2.0)
+			ship.gunnery().turrets[0].barrel = Vector3.FORWARD
 			ship.fire_cannon()
 		32:
 			# A hit flashes red, faintly; the loss of the ship strongly.

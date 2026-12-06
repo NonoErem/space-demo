@@ -1,5 +1,6 @@
 # The inside of a ship design, as plain shapes for a scene to build: floors,
-# ceilings and walls, the openings in them, the seat, the door and the lamps. A
+# ceilings and walls, the openings in them, the pilot's seat and a gunner's seat
+# in each cannon cell, the door and the lamps. A
 # wall stands wherever a walkable cell meets anything else; walkable cells side
 # by side are one open space.
 #
@@ -22,7 +23,7 @@ const WINDOW_LOW := -0.5   # m from the cell's middle height: the bottom of a wi
 const WINDOW_HIGH := 1.0  # under the top of a wall that stops under a floor above (1.1)
 const DOOR_WIDTH := 1.2
 const DOOR_HIGH := 0.9     # m from the cell's middle height: the top of the door
-const SEAT_BACK := 1.4     # m behind the cockpit's front wall
+const SEAT_BACK := 1.4     # m behind the front wall of the cockpit or the cannon
 const ENTRY_IN := 0.7      # m inside the door, where one comes in
 const EXIT_OUT := 1.5      # m outside it, where one steps out
 const LAMP_BELOW := 0.3    # m under the ceiling
@@ -51,6 +52,12 @@ var start := Vector3.ZERO          # on the floor, between the seat and the door
 var lamps: Array[Vector3] = []
 var console := AABB()              # solid, in front of the seat
 var seat_parts: Array[AABB] = []   # solid: the seat, then its back
+# A gunner's seat in each cannon cell, facing the way it does, in the order of
+# ShipDesign.cannons(): the floor under each, the way it faces (unit), and its
+# solid parts, three for each: the seat, its back and the console.
+var gun_seats: Array[Vector3] = []
+var gun_facing: Array[Vector3] = []
+var gun_parts: Array[AABB] = []
 var ladders: Array[AABB] = []      # the rungs, one per ladder cell: to draw, not solid
 var _walkable: Dictionary[Vector3i, bool] = {}
 var _open_up: Dictionary[Vector3i, bool] = {}   # ladders with a ladder above
@@ -183,7 +190,7 @@ func free_spot(point: Vector3, radius: float) -> Vector3:
 	point = keep_inside(point, radius, 0.0, 0.0)
 	# The space each solid thing takes from the middle of what is put.
 	var taken: Array[AABB] = [console.grow(radius)]
-	for part: AABB in seat_parts:
+	for part: AABB in seat_parts + gun_parts:
 		taken.append(part.grow(radius))
 	# The nearest of the point and every mix of its own and their edges.
 	var xs: Array[float] = [point.x]
@@ -257,20 +264,46 @@ func _build(design: ShipDesign) -> void:
 		if design.cells[at].job == "ladder":
 			_ladder[at] = true
 			ladders.append(_rungs(at))
-	var front := middle(cockpit).z - half.z
-	seat = Vector3(middle(cockpit).x, floor_at(cockpit), front + SEAT_BACK)
+	seat = _seat_in(cockpit, Vector3.FORWARD)
+	var pilot := _seat_parts(seat, Vector3.FORWARD)
+	seat_parts = [pilot[0], pilot[1]]
+	console = pilot[2]
+	for cannon: Vector3i in design.cannons():
+		var faces := Vector3(design.facing_of(cannon))
+		gun_seats.append(_seat_in(cannon, faces))
+		gun_facing.append(faces)
+		gun_parts.append_array(_seat_parts(gun_seats[-1], faces))
 	entry = door_centre - door_out * ENTRY_IN
 	exit = door_centre + door_out * EXIT_OUT
-	console = AABB(seat + Vector3(-CONSOLE_SIZE.x / 2.0, 0.0, -CONSOLE_AHEAD - CONSOLE_SIZE.z / 2.0), CONSOLE_SIZE)
-	seat_parts = [AABB(seat - Vector3(SEAT_SIZE.x, 0.0, SEAT_SIZE.z) / 2.0, SEAT_SIZE),
-			# The back, along the seat's rear edge and a little behind it.
-			AABB(seat + Vector3(-SEAT_BACK_SIZE.x / 2.0, SEAT_SIZE.y, SEAT_SIZE.z / 2.0 - 0.01),
-			SEAT_BACK_SIZE)]
 	# On the cockpit's floor: midway to the door if it is on the same deck, else a
 	# little behind the seat.
 	var towards := seat.lerp(entry, 0.5) if is_equal_approx(entry.y, seat.y) else seat + Vector3(0.0, 0.0, 1.0)
 	start = free_spot(towards, 0.5)
 	walls = merged(walls)
+
+
+# The floor under the seat of a cell, SEAT_BACK behind its wall that way.
+func _seat_in(cell: Vector3i, faces: Vector3) -> Vector3:
+	var at := middle(cell) + faces * (faces.abs().dot(ShipDesign.CELL) / 2.0 - SEAT_BACK)
+	return Vector3(at.x, floor_at(cell), at.z)
+
+
+# The solid parts of a seat facing a way on the deck: the seat, its back, along
+# its rear edge and a little behind it, and the console in front of it.
+static func _seat_parts(at: Vector3, faces: Vector3) -> Array[AABB]:
+	# Built facing forwards, then turned about the seat to face that way.
+	var turn := Basis(Vector3.UP, Vector3.FORWARD.signed_angle_to(faces, Vector3.UP))
+	var forwards: Array[AABB] = [
+		AABB(-Vector3(SEAT_SIZE.x, 0.0, SEAT_SIZE.z) / 2.0, SEAT_SIZE),
+		AABB(Vector3(-SEAT_BACK_SIZE.x / 2.0, SEAT_SIZE.y, SEAT_SIZE.z / 2.0 - 0.01), SEAT_BACK_SIZE),
+		AABB(Vector3(-CONSOLE_SIZE.x / 2.0, 0.0, -CONSOLE_AHEAD - CONSOLE_SIZE.z / 2.0), CONSOLE_SIZE),
+	]
+	var parts: Array[AABB] = []
+	for part: AABB in forwards:
+		var a := turn * part.position
+		var b := turn * part.end
+		parts.append(AABB(at + a.min(b), (b - a).abs()))
+	return parts
 
 
 # The same space in fewer boxes: two that touch and line up exactly are one. A

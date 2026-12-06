@@ -400,6 +400,27 @@ func _wall_data(wall: Vector3i, names: Dictionary[Vector3i, String]) -> Dictiona
 	return {"at": [cell.x, cell.y, cell.z], "side": names[wall - cell * 2]}
 
 
+# The cannon cells, in the order the hull and the layout list them: those facing
+# forwards first, then the farthest front, nearest the middle, on the left, on
+# the lowest deck. So the first is the one ahead of the others, whatever order
+# the cells were placed in.
+func cannons() -> Array[Vector3i]:
+	var found := _with_job("cannon")
+	var before := func(a: Vector3i, b: Vector3i) -> bool:
+		var a_ahead := facing_of(a) == Vector3i.FORWARD
+		if a_ahead != (facing_of(b) == Vector3i.FORWARD):
+			return a_ahead
+		if a.z != b.z:
+			return a.z < b.z
+		if absi(a.x) != absi(b.x):
+			return absi(a.x) < absi(b.x)
+		if a.x != b.x:
+			return a.x < b.x
+		return a.y < b.y
+	found.sort_custom(before)
+	return found
+
+
 func _with_job(job: String) -> Array[Vector3i]:
 	var found: Array[Vector3i] = []
 	for at: Vector3i in cells:

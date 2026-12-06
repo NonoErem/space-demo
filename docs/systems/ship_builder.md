@@ -15,14 +15,15 @@ the design chosen with "Fly this".
   other (see Decks).
 - Each cell is of one kind (`data/ship_cells.json`): a mass, whether one can walk
   in it, a job, and a thrust.
-  - Walkable: cockpit (with the seat), room, airlock (the way out), ladder (up
-    and down to a ladder above or below).
+  - Walkable: cockpit (with the pilot's seat), room, airlock (the way out),
+    ladder (up and down to a ladder above or below), cannon (a turret, with a
+    gunner's seat).
   - Solid: engine (pushes forwards), thruster (turns the ship, and pushes up,
-    down and sideways), cannon, tank, hull.
+    down and sideways), tank, hull.
 - Each cell faces one of the four ways on the deck, forwards if not given. An
   engine pushes the way it faces and blows the other; a cannon fires the way it
-  faces. Only engines and cannons facing forwards count for now, and the cockpit
-  must face forwards.
+  faces, and turns from there (`weapons.md`). Only engines facing forwards count
+  for now, and the cockpit must face forwards.
 - Windows go in the outer walls of walkable cells, not yet in floors or ceilings.
 - The airlock has one door, in one of its walls on the deck.
 
@@ -33,7 +34,7 @@ A design can be built only if:
 - it is in one piece;
 - it has one cockpit facing forwards, one airlock, an engine facing forwards and a
   thruster, and its engines and thrusters push;
-- every walkable cell can be walked to from the cockpit, across a deck or up and
+- every walkable cell, cannons included, can be walked to from the cockpit, across a deck or up and
   down ladders one above the other;
 - no cell is more than 3 decks above or below the cockpit's;
 - the airlock is on the bottom deck, so that its door opens onto the ground;
@@ -88,14 +89,17 @@ scene to build:
 - A window is an opening 1.6 m wide, from 0.8 to 2.3 m above the floor. The door
   is 1.2 m wide and 2.2 m high. Walls are given whole too: windows are glazed and
   the door is closed, so nothing passes through.
-- The seat is 1.4 m behind the cockpit's front wall, facing forwards. One comes
+- The pilot's seat is 1.4 m behind the cockpit's front wall, facing forwards.
+  A gunner's seat is in each cannon cell, as far behind its wall the cannon
+  faces, facing that way, with its own console (`gun_seats`, `gun_facing`,
+  `gun_parts`, in the order of `ShipDesign.cannons()`). One comes
   in 0.7 m inside the door, and steps out 1.5 m outside it.
 - A lamp hangs in the cockpit and in every other walkable cell from it.
 - `keep_inside()` brings a point back to where something of a given size can
   be: off the walls and inside corners, between floor and ceiling, and out of
   solid cells. Its radius must be under half a cell (1 m), and can differ along
   x and z, as for a tipped crate.
-- The seat and the console 1.1 m in front of it are solid boxes. `free_spot()`
+- Every seat and the console 1.1 m in front of it are solid boxes. `free_spot()`
   finds the nearest place to stand that is inside and clear of them.
 - One starts on the floor midway between the seat and the door, or the nearest
   free spot to it; the loose objects start near there.
@@ -222,7 +226,8 @@ inside:
 - `reach`, how far the farthest corner of a block or foot is from the centre of
   mass, sets how far away the outside view is (4 times it, about 33 m for the
   starter).
-- `muzzle`, where the cannon's shells leave (`weapons.md`), and the solid boxes
+- `cannons` and `cannon_facing`, where each cannon's shells leave and the way it
+  faces (`weapons.md`), and the solid boxes
   are what shells hit (`combat.md`).
 
 ## In code

@@ -6,6 +6,6 @@
 	{"name": "tank", "mass": 1500.0},
 	{"name": "engine", "mass": 1800.0, "job": "engine", "thrust": 250000.0},
 	{"name": "thruster", "mass": 400.0, "job": "thruster", "thrust": 75000.0},
-	{"name": "cannon", "mass": 700.0, "job": "cannon"},
+	{"name": "cannon", "mass": 700.0, "walkable": true, "job": "cannon"},
 	{"name": "ladder", "mass": 800.0, "walkable": true, "job": "ladder"}
 ]

@@ -19,7 +19,7 @@ func _initialize() -> void:
 	OS.add_logger(_errors)
 	_kinds = CellKindList.load_file("res://data/ship_cells.json")
 	for test: Callable in [_test_starter, _test_walls, _test_openings, _test_places, _test_keep_inside,
-			_test_l_shape, _test_merged, _test_furniture, _test_unbuildable, _test_decks, _test_shaft,
+			_test_l_shape, _test_merged, _test_furniture, _test_gun_seats, _test_unbuildable, _test_decks, _test_shaft,
 			_test_cockpit_above, _test_rungs_straight, _test_no_overlap]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
@@ -67,7 +67,7 @@ func _test_starter() -> bool:
 	_check(layout.origin.is_equal_approx(-design.centre_of_mass()), "turning about the centre of mass")
 	_check(is_equal_approx(layout.floor_height, -1.3) and is_equal_approx(layout.ceiling_height, 1.3),
 			"floor and ceiling as in the cabin so far")
-	_check(layout.floors.size() == 10 and layout.ceilings.size() == 10, "one of each per walkable cell")
+	_check(layout.floors.size() == 11 and layout.ceilings.size() == 11, "one of each per walkable cell")
 	_check(layout.windows.size() == design.windows.size(), "every window")
 	return true
 
@@ -213,10 +213,10 @@ func _test_merged() -> bool:
 	boxes = [beside, AABB(Vector3(-1.0, 0.0, 0.0), Vector3(1.0, 1.0, 0.2)), a,
 			AABB(Vector3(-1.0, 1.0, 0.0), Vector3(4.0, 1.0, 0.2))]
 	_check(ShipLayout.merged(boxes) == [AABB(Vector3(-1.0, 0.0, 0.0), Vector3(4.0, 2.0, 0.2))], "all in one")
-	# The starter's inside is a plain box, 4 m by 10 m: within rounding, one
-	# wall a side.
+	# The starter's inside is a box 4 m by 10 m, with the cannon's 2 m out in
+	# front on the right: within rounding, one wall a side.
 	var layout: ShipLayout = ShipLayout.of(_starter())
-	_check(layout.walls.size() == 4, "the starter's walls, one a side: %s" % [layout.walls])
+	_check(layout.walls.size() == 6, "the starter's walls, one a side: %s" % [layout.walls])
 	return true
 
 
@@ -242,6 +242,41 @@ func _test_furniture() -> bool:
 				Vector3(big.x, box.get_center().y, big.z))) and big.z > layout.seat.z
 				and layout.keep_inside(big, 0.45, 0.0, 0.0).is_equal_approx(big)
 				and big.distance_to(layout.seat) < 1.3, "out of the seat, not into the wall: %s" % big)
+	return true
+
+
+# A gunner's seat in each cannon cell, as the pilot's but facing the cannon's way.
+func _test_gun_seats() -> bool:
+	var design := _starter()
+	var layout: ShipLayout = ShipLayout.of(design)
+	var cannon := layout.middle(Vector3i(1, 0, -1))
+	_check(layout.gun_seats.size() == 1 and layout.gun_seats[0].is_equal_approx(
+			Vector3(cannon.x, layout.floor_at(Vector3i(1, 0, -1)), layout.seat.z - ShipDesign.CELL.z)),
+			"in the cannon, as far back as the pilot's: %s" % [layout.gun_seats])
+	_check(layout.gun_facing == [Vector3.FORWARD], "facing forwards")
+	# The pilot's parts, moved to the cannon.
+	var moved: Array[AABB] = []
+	for part: AABB in layout.seat_parts + [layout.console]:
+		moved.append(AABB(part.position + layout.gun_seats[0] - layout.seat, part.size))
+	_check(layout.gun_parts.size() == 3 and range(3).all(func(i: int) -> bool:
+			return layout.gun_parts[i].is_equal_approx(moved[i])), "seat, back and console")
+	var spot := layout.free_spot(layout.gun_parts[2].get_center(), 0.3)
+	_check(not layout.gun_parts[2].grow(0.3 - 1e-4).has_point(Vector3(spot.x, layout.gun_parts[2].get_center().y,
+			spot.z)), "things are put clear of them: %s" % spot)
+	# Turned right: the console on the right, the back on the left.
+	design.facing[Vector3i(1, 0, -1)] = Vector3i.RIGHT
+	var turned: ShipLayout = ShipLayout.of(design)
+	var seat := turned.gun_seats[0]
+	var parts := turned.gun_parts
+	_check(turned.gun_facing == [Vector3.RIGHT] and is_equal_approx(seat.z, cannon.z)
+			and is_equal_approx(seat.x, cannon.x + ShipDesign.CELL.x / 2.0 - ShipLayout.SEAT_BACK),
+			"turned right, the seat nearer the left wall: %s" % seat)
+	_check(parts[2].get_center().x > seat.x and is_equal_approx(parts[2].get_center().z, seat.z)
+			and is_equal_approx(parts[2].size.z, ShipLayout.CONSOLE_SIZE.x), "the console ahead, across: %s" % parts[2])
+	_check(parts[1].get_center().x < seat.x and parts[0].has_point(seat + Vector3(0.0, 0.1, 0.0)),
+			"the back behind it: %s" % parts[1])
+	var inside := AABB(cannon - ShipDesign.CELL / 2.0, ShipDesign.CELL)
+	_check(parts.all(func(part: AABB) -> bool: return inside.encloses(part)), "all inside the cell")
 	return true
 
 

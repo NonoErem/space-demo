@@ -1,5 +1,5 @@
 # Aiming help, drawn over the view: a faint ring marking how far the cannon can
-# swivel, a box round the enemy with its distance and closing speed, an arrow at
+# turn, a box round the enemy with its distance and closing speed, an arrow at
 # the edge of the screen when it is out of view, and a circle to put the sight on
 # (see Gunnery.aim_at).
 extends Control
@@ -17,7 +17,7 @@ const RING_POINTS := 64
 var box: Variant = null    # Vector2: the middle of the box
 var arrow: Variant = null  # Vector2: the tip of the arrow
 var lead: Variant = null   # Vector2: the middle of the circle
-var ring := PackedVector2Array()  # the edge of the cannon's swivel
+var ring := PackedVector2Array()  # the edge of the cannon's arc
 var text := ""
 
 
@@ -40,14 +40,15 @@ func show_aim(camera: Camera3D, enemy: Vector3, lead_point: Variant, words: Stri
 	queue_redraw()
 
 
-# The directions swivel radians from nose, drawn at reach, all in the scene. Left
-# out if any of it is behind the camera. Call after show_aim() or clear().
-func show_ring(camera: Camera3D, nose: Vector3, swivel: float, reach: float) -> void:
-	var across := nose.cross(Vector3.UP if absf(nose.y) < 0.9 else Vector3.RIGHT).normalized()
-	var edge := nose.rotated(across, swivel)
+# The directions arc radians from the way the cannon faces, drawn at reach, all
+# in the scene. Left out if any of it is behind the camera. Call after show_aim()
+# or clear().
+func show_ring(camera: Camera3D, facing: Vector3, arc: float, reach: float) -> void:
+	var across := facing.cross(Vector3.UP if absf(facing.y) < 0.9 else Vector3.RIGHT).normalized()
+	var edge := facing.rotated(across, arc)
 	var points := PackedVector2Array()
 	for i in RING_POINTS + 1:
-		var point := edge.rotated(nose, TAU * i / RING_POINTS) * reach
+		var point := edge.rotated(facing, TAU * i / RING_POINTS) * reach
 		if camera.is_position_behind(point):
 			return
 		points.append(camera.unproject_position(point))

@@ -1,11 +1,12 @@
 # The cannons: the ship's and the enemies', their shells in flight, and what they
 # hit: the practice target, enemy ships and the ship itself, whose hull it keeps.
-# It moves the target and the enemies too. The ship's cannon can swivel a little
-# from the nose; the enemies' point along theirs.
+# It moves the target and the enemies too. The ship's cannons are turrets, each
+# turned by its own gunner (see Turret); the enemies' point along their noses.
 #
 # Shells hit enemies within SHIP_RADIUS of their centre. Once fitted to a hull
 # (fit()), they hit the ship only where its path crosses one of the hull's boxes,
-# and leave from its cannon; until then the ship is a sphere too.
+# and leave from its cannons; until then the ship is a sphere too, with one
+# cannon ahead.
 #
 # Each step of the simulation: begin() before the ship moves, step() after it has
 # and before the planets do, settle() after they have (see time_warp.gd).
@@ -20,10 +21,10 @@ const OrbitPath := preload("res://core/orbit_path.gd")
 const Enemy := preload("res://core/enemy.gd")
 const ShipLimits := preload("res://core/ship_limits.gd")
 const ShipHull := preload("res://core/ship_hull.gd")
+const Turret := preload("res://core/turret.gd")
 
 const MUZZLE_AHEAD := 10.0  # m ahead of the ship's centre, for a ship with no hull
 const ENEMY_MUZZLE := Vector3(0.0, 0.0, -MUZZLE_AHEAD)  # ship axes
-const SWIVEL := deg_to_rad(10.0)  # how far from the nose the ship's cannon turns
 const SHIP_RADIUS := 8.0    # m, what a shell must pass within to hit a ship
 const SAFE_SECONDS := 1.0   # a new shell cannot hit the ship
 const TARGET_AHEAD := 500.0  # m
@@ -50,10 +51,8 @@ var wreck: Shell               # where a ship was just destroyed, or null
 var report := ""               # the last thing a shell or the target did
 var fired := 0
 var shape: Array[AABB] = []  # the ship's solid boxes in its axes; empty, a sphere
-var muzzle := ENEMY_MUZZLE  # where the ship's shells leave, in its axes
-var armed := true  # whether the ship has a cannon that fires
+var turrets: Array[Turret] = [Turret.new(ENEMY_MUZZLE)]  # the ship's cannons
 var _shape_reach := SHIP_RADIUS  # nothing of the shape is farther from the centre
-var _cooldown := 0.0
 var _ship_from := PackedFloat64Array([0.0, 0.0, 0.0])
 var _enemy_from: Dictionary[Enemy, PackedFloat64Array] = {}
 
@@ -64,40 +63,49 @@ func _init() -> void:
 		weapon = weapons[0]
 
 
-# The ship's real shape and cannon (see ShipHull), in place of a sphere.
+# The ship's real shape and cannons (see ShipHull), in place of a sphere.
 func fit(hull: ShipHull) -> void:
 	shape = hull.solid.duplicate()
 	_shape_reach = hull.reach
-	muzzle = hull.muzzle
-	armed = hull.has_cannon
+	turrets.clear()
+	for i in hull.cannons.size():
+		turrets.append(Turret.new(hull.cannons[i], hull.cannon_facing[i]))
+
+
+# Whether the ship has a cannon.
+func armed() -> bool:
+	return not turrets.is_empty()
 
 
 # Not from a dock, nor while the cruise drive moves space round the ship.
-func can_fire(ship: Ship) -> bool:
-	return weapon != null and armed and _cooldown <= 1e-9 and ship.docked_at == null and not ship.drive_active
+func can_fire(ship: Ship, cannon := 0) -> bool:
+	return weapon != null and _has(cannon) and turrets[cannon].cooldown <= 1e-9 \
+			and ship.docked_at == null and not ship.drive_active
 
 
-# Where the cannon points when asked to point some way (world axes): that way,
-# or as near it as it can swivel from the nose. Along the nose for no way, or one
-# dead astern.
-static func swivelled(ship: Ship, way: Vector3) -> Vector3:
-	var nose := (ship.orientation * Vector3.FORWARD).normalized()
-	if not way.is_finite() or way.is_zero_approx():
-		return nose
-	var wanted := way.normalized()
-	if nose.angle_to(wanted) <= SWIVEL:
-		return wanted
-	var axis := nose.cross(wanted)
-	return nose if axis.is_zero_approx() else nose.rotated(axis.normalized(), SWIVEL)
+# Turns a cannon towards a way in world axes, as near as it can (see Turret).
+func point(ship: Ship, cannon: int, way: Vector3) -> void:
+	if _has(cannon):
+		turrets[cannon].point(ship.orientation.inverse() * way)
 
 
-# Returns whether a shell left, towards way as far as the cannon can (see
-# swivelled). It takes momentum forwards, so the ship gains as much backwards.
-func fire(ship: Ship, way := Vector3.ZERO) -> bool:
-	if not can_fire(ship):
+# Where a cannon points now, in world axes. The nose for no such cannon.
+func barrel(ship: Ship, cannon: int) -> Vector3:
+	var way := turrets[cannon].barrel if _has(cannon) else Vector3.FORWARD
+	return (ship.orientation * way).normalized()
+
+
+func _has(cannon: int) -> bool:
+	return cannon >= 0 and cannon < turrets.size()
+
+
+# Returns whether a shell left the cannon, the way it points now. It takes
+# momentum that way, so the ship gains as much the other.
+func fire(ship: Ship, cannon := 0) -> bool:
+	if not can_fire(ship, cannon):
 		return false
-	_cooldown = weapon.interval
-	shells.append(_shot_from(ship, swivelled(ship, way), muzzle))
+	turrets[cannon].cooldown = weapon.interval
+	shells.append(_shot_from(ship, barrel(ship, cannon), turrets[cannon].mouth))
 	if shells.size() > MOST_SHELLS:
 		shells.pop_front()
 	fired += 1
@@ -206,7 +214,8 @@ func begin(ship: Ship, planets: Array[Planet], dt: float) -> void:
 func step(dt: float, ship: Ship, planets: Array[Planet]) -> void:
 	if not is_finite(dt) or dt <= 0.0:
 		return
-	_cooldown = maxf(_cooldown - dt, 0.0)
+	for turret: Turret in turrets:
+		turret.turn(dt)
 	var target_from := PackedFloat64Array()
 	if target != null:
 		target_from = PackedFloat64Array([target.x, target.y, target.z])
@@ -267,10 +276,10 @@ func settle(ship: Ship, planets: Array[Planet]) -> void:
 # axes: "offset" (to it, m), "distance" (m) and "closing" (m/s, negative when it
 # is drawing away). Where there is a shot, also "lead" (the way to point the cannon,
 # as long as the range at which shell and ship meet, m) and "seconds" (the shell's
-# flight), from the muzzle at mouth (ship axes; the ship's own is muzzle). It
+# flight), from the muzzle at mouth (ship axes; a turret's own is its mouth). It
 # takes the other ship to keep its velocity, and leaves the shell's air drag aside.
-func aim_at(ship: Ship, other: Ship, planets: Array[Planet], swivels := false,
-		mouth := ENEMY_MUZZLE) -> Dictionary:
+# Whether the cannon can turn that way is left to the one who aims it.
+func aim_at(ship: Ship, other: Ship, planets: Array[Planet], mouth := ENEMY_MUZZLE) -> Dictionary:
 	var px := other.x - ship.x
 	var py := other.y - ship.y
 	var pz := other.z - ship.z
@@ -285,12 +294,10 @@ func aim_at(ship: Ship, other: Ship, planets: Array[Planet], swivels := false,
 	}
 	if weapon == null or weapon.muzzle_speed <= 0.0:
 		return aim
-	# A turning ship swings its muzzle. The cannon points along the nose or, if it
-	# swivels, towards the lead.
+	# A turning ship swings its muzzle.
 	var turning := ship.orientation * Vector3(ship.turn_x, ship.turn_y, ship.turn_z)
 	var at := ship.orientation * mouth
 	var swing := turning.cross(at)
-	var barrel := (ship.orientation * Vector3.FORWARD).normalized()
 	# The shell falls as in Shell.step(); a ship under assist does not.
 	var fall := Ship.gravity_at(ship.x, ship.y, ship.z, planets)
 	var body := ship.reference_body(planets)
@@ -314,10 +321,7 @@ func aim_at(ship: Ship, other: Ship, planets: Array[Planet], swivels := false,
 		var gap := reach - weapon.muzzle_speed * t
 		if reach == 0.0:
 			break
-		var next_barrel := swivelled(ship, Vector3(x, y, z)) if swivels else barrel
-		var settled := next_barrel.distance_to(barrel) < 1e-5
-		barrel = next_barrel
-		if absf(gap) < 1e-3 and settled:
+		if absf(gap) < 1e-3:
 			aim["lead"] = Vector3(x, y, z)
 			aim["seconds"] = t
 			break

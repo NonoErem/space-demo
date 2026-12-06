@@ -181,6 +181,10 @@ func _test_rules() -> bool:
 				d.cells[Vector3i(1, y, 0)] = _kinds["hull"]],
 		# A room above, with no ladder up to it.
 		["(0, 1, 1) cannot be walked to", func(d: ShipDesign) -> void: d.cells[Vector3i(0, 1, 1)] = _kinds["room"]],
+		# A cannon is walkable too, for its gunner: here only beside the engine.
+		["(2, 0, 1) cannot be walked to", func(d: ShipDesign) -> void:
+			d.cells[Vector3i(2, 0, 1)] = _kinds["cannon"]
+			d.facing[Vector3i(2, 0, 1)] = Vector3i.RIGHT],
 		["one piece", func(d: ShipDesign) -> void: d.cells[Vector3i(5, 0, 5)] = _kinds["hull"]],
 		["one cockpit", func(d: ShipDesign) -> void: d.cells[Vector3i(-1, 0, 0)] = _kinds["cockpit"]],
 		["one airlock", func(d: ShipDesign) -> void: d.cells[Vector3i(0, 0, 1)] = _kinds["room"]],

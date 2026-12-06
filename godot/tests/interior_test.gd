@@ -179,7 +179,7 @@ func _physics_process(_delta: float) -> bool:
 			var right: float = layout.middle(Vector3i(1, 0, 4)).x + 1.0
 			_check(character.position.x > right - 0.5 and character.position.x < right,
 					"the right wall stops: %f" % character.position.x)
-			# Beside the cockpit, to the front.
+			# Beside the cockpit, to the front, into the cannon.
 			var beside: Vector3 = layout.middle(Vector3i(1, 0, 1))
 			character.position = Vector3(beside.x + 0.5, layout.floor_height + 0.01, beside.z)
 			_hold(KEY_W, true)
@@ -188,7 +188,7 @@ func _physics_process(_delta: float) -> bool:
 			if elapsed < 150:
 				return false
 			_hold(KEY_W, false)
-			var front: float = layout.middle(Vector3i(1, 0, 0)).z - 1.0
+			var front: float = layout.middle(Vector3i(1, 0, -1)).z - 1.0  # through to the cannon's
 			_check(character.position.z < front + 0.5 and character.position.z > front,
 					"the front wall stops: %f" % character.position.z)
 			_check(character.is_on_floor(), "still on the floor")

@@ -68,11 +68,18 @@ backwards.
 
 ### Rules (`core/gunnery.gd`, `core/shell.gd`)
 
-- A shell leaves from the middle of the front face of the cannon cell (of the
-  forward-facing cannons, the one farthest front, then nearest the middle), and
-  from there whichever way the cannon swivels. A design with no cannon facing
-  forwards cannot fire, and shows no sight. The enemy's leave 10 m ahead of its
-  centre.
+- Each cannon is a turret (`core/turret.gd`). It faces the way its cell faces,
+  any of the four ways on the deck. Its barrel turns towards the way its gunner
+  asks, at up to 60 degrees a second, and no further than 45 degrees from the way
+  it faces. Asked to point beyond that, it stops at the edge of its arc; asked
+  to point dead behind, it faces its own way.
+- A shell leaves from the middle of the face of the cannon cell the cannon faces,
+  the way the barrel points at that moment. Each cannon fires on its own, with
+  its own wait between shots. A design with no cannon cannot fire, and shows no
+  sight. The enemy's leave 10 m ahead of its centre, along its nose.
+- The cannons are listed in a fixed order (`ShipDesign.cannons()`): those
+  facing forwards first, then the farthest front, nearest the middle, on the
+  left, on the lowest deck.
 - A shell keeps the ship's velocity, plus the swing of the muzzle if the ship is
   turning, plus the muzzle speed.
 - It coasts in the world, not in the ship's frame, under the same gravity as the
@@ -97,8 +104,11 @@ backwards.
 
 - From the seat, hold the left mouse button to fire; B puts out a new target and
   K a fight with an enemy ship.
-- The cannon swivels up to 10 degrees from the nose with the mouse
-  (`Gunnery.swivelled`); further out, it stops at the edge.
+- For now the pilot works the first cannon from the seat. The mouse says where
+  it should point, up to 45 degrees from the way it faces, and the barrel turns
+  after it. Outside, the mouse tilts it from the nose, so a first cannon facing
+  sideways barely follows it there. A gunner's seat in each cannon cell comes
+  next.
 - In the cockpit it points under the cursor.
 - Outside, it tilts from the nose the way the cursor lies from the muzzle on
   screen: above it tilts up, right of it turns right, further tilts more. With
@@ -109,8 +119,8 @@ backwards.
   a move to the middle of the screen, which outside is above the ship: the cannon
   then starts tilted up a few degrees.
 - The recoil is along the shot.
-- The open `( )` mark shows where the cannon points, and a faint ring how far it
-  can swivel. The keys steer the ship; the mouse never does.
+- The open `( )` mark shows where the cannon is asked to point, and a faint ring
+  how far it can turn. The keys steer the ship; the mouse never does.
 - The screen shows the recoil so far, the target, the last shell and its path:
   the orbit with its lowest and highest points, or when it will come down. The
   path is worked out without air, and around one body only.

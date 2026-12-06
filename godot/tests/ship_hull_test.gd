@@ -19,7 +19,7 @@ var _kinds: Dictionary[String, CellKind] = {}
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	_kinds = CellKindList.load_file("res://data/ship_cells.json")
-	for test: Callable in [_test_blocks, _test_legs, _test_panels, _test_unbuildable, _test_decks]:
+	for test: Callable in [_test_blocks, _test_legs, _test_panels, _test_cannons, _test_unbuildable, _test_decks]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -130,8 +130,9 @@ func _test_panels() -> bool:
 			return is_equal_approx(panel.position.x, block.end.x) or is_equal_approx(panel.end.x, block.position.x)
 		_check(hull.thrusters.any(on_either_side), "a panel facing out of the thruster at %s" % at)
 	var cannon := hull.blocks[Vector3i(1, 0, -1)]
-	_check(hull.has_cannon and hull.muzzle.is_equal_approx(Vector3(cannon.get_center().x, cannon.get_center().y,
-			cannon.position.z)), "the muzzle on the cannon's front face: %s" % hull.muzzle)
+	_check(hull.cannons.size() == 1 and hull.cannons[0].is_equal_approx(Vector3(cannon.get_center().x,
+			cannon.get_center().y, cannon.position.z)), "the muzzle on the cannon's front face: %s" % [hull.cannons])
+	_check(hull.cannon_facing == [Vector3.FORWARD], "facing forwards: %s" % [hull.cannon_facing])
 	# Turned right, an engine blows to the left: the other one taken away.
 	design.remove(Vector3i(1, 0, 5))
 	design.facing[Vector3i(0, 0, 5)] = Vector3i.RIGHT
@@ -141,6 +142,39 @@ func _test_panels() -> bool:
 	_check(turned.exhausts.any(func(panel: AABB) -> bool: return is_equal_approx(panel.end.x, side.position.x)),
 			"an engine turned right blows left")
 	_check(turned.exhaust_out == [Vector3.LEFT], "and says so: %s" % [turned.exhaust_out])
+	return true
+
+
+# Every cannon is listed, whichever way it faces: first those facing forwards,
+# then the one farthest front, whatever order they were placed in.
+func _test_cannons() -> bool:
+	var design := _starter()
+	design.cells[Vector3i(2, 0, 0)] = _kinds["cannon"]  # right of the room beside the cockpit
+	design.facing[Vector3i(2, 0, 0)] = Vector3i.RIGHT
+	design.windows.erase(ShipDesign.face(Vector3i(1, 0, 0), Vector3i.RIGHT))  # now inside
+	design.cells[Vector3i(-1, 0, 4)] = _kinds["cannon"]  # left of the airlock, behind
+	design.facing[Vector3i(-1, 0, 4)] = Vector3i.LEFT
+	design.door = ShipDesign.face(Vector3i(0, 0, 4), Vector3i.RIGHT)
+	design.cells.erase(Vector3i(1, 0, 4))  # for the door
+	design.windows.erase(ShipDesign.face(Vector3i(1, 0, 4), Vector3i.RIGHT))
+	_check(design.problems().is_empty(), "built: %s" % [design.problems()])
+	_check(design.cannons() == [Vector3i(1, 0, -1), Vector3i(2, 0, 0), Vector3i(-1, 0, 4)],
+			"in order: %s" % [design.cannons()])
+	var hull: ShipHull = ShipHull.of(design)
+	if hull == null:
+		return false
+	var right := hull.blocks[Vector3i(2, 0, 0)]
+	var left := hull.blocks[Vector3i(-1, 0, 4)]
+	_check(hull.cannons.size() == 3 and hull.cannons[1].is_equal_approx(Vector3(right.end.x, right.get_center().y,
+			right.get_center().z)) and hull.cannons[2].is_equal_approx(Vector3(left.position.x,
+			left.get_center().y, left.get_center().z)), "each muzzle on the face it faces: %s" % [hull.cannons])
+	_check(hull.cannon_facing == [Vector3.FORWARD, Vector3.RIGHT, Vector3.LEFT], "and which: %s" % [hull.cannon_facing])
+	# The gunners' seats in the same order, each in its cannon.
+	var layout: ShipLayout = ShipLayout.of(design)
+	_check(layout.gun_facing == hull.cannon_facing, "the seats face as the cannons: %s" % [layout.gun_facing])
+	for i in design.cannons().size():
+		_check(layout.cell_at(layout.gun_seats[i] + Vector3(0.0, 0.1, 0.0)) == design.cannons()[i],
+				"seat %d in its cannon" % i)
 	return true
 
 
