@@ -11,6 +11,8 @@ const LAYER := 2
 const SIT_RANGE := 1.5  # m from the seat
 const DOOR_RANGE := 1.5  # m from the middle of the door
 const SAME_DECK := 0.5  # m above or below the seat's or door's floor that still counts
+const PILOT := -1   # seat_at(): the pilot's seat
+const NO_SEAT := -2
 # Camera near distance in here. Much closer, with a far limit of 2000 km, the
 # renderer runs out of precision and draws nothing at all.
 const NEAR := 0.15
@@ -65,6 +67,10 @@ func build(ship_layout: ShipLayout) -> void:
 	_solid(layout.console, CONSOLE_COLOR)
 	for part: AABB in layout.seat_parts:
 		_solid(part, SEAT_COLOR)
+	for part: AABB in layout.gun_parts:
+		_solid(part, SEAT_COLOR)
+	for box: AABB in layout.gun_consoles:
+		_solid(box, CONSOLE_COLOR)
 
 	for at: Vector3 in layout.lamps:
 		var lamp := OmniLight3D.new()
@@ -77,10 +83,26 @@ func build(ship_layout: ShipLayout) -> void:
 	seat_camera.position = layout.seat + EYE_ABOVE_SEAT
 
 
-# Whether someone standing here can reach the seat: near it, on its deck.
+# Whether someone standing here can reach the pilot's seat: near it, on its deck.
 func can_sit(feet: Vector3) -> bool:
-	return Vector2(feet.x - layout.seat.x, feet.z - layout.seat.z).length() <= SIT_RANGE \
-			and absf(feet.y - layout.seat.y) <= SAME_DECK
+	return _reaches(feet, layout.seat)
+
+
+# The nearest seat someone standing here can reach: a cannon's number for its
+# gunner's seat, PILOT for the pilot's, or NO_SEAT.
+func seat_at(feet: Vector3) -> int:
+	var best := NO_SEAT
+	var nearest := INF
+	for i in range(-1, layout.gun_seats.size()):
+		var seat := layout.seat if i == PILOT else layout.gun_seats[i]
+		if _reaches(feet, seat) and feet.distance_to(seat) < nearest:
+			best = i
+			nearest = feet.distance_to(seat)
+	return best
+
+
+func _reaches(feet: Vector3, seat: Vector3) -> bool:
+	return Vector2(feet.x - seat.x, feet.z - seat.z).length() <= SIT_RANGE and absf(feet.y - seat.y) <= SAME_DECK
 
 
 # Whether someone standing here can use the door: near it, on its deck.

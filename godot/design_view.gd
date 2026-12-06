@@ -1,5 +1,6 @@
 # One deck of a ship design seen from above, front at the top: cells, which way
-# engines and cannons face, windows and the door, and faintly the deck below. It
+# engines and cannons face and how far each cannon turns, windows and the door,
+# and faintly the deck below. It
 # turns clicks into the cell or wall under the mouse on that deck; what they do is
 # up to the builder.
 extends Control
@@ -7,6 +8,7 @@ extends Control
 const ShipDesign := preload("res://core/ship_design.gd")
 const CellKind := preload("res://core/cell_kind.gd")
 const CellColors := preload("res://cell_colors.gd")
+const Turret := preload("res://core/turret.gd")
 
 signal cell_pressed(cell: Vector3i, button: MouseButton)
 signal wall_pressed(wall: Vector3i, button: MouseButton)
@@ -21,6 +23,8 @@ const DOOR_COLOR := Color(1.0, 0.65, 0.2)
 const HOVER_COLOR := Color(1.0, 1.0, 1.0, 0.8)
 const CENTRE_COLOR := Color(1.0, 0.3, 0.6)
 const BELOW_ALPHA := 0.25  # how much the deck below shows
+const ARC_COLOR := Color(1.0, 0.4, 0.3, 0.5)
+const ARC_LENGTH := 2.5  # cells
 
 var design: ShipDesign
 var deck := 0  # the y of the cells shown
@@ -146,6 +150,10 @@ func _draw() -> void:
 		if ["engine", "cannon", "cockpit"].has(kind.job):
 			var way := design.facing_of(cell)
 			_arrow(middle, Vector2(way.x, way.z), Color(0.0, 0.0, 0.0, 0.6))
+		if kind.job == "cannon":
+			var edges := arc_edges(cell)
+			draw_line(edges[0], edges[1], ARC_COLOR, 2.0)
+			draw_line(edges[0], edges[2], ARC_COLOR, 2.0)
 		if cell_size >= 30.0:
 			var label := kind.name.substr(0, 4) if cell_size < 70.0 else kind.name
 			# At the bottom, clear of an arrow facing forwards.
@@ -166,6 +174,16 @@ func _draw() -> void:
 	else:
 		draw_rect(Rect2(screen_of(hovered_cell) - Vector2.ONE * cell_size / 2.0, Vector2.ONE * cell_size),
 				HOVER_COLOR, false, 2.0)
+
+
+# How far a cannon turns, seen from above: from the middle of its face, the two
+# ends of the edges of its arc, ARC_LENGTH cells out.
+func arc_edges(cell: Vector3i) -> PackedVector2Array:
+	var facing := design.facing_of(cell)
+	var way := Vector2(facing.x, facing.z)
+	var face := screen_of(cell) + way * cell_size / 2.0
+	var reach := ARC_LENGTH * cell_size
+	return PackedVector2Array([face, face + way.rotated(Turret.ARC) * reach, face + way.rotated(-Turret.ARC) * reach])
 
 
 # A line along a wall, across the cell's width.

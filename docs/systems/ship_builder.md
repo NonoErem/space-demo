@@ -92,7 +92,7 @@ scene to build:
 - The pilot's seat is 1.4 m behind the cockpit's front wall, facing forwards.
   A gunner's seat is in each cannon cell, as far behind its wall the cannon
   faces, facing that way, with its own console (`gun_seats`, `gun_facing`,
-  `gun_parts`, in the order of `ShipDesign.cannons()`). One comes
+  `gun_parts`, `gun_consoles`, in the order of `ShipDesign.cannons()`). One comes
   in 0.7 m inside the door, and steps out 1.5 m outside it.
 - A lamp hangs in the cockpit and in every other walkable cell from it.
 - `keep_inside()` brings a point back to where something of a given size can
@@ -146,8 +146,8 @@ Run on its own, apart from the game:
 
 - It opens on the starter. One deck is seen from above, front at the top, with
   the deck below it faint underneath. An arrow shows which way engines, cannons
-  and the cockpit face; windows are blue edges, the door orange, the centre of
-  mass a pink cross.
+  and the cockpit face, and two red lines how far each cannon turns; windows are
+  blue edges, the door orange, the centre of mass a pink cross.
 - Page Up and Page Down, or the two buttons under the tools, show the deck above
   or below; clicks act on the deck shown. A design opens on its cockpit's deck.
 - Left: what a click puts, any cell kind, a window or the door. A left click puts

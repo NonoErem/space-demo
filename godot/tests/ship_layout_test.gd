@@ -258,16 +258,18 @@ func _test_gun_seats() -> bool:
 	var moved: Array[AABB] = []
 	for part: AABB in layout.seat_parts + [layout.console]:
 		moved.append(AABB(part.position + layout.gun_seats[0] - layout.seat, part.size))
-	_check(layout.gun_parts.size() == 3 and range(3).all(func(i: int) -> bool:
-			return layout.gun_parts[i].is_equal_approx(moved[i])), "seat, back and console")
-	var spot := layout.free_spot(layout.gun_parts[2].get_center(), 0.3)
-	_check(not layout.gun_parts[2].grow(0.3 - 1e-4).has_point(Vector3(spot.x, layout.gun_parts[2].get_center().y,
-			spot.z)), "things are put clear of them: %s" % spot)
+	_check(layout.gun_parts.size() == 2 and layout.gun_parts[0].is_equal_approx(moved[0])
+			and layout.gun_parts[1].is_equal_approx(moved[1]), "seat and back")
+	_check(layout.gun_consoles.size() == 1 and layout.gun_consoles[0].is_equal_approx(moved[2]), "and console")
+	var console := layout.gun_consoles[0]
+	var spot := layout.free_spot(console.get_center(), 0.3)
+	_check(not console.grow(0.3 - 1e-4).has_point(Vector3(spot.x, console.get_center().y, spot.z)),
+			"things are put clear of them: %s" % spot)
 	# Turned right: the console on the right, the back on the left.
 	design.facing[Vector3i(1, 0, -1)] = Vector3i.RIGHT
 	var turned: ShipLayout = ShipLayout.of(design)
 	var seat := turned.gun_seats[0]
-	var parts := turned.gun_parts
+	var parts: Array[AABB] = turned.gun_parts + turned.gun_consoles
 	_check(turned.gun_facing == [Vector3.RIGHT] and is_equal_approx(seat.z, cannon.z)
 			and is_equal_approx(seat.x, cannon.x + ShipDesign.CELL.x / 2.0 - ShipLayout.SEAT_BACK),
 			"turned right, the seat nearer the left wall: %s" % seat)

@@ -118,6 +118,12 @@ func _physics_process(_delta: float) -> bool:
 	_view().set("mouse_inside", false)  # gone over a panel
 	_key(KEY_R)
 	_check(_design().facing_of(Vector3i(0, 0, 5)) == Vector3i.RIGHT, "nor with the mouse out of the view")
+	# The cannon's arc: from the middle of its front, 45 degrees either side.
+	var edges: PackedVector2Array = _view().call("arc_edges", Vector3i(1, 0, -1))
+	var front: Vector2 = _view().call("screen_of", Vector3i(1, 0, -1)) - Vector2(0.0, float(_view().get("cell_size")) / 2.0)
+	_check(edges[0].is_equal_approx(front) and edges[1].y < front.y and edges[2].y < front.y
+			and absf((edges[1] - front).angle_to(Vector2.UP)) > 0.78 and absf((edges[1] - front).angle_to(Vector2.UP)) < 0.79
+			and signf(edges[1].x - front.x) != signf(edges[2].x - front.x), "the cannon's arc is drawn: %s" % edges)
 
 	var size: float = _view().get("cell_size")
 	var under := Vector3i(3, 0, -2)

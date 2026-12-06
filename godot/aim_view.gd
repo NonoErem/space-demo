@@ -40,15 +40,15 @@ func show_aim(camera: Camera3D, enemy: Vector3, lead_point: Variant, words: Stri
 	queue_redraw()
 
 
-# The directions arc radians from the way the cannon faces, drawn at reach, all
-# in the scene. Left out if any of it is behind the camera. Call after show_aim()
-# or clear().
-func show_ring(camera: Camera3D, facing: Vector3, arc: float, reach: float) -> void:
+# The directions arc radians from the way the cannon faces, drawn at reach from
+# its muzzle, all in the scene. Left out if any of it is behind the camera. Call
+# after show_aim() or clear().
+func show_ring(camera: Camera3D, facing: Vector3, arc: float, reach: float, from := Vector3.ZERO) -> void:
 	var across := facing.cross(Vector3.UP if absf(facing.y) < 0.9 else Vector3.RIGHT).normalized()
 	var edge := facing.rotated(across, arc)
 	var points := PackedVector2Array()
 	for i in RING_POINTS + 1:
-		var point := edge.rotated(facing, TAU * i / RING_POINTS) * reach
+		var point := from + edge.rotated(facing, TAU * i / RING_POINTS) * reach
 		if camera.is_position_behind(point):
 			return
 		points.append(camera.unproject_position(point))

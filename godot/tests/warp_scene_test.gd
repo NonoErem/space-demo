@@ -81,12 +81,13 @@ func _process(_delta: float) -> bool:
 			_press(KEY_R)  # stands up: time stays fast
 			ship.assisted = true
 			_press(KEY_PERIOD)
-			_check("sit down and switch assist off" in _main.get("_warp_message"), _main.get("_warp_message"))
+			_check("sit in the pilot's seat and switch assist off" in _main.get("_warp_message"),
+					_main.get("_warp_message"))
 			ship.assisted = false
 			warp.level = 1
 		70:
 			_check(warp.factor() == 10 and "TIME x10" in label.text, "also on foot")
-			_main.call("_set_seated", true)
+			_main.call("_set_gunner", 0)
 			var click := InputEventMouseButton.new()
 			click.button_index = MOUSE_BUTTON_LEFT
 			click.pressed = true
@@ -94,6 +95,7 @@ func _process(_delta: float) -> bool:
 			_check("No firing" in _main.get("_warp_message"), _main.get("_warp_message"))
 			click.pressed = false
 			_main.call("_unhandled_input", click)
+			_main.call("_set_seated", true)
 			Input.parse_input_event(_held(KEY_E, true))
 		80:
 			_check(warp.factor() == 1 and "Time back to normal" in label.text, "steering ends it: " + label.text)

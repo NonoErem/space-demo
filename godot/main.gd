@@ -51,6 +51,8 @@ const VillageSolid := preload("res://village_solid.gd")
 # kilometres below the surface.
 const LARGE_RADIUS := 1000000.0  # m
 const VIEW := 75.0  # degrees from top to bottom, the cameras' usual
+const GUN_LOOK_SPEED := 0.0025  # radians per pixel of mouse movement, at a cannon
+const GUN_EYE_OUT := 0.6  # m out of the cannon's face, where its gunner looks from
 const ZOOM := 10.0  # how much the right button magnifies
 const WARP_MESSAGE_SECONDS := 4.0
 const NOTICE_SECONDS := 10.0
@@ -146,8 +148,11 @@ var _dust_points: PackedVector3Array = []
 var _dust_offset := Vector3.ZERO
 var _interior := Interior.new()
 var _character := Character.new()
-var _seated := false
-var _outside := false  # the seated player looks from outside the ship
+var _seated := false  # in the pilot's seat
+var _outside := false  # the seated pilot looks from outside the ship
+var _gunner := -1  # the cannon at whose seat the player sits, or -1
+var _gun_camera := Camera3D.new()  # the gunner's view
+var _gun_look := Vector3.FORWARD  # where the gunner looks, and the cannon is asked to point; ship axes
 var _map_open := false
 var _map := OrbitMap.new()
 var _outdoors := Outdoors.new()
@@ -156,11 +161,9 @@ var _aboard: CabinObjects
 var _gun: Gun
 var _crosshair := Label.new()  # while the gun is drawn
 var _cannon_view := CannonView.new()
-var _sight := Label.new()  # where the cannon points, from the seat
+var _sight := Label.new()  # where the gunner asks the cannon to point
+var _barrel_mark := Label.new()  # where it points now
 var _aim_view := AimView.new()
-# Where the mouse is, for the cannon; null from sitting down until it moves.
-var _cursor: Variant = null
-var _gun_way := Vector3.FORWARD  # where the cannon last pointed, in ship axes
 var _trigger := false      # the mouse button went down for the cannon
 var _clicked := false      # and has not been answered yet, however briefly
 var _on_planet: Planet  # the one the player is standing on outside, or null
@@ -204,6 +207,11 @@ func _ready() -> void:
 	_sight.add_theme_color_override("font_outline_color", Color.BLACK)
 	_sight.visible = false
 	$Hud.add_child(_sight)
+	_barrel_mark.text = "+"
+	_barrel_mark.add_theme_constant_override("outline_size", 6)
+	_barrel_mark.add_theme_color_override("font_outline_color", Color.BLACK)
+	_barrel_mark.visible = false
+	$Hud.add_child(_barrel_mark)
 	_aim_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_aim_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_aim_view.visible = false
@@ -233,6 +241,9 @@ func _ready() -> void:
 	# The outside view: as far from the ship as its size asks, a little above.
 	_outside_camera.position = OUTSIDE_VIEW * _ship.hull.reach * OUTSIDE_REACHES
 	_ship.add_child(_interior)
+	_gun_camera.near = Interior.NEAR
+	_gun_camera.far = 2000000.0
+	_ship.add_child(_gun_camera)
 	_ship.add_child(_outdoors)
 	_outdoors.add_hull(_ship.hull)
 	_ship.add_child(_loose)
@@ -264,11 +275,10 @@ func _physics_process(delta: float) -> void:
 	_trigger = _trigger and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	if _ship.docked_at != null:
 		return
-	# Until the gunners' seats are used, the pilot works the first cannon.
-	if _ship.gunnery().armed() and not _map.visible:
-		_ship.aim_cannon(0, _cannon_way())
-	if (_trigger or _clicked) and _seated and not _map.visible:
-		_ship.fire_cannon()  # as often as it can
+	if _gunner >= 0:
+		_ship.aim_cannon(_gunner, _ship.get_state().orientation * _gun_look)
+		if _trigger or _clicked:
+			_ship.fire_cannon(_gunner)  # as often as it can
 	_clicked = false
 	if not _seated:
 		_ship.set_controls(_throttle, 0.0, 0.0, 0.0)
@@ -286,15 +296,21 @@ func _physics_process(delta: float) -> void:
 			_axis(KEY_CTRL, KEY_SHIFT), Input.is_physical_key_pressed(KEY_C))
 
 
-# Holding the button fires the cannon, from the seat. Only a press that no
+# At a cannon, the mouse aims and holding the button fires. Only a press that no
 # button on the screen took counts.
 func _unhandled_input(event: InputEvent) -> void:
+	if _gunner < 0:
+		return
 	var motion := event as InputEventMouseMotion
-	if motion != null:
-		_cursor = motion.position
+	if motion != null and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or DisplayServer.get_name() == "headless"):
+		_turn_gun_look(motion.relative)
 	var click := event as InputEventMouseButton
 	if click != null and click.button_index == MOUSE_BUTTON_LEFT:
-		_trigger = click.pressed and _seated and _ship.docked_at == null and not _map.visible
+		# The first click only takes the mouse back.
+		var had_mouse := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or DisplayServer.get_name() == "headless"
+		if click.pressed:
+			_capture_mouse(true)
+		_trigger = click.pressed and had_mouse and _ship.docked_at == null
 		_clicked = _clicked or _trigger
 		if _trigger and _ship.time_warp().factor() > 1:
 			_say_no_firing()
@@ -303,6 +319,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if not key.pressed or key.echo:
+		return
+	if key.physical_keycode == KEY_ESCAPE and _gunner >= 0:
+		_capture_mouse(false)
 		return
 	if key.physical_keycode == KEY_V and _seated:
 		_outside = not _outside
@@ -343,22 +362,34 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		else:
 			_gun_key(key.physical_keycode, _loose)
 		return
-	if key.physical_keycode == KEY_F and not _seated:
+	if key.physical_keycode == KEY_F and not _sitting():
 		_go_out()
 		return
-	if key.physical_keycode == KEY_E and not _seated:
+	if key.physical_keycode == KEY_E and not _sitting():
 		_gun.draw(false, _character)
 		_aboard.use(_character)
 		return
-	if not _seated and _gun_key(key.physical_keycode, _aboard):
+	if not _sitting() and _gun_key(key.physical_keycode, _aboard):
 		return
 	if key.physical_keycode == KEY_R:
+		var seat := _interior.seat_at(_character.position)
 		if _seated:
 			_set_seated(false)
-		elif _interior.can_sit(_character.position):
+		elif _gunner >= 0:
+			_set_gunner(-1)
+		elif seat != Interior.NO_SEAT:
 			_aboard.drop_held()
 			_gun.draw(false, _character)
-			_set_seated(true)
+			if seat == Interior.PILOT:
+				_set_seated(true)
+			else:
+				_set_gunner(seat)
+		return
+	if _gunner >= 0:
+		if key.physical_keycode == KEY_B:
+			_ship.place_target()
+		elif key.physical_keycode == KEY_K:
+			_ship.place_enemy()
 		return
 	if not _seated:
 		return
@@ -402,6 +433,7 @@ func _process(delta: float) -> void:
 	_cannon_view.show_state(_ship.gunnery(), _ship.get_state())
 	_exterior.set_thrust(_ship.throttle(), _ship.maneuvering())
 	_draw_dust(delta)
+	_aim_gun_camera()
 	_draw_map()
 	_draw_hud()
 	_draw_warp(delta)
@@ -487,7 +519,7 @@ func _say_no_firing() -> void:
 
 func _warp_block_text() -> String:
 	var warp := _ship.time_warp()
-	var how := "" if _seated else "sit down and "  # these keys work from the seat
+	var how := "" if _seated else "sit in the pilot's seat and "  # these keys work from there
 	match warp.block:
 		TimeWarp.Block.OUTSIDE:
 			return "get back in the ship"
@@ -575,7 +607,7 @@ func _gun_key(code: Key, hands: Hands) -> bool:
 
 # A click: fires the gun if it is drawn, else throws what is held.
 func _throw() -> void:
-	if _gun.drawn and not _seated and _ship.docked_at == null:
+	if _gun.drawn and not _sitting() and _ship.docked_at == null:
 		if _ship.time_warp().factor() > 1:
 			_say_no_firing()  # the shot could not be followed
 			return
@@ -585,7 +617,7 @@ func _throw() -> void:
 		return
 	if _on_planet != null:
 		_loose.throw(_character)
-	elif not _seated and _ship.docked_at == null:
+	elif not _sitting() and _ship.docked_at == null:
 		_aboard.throw(_character)
 
 
@@ -595,18 +627,54 @@ func _draw_map() -> void:
 		_map.show_state(_ship.get_state(), _planets, _colors, _portals)
 
 
+# In the pilot's seat or not.
 func _set_seated(seated: bool) -> void:
+	if seated:
+		_leave_gun()
 	_seated = seated
-	_cursor = null
-	_character.active = not seated
+	_character.active = not _sitting()
 	_update_view()
 
 
+# At the seat of a cannon (its number), or at none (-1).
+func _set_gunner(cannon: int) -> void:
+	_leave_gun()
+	if cannon >= 0 and cannon < _ship.gunnery().turrets.size():
+		_seated = false
+		_gunner = cannon
+		_gun_look = _turret().barrel
+		_aim_gun_camera()
+	_character.active = not _sitting()  # walking again, it takes the mouse
+	if _gunner >= 0:
+		_capture_mouse(true)  # after the character has let it go
+	_update_view()
+
+
+# Left alone, a cannon turns back to the way it faces.
+func _leave_gun() -> void:
+	if _gunner >= 0:
+		_ship.aim_cannon(_gunner, _ship.get_state().orientation * _turret().facing)
+	_gunner = -1
+
+
+# In a seat, the pilot's or a gunner's: not walking.
+func _sitting() -> bool:
+	return _seated or _gunner >= 0
+
+
+func _capture_mouse(captured: bool) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if captured else Input.MOUSE_MODE_VISIBLE
+
+
 func _update_view() -> void:
-	var outside := _seated and _outside
+	var outside := (_seated and _outside) or _gunner >= 0
 	_exterior.visible = outside or _on_planet != null
 	_interior.visible = not _exterior.visible
-	if outside:
+	if _gunner >= 0:
+		_gun_camera.make_current()
+	elif outside:
 		_outside_camera.make_current()
 	elif _seated:
 		_interior.seat_camera.make_current()
@@ -629,7 +697,6 @@ func _dock() -> void:
 
 
 func _undock() -> void:
-	_cursor = null  # the panel had the mouse: along the nose until it moves
 	_talk_screen.close()
 	_ship.undock()
 
@@ -842,7 +909,7 @@ func _zoom() -> void:
 	var zoom := ZOOM if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and _ship.docked_at == null \
 			and not _talking and not _map.visible else 1.0
 	var view := 2.0 * rad_to_deg(atan(tan(deg_to_rad(VIEW / 2.0)) / zoom))
-	for camera: Camera3D in [_outside_camera, _interior.seat_camera, _character.camera]:
+	for camera: Camera3D in [_outside_camera, _interior.seat_camera, _character.camera, _gun_camera]:
 		camera.fov = view
 	_character.zoom = zoom
 
@@ -965,6 +1032,10 @@ func _draw_hud() -> void:
 	_label.text += _orbit_text()
 	if _on_planet != null:
 		_label.text = _surface_text()
+	elif _gunner >= 0:
+		_label.text = "At cannon %d of %d: the mouse aims (Escape frees it), %s stand up, hold right button to zoom, time %s slower %s faster" % [
+			_gunner + 1, _ship.gunnery().turrets.size(), _key_name(KEY_R), _key_sign(KEY_COMMA),
+			_key_sign(KEY_PERIOD)] + _cannon_text()
 	elif not _seated:
 		_label.text = _walking_text(speed)
 	elif not _map.visible:
@@ -974,7 +1045,7 @@ func _draw_hud() -> void:
 	_draw_marker(speed)
 	_marker.visible = _marker.visible and flying and _seated and not _map.visible
 	_draw_prompt()
-	_crosshair.visible = _gun.drawn and not _seated and _ship.docked_at == null
+	_crosshair.visible = _gun.drawn and not _sitting() and _ship.docked_at == null
 	_draw_sight()
 
 
@@ -991,7 +1062,8 @@ func _watch_hull() -> void:
 	_hull_seen = gunnery.health()
 
 
-# What Gunnery.aim_at says of the enemy, or {} without one.
+# What Gunnery.aim_at says of the enemy, from the cannon in use, or {} without
+# an enemy.
 func _enemy_aim() -> Dictionary:
 	var gunnery := _ship.gunnery()
 	if gunnery.enemies.is_empty():
@@ -1001,88 +1073,79 @@ func _enemy_aim() -> Dictionary:
 	return gunnery.aim_at(_ship.get_state(), gunnery.enemies[0].ship, _planets, _turret().mouth)
 
 
-# The cannon the pilot works. Only while the ship has one.
+# The cannon at whose seat the player sits, or else the first. Only while the
+# ship has one.
 func _turret() -> Turret:
-	return _ship.gunnery().turrets[0]
+	return _ship.gunnery().turrets[maxi(_gunner, 0)]
 
 
 # How far along the cannon the sight is: far off, or at the range of the lead, so
-# that the two marks match when the aim is right, from the outside view too.
+# that the two marks match when the aim is right.
 func _sight_reach(aim: Dictionary) -> float:
-	# Never as near as the outside camera, which would put the mouse's ray astray.
 	return maxf((aim["lead"] as Vector3).length(), 100.0) if aim.has("lead") else 10000.0
 
 
-# Where the cannon is asked to point, in world axes, as far as it can turn. In the
-# cockpit, under the mouse. Outside, it tilts from the nose the way the mouse lies
-# from the ship on screen, and the more the further; zoomed, it stays put, the
-# ship being far off the screen. The barrel turns after it (see Turret).
-func _cannon_way() -> Vector3:
-	var state := _ship.get_state()
-	var camera := get_viewport().get_camera_3d()
-	if _cursor == null or not _seated or camera == null:
-		_gun_way = _turret().facing
-		return state.orientation * _gun_way
-	var way: Vector3
-	if not _outside:
-		way = _way_under_mouse(camera, state)
-	elif camera.fov < VIEW - 0.1:
-		way = state.orientation * _gun_way
-	else:
-		way = state.orientation * _way_from_ship(camera)
-	_gun_way = _turret().within(state.orientation.inverse() * way)
-	return state.orientation * _gun_way
+# The mouse turns the gunner's view, and so the way the cannon is asked to point,
+# no further than its arc.
+func _turn_gun_look(relative: Vector2) -> void:
+	var look_speed := GUN_LOOK_SPEED * _gun_camera.fov / VIEW  # slower zoomed in
+	# However fast the mouse, never more than the arc at once, or it would come
+	# round the far side.
+	var look := _gun_look.rotated(Vector3.UP, clampf(-relative.x * look_speed, -Turret.ARC, Turret.ARC))
+	var right := look.cross(Vector3.UP)
+	if not right.is_zero_approx():
+		look = look.rotated(right.normalized(), clampf(-relative.y * look_speed, -Turret.ARC, Turret.ARC))
+	_gun_look = _turret().within(look)
 
 
-# World axes: towards where the ray from the camera through the mouse is as far
-# from the cannon's muzzle as the sight. The scene is in ship axes.
-func _way_under_mouse(camera: Camera3D, state: Ship) -> Vector3:
-	var from := camera.project_ray_origin(_cursor) - _turret().mouth
-	var ray := camera.project_ray_normal(_cursor)
-	var along := -from.dot(ray)
-	var reach := _sight_reach(_enemy_aim())
-	var far := along + sqrt(maxf(along * along - from.length_squared() + reach * reach, 0.0))
-	return state.orientation * (from + ray * far)
+# The gunner looks out from just outside the cannon, the way it is asked to point,
+# along the line of the sight, so that it stays in the middle.
+func _aim_gun_camera() -> void:
+	if _gunner < 0:
+		return
+	var turret := _turret()
+	_gun_camera.position = turret.mouth + _gun_look * GUN_EYE_OUT
+	_gun_camera.basis = Basis.looking_at(_gun_look, Vector3.UP)
 
 
-# Ship axes: the nose, tilted as the mouse lies from the ship on screen. As many
-# pixels move the sight about as far.
-func _way_from_ship(camera: Camera3D) -> Vector3:
-	var offset: Vector2 = _cursor - camera.unproject_position(_turret().mouth)
-	# Pixels to the screen at 1 m, the camera's view being measured top to bottom.
-	var focal := get_viewport().get_visible_rect().size.y / 2.0 / tan(deg_to_rad(camera.fov) / 2.0)
-	return Vector3(offset.x / focal, -offset.y / focal, -1.0).normalized()
-
-
-# Marks the way the cannon points from its muzzle, where shells leave, and how far
-# it can turn, and helps to aim at the enemy.
+# For the gunner: the sight where the cannon is asked to point, a mark where its
+# barrel points now, how far it can turn, and help to aim at the enemy. For the
+# pilot, only where the enemy is.
 func _draw_sight() -> void:
 	var camera := get_viewport().get_camera_3d()
-	var shown := _seated and _ship.docked_at == null and not _map.visible and camera != null 			and _ship.gunnery().armed()
-	if not shown:
-		_sight.visible = false
+	var flying := _ship.docked_at == null and camera != null
+	var gunning := flying and _gunner >= 0
+	var piloting := flying and _seated and not _map.visible
+	_sight.visible = false
+	_barrel_mark.visible = false
+	if not gunning and not piloting:
 		_aim_view.clear()
 		return
-	var state := _ship.get_state()
 	var aim := _enemy_aim()
+	_aim_view.clear()
+	if not aim.is_empty():
+		_show_enemy_aim(camera, aim, gunning)
+	if not gunning:
+		return
+	var turret := _turret()
 	var reach := _sight_reach(aim)
-	# The ship stands still in the scene, in its own axes. The sight is where the
-	# cannon is asked to point; the barrel catches up.
-	var far := _turret().mouth + state.orientation.inverse() * _cannon_way() * reach
-	_sight.visible = not camera.is_position_behind(far)
-	if _sight.visible:
-		_sight.position = camera.unproject_position(far) - _sight.size / 2.0
-	if aim.is_empty():
-		_aim_view.clear()
-	else:
-		_show_enemy_aim(camera, aim)
-	_aim_view.show_ring(camera, _turret().facing, Turret.ARC, reach)
+	# The ship stands still in the scene, in its own axes.
+	_place_mark(_sight, camera, turret.mouth + _gun_look * reach)
+	_place_mark(_barrel_mark, camera, turret.mouth + turret.barrel * reach)
+	_aim_view.show_ring(camera, turret.facing, Turret.ARC, reach, turret.mouth)
 
 
-func _show_enemy_aim(camera: Camera3D, aim: Dictionary) -> void:
+func _place_mark(mark: Label, camera: Camera3D, point: Vector3) -> void:
+	mark.visible = not camera.is_position_behind(point)
+	if mark.visible:
+		mark.position = camera.unproject_position(point) - mark.size / 2.0
+
+
+# The box or arrow on the enemy, and for a gunner the lead to aim at.
+func _show_enemy_aim(camera: Camera3D, aim: Dictionary, lead: bool) -> void:
 	var turn := _ship.get_state().orientation.inverse()
 	var lead_point: Variant = null
-	if aim.has("lead"):
+	if lead and aim.has("lead"):
 		lead_point = _turret().mouth + turn * (aim["lead"] as Vector3)  # from the muzzle
 	var closing: float = aim["closing"]
 	_aim_view.show_aim(camera, turn * (aim["offset"] as Vector3), lead_point,
@@ -1100,8 +1163,9 @@ func _cannon_text() -> String:
 No cannon. Your hull %d%%" % ceili(gunnery.health() * 100.0)
 	var state := _ship.get_state()
 	var recoil := gunnery.weapon.recoil_speed(Ship.MASS)
-	var text := "\nCannon: aim with the mouse, hold click to fire (%s kg at %d m/s, each shot pushes you back %.2f m/s), %s new target, %s new fight" % [
-		String.num(gunnery.weapon.projectile_mass, 2).trim_suffix(".0"), roundi(gunnery.weapon.muzzle_speed),
+	var how := "hold click to fire" if _gunner >= 0 else "sit at one to fire"
+	var text := "\nCannon: %s (%s kg at %d m/s, each shot pushes you back %.2f m/s), %s new target, %s new fight" % [
+		how, String.num(gunnery.weapon.projectile_mass, 2).trim_suffix(".0"), roundi(gunnery.weapon.muzzle_speed),
 		recoil, _key_name(KEY_B), _key_name(KEY_K)]
 	text += "\nYour hull %d%%" % ceili(gunnery.health() * 100.0)
 	if gunnery.fired > 0:
@@ -1399,17 +1463,19 @@ func _draw_prompt() -> void:
 			lines.append("Press %s to get back in" % _key_name(KEY_F))
 		_prompt.text = "
 ".join(lines)
-	elif not _seated:
+	elif not _sitting():
 		var thing := _aboard.aimed(_character)
 		if _aboard.held != null:
 			_prompt.text = "Press %s to put down, click to throw" % _key_name(KEY_E)
 		elif thing != null:
 			_prompt.text = "Press %s to pick up the %s" % [_key_name(KEY_E), _aboard.kind_of(thing).name]
-		elif _interior.can_sit(_character.position):
+		elif _interior.seat_at(_character.position) == Interior.PILOT:
 			_prompt.text = "Press %s to sit down" % _key_name(KEY_R)
+		elif _interior.seat_at(_character.position) >= 0:
+			_prompt.text = "Press %s to sit at the cannon" % _key_name(KEY_R)
 		elif _interior.can_exit(_character.position) and Surface.can_go_out(state):
 			_prompt.text = "Press %s to go outside" % _key_name(KEY_F)
-	elif _ship.docked_at == null:
+	elif _seated and _ship.docked_at == null:
 		for station in _stations:
 			if station.distance(state.x, state.y, state.z) > Station.DOCK_RANGE:
 				continue

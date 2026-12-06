@@ -101,6 +101,11 @@ func _on_foot() -> bool:
 			_button(false)
 			_check(_gunnery().fired == 0, "no cannon on foot")
 			_main.call("_set_seated", true)
+			_button(true)
+		12:
+			_button(false)
+			_check(_gunnery().fired == 0 and not _main.get("_trigger"), "nor from the pilot's seat")
+			_main.call("_set_gunner", 0)
 		20:
 			_check("hold click to fire" in _text() and _main.get("_sight").visible, _text())
 			return true

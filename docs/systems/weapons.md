@@ -102,25 +102,23 @@ backwards.
 
 ### In the game
 
-- From the seat, hold the left mouse button to fire; B puts out a new target and
-  K a fight with an enemy ship.
-- For now the pilot works the first cannon from the seat. The mouse says where
-  it should point, up to 45 degrees from the way it faces, and the barrel turns
-  after it. Outside, the mouse tilts it from the nose, so a first cannon facing
-  sideways barely follows it there. A gunner's seat in each cannon cell comes
-  next.
-- In the cockpit it points under the cursor.
-- Outside, it tilts from the nose the way the cursor lies from the muzzle on
-  screen: above it tilts up, right of it turns right, further tilts more. With
-  the cursor on the muzzle, it points along the nose. The sight moves about as many
-  pixels as the mouse, fewer with a near enemy (about three quarters at 100 m).
-- Sitting down or undocking forgets the mouse: the cannon points along the nose
-  until a move is seen. Freeing a captured mouse, as sitting down does, counts as
-  a move to the middle of the screen, which outside is above the ship: the cannon
-  then starts tilted up a few degrees.
+- Each cannon is worked from its gunner's seat, in its cell: R within 1.5 m of
+  it sits there, and R stands up again. The pilot's seat does not fire.
+- At a cannon the view is the gunner's, from just outside the cannon's face,
+  with the ship's outside around it. The mouse turns the view (captured; Escape
+  frees it, a click takes it back without firing), no further than the cannon's arc, and the
+  cannon is asked to point the way one looks. Hold the left mouse button to fire;
+  B puts out a new target and K a fight with an enemy ship. The right button
+  zooms, and the mouse turns as much slower.
+- The barrel turns after the view at its own rate: shells leave the way it points
+  now, not yet where one looks.
+- Sitting down starts the view along the barrel. Left alone, a cannon turns back
+  to the way it faces.
+- Meanwhile no one is at the controls: the ship keeps its throttle, and with
+  assist on its heading, as when the pilot stands up (`interior.md`).
 - The recoil is along the shot.
-- The open `( )` mark shows where the cannon is asked to point, and a faint ring
-  how far it can turn. The keys steer the ship; the mouse never does.
+- The open `( )` mark in the middle shows where the cannon is asked to point, a
+  `+` where its barrel points now, and a faint ring how far it can turn.
 - The screen shows the recoil so far, the target, the last shell and its path:
   the orbit with its lowest and highest points, or when it will come down. The
   path is worked out without air, and around one body only.

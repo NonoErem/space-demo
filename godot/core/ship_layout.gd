@@ -53,11 +53,12 @@ var lamps: Array[Vector3] = []
 var console := AABB()              # solid, in front of the seat
 var seat_parts: Array[AABB] = []   # solid: the seat, then its back
 # A gunner's seat in each cannon cell, facing the way it does, in the order of
-# ShipDesign.cannons(): the floor under each, the way it faces (unit), and its
-# solid parts, three for each: the seat, its back and the console.
+# ShipDesign.cannons(): the floor under each, the way it faces (unit), its solid
+# parts, two for each: the seat, then its back, and its console, solid too.
 var gun_seats: Array[Vector3] = []
 var gun_facing: Array[Vector3] = []
 var gun_parts: Array[AABB] = []
+var gun_consoles: Array[AABB] = []
 var ladders: Array[AABB] = []      # the rungs, one per ladder cell: to draw, not solid
 var _walkable: Dictionary[Vector3i, bool] = {}
 var _open_up: Dictionary[Vector3i, bool] = {}   # ladders with a ladder above
@@ -190,7 +191,7 @@ func free_spot(point: Vector3, radius: float) -> Vector3:
 	point = keep_inside(point, radius, 0.0, 0.0)
 	# The space each solid thing takes from the middle of what is put.
 	var taken: Array[AABB] = [console.grow(radius)]
-	for part: AABB in seat_parts + gun_parts:
+	for part: AABB in seat_parts + gun_parts + gun_consoles:
 		taken.append(part.grow(radius))
 	# The nearest of the point and every mix of its own and their edges.
 	var xs: Array[float] = [point.x]
@@ -272,7 +273,9 @@ func _build(design: ShipDesign) -> void:
 		var faces := Vector3(design.facing_of(cannon))
 		gun_seats.append(_seat_in(cannon, faces))
 		gun_facing.append(faces)
-		gun_parts.append_array(_seat_parts(gun_seats[-1], faces))
+		var parts := _seat_parts(gun_seats[-1], faces)
+		gun_parts.append_array([parts[0], parts[1]])
+		gun_consoles.append(parts[2])
 	entry = door_centre - door_out * ENTRY_IN
 	exit = door_centre + door_out * EXIT_OUT
 	# On the cockpit's floor: midway to the door if it is on the same deck, else a

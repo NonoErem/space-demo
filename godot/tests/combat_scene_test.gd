@@ -34,85 +34,79 @@ func _press(code: Key) -> void:
 	_main.call("_unhandled_key_input", event)
 
 
-func _move_mouse(to: Vector2) -> void:
+func _move_mouse(by: Vector2) -> void:
 	var event := InputEventMouseMotion.new()
-	event.position = to
+	event.relative = by
 	_main.call("_unhandled_input", event)
 
 
 func _sight_middle() -> Vector2:
+	_main.call("_aim_gun_camera")
 	_main.call("_draw_sight")
 	var sight: Label = _main.get("_sight")
 	return sight.position + sight.size / 2.0
 
 
-# From outside, the cannon tilts as the mouse lies from its muzzle on screen.
-func _check_mouse_outside(ship: Node3D) -> void:
-	_main.set("_outside", true)
-	_main.call("_set_seated", true)
-	var state: Variant = ship.get_state()
-	var camera: Camera3D = _main.get_node("Ship/Camera")
-	var on_ship := camera.unproject_position(ship.gunnery().turrets[0].mouth)
-	var still := _sight_middle()
-	_move_mouse(on_ship)
-	var nose: Vector3 = state.orientation * Vector3.FORWARD
-	_check((_main.call("_cannon_way") as Vector3).angle_to(nose) < 1e-3, "on the ship: along the nose")
-	var step: float = root.size.y * 0.06
-	for way: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
-		_move_mouse(on_ship + way * step)
-		var local: Vector3 = state.orientation.inverse() * (_main.call("_cannon_way") as Vector3)
-		var tilt := Vector2(local.x, -local.y)
-		_check(tilt.length() > 0.05 and tilt.normalized().dot(way) > 0.999, "tilts %s: %s" % [way, tilt])
-		var moved := _sight_middle() - still
-		_check(moved.normalized().dot(way) > 0.95 and absf(moved.length() - step) < step * 0.25,
-				"and the sight with it: %s for %f pixels %s" % [moved, step, way])
-	_move_mouse(on_ship + Vector2(root.size.y, 0.0))
-	var off := (_main.call("_cannon_way") as Vector3).angle_to(nose)
-	_check(absf(off - Turret.ARC) < 1e-3, "outside too no further than its arc: %f" % off)
-	_main.set("_outside", false)
-	_main.call("_set_seated", true)
-
-
-# The cannon follows the mouse, no further than its arc, and the sight shows
-# where it points, from the seat and from outside.
-func _check_mouse(ship: Node3D) -> void:
-	var nose: Vector3 = ship.get_state().orientation * Vector3.FORWARD
-	_check((_main.call("_cannon_way") as Vector3).angle_to(nose) < 1e-3, "along the nose at first")
-	var middle := Vector2(root.size) / 2.0
-	var still := _sight_middle()
-	var to := still + Vector2(root.size.y * 0.04, -root.size.y * 0.03)
-	_move_mouse(to)
-	var off := (_main.call("_cannon_way") as Vector3).angle_to(nose)
-	_check(off > 0.02 and off < Turret.ARC, "turned %f rad" % off)
-	_check(_sight_middle().distance_to(to) < root.size.y * 0.003,
-			"the sight is under the mouse: %f pixels" % _sight_middle().distance_to(to))
-	_move_mouse(middle + Vector2(root.size.x * 2.0, 0.0))  # far off the screen
-	off = (_main.call("_cannon_way") as Vector3).angle_to(nose)
-	_check(absf(off - Turret.ARC) < 1e-3, "no further than its arc: %f" % off)
-	_main.call("_set_seated", true)
-	_check((_main.call("_cannon_way") as Vector3).angle_to(nose) < 1e-3, "and the nose again on sitting down")
-	_check_mouse_outside(ship)
-	var aids: Variant = _main.get("_aim_view")
+func _barrel_middle() -> Vector2:
+	_main.call("_aim_gun_camera")
 	_main.call("_draw_sight")
+	var mark: Label = _main.get("_barrel_mark")
+	return mark.position + mark.size / 2.0
+
+
+func _look() -> Vector3:
+	return _main.get("_gun_look")
+
+
+# At the cannon's seat the view is the gunner's: the mouse turns it, no further
+# than the cannon's arc, and the sight stays in the middle. The barrel follows.
+# The pilot's seat has no sight.
+func _check_gunner(ship: Node3D) -> void:
+	var turret: RefCounted = ship.gunnery().turrets[0]
+	# Standing behind the gunner's seat, R sits there.
+	var character: Node3D = _main.get("_character")
+	var seat: Vector3 = ship.layout.gun_seats[0]
+	character.position = seat - (ship.layout.gun_facing[0] as Vector3) * 0.7 + Vector3(0.0, 0.01, 0.0)
+	_main.call("_draw_prompt")
+	_check("sit at the cannon" in (_main.get("_prompt") as Label).text, "told how")
+	# Within reach of both seats, R takes the nearer, as the prompt says.
+	var interior: Node3D = _main.get("_interior")
+	var pilot: Vector3 = ship.layout.seat
+	var nearer_pilot := pilot.lerp(seat, 0.48)
+	var nearer_gun := pilot.lerp(seat, 0.52)
+	_check(interior.call("can_sit", nearer_gun) and interior.call("seat_at", nearer_pilot) == -1
+			and interior.call("seat_at", nearer_gun) == 0, "the nearer seat")
+	_press(KEY_R)
+	_check(_main.get("_gunner") == 0 and not _main.get("_seated"), "at the cannon")
+	_check(not character.get("active"), "not walking")
+	var camera: Camera3D = _main.get("_gun_camera")
+	_check(camera.current and _main.get_node("Ship/Exterior").visible, "looking out from it")
+	_check(_look().is_equal_approx(Vector3.FORWARD), "along the barrel at first")
+	_move_mouse(Vector2(40.0, 0.0))
+	_check(absf(_look().angle_to(Vector3.FORWARD) - 40.0 * 0.0025) < 1e-4 and _look().x > 0.0,
+			"the mouse turns it right: %s" % _look())
+	_move_mouse(Vector2(0.0, -40.0))
+	_check(_look().y > 0.05, "and up: %s" % _look())
+	var middle := Vector2(root.size) / 2.0
+	_check(_sight_middle().distance_to(middle) < root.size.y * 0.003,
+			"the sight in the middle: %s" % _sight_middle())
+	_check(_barrel_middle().distance_to(middle) > root.size.y * 0.05, "the barrel not there yet")
+	var aids: Variant = _main.get("_aim_view")
 	_check(aids.visible and aids.ring.size() > 8, "the arc is marked")
-	# Zoomed from outside, it stays where it was.
-	var camera: Camera3D = _main.get_node("Ship/Camera")
-	var fov := camera.fov
-	_main.set("_outside", true)
+	_move_mouse(Vector2(100000.0, 0.0))
+	_check(absf(_look().angle_to(turret.facing) - Turret.ARC) < 1e-4, "no further than its arc: %s" % _look())
 	_main.call("_set_seated", true)
-	_move_mouse(middle - Vector2(0.0, root.size.y * 0.3))
-	var before: Vector3 = _main.call("_cannon_way")
-	camera.fov = 8.0
-	_move_mouse(middle)
-	_check((_main.call("_cannon_way") as Vector3).angle_to(before) < 1e-3, "held while zoomed outside")
-	camera.fov = fov
-	_check((_main.call("_cannon_way") as Vector3).angle_to(before) > 0.02, "and follows again after")
-	_main.set("_outside", false)
-	_main.call("_set_seated", true)
-	# Undocking forgets where the mouse was.
-	_move_mouse(middle + Vector2(root.size.y * 0.05, 0.0))
-	_main.call("_undock")
-	_check((_main.call("_cannon_way") as Vector3).angle_to(nose) < 1e-3, "nose after undocking")
+	_check(_main.get("_gunner") == -1 and turret.wanted.is_equal_approx(turret.facing),
+			"the pilot's seat: the cannon left to turn back")
+	_main.call("_draw_sight")
+	_check(not _main.get("_sight").visible and not aids.visible, "no sight there")
+	_press(KEY_R)
+	_check(not _main.get("_seated") and character.get("active"), "R stands up")
+	_press(KEY_R)
+	_check(_main.get("_gunner") == 0, "and sits at the cannon again")
+	_press(KEY_R)
+	_check(_main.get("_gunner") == -1 and character.get("active"), "and stands up from it")
+	_main.call("_set_gunner", 0)
 
 
 func _physics_process(_delta: float) -> bool:
@@ -121,16 +115,12 @@ func _physics_process(_delta: float) -> bool:
 	var label: Label = _main.get_node("Hud/Label")
 	match _frames:
 		5:
-			_main.call("_set_seated", true)
-			_check_mouse(ship)
+			_check_gunner(ship)
 			_press(KEY_K)
 			_check(ship.gunnery().enemies.size() == 1, "K brings an enemy")
 		10:
-			# With an enemy, the sight is still under the mouse; once the barrel has
-			# turned there, a click fires that way.
-			var to := _sight_middle() + Vector2(root.size.y * 0.04, 0.0)
-			_move_mouse(to)
-			_check(_sight_middle().distance_to(to) < root.size.y * 0.003, "under the mouse with an enemy")
+			# Once the barrel has turned where the gunner looks, a click fires that way.
+			_main.set("_gun_look", Vector3(0.05, 0.0, -1.0).normalized())
 		16:
 			var click := InputEventMouseButton.new()
 			click.button_index = MOUSE_BUTTON_LEFT
@@ -144,8 +134,9 @@ func _physics_process(_delta: float) -> bool:
 				var shell: Variant = shells[0]
 				var left := Vector3(shell.vx - state.vx, shell.vy - state.vy, shell.vz - state.vz)
 				var nose: Vector3 = state.orientation * Vector3.FORWARD
-				_check(left.angle_to(nose) > 0.02 and left.angle_to(_main.call("_cannon_way")) < 0.01,
-						"towards the mouse: %f off the nose" % left.angle_to(nose))
+				var look: Vector3 = state.orientation * _look()
+				_check(left.angle_to(nose) > 0.02 and left.angle_to(look) < 0.01,
+						"where the gunner looks: %f off the nose" % left.angle_to(nose))
 		30:
 			_check("Enemy " in label.text and "hull 100%" in label.text, "shown: " + label.text)
 			_check("Your hull 100%" in label.text, "and yours: " + label.text)
@@ -159,19 +150,23 @@ func _physics_process(_delta: float) -> bool:
 			_main.call("_draw_sight")
 			_check(aids.box == null and aids.arrow != null and aids.lead == null, "off screen")
 			ship.get_state().orientation = turned
-			# From outside too, the sight is on the circle when the nose is on the lead.
+			# The sight is on the circle when the gunner looks at the lead.
 			var enemy_ship: Variant = ship.gunnery().enemies[0].ship
 			var lead: Vector3 = ship.gunnery().aim_at(ship.get_state(), enemy_ship, _main.get("_planets"),
 					ship.gunnery().turrets[0].mouth)["lead"]
 			ship.get_state().orientation = Quaternion(Vector3.FORWARD, lead.normalized())
-			_main.set("_outside", true)
-			_main.call("_set_seated", true)
+			_main.set("_gun_look", Vector3.FORWARD)
+			_main.call("_aim_gun_camera")
 			_main.call("_draw_sight")
 			var sight: Label = _main.get("_sight")
 			var apart: float = (sight.position + sight.size / 2.0).distance_to(aids.lead)
-			_check(apart < root.size.y * 0.003, "sight on the circle from outside: %f pixels apart" % apart)
-			_main.set("_outside", false)
+			_check(apart < root.size.y * 0.003, "sight on the circle: %f pixels apart" % apart)
 			ship.get_state().orientation = turned
+			# The pilot sees where the enemy is, but has no lead to aim at.
+			_main.call("_set_seated", true)
+			_main.call("_draw_sight")
+			_check(aids.visible and aids.box != null and aids.lead == null and aids.ring.is_empty(),
+					"the pilot: the box, no lead")
 			_main.call("_set_seated", false)
 			_main.call("_draw_sight")
 			_check(not aids.visible, "not on foot")
@@ -190,9 +185,7 @@ func _physics_process(_delta: float) -> bool:
 			enemy.ship.vx = state.vx
 			enemy.ship.vy = state.vy
 			enemy.ship.vz = state.vz
-			# The cannon along the nose, and the mouse in the middle to keep it there.
-			_move_mouse(Vector2(root.size) / 2.0)
-			ship.gunnery().turrets[0].barrel = Vector3.FORWARD
+			ship.gunnery().turrets[0].barrel = Vector3.FORWARD  # along the nose
 			ship.fire_cannon()
 		32:
 			# A hit flashes red, faintly; the loss of the ship strongly.

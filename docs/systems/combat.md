@@ -5,7 +5,7 @@ it.
 
 ## A fight
 
-- From the seat, K starts one: an enemy appears 600 m ahead, moving and headed as
+- From either seat, K starts one: an enemy appears 600 m ahead, moving and headed as
   your ship is, and both hulls are whole. It replaces any other. Not when docked
   or cruising, nor within 50 m of a surface.
 - Beyond 50 km it is forgotten. It also stays behind when you go through a
@@ -59,18 +59,19 @@ Its cannon, unlike yours, does not turn: it points along its nose.
 
 ## Aiming help
 
-Seen from the seat, while there is an enemy and the map is closed.
+Seen from a gunner's seat while there is an enemy; from the pilot's seat only
+the box and the arrow, while the map is closed.
 
 - A red box round the enemy, with its distance and how fast it is closing or
   leaving. When it is out of view, an arrow at the edge of the screen points to it.
-- A yellow circle: put the sight on it and shoot, by moving the mouse, flying, or
-  both (see `weapons.md` for how far the cannon turns). It is where to point the cannon so
+- A yellow circle: put the sight on it and shoot, by moving the mouse, by the
+  pilot flying, or both (see `weapons.md` for how far the cannon turns). It is where to point the cannon so
   that a shell and the enemy arrive at the same place together, from both
   velocities, the shell's speed, its fall under gravity and the swing of a turning
   nose.
-- With a circle shown, the sight marks the cannon's line at that same range, so
-  the two also match in the outside view. Both are drawn from the muzzle, where
-  the lead is measured from.
+- With a circle shown, the sight marks the cannon's line at that same range.
+  Both are drawn from the muzzle of the cannon in use, where the lead is
+  measured from.
 - No circle if the shell cannot catch it, such as one leaving faster than a
   shell, or if it is nearer than the muzzle.
 - It takes the enemy to keep its velocity, and the enemy to be held against
@@ -81,7 +82,7 @@ Seen from the seat, while there is an enemy and the map is closed.
   half a second and 13 m low at 2 km. Aim a little high, and further ahead of a
   moving ship.
 
-Your hull is shown with the cannon's readouts, from the seat.
+Your hull is shown with the cannon's readouts, from either seat.
 
 ## In code
 
