@@ -60,7 +60,8 @@ Cruise still stops 1 km above a planet. Lower than that, it cannot descend. The 
   apart far away, and rebuilt after 40 m of travel (about 13 ms on the
   developer's PC). Colour patches and rocks help judge height and speed. Rocks
   are only decoration: the ship does not collide with them.
-- The landing legs in `main.tscn` must match `ground_clearance` on `Ship`.
+- `ground_clearance` comes from the design's hull: the legs reach 2.7 m below
+  its bottom (`ship_builder.md`).
 
 ## Later
 

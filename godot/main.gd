@@ -6,6 +6,7 @@
 extends Node3D
 
 const ShipNode := preload("res://ship_node.gd")
+const Exterior := preload("res://exterior.gd")
 const Ship := preload("res://core/ship.gd")
 const Planet := preload("res://core/planet.gd")
 const PlanetList := preload("res://core/planet_list.gd")
@@ -53,6 +54,11 @@ const ZOOM := 10.0  # how much the right button magnifies
 const WARP_MESSAGE_SECONDS := 4.0
 const FLASH_SECONDS := 0.8  # for the light of a passage to fade
 const FLASH_COLOR := Color(0.7, 0.88, 1.0, 0.9)
+# Where the outside view looks from: this way from the ship, so many times as
+# far as the ship reaches from its centre (about 33 m for the starter). The
+# camera keeps the downward tilt main.tscn gives it.
+const OUTSIDE_VIEW := Vector3(0.0, 0.29827, 0.95448)  # (0, 10, 32), made unit length
+const OUTSIDE_REACHES := 4.0
 const HIT_COLOR := Color(1.0, 0.2, 0.1, 0.25)   # a shell into the hull
 const LOST_COLOR := Color(1.0, 0.35, 0.1, 0.9)  # the ship destroyed
 const PORTAL_PROMPT_RANGE := 3000.0  # m
@@ -163,7 +169,7 @@ var _warp_message_left := 0.0
 
 @onready var _ship: ShipNode = $Ship
 @onready var _outside_camera: Camera3D = $Ship/Camera
-@onready var _exterior: Node3D = $Ship/Exterior
+@onready var _exterior: Exterior = $Ship/Exterior
 @onready var _world: Node3D = $World
 @onready var _sun: DirectionalLight3D = $World/Sun
 @onready var _environment: Environment = $WorldEnvironment.environment.duplicate()
@@ -221,9 +227,12 @@ func _ready() -> void:
 	_turn_world()
 	_aim_sunlight()
 	_interior.build(_ship.layout)
+	_exterior.build(_ship.design, _ship.hull)
+	# The outside view: as far from the ship as its size asks, a little above.
+	_outside_camera.position = OUTSIDE_VIEW * _ship.hull.reach * OUTSIDE_REACHES
 	_ship.add_child(_interior)
 	_ship.add_child(_outdoors)
-	_outdoors.add_ship(_exterior)
+	_outdoors.add_hull(_ship.hull)
 	_ship.add_child(_loose)
 	_ship.add_child(_solid)
 	_character.clicked.connect(_throw)

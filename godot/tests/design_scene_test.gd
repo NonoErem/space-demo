@@ -23,8 +23,9 @@ var _failures := 0
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	_main = load("res://main.tscn").instantiate()
-	_layout = ShipLayout.of(_l_shape())
-	_main.get_node("Ship").layout = _layout  # before the scene builds its inside
+	var ship: Node3D = _main.get_node("Ship")
+	_check(ship.call("use_design", _l_shape()), "the L design is taken")  # before the scene builds the ship
+	_layout = ship.get("layout")
 	root.add_child(_main)
 
 

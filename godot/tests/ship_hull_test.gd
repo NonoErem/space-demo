@@ -1,0 +1,139 @@
+# The outside of a ship design: blocks, legs, panels, and its size.
+# Run headless:
+# godot --headless --path godot --script res://tests/ship_hull_test.gd
+extends SceneTree
+
+const ShipDesign := preload("res://core/ship_design.gd")
+const ShipHull := preload("res://core/ship_hull.gd")
+const ShipLayout := preload("res://core/ship_layout.gd")
+const CellKind := preload("res://core/cell_kind.gd")
+const CellKindList := preload("res://core/cell_kind_list.gd")
+const ErrorCounter := preload("res://tests/error_counter.gd")
+
+var _failures := 0
+var _errors := ErrorCounter.new()
+var _expected_errors := 0
+var _kinds: Dictionary[String, CellKind] = {}
+
+
+func _initialize() -> void:
+	OS.add_logger(_errors)
+	_kinds = CellKindList.load_file("res://data/ship_cells.json")
+	for test: Callable in [_test_blocks, _test_legs, _test_panels, _test_unbuildable]:
+		if not test.call():
+			_check(false, "%s did not finish" % test.get_method())
+		if _errors.script_count > 0:
+			break
+	_check(_errors.count == _expected_errors and _errors.script_count == 0,
+			"%d engine error(s), %d expected, %d script error(s)" % [_errors.count, _expected_errors,
+			_errors.script_count])
+	print("OK" if _failures == 0 else "FAIL: %d check(s)" % _failures)
+	quit(0 if _failures == 0 else 1)
+
+
+func _check(passed: bool, what: String) -> void:
+	if not passed:
+		_failures += 1
+		print("FAIL ", what)
+
+
+func _starter() -> ShipDesign:
+	return ShipDesign.load_file("res://data/ships/starter.json", _kinds)
+
+
+func _test_blocks() -> bool:
+	var design := _starter()
+	var hull: ShipHull = ShipHull.of(design)
+	var layout: ShipLayout = ShipLayout.of(design)
+	_check(hull.origin.is_equal_approx(layout.origin), "the same frame as the inside")
+	_check(hull.blocks.size() == design.cells.size(), "a block per cell")
+	_check(hull.blocks[Vector3i(0, 0, 0)].has_point(layout.seat + Vector3(0.0, 0.5, 0.0)), "the seat is in the cockpit's")
+	_check(is_equal_approx(hull.bottom, layout.floor_height), "flat underneath, at the cabin floor")
+	_check(is_equal_approx(hull.ground_clearance, 4.0), "the legs stand as high as before: %f" % hull.ground_clearance)
+	# Every block is inside what is solid, and nothing solid is beside the ship.
+	for cell: Vector3i in hull.blocks:
+		var middle := hull.blocks[cell].get_center()
+		_check(hull.solid.any(func(box: AABB) -> bool: return box.has_point(middle)), "%s is solid" % cell)
+	var beside := hull.middle(Vector3i(-2, 0, 0))
+	_check(not hull.solid.any(func(box: AABB) -> bool: return box.has_point(beside)), "where no cell is, nothing")
+	_check(hull.solid.size() < hull.blocks.size(), "merged: %d boxes" % hull.solid.size())
+	# The farthest corner: of a block or a foot.
+	var far := 0.0
+	for box: AABB in hull.solid:
+		for i in 8:
+			far = maxf(far, box.get_endpoint(i).length())
+	_check(is_equal_approx(hull.reach, far) and hull.reach > 8.0, "reach %f" % hull.reach)
+	return true
+
+
+func _test_legs() -> bool:
+	var design := _starter()
+	var hull: ShipHull = ShipHull.of(design)
+	_check(hull.legs.size() == 4 and hull.feet.size() == 4, "four legs")
+	var under: Array[Vector3i] = []
+	for leg: AABB in hull.legs:
+		var at := leg.get_center()
+		var cell := Vector3i(roundi((at.x - hull.origin.x) / 2.0), 0, roundi((at.z - hull.origin.z) / 2.0))
+		under.append(cell)
+		_check(is_equal_approx(leg.end.y, hull.bottom), "up to the hull")
+	# The tank farthest left; the cannon, as far right but farther front; the engines.
+	for cell: Vector3i in [Vector3i(-3, 0, 2), Vector3i(1, 0, -1), Vector3i(0, 0, 5), Vector3i(1, 0, 5)]:
+		_check(under.has(cell), "a leg under %s: %s" % [cell, under])
+	for foot: AABB in hull.feet:
+		_check(is_equal_approx(foot.position.y, -hull.ground_clearance), "feet on the ground")
+	# Moved on the grid, the same ship stands on the same cells.
+	var moved := ShipDesign.new()
+	var shift := Vector3i(5, 0, -7)
+	for cell: Vector3i in design.cells:
+		moved.cells[cell + shift] = design.cells[cell]
+	var hull_moved: ShipHull = ShipHull.new()
+	hull_moved._build(moved)
+	var same := hull_moved.legs.size() == hull.legs.size()
+	for i in mini(hull.legs.size(), hull_moved.legs.size()):
+		same = same and hull_moved.legs[i].position.is_equal_approx(hull.legs[i].position)
+	_check(same, "legs wherever the ship is on the grid")
+	# A ship in a line has its legs at both ends, not twice under each.
+	var line := ShipDesign.new()
+	for z in 4:
+		line.cells[Vector3i(0, 0, z)] = _kinds["room"]
+	var hull_line: ShipHull = ShipHull.new()
+	hull_line._build(line)
+	_check(hull_line.legs.size() == 2, "two legs under a line: %d" % hull_line.legs.size())
+	return true
+
+
+func _test_panels() -> bool:
+	var design := _starter()
+	var hull: ShipHull = ShipHull.of(design)
+	_check(hull.windows.size() == 4 and hull.exhausts.size() == 2, "four windows, two exhausts")
+	var cockpit := hull.blocks[Vector3i(0, 0, 0)]
+	var front := hull.windows.filter(func(panel: AABB) -> bool: return is_equal_approx(panel.end.z, cockpit.position.z))
+	_check(front.size() == 1, "the front window, just in front of the cockpit")
+	for panel: AABB in hull.windows + hull.exhausts + [hull.door]:
+		_check(panel.has_volume() and panel.size.min_axis_index() != 1, "thin, upright: %s" % panel)
+		var inside := panel.get_center()
+		_check(not hull.blocks.values().any(func(box: AABB) -> bool: return box.grow(-0.001).has_point(inside)),
+				"outside the blocks: %s" % panel)
+	var airlock := hull.blocks[Vector3i(0, 0, 4)]
+	_check(is_equal_approx(hull.door.end.x, airlock.position.x) and is_equal_approx(hull.door.position.y, hull.bottom),
+			"the door on the airlock's left, from the bottom: %s" % hull.door)
+	var engine := hull.blocks[Vector3i(0, 0, 5)]
+	_check(hull.exhausts.any(func(panel: AABB) -> bool: return is_equal_approx(panel.position.z, engine.end.z)),
+			"exhausts behind the engines")
+	# Turned right, an engine blows to the left: the other one taken away.
+	design.remove(Vector3i(1, 0, 5))
+	design.facing[Vector3i(0, 0, 5)] = Vector3i.RIGHT
+	var turned: ShipHull = ShipHull.new()
+	turned._build(design)
+	var side := turned.blocks[Vector3i(0, 0, 5)]
+	_check(turned.exhausts.any(func(panel: AABB) -> bool: return is_equal_approx(panel.end.x, side.position.x)),
+			"an engine turned right blows left")
+	return true
+
+
+func _test_unbuildable() -> bool:
+	var design := _starter()
+	design.remove(Vector3i(0, 0, 0))
+	_expected_errors += 1
+	_check(ShipHull.of(design) == null, "refused")
+	return true

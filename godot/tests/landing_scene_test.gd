@@ -65,7 +65,7 @@ func _physics_process(_delta: float) -> bool:
 				return false
 			_check(_sky().b < 0.05, "black sky above the air")
 			var planet: RefCounted = ship.planets[1]
-			state.y = planet.y + planet.radius + ship.ground_clearance + 8.0
+			state.y = planet.y + planet.radius + ship.hull.ground_clearance + 8.0
 			_main.call("_set_seated", true)
 			_hold(KEY_CTRL, true)
 			_next()

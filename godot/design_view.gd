@@ -5,6 +5,7 @@ extends Control
 
 const ShipDesign := preload("res://core/ship_design.gd")
 const CellKind := preload("res://core/cell_kind.gd")
+const CellColors := preload("res://cell_colors.gd")
 
 signal cell_pressed(cell: Vector3i, button: MouseButton)
 signal wall_pressed(wall: Vector3i, button: MouseButton)
@@ -18,10 +19,6 @@ const WINDOW_COLOR := Color(0.55, 0.85, 1.0)
 const DOOR_COLOR := Color(1.0, 0.65, 0.2)
 const HOVER_COLOR := Color(1.0, 1.0, 1.0, 0.8)
 const CENTRE_COLOR := Color(1.0, 0.3, 0.6)
-# By kind name; a kind not here gets a colour from its name.
-const COLORS: Dictionary[String, Color] = {"cockpit": Color(0.3, 0.7, 0.9), "room": Color(0.72, 0.72, 0.68),
-		"airlock": Color(0.9, 0.55, 0.2), "hull": Color(0.4, 0.42, 0.46), "tank": Color(0.55, 0.45, 0.3),
-		"engine": Color(0.85, 0.3, 0.25), "thruster": Color(0.85, 0.75, 0.3), "cannon": Color(0.6, 0.4, 0.8)}
 
 var design: ShipDesign
 var cell_size := 40.0  # px on screen
@@ -127,7 +124,7 @@ func _draw() -> void:
 		var kind := design.cells[cell]
 		var middle := screen_of(cell)
 		var square := Rect2(middle - Vector2.ONE * cell_size / 2.0, Vector2.ONE * cell_size).grow(-1.0)
-		draw_rect(square, color_of(kind))
+		draw_rect(square, CellColors.of(kind))
 		if ["engine", "cannon", "cockpit"].has(kind.job):
 			var way := design.facing_of(cell)
 			_arrow(middle, Vector2(way.x, way.z), Color(0.0, 0.0, 0.0, 0.6))
@@ -150,12 +147,6 @@ func _draw() -> void:
 	else:
 		draw_rect(Rect2(screen_of(hovered_cell) - Vector2.ONE * cell_size / 2.0, Vector2.ONE * cell_size),
 				HOVER_COLOR, false, 2.0)
-
-
-static func color_of(kind: CellKind) -> Color:
-	if COLORS.has(kind.name):
-		return COLORS[kind.name]
-	return Color.from_hsv(float(hash(kind.name) % 360) / 360.0, 0.5, 0.75)
 
 
 # A line along a wall, across the cell's width.

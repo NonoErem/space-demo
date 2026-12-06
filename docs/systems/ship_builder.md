@@ -1,9 +1,9 @@
 # Ship builder
 
 Built one step at a time. So far: ship designs, their rules and figures, the
-inside a design gives, and a build screen that runs on its own. The ship's cabin
-in the game is the starter's inside (`interior.md`); its outside and flight
-figures are not from the design yet.
+inside a design gives, and a build screen that runs on its own. The ship in the
+game is the starter: its cabin (`interior.md`) and outside are built from it, but
+not yet its flight figures.
 
 ## Cells
 
@@ -128,7 +128,27 @@ Run on its own, apart from the game:
 - Save writes the design under its name to `user://ships/<name>.json`, problems
   and all, in the format of `data/ships/starter.json` (`to_data()`). Names that
   differ only in capitals or spaces give the same file, which is replaced: the
-  screen says so. Load reads one back, or the starter. The game does not use saved designs yet.
+  screen says so. Load reads one back, or the starter. The game does not use
+  saved designs yet.
+
+## The outside (`core/ship_hull.gd`)
+
+A design that can be built gives its outside as boxes, in the same axes as the
+inside:
+
+- A block for each cell, of the cell's size, drawn in its kind's colour as on
+  the build screen. For collisions they are merged where they line up.
+- Landing legs under the cell farthest out each way: front left, front right,
+  back left and back right (two under a ship in a line). Of cells as far out, the
+  one farthest front or back of the centre of mass gets it, then the one nearest
+  it sideways, so the legs do not depend on where the design sits on the grid.
+  The starter stands on its left tank, its cannon and its two engines. They reach 2.7 m below
+  the hull's flat bottom, which gives `ground_clearance`: 4 m for one deck.
+- Panels standing just out of the outer faces: a dark one for each window, one
+  for the door, and a glowing exhaust where each engine blows.
+- `reach`, how far the farthest corner of a block or foot is from the centre of
+  mass, sets how far away the outside view is (4 times it, about 33 m for the
+  starter).
 
 ## In code
 
@@ -136,11 +156,14 @@ Run on its own, apart from the game:
 - `core/ship_design.gd`: a design, its rules (`problems()`) and its figures
   (`fill()` sets them in `ShipLimits`).
 - `core/ship_layout.gd`: the inside of a design.
-- `godot/interior.gd`: builds that inside in the game; `godot/ship_node.gd`
-  loads the design.
+- `core/ship_hull.gd`: the outside of a design.
+- `godot/interior.gd` and `godot/exterior.gd`: build the inside and the outside
+  in the game; `godot/ship_node.gd` loads the design. `godot/outdoors.gd` makes
+  the hull solid for walking outside.
 - `godot/builder.gd`, `godot/design_view.gd`: the build screen, and its view of
   the deck.
 
 ## Next
 
-4. The outside and flight from a design; hits on its real shape.
+4. Flight figures from the design, hits on its real shape, and flying a saved
+   design. Its outside is done.

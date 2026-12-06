@@ -59,9 +59,8 @@ The player walks inside the ship in first person, and flies it from the seat.
   so it would otherwise shine through the walls.
 - Cameras inside need a near distance around 0.1 m or more. At 0.05 m, with the
   2000 km far limit, nothing is drawn at all.
-- The interior (4 x 2.6 x 10 m for the starter) and the placeholder hull seen
-  from outside are separate shapes, until the outside comes from the design too.
-  Only one is visible at a time.
+- The interior (4 x 2.6 x 10 m for the starter) and the hull seen from outside
+  are separate shapes, both from the design. Only one is visible at a time.
 
 Walking is movement and presentation. What is felt aboard is in `core/cabin.gd`.
 

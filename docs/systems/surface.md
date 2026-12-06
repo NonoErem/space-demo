@@ -7,7 +7,7 @@ gravity.
 
 - F by the door steps out 1.5 m outside it, once the ship has landed and
   settled level (within 0.0002 rad). The starter's door is on its left, at the
-  back, under the wing of the hull drawn for now.
+  back.
 - F within 3 m of that place gets back in, by the door.
 - While the player is out, the ship cannot take off, time stays normal, and the
   flight keys, seat, docking and map are not available.
@@ -76,11 +76,10 @@ Q draws a gun, and targets stand behind where one comes out (`weapons.md`).
 - A landed ship and its ground stand still in the ship's frame, so Godot's
   physics works there directly, with down along -Y. `godot/outdoors.gd` gives it
   the ground, as a height map 2.2 km across that follows the planet's curve, and the ship's
-  hull, wings and legs. They are on their own physics layer, apart from the
-  cabin's walls.
-- The space under the back of the hull, between and including the rear feet, is
-  closed off: there the headroom is about the player's height or less, and one
-  could jam.
+  hull, legs and feet, as boxes from its design (`ship_builder.md`). They are on
+  their own physics layer, apart from the cabin's walls.
+- The hull stands 2.7 m above the ground on its legs: one can walk under it, and
+  only the feet are in the way. A high jump reaches it.
 - Walking into something aslant slides along it. Speed that goes nowhere is
   mostly lost (at most 0.6 m/s is kept).
 - `godot/core/object_kind.gd`: the objects' drag, throwing and pushing rules;

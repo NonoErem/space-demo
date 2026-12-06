@@ -4,8 +4,8 @@ extends SceneTree
 
 const ErrorCounter := preload("res://tests/error_counter.gd")
 const Surface := preload("res://core/surface.gd")
+const Outdoors := preload("res://outdoors.gd")
 # Lines of approach to the back of the hull, some of which once trapped the player.
-const APPROACHES: Array[float] = [-2.4, -1.7, -1.0, -0.4, 0.3, 1.1, 1.8, 2.5]
 
 var _failures := 0
 var _errors := ErrorCounter.new()
@@ -13,7 +13,7 @@ var _main: Node
 var _step := 0
 var _waited := 0
 var _total := 0
-var _approach := 0
+var _foot := 0  # the one walked into
 var _stopped_at := 0.0
 
 
@@ -21,6 +21,13 @@ func _initialize() -> void:
 	OS.add_logger(_errors)
 	_main = load("res://main.tscn").instantiate()
 	root.add_child(_main)
+
+
+# Behind a foot, facing it, walking.
+func _walk_at(foot: AABB, character: CharacterBody3D) -> void:
+	character.position = Vector3(foot.get_center().x, -3.99, foot.end.z + 3.0)
+	character.rotation.y = 0.0
+	_hold(KEY_W, true)
 
 
 func _check(passed: bool, what: String) -> void:
@@ -121,6 +128,20 @@ func _physics_process(_delta: float) -> bool:
 			if _after(60):
 				_check(character.is_on_floor() and absf(character.position.y + 4.0) < 0.05,
 						"standing on the ground: %s" % character.position)
+				# Every block of the hull is solid out here: a ray down onto each
+				# stops on its top.
+				var space := character.get_world_3d().direct_space_state
+				var hull: RefCounted = ship.get("hull")
+				var landed_on := 0
+				for block: AABB in hull.blocks.values():
+					var top := block.get_center() + Vector3(0.0, block.size.y / 2.0, 0.0)
+					var ray := PhysicsRayQueryParameters3D.create(top + Vector3.UP * 5.0, top + Vector3.DOWN * 0.5,
+							Outdoors.LAYER)
+					var hit := space.intersect_ray(ray)
+					if not hit.is_empty() and absf((hit["position"] as Vector3).y - top.y) < 0.01:
+						landed_on += 1
+				_check(landed_on == hull.blocks.size(), "the hull is solid: %d of %d blocks" % [landed_on,
+						hull.blocks.size()])
 				_check(Vector2(character.position.x, character.position.z).distance_to(outside) < 0.1,
 						"outside the door: %s" % character.position)
 				_check(exterior.visible and character.camera.current, "sees the ship from outside")
@@ -145,52 +166,52 @@ func _physics_process(_delta: float) -> bool:
 						"a jump on Cradle: %f m, %f s" % [character.jump_height, character.jump_time])
 				_check(character.is_on_floor() and "Last jump" in label.text, "down again, once: " + label.text)
 				_hold(KEY_SPACE, false)
-				# Walk into the ship's back.
-				character.position = Vector3(APPROACHES[0], -3.99, 9.5)
-				_hold(KEY_W, true)
+				# Walk into each foot from behind: they stand on the ground.
+				_walk_at(ship.hull.feet[0], character)
 		5:
-			# Long enough to stop: against the hull, or past its edge against a foot.
+			# Long enough to stop against the foot.
+			var foot: AABB = ship.hull.feet[_foot]
 			if _waited == 150:
 				_hold(KEY_W, false)
 				_stopped_at = character.position.z
-				_check(_stopped_at > 4.5 and _stopped_at < 9.0, "the ship is solid: %s" % character.position)
+				_check(absf(_stopped_at - (foot.end.z + 0.3)) < 0.1, "a foot is solid: %s against %s"
+						% [character.position, foot])
 				_hold(KEY_S, true)  # and one can always walk away again
 			if _after(240):
 				_hold(KEY_S, false)
-				_check(character.position.z > _stopped_at + 1.5,
-						"not stuck at x %f: %s" % [APPROACHES[_approach], character.position])
-				_approach += 1
-				if _approach < APPROACHES.size():
+				_check(character.position.z > _stopped_at + 1.5, "not stuck at %s: %s" % [foot, character.position])
+				_foot += 1
+				if _foot < ship.hull.feet.size():
 					_step = 5
-					character.position = Vector3(APPROACHES[_approach], -3.99, 9.5)
-					_hold(KEY_W, true)
+					_walk_at(ship.hull.feet[_foot], character)
 					return false
-				# From the nose, under the hull towards the rear feet.
-				character.position = Vector3(-1.2, -3.99, -9.5)
-				character.rotation.y = PI
+				# From behind, beside the feet, right under the hull to the nose:
+				# there is head room.
+				character.position = Vector3(-3.0, -3.99, 8.0)
+				character.rotation.y = 0.0
 				_hold(KEY_W, true)
 		6:
-			if _waited == 400:
+			if _after(420):
 				_hold(KEY_W, false)
-				_stopped_at = character.position.z
-				_hold(KEY_S, true)
-			if _after(520):
-				_hold(KEY_S, false)
-				_check(character.position.z < _stopped_at - 1.5,
-						"not stuck under the hull: %s" % character.position)
-				# Slightly aslant into the back of the ship: it slides along.
-				character.position = Vector3(1.0, -3.99, 8.5)
+				var front: float = ship.hull.solid.reduce(func(least: float, box: AABB) -> float:
+						return minf(least, box.position.z), INF)
+				_check(character.position.z < front and character.is_on_floor(),
+						"walked under the hull and out in front: %s" % character.position)
+				# Slightly aslant into the back of a foot: it slides along.
+				var aslant: AABB = ship.hull.feet[0]
+				character.position = Vector3(aslant.get_center().x, -3.99, aslant.end.z + 1.0)
 				character.rotation.y = deg_to_rad(10.0)
 				_hold(KEY_W, true)
 		7:
-			if _waited == 60:
+			if _waited == 30:
 				_stopped_at = character.position.x
-			if _after(180):
+			if _after(120):
 				_hold(KEY_W, false)
-				_check(_stopped_at - character.position.x > 0.8,
-						"slides along the ship: %f to %s" % [_stopped_at, character.position])
+				_check(_stopped_at - character.position.x > 0.5,
+						"slides along a foot: %f to %s" % [_stopped_at, character.position])
 				character.rotation.y = 0.0
 				character.position = Vector3(0.0, -3.99, Surface.RANGE - 1.0)
+				character.velocity = Vector3.ZERO
 				_hold(KEY_S, true)
 		8:
 			if _after(120):

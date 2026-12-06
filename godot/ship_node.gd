@@ -21,6 +21,7 @@ const Gunnery := preload("res://core/gunnery.gd")
 const Travel := preload("res://core/travel.gd")
 const ShipDesign := preload("res://core/ship_design.gd")
 const ShipLayout := preload("res://core/ship_layout.gd")
+const ShipHull := preload("res://core/ship_hull.gd")
 const CellKindList := preload("res://core/cell_kind_list.gd")
 
 const DESIGN := "res://data/ships/starter.json"
@@ -46,18 +47,20 @@ signal system_changed
 @export_range(0.0, 10000.0, 10.0, "or_greater") var min_altitude := 1000.0
 # At 0 the cap would hold cruise to normal speed, so the minimum is above it.
 @export_range(0.01, 2.0, 0.01, "or_greater") var approach_rate := 0.5
-# Vertical thrusters and landing. ground_clearance matches the landing legs.
+# Vertical thrusters and landing. How high the landing legs stand comes from the
+# design's hull.
 @export_range(0.0, 100.0, 1.0, "or_greater") var lift_speed := 20.0
 @export_range(0.0, 100.0, 1.0, "or_greater") var lift_acceleration := 15.0
 @export_range(0.0, 2.0, 0.01, "or_greater") var descent_rate := 0.25
-@export_range(0.0, 20.0, 0.1, "or_greater") var ground_clearance := 4.0
 @export_range(0.0, 1000.0, 10.0, "or_greater") var level_altitude := 100.0
 
 var planets: Array[Planet] = []
 var stations: Array[Station] = []
-# The inside, from the ship's design. Its outside and its flight figures do not
-# come from the design yet.
+# The ship's design, and its inside and outside. Its flight figures do not come
+# from the design yet.
+var design: ShipDesign
 var layout: ShipLayout
+var hull: ShipHull
 var travel: Travel  # null where there is only one star system
 var cruising := false
 var assisted := true  # flight assist
@@ -79,13 +82,26 @@ var _stop_turning := false
 
 
 func _init() -> void:
-	var design := ShipDesign.load_file(DESIGN, CellKindList.load_file(CELL_KINDS))
-	if design == null:
+	var loaded: ShipDesign = ShipDesign.load_file(DESIGN, CellKindList.load_file(CELL_KINDS))
+	if loaded == null:
 		push_error("%s: the ship's design could not be read" % DESIGN)
 		return
-	layout = ShipLayout.of(design)
-	if layout == null:
+	if not use_design(loaded):
 		push_error("%s: the ship's design cannot be built" % DESIGN)
+
+
+# Takes a design, before the scene is ready: its inside and outside are built
+# then. Returns whether it can be built; if not, nothing changes.
+func use_design(chosen: ShipDesign) -> bool:
+	if is_node_ready():
+		push_error("ShipNode: a design is taken before the scene is ready, not after")
+		return false
+	if not chosen.problems().is_empty():
+		return false
+	design = chosen
+	layout = ShipLayout.of(chosen)
+	hull = ShipHull.of(chosen)
+	return true
 
 
 func _ready() -> void:
@@ -150,7 +166,7 @@ func get_limits() -> ShipLimits:
 	limits.lift_speed = lift_speed
 	limits.lift_acceleration = lift_acceleration
 	limits.descent_rate = descent_rate
-	limits.ground_clearance = ground_clearance
+	limits.ground_clearance = hull.ground_clearance
 	limits.level_altitude = level_altitude
 	return limits
 
