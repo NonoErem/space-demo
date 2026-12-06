@@ -2,8 +2,8 @@
 
 Built one step at a time. So far: ship designs, their rules and figures, the
 inside a design gives, and a build screen that runs on its own. The ship in the
-game is the starter: its cabin (`interior.md`) and outside are built from it, but
-not yet its flight figures.
+game is the starter: its cabin (`interior.md`), its outside and its flight
+figures come from it.
 
 ## Cells
 
@@ -52,14 +52,18 @@ A design can be built only if:
   moment of inertia about the same axis: each cell is a solid block, and mass
   far from the centre makes the ship turn slowly.
 - Top speed is 4 s of full acceleration, and top turn rates 0.5 s of full
-  turning, as for the ship flown so far.
+  turning, as for the ship flown before designs.
+- The ship in the game flies with these figures (`ship_node.gd` asks `fill()`
+  once, when it takes the design). Cruise, how fast it climbs and how it lands
+  stay settings of the ship node.
 - Each thruster counts fully for every way of turning; which thrusters would
   fire for which turn is left aside, and nothing off centre makes the ship spin.
 
 The starter design (`data/ships/starter.json`) is the ship flown so far written
-as cells: 20.4 t, 24.5 m/s^2, 14.7 m/s^2 upwards, turning 2.45, 2.45 and 3.96
-rad/s^2 (pitch, yaw, roll). Yaw is half as fast again as the 1.6 flown now:
-its thrusters are as far from the yaw axis as from the pitch axis.
+as cells: 20.4 t, 24.5 m/s^2 (top speed 98 m/s), 14.7 m/s^2 upwards, turning
+2.45, 2.45 and 3.96 rad/s^2 (pitch, yaw, roll). Yaw is half as fast again as
+the 1.6 flown before: its thrusters are as far from the yaw axis as from the
+pitch axis.
 
 ## The inside (`core/ship_layout.gd`)
 
@@ -165,5 +169,5 @@ inside:
 
 ## Next
 
-4. Flight figures from the design, hits on its real shape, and flying a saved
-   design. Its outside is done.
+4. Hits on the design's real shape, and flying a saved design. Its outside and
+   flight figures are done.

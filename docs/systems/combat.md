@@ -32,7 +32,8 @@ it.
   in orbit, it brakes to that and is soon left far behind.
 
 Measured in headless duels from the start of a fight, with the ship's controls
-held: its first hit comes after 4 to 7 s; a ship holding still is destroyed after
+held, with the figures flown before ship designs (the enemy now turns as fast as
+the design lets the ship, yaw half as fast again): its first hit comes after 4 to 7 s; a ship holding still is destroyed after
 about 20 s, one turning hard after 30 to 40 s.
 
 Its cannon, unlike yours, does not swivel: it points along its nose.

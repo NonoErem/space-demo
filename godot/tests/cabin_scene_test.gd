@@ -224,7 +224,9 @@ func _thrust() -> bool:
 			_arrange(Vector3(0.0, -0.9, 0.0))
 			_main.set("_throttle", 1.0)
 		400:  # the ball bounces a while first
-			_check("you feel 2.55 g" in _text(), _text())
+			# Full thrust, as the design decides it.
+			var felt := "you feel %.2f g" % (_ship().get_limits().acceleration / 9.8)
+			_check(felt in _text() and felt != "you feel 0.00 g", "%s: %s" % [felt, _text()])
 			for body: LooseBody in [_ball(), _crate()]:
 				_check(_in(body.position).z > 4.5 and _in(body.position).z < 5.0, "%s on the back wall: %s" % [body.kind.name, body.position])
 			_check(_in(_character().position).z > 4.5 and _in(_character().position).z < 5.0,

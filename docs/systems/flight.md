@@ -5,7 +5,7 @@ The ship has a real velocity. A **flight assist** (G) chooses how it is flown.
 | | Assist on (default) | Assist off |
 |---|---|---|
 | Feel | Arcade: goes where the nose points | Newtonian |
-| Throttle | Target speed, fraction of 100 m/s | Thrust, fraction of 25 m/s^2 |
+| Throttle | Target speed, fraction of the top speed | Thrust, fraction of full thrust |
 | Zero throttle | Brakes to a stop and hovers | Coasts |
 | Gravity | Cancelled by the engines | Acts fully |
 | Air | Held against by the engines | Slows the ship (`atmosphere.md`) |
@@ -26,8 +26,9 @@ The ship has a real velocity. A **flight assist** (G) chooses how it is flown.
 
 ## Turning
 
-Thrusters change the turn rate at a limited angular acceleration (pitch 2.4,
-yaw 1.6, roll 4 rad/s^2), up to a highest rate (1.2, 0.8, 2 rad/s). An
+Thrusters change the turn rate at a limited angular acceleration, up to a
+highest rate, both from the ship's design (`ship_builder.md`): for the starter,
+pitch 2.45, yaw 2.45, roll 3.96 rad/s^2, up to 1.22, 1.22 and 1.98 rad/s. An
 acceleration of 0 means that axis starts and stops instantly.
 
 | | Assist on, or cruise | Assist off |

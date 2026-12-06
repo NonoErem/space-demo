@@ -9,7 +9,7 @@ They push along the ship's own up, and are ignored in cruise.
 
 | | Assist on | Assist off |
 |---|---|---|
-| Effect | Target vertical speed, 20 m/s | Thrust, 15 m/s^2 |
+| Effect | Target vertical speed, 20 m/s | Thrust, from the design (14.7 m/s^2 for the starter) |
 | Released | Vertical drift is removed | Gravity acts |
 
 With assist on, a descent on the thrusters slows near the ground: at most

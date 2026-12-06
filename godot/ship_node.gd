@@ -31,36 +31,27 @@ const CELL_KINDS := "res://data/ship_cells.json"
 # system it came out in.
 signal system_changed
 
-# Temporary values, to move to data/ later.
-@export_range(0.0, 1000.0, 0.1, "or_greater") var max_speed := 100.0
-@export_range(0.0, 1000.0, 0.1, "or_greater") var acceleration := 25.0
-@export_range(0.0, 10.0, 0.01, "or_greater") var max_pitch_rate := 1.2
-@export_range(0.0, 10.0, 0.01, "or_greater") var max_yaw_rate := 0.8
-@export_range(0.0, 10.0, 0.01, "or_greater") var max_roll_rate := 2.0
-# How fast the turn rates change (rad/s^2). 0 turns instantly.
-@export_range(0.0, 20.0, 0.1, "or_greater") var pitch_acceleration := 2.4
-@export_range(0.0, 20.0, 0.1, "or_greater") var yaw_acceleration := 1.6
-@export_range(0.0, 20.0, 0.1, "or_greater") var roll_acceleration := 4.0
+# Temporary values, to move to data/ later. Speed, acceleration, turning and
+# lift come from the design (ShipDesign.fill()).
 @export_range(0.0, 1000000.0, 1000.0, "or_greater") var cruise_speed := 500000.0
 @export_range(0.0, 200000.0, 1000.0, "or_greater") var cruise_acceleration := 50000.0
 @export_range(0.0, 1.0, 0.01) var cruise_turn_factor := 0.35
 @export_range(0.0, 10000.0, 10.0, "or_greater") var min_altitude := 1000.0
 # At 0 the cap would hold cruise to normal speed, so the minimum is above it.
 @export_range(0.01, 2.0, 0.01, "or_greater") var approach_rate := 0.5
-# Vertical thrusters and landing. How high the landing legs stand comes from the
-# design's hull.
+# Vertical thrusters and landing. How hard the thrusters lift comes from the
+# design, and how high the landing legs stand from its hull.
 @export_range(0.0, 100.0, 1.0, "or_greater") var lift_speed := 20.0
-@export_range(0.0, 100.0, 1.0, "or_greater") var lift_acceleration := 15.0
 @export_range(0.0, 2.0, 0.01, "or_greater") var descent_rate := 0.25
 @export_range(0.0, 1000.0, 10.0, "or_greater") var level_altitude := 100.0
 
 var planets: Array[Planet] = []
 var stations: Array[Station] = []
-# The ship's design, and its inside and outside. Its flight figures do not come
-# from the design yet.
+# The ship's design, its inside and outside, and the flight figures it gives.
 var design: ShipDesign
 var layout: ShipLayout
 var hull: ShipHull
+var _figures := ShipLimits.new()  # what the design decides, worked out once
 var travel: Travel  # null where there is only one star system
 var cruising := false
 var assisted := true  # flight assist
@@ -101,6 +92,8 @@ func use_design(chosen: ShipDesign) -> bool:
 	design = chosen
 	layout = ShipLayout.of(chosen)
 	hull = ShipHull.of(chosen)
+	_figures = ShipLimits.new()
+	chosen.fill(_figures)
 	return true
 
 
@@ -154,17 +147,18 @@ func undock() -> void:
 
 
 func get_limits() -> ShipLimits:
-	var limits := ShipLimits.new(max_speed, acceleration, max_pitch_rate, max_yaw_rate, max_roll_rate)
-	limits.pitch_acceleration = pitch_acceleration
-	limits.yaw_acceleration = yaw_acceleration
-	limits.roll_acceleration = roll_acceleration
+	var limits := ShipLimits.new(_figures.max_speed, _figures.acceleration, _figures.max_pitch_rate,
+			_figures.max_yaw_rate, _figures.max_roll_rate)
+	limits.pitch_acceleration = _figures.pitch_acceleration
+	limits.yaw_acceleration = _figures.yaw_acceleration
+	limits.roll_acceleration = _figures.roll_acceleration
 	limits.cruise_speed = cruise_speed
 	limits.cruise_acceleration = cruise_acceleration
 	limits.cruise_turn_factor = cruise_turn_factor
 	limits.min_altitude = min_altitude
 	limits.approach_rate = approach_rate
 	limits.lift_speed = lift_speed
-	limits.lift_acceleration = lift_acceleration
+	limits.lift_acceleration = _figures.lift_acceleration
 	limits.descent_rate = descent_rate
 	limits.ground_clearance = hull.ground_clearance
 	limits.level_altitude = level_altitude

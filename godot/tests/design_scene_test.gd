@@ -6,6 +6,7 @@ extends SceneTree
 const ErrorCounter := preload("res://tests/error_counter.gd")
 const ShipDesign := preload("res://core/ship_design.gd")
 const ShipLayout := preload("res://core/ship_layout.gd")
+const ShipLimits := preload("res://core/ship_limits.gd")
 const CellKindList := preload("res://core/cell_kind_list.gd")
 const Interior := preload("res://interior.gd")
 
@@ -26,6 +27,19 @@ func _initialize() -> void:
 	var ship: Node3D = _main.get_node("Ship")
 	_check(ship.call("use_design", _l_shape()), "the L design is taken")  # before the scene builds the ship
 	_layout = ship.get("layout")
+	# It flies as the design says, not as the starter.
+	var figures := ShipLimits.new()
+	_l_shape().fill(figures)
+	var limits: ShipLimits = ship.call("get_limits")
+	var starter := ShipLimits.new()
+	ShipDesign.load_file("res://data/ships/starter.json", CellKindList.load_file("res://data/ship_cells.json")).fill(starter)
+	_check(limits.acceleration > 0.0 and not is_equal_approx(limits.acceleration, starter.acceleration)
+			and is_equal_approx(limits.acceleration, figures.acceleration)
+			and is_equal_approx(limits.max_speed, figures.max_speed)
+			and is_equal_approx(limits.yaw_acceleration, figures.yaw_acceleration)
+			and is_equal_approx(limits.max_roll_rate, figures.max_roll_rate)
+			and is_equal_approx(limits.lift_acceleration, figures.lift_acceleration),
+			"the design's figures: %.2f m/s2" % limits.acceleration)
 	root.add_child(_main)
 
 

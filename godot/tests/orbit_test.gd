@@ -124,7 +124,7 @@ func _test_aim() -> bool:
 # A clumsy pilot: looks twice a second and gives one short tap when the nose is
 # more than 4 degrees off. Before looking again, it stops the turn.
 func _test_following_the_advice() -> bool:
-	_limits.pitch_acceleration = 2.4  # as in the game
+	_limits.pitch_acceleration = 2.4  # as flown before ship designs
 	_limits.yaw_acceleration = 1.6
 	_limits.roll_acceleration = 4.0
 	var planets: Array[Planet] = [_planet]

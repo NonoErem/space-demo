@@ -290,7 +290,7 @@ func _test_axis() -> bool:
 
 # A clumsy pilot following the guide from the ground, as in atmosphere_test.
 func _launch(heading: float) -> Array:
-	_limits.pitch_acceleration = 2.4  # as in the game
+	_limits.pitch_acceleration = 2.4  # as flown before ship designs
 	_limits.yaw_acceleration = 1.6
 	_limits.roll_acceleration = 4.0
 	_planet = Planet.new("p", 0, 0, 0, RADIUS, 9.8)
