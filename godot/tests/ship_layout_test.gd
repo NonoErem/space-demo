@@ -20,7 +20,7 @@ func _initialize() -> void:
 	_kinds = CellKindList.load_file("res://data/ship_cells.json")
 	for test: Callable in [_test_starter, _test_walls, _test_openings, _test_places, _test_keep_inside,
 			_test_l_shape, _test_merged, _test_furniture, _test_gun_seats, _test_unbuildable, _test_decks, _test_shaft,
-			_test_cockpit_above, _test_rungs_straight, _test_no_overlap]:
+			_test_cockpit_above, _test_rungs_straight, _test_no_overlap, _test_standing_spots]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -54,6 +54,27 @@ func _l_shape() -> ShipDesign:
 	design.add_window(Vector3i(2, 0, 1), Vector3i.FORWARD)
 	design.door = ShipDesign.face(Vector3i(2, 0, 2), Vector3i.RIGHT)
 	return design
+
+
+# Where crew stand: on the floor, clear of the furniture, of where the player
+# comes in and starts, and of each other; the same each time.
+func _test_standing_spots() -> bool:
+	for design: ShipDesign in [_starter(), _l_shape()]:
+		var layout: ShipLayout = ShipLayout.of(design)
+		var spots := layout.standing_spots()
+		_check(not spots.is_empty(), "%s: somewhere to stand" % design.name)
+		_check(spots == layout.standing_spots(), "the same each time")
+		for i in spots.size():
+			var spot := spots[i]
+			var cell := layout.cell_at(spot)
+			_check(layout.is_walkable(cell) and not layout.is_ladder(cell)
+					and is_equal_approx(spot.y, layout.floor_at(cell)), "on a floor: %s" % spot)
+			_check(layout.free_spot(spot, 0.4).is_equal_approx(spot), "clear of the furniture: %s" % spot)
+			_check(spot.distance_to(layout.start) >= 1.0 and spot.distance_to(layout.entry) >= 1.0,
+					"out of the way: %s" % spot)
+			for j in i:
+				_check(spot.distance_to(spots[j]) >= 1.0, "apart: %s, %s" % [spot, spots[j]])
+	return true
 
 
 func _hits(boxes: Array[AABB], from: Vector3, to: Vector3) -> bool:

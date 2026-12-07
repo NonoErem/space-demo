@@ -18,6 +18,8 @@ const Relations := preload("res://core/relations.gd")
 const Facts := preload("res://core/facts.gd")
 const TalkScreen := preload("res://talk_screen.gd")
 const Resident := preload("res://core/resident.gd")
+const Crew := preload("res://core/crew.gd")
+const CrewView := preload("res://crew_view.gd")
 const Interior := preload("res://interior.gd")
 const Character := preload("res://character.gd")
 const Ground := preload("res://ground.gd")
@@ -139,6 +141,9 @@ var _stations: Array[Station] = []
 var _station_meshes: Array[Node3D] = []
 var _relations := Relations.new()
 var _facts := Facts.new()
+var _crew := Crew.new()
+var _crew_view := CrewView.new()
+var _crew_drawn := -1  # the crew's version last drawn
 var _talk_screen := TalkScreen.new()
 var _talking := false  # on foot, to somebody; docked talk goes with the dock
 var _target := 0  # planets first, then stations, portals and places
@@ -255,6 +260,7 @@ func _ready() -> void:
 	_character.ship = _ship
 	_aboard = CabinObjects.new(_ship)
 	_interior.add_child(_aboard)
+	_interior.add_child(_crew_view)
 	_gun = Gun.new(_interior)
 	_ship.add_child(_gun)
 	_set_seated(false)
@@ -262,6 +268,7 @@ func _ready() -> void:
 
 # A parent is processed before its children, so the ship gets this frame's input.
 func _physics_process(delta: float) -> void:
+	_draw_crew()
 	# Loose things stay only as long as the ship is on the ground with them.
 	if _loose.is_set_up() and _ship.get_state().landed_on == null:
 		_loose.clear()
@@ -397,7 +404,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if key.physical_keycode == KEY_E and not _sitting():
 		_gun.draw(false, _character)
-		_aboard.use(_character)
+		var member := _member_to_talk_to()
+		if member != null:
+			_start_talk(member)
+		else:
+			_aboard.use(_character)
 		return
 	if not _sitting() and _gun_key(key.physical_keycode, _aboard):
 		return
@@ -749,11 +760,34 @@ func _resident_to_talk_to() -> Resident:
 	return _solid.resident_to_talk_to(_character.position, _character.is_on_floor(), _loose.held == null)
 
 
+# Who of the crew E would talk to aboard now, or null.
+func _member_to_talk_to() -> Resident:
+	if _on_planet != null or _sitting():
+		return null
+	return _crew_view.member_to_talk_to(_character.position, _character.is_on_floor(), _aboard.held == null)
+
+
 func _start_talk(resident: Resident) -> void:
 	_talking = true
 	_character.active = false  # stands still, and the mouse is free for the replies
+	_crew.places = _places
+	_crew.capacity = _ship.layout.gun_seats.size()  # a seat for each, the pilot's being the player's
 	_talk_screen.open("Talking  (%s to leave)" % _key_name(KEY_E),
-			Dialogue.load_file(resident.dialogue_path), _relations, _facts, "Leave")
+			Dialogue.load_file(resident.dialogue_path), _relations, _facts, "Leave", _crew, resident)
+
+
+# Puts the crew aboard, and those who left it back where they live, once it has
+# changed.
+func _draw_crew() -> void:
+	if _crew.version == _crew_drawn:
+		return
+	_crew_drawn = _crew.version
+	_crew_view.show_crew(_crew.members, _ship.layout.standing_spots())
+	for system in _systems:
+		for village in system.villages:
+			village.update_people()
+	if _solid.is_built():
+		_solid.build(_places, _ship.get_state())
 
 
 # The button of the talk panel, or the key.
@@ -1081,6 +1115,8 @@ func _draw_hud() -> void:
 		_label.text = _walking_text(speed)
 	elif not _map.visible:
 		_label.text += "\n" + _generator_text() + _cannon_text()
+	if _crew.text() != "":
+		_label.text += "\n" + _crew.text()
 	var flying := _ship.docked_at == null
 	_label.visible = flying
 	_draw_marker(speed)
@@ -1522,6 +1558,8 @@ func _draw_prompt() -> void:
 		var thing := _aboard.aimed(_character)
 		if _aboard.held != null:
 			_prompt.text = "Press %s to put down, click to throw" % _key_name(KEY_E)
+		elif _member_to_talk_to() != null:
+			_prompt.text = "Press %s to talk" % _key_name(KEY_E)
 		elif thing != null:
 			_prompt.text = "Press %s to pick up the %s" % [_key_name(KEY_E), _aboard.kind_of(thing).name]
 		elif _interior.seat_at(_character.position) == Interior.PILOT:

@@ -6,6 +6,7 @@
 |---|---|---|
 | Ilse Marr, station master | Lantern station, above Ember | Docked: the panel opens by itself |
 | Tam Orrel, pad warden | Hamlet's landing pad, on full-size Cradle | On foot: E |
+| Ana Velko, Bram Okafor, Sefa Lind | Hamlet, near the pad; aboard once they join | E, on foot or aboard |
 
 ## Talking on foot
 
@@ -30,6 +31,17 @@
   friendly, below 0 hostile, and each mood has its own greeting.
 - A reply can raise or lower it. Each reply counts once, so it cannot be farmed.
 - Opinion is not saved when the game closes.
+
+## Crew
+
+- A reply with `min_opinion` is offered only while the character thinks at least
+  that well of the player.
+- A reply with `join` takes the character into the crew. It is offered only to
+  one who could join (a resident with a role, see `crew.md`) and is not crew
+  yet; without room in the crew it leads to the node named by `full` instead,
+  and its `opinion` and `set` do not apply.
+- A reply with `leave` lets them go, offered only to one in the crew.
+- These count as replies that are not always offered when the file is checked.
 
 ## Facts
 

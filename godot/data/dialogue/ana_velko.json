@@ -1,0 +1,50 @@
+{
+	"id": "ana_velko",
+	"name": "Ana Velko",
+	"greetings": { "hostile": "hello", "neutral": "hello", "friendly": "hello" },
+	"nodes": {
+		"hello": {
+			"text": "Ana Velko. I worked the turret on an ore hauler for twelve years, until they sold her for scrap.",
+			"replies": [
+				{ "text": "What was that like?", "next": "story", "opinion": 1 },
+				{ "text": "Are you looking for work?", "next": "work" },
+				{ "text": "I need a gunner. Will you join my crew?", "next": "joined", "min_opinion": 1,
+					"join": true, "full": "no_room" },
+				{ "text": "You can go home now, Ana. Thank you.", "next": "farewell", "leave": true },
+				{ "text": "Goodbye." }
+			]
+		},
+		"story": {
+			"text": "Rocks, pirates, and long nights watching the dark. I still hear the guns in my sleep. I miss them.",
+			"replies": [
+				{ "text": "Sounds like you were good at it.", "next": "hello", "opinion": 1 },
+				{ "text": "Goodbye." }
+			]
+		},
+		"work": {
+			"text": "Could be. I do not sign on with someone I have only just met, though.",
+			"replies": [
+				{ "text": "Fair enough.", "next": "hello" },
+				{ "text": "Goodbye." }
+			]
+		},
+		"joined": {
+			"text": "Then I am with you. I will be aboard your ship.",
+			"replies": [
+				{ "text": "Welcome aboard." }
+			]
+		},
+		"no_room": {
+			"text": "Your ship has no seat for me. Come back when it does.",
+			"replies": [
+				{ "text": "Understood." }
+			]
+		},
+		"farewell": {
+			"text": "It was good to be out there again. You know where to find me.",
+			"replies": [
+				{ "text": "Take care." }
+			]
+		}
+	}
+}

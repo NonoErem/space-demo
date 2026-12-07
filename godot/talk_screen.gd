@@ -8,11 +8,15 @@ const Conversation := preload("res://core/conversation.gd")
 const Dialogue := preload("res://core/dialogue.gd")
 const Relations := preload("res://core/relations.gd")
 const Facts := preload("res://core/facts.gd")
+const Crew := preload("res://core/crew.gd")
+const Resident := preload("res://core/resident.gd")
 
 var _dialogue: Dialogue  # null if there is nobody to talk to
 var _leave_text := ""
 var _relations: Relations
 var _facts: Facts
+var _crew: Crew
+var _talker: Resident  # who may join or leave the crew
 var _conversation: Conversation
 var _title := Label.new()
 var _speaker := Label.new()
@@ -44,11 +48,15 @@ func _init() -> void:
 	visible = false
 
 
-# `leave_text` names the button offered once the conversation is over.
-func open(title: String, dialogue: Dialogue, relations: Relations, facts: Facts, leave_text: String) -> void:
+# `leave_text` names the button offered once the conversation is over. With a
+# crew, speaker is the one talking, who may join or leave it.
+func open(title: String, dialogue: Dialogue, relations: Relations, facts: Facts, leave_text: String,
+		crew: Crew = null, speaker: Resident = null) -> void:
 	_dialogue = dialogue
 	_relations = relations
 	_facts = facts
+	_crew = crew
+	_talker = speaker
 	_title.text = title
 	_leave_text = leave_text
 	visible = true
@@ -68,7 +76,7 @@ func press(index: int) -> void:
 
 
 func _talk() -> void:
-	_conversation = null if _dialogue == null else Conversation.new(_dialogue, _relations, _facts)
+	_conversation = null if _dialogue == null else Conversation.new(_dialogue, _relations, _facts, _crew, _talker)
 	_show()
 
 

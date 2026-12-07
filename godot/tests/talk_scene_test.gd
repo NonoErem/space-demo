@@ -99,9 +99,9 @@ func _physics_process(_delta: float) -> bool:
 			state.x += aside.x
 			state.y += aside.y
 			state.z += aside.z
-			_check(_solid_residents(solid) == 1, "solid from afar")
+			_check(_solid_residents(solid) == 4, "solid from afar")
 			solid.build(_main.get("_places"), state)
-			_check(_solid_residents(solid) == 0, "not solid beside the ship")
+			_check(_solid_residents(solid) == 3, "the warden not solid beside the ship")
 			var feet: Vector3 = state.orientation.inverse() * (Vector3(place.x - state.x, place.y - state.y,
 					place.z - state.z) + place.frame() * place.local(18.0, 0.0))
 			_check(solid.resident_to_talk_to(feet, true, true) == place.residents[0], "but they can still be talked to")

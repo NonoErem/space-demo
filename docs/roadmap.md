@@ -31,6 +31,7 @@
 27. [x] A build screen
 28. [x] Fly a design: its outside, flight and hits
 29. [x] Several decks: the rules, the build screen, then climbing
+30. [ ] Crew: villagers who join, then crew who work the ship
 
 Later, not in scope yet: organisation management, politics, planet exploration
 (beyond the village of step 19), commanding ships in combat, RPG progression.

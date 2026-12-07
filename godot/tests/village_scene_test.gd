@@ -104,7 +104,7 @@ func _physics_process(_delta: float) -> bool:
 			character.position = _by_door(-3.9)
 			_main.call("_get_in")
 			var shapes := _shapes()
-			_check(_main.get("_on_planet") == null and shapes == 20 * 2 + 300 + 1, "aboard, shapes kept: %d" % shapes)
+			_check(_main.get("_on_planet") == null and shapes == 20 * 2 + 300 + 4, "aboard, shapes kept: %d" % shapes)
 			character.position = _main.get_node("Ship").layout.entry + Vector3(0.0, 0.01, 0.0)
 			_main.call("_go_out")
 			_check(_main.get("_on_planet") != null and _shapes() == shapes, "out again: %d" % _shapes())

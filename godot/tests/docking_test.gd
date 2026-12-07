@@ -99,8 +99,9 @@ func _check_every_node_is_used(dialogue: Dialogue) -> void:
 			continue
 		reached[key] = true
 		for reply: Dictionary in dialogue.nodes[key]["replies"]:
-			if reply.get("next") != null:
-				waiting.append(reply["next"])
+			for part: String in ["next", "full"]:
+				if reply.get(part) != null:
+					waiting.append(reply[part])
 	_check(reached.size() == dialogue.nodes.size(), "every node of %s can be reached" % dialogue.id)
 
 

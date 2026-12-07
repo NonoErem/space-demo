@@ -213,6 +213,30 @@ func free_spot(point: Vector3, radius: float) -> Vector3:
 	return best
 
 
+# Where crew can stand aboard, on the floor: one in each walkable cell but the
+# ladders, clear of the seats and consoles, of where the player comes in and
+# starts, and of each other. Lowest deck first, then front to back, then left to
+# right, so that the order stays the same.
+func standing_spots() -> Array[Vector3]:
+	const RADIUS := 0.4   # m, of someone standing
+	const APART := 1.0    # m between two of them, or one and where the player stands
+	var cells: Array[Vector3i] = []
+	for cell: Vector3i in _walkable:
+		if not _ladder.has(cell):
+			cells.append(cell)
+	cells.sort_custom(func(a: Vector3i, b: Vector3i) -> bool:
+		return a.y < b.y or (a.y == b.y and (a.z < b.z or (a.z == b.z and a.x < b.x))))
+	var spots: Array[Vector3] = []
+	for cell in cells:
+		var mid := middle(cell)
+		var spot := free_spot(Vector3(mid.x, floor_at(cell), mid.z), RADIUS)
+		if cell_at(spot) != cell or spot.distance_to(start) < APART or spot.distance_to(entry) < APART:
+			continue
+		if spots.all(func(other: Vector3) -> bool: return other.distance_to(spot) >= APART):
+			spots.append(spot)
+	return spots
+
+
 static func _clear_of(taken: Array[AABB], x: float, z: float) -> bool:
 	for room: AABB in taken:
 		if x > room.position.x and x < room.end.x and z > room.position.z and z < room.end.z:

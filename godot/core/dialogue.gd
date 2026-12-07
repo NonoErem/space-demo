@@ -5,18 +5,26 @@
 #   "greetings": { "hostile": node, "neutral": node, "friendly": node },
 #   "nodes": { node: { "text": "...", "replies": [
 #       { "text": "...", "next": node, "opinion": 1,
-#         "set": fact, "if": fact, "unless": fact } ] } }
+#         "set": fact, "if": fact, "unless": fact, "min_opinion": 1,
+#         "join": true, "full": node, "leave": true } ] } }
 # }
 #
 # A reply without "next" ends the conversation. The rest is optional: choosing a
 # reply records the fact named by "set"; a reply with "if" is offered only once
-# its fact is recorded, and one with "unless" only until then. Every node must be
-# able to reach the end by replies that are always offered.
+# its fact is recorded, one with "unless" only until then, and one with
+# "min_opinion" only while the character thinks at least that well of the player.
+# "join" takes the character into the player's crew, offered only to one who
+# could join and is not in it; with no room it leads to "full" instead of
+# "next". "leave" lets them go, offered only to one in the crew. Every node must
+# be able to reach the end by replies that are always offered.
 extends RefCounted
 
 const Dialogue := preload("res://core/dialogue.gd")
 const MOODS: Array[String] = ["hostile", "neutral", "friendly"]
-const REPLY_PARTS: Array[String] = ["text", "next", "opinion", "set", "if", "unless"]
+const REPLY_PARTS: Array[String] = ["text", "next", "opinion", "set", "if", "unless", "min_opinion",
+		"join", "full", "leave"]
+# Those offered only now and then.
+const CONDITIONS: Array[String] = ["if", "unless", "min_opinion", "join", "leave"]
 
 var id := ""
 var name := ""
@@ -65,17 +73,28 @@ static func _problem(data: Variant) -> String:
 			for part: String in reply:
 				if not part in REPLY_PARTS:
 					return "node %s has a reply with an unknown part, %s" % [key, part]
-			var next: Variant = reply.get("next")
-			if next != null and (not next is String or not all.has(next)):
-				return "node %s leads to an unknown node" % key
-			var opinion: Variant = reply.get("opinion", 0.0)
-			if not opinion is float or not is_finite(opinion) or absf(opinion) > 100.0 \
-					or opinion != roundf(opinion):
-				return "node %s has an opinion that is not a whole number from -100 to 100" % key
+			for part: String in ["next", "full"]:
+				var next: Variant = reply.get(part)
+				if next != null and (not next is String or not all.has(next)):
+					return "node %s leads to an unknown node" % key
+			for part: String in ["opinion", "min_opinion"]:
+				if not _whole(reply.get(part, 0.0)):
+					return "node %s has an %s that is not a whole number from -100 to 100" % [key, part]
+			for part: String in ["join", "leave"]:
+				if reply.has(part) and not (reply[part] is bool and reply[part]):
+					return "node %s has a reply whose \"%s\" is not true" % [key, part]
+			if reply.has("join") and reply.has("leave"):
+				return "node %s has a reply that both joins and leaves" % key
+			if reply.has("join") != reply.has("full"):
+				return "node %s has a reply with \"join\" or \"full\" without the other" % key
 			for part: String in ["set", "if", "unless"]:
 				if reply.has(part) and (not reply[part] is String or reply[part] == ""):
 					return "node %s has a reply whose \"%s\" is not a fact's name" % [key, part]
 	return _trap(all)
+
+
+static func _whole(value: Variant) -> bool:
+	return value is float and is_finite(value) and absf(value) <= 100.0 and value == roundf(value)
 
 
 # Every node must have a way to the end of the conversation, whatever the facts:
@@ -89,7 +108,7 @@ static func _trap(all: Dictionary) -> String:
 			if can_end.has(key):
 				continue
 			for reply: Dictionary in all[key]["replies"]:
-				if reply.has("if") or reply.has("unless"):
+				if CONDITIONS.any(func(part: String) -> bool: return reply.has(part)):
 					continue
 				var next: Variant = reply.get("next")
 				if next == null or can_end.has(next):

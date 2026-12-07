@@ -7,6 +7,8 @@ const REACH := 2.5  # m, feet to feet: how near one must stand to talk
 var east := 0.0
 var north := 0.0
 var dialogue_path := ""
+var role := ""  # what they would do as crew, one of Crew.ROLES; "" for those who would not
+var name := ""  # set once they join a crew
 
 
 # Which of these feet, given from the same origin as `from`, is nearest and near

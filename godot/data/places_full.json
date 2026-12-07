@@ -1,7 +1,12 @@
 [
 	{
 		"name": "Hamlet", "body": "Cradle", "direction": [0, 1, 0], "radius": 200, "pad_radius": 30,
-		"residents": [{"at": [18.0, 0.0], "dialogue": "res://data/dialogue/pad_warden.json"}],
+		"residents": [
+			{"at": [18.0, 0.0], "dialogue": "res://data/dialogue/pad_warden.json"},
+			{"at": [-22.0, 12.0], "dialogue": "res://data/dialogue/ana_velko.json", "role": "gunner"},
+			{"at": [6.0, -26.0], "dialogue": "res://data/dialogue/bram_okafor.json", "role": "pilot"},
+			{"at": [-14.0, -24.0], "dialogue": "res://data/dialogue/sefa_lind.json", "role": "gunner"}
+		],
 		"houses": [
 			[-26.0, 52.0, 6.3, 6.6, 3.7, 30],
 			[75.9, 28.9, 7.7, 5.2, 3.2, -80],

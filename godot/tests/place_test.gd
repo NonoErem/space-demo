@@ -39,7 +39,9 @@ func _test_data() -> bool:
 	var village := systems[0].places[0]
 	_check(village.name == "Hamlet" and village.body == systems[0].planets[1], "on Cradle")
 	_check(village.houses.size() == 20 and village.trees.size() == 300, "houses and trees")
-	_check(village.residents.size() == 1, "somebody lives there")
+	_check(village.residents.size() == 4, "people live there")
+	_check(village.residents.filter(func(r: Resident) -> bool: return r.role != "").size() == 3,
+			"three would join a crew")
 	var warden := village.residents[0]
 	_check(Dialogue.load_file(warden.dialogue_path) != null, "with something to say")
 	var from_centre := Vector2(warden.east, warden.north).length()
@@ -121,6 +123,11 @@ func _test_bad_data() -> bool:
 	var places := PlaceList.load_file(path, planets)
 	_check(places.size() == 1 and absf(places[0].houses[0][5] - PI / 2.0) < 1e-9, "a good one")
 	_check(places[0].residents.size() == 1 and places[0].residents[0].north == 5.0, "and its resident")
+	_check(places[0].residents[0].role == "", "who would not join a crew")
+	file = FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(good.replace('a.json"}', 'a.json", "role": "pilot"}'))
+	file.close()
+	_check(PlaceList.load_file(path, planets)[0].residents[0].role == "pilot", "one who would fly")
 	for change: Array in [['[0, 5]', '[0, 60]'], ['[0, 5]', '[0]'], ['"res://data/dialogue/a.json"', '7'],
 			['res://data/dialogue/a.json', 'res://main.gd'], ['res://data/', 'res://data/../'],
 			['[{"at": [0, 5], "dialogue": "res://data/dialogue/a.json"}]', '[3]'],
@@ -131,7 +138,8 @@ func _test_bad_data() -> bool:
 			['[-20, 0, 4]', '[-60, 0, 4]'], ['[-20, 0, 4]', '"oak"'], ['"name": "A"', '"title": "A"'],
 			['"pad_radius": 10', '"pad_radius": -1'], ['[-20, 0, 4]', '[-20, 0, 0]'],
 			['[20, 0, 5, 5, 3, 90]', '[60, 0, 5, 5, 3, 90]'], ['"houses": [[20, 0, 5, 5, 3, 90]]', '"houses": 3'],
-			['"radius": 50', '"radius": 700000'], ['[{', '{'], ['}]', '}']]:
+			['"radius": 50', '"radius": 700000'], ['[{', '{'], ['}]', '}'],
+			['a.json"}', 'a.json", "role": "cook"}'], ['a.json"}', 'a.json", "role": 3}']]:
 		file = FileAccess.open(path, FileAccess.WRITE)
 		file.store_string(good.replace(change[0], change[1]))
 		file.close()

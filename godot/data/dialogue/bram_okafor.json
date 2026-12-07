@@ -1,0 +1,50 @@
+{
+	"id": "bram_okafor",
+	"name": "Bram Okafor",
+	"greetings": { "hostile": "hello", "neutral": "hello", "friendly": "hello" },
+	"nodes": {
+		"hello": {
+			"text": "Bram Okafor. I fly anything with an engine. Right now that is a tractor.",
+			"replies": [
+				{ "text": "Where did you learn to fly?", "next": "story", "opinion": 1 },
+				{ "text": "Are you looking for work?", "next": "work" },
+				{ "text": "I need a pilot. Will you join my crew?", "next": "joined", "min_opinion": 1,
+					"join": true, "full": "no_room" },
+				{ "text": "You can go home now, Bram. Thank you.", "next": "farewell", "leave": true },
+				{ "text": "Goodbye." }
+			]
+		},
+		"story": {
+			"text": "Crop dusters over the plains, then a mail run between the moons. The mail run folded. The tractor did not.",
+			"replies": [
+				{ "text": "A mail run between moons is no small thing.", "next": "hello", "opinion": 1 },
+				{ "text": "Goodbye." }
+			]
+		},
+		"work": {
+			"text": "Always. But I want to know who I am flying for first.",
+			"replies": [
+				{ "text": "Fair enough.", "next": "hello" },
+				{ "text": "Goodbye." }
+			]
+		},
+		"joined": {
+			"text": "Better than the tractor. I will be aboard your ship.",
+			"replies": [
+				{ "text": "Welcome aboard." }
+			]
+		},
+		"no_room": {
+			"text": "Where would I even sit? Come back when your ship has room.",
+			"replies": [
+				{ "text": "Understood." }
+			]
+		},
+		"farewell": {
+			"text": "The tractor will be glad to see me. Call on me again.",
+			"replies": [
+				{ "text": "Take care." }
+			]
+		}
+	}
+}

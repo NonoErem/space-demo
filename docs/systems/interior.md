@@ -41,7 +41,7 @@ seat, and works each cannon from its gunner's seat (`weapons.md`).
 | Right button, held | Zoom 10 times | Zoom 10 times | Zoom 10 times |
 | R | Sit, near a seat | Stand up | Stand up |
 | F | Go outside, by the door | Dock and undock | Nothing |
-| E, click | Take, put down, throw | E rolls | Click fires |
+| E, click | Talk to crew; take, put down, throw | E rolls | Click fires |
 | Q, 1, 2 | Gun: draw, choose | Q rolls | Nothing |
 | B | Nothing | Target for the cannon | Target for the cannon |
 | K | Nothing | Fight an enemy ship | Fight an enemy ship |

@@ -29,11 +29,15 @@ const BODY_RADIUS := 0.3
 const BODY_HEIGHT := 1.5
 const HEAD_RADIUS := 0.17
 
+var _place: Place
+var _people := Node3D.new()
+
 
 # Godot does not correct the lighting of a slope in a MultiMesh when it is
 # stretched unevenly. So roofs and crowns have their proportions in the mesh, and
 # are only stretched in ways that leave their slopes as they are.
 func _init(place: Place) -> void:
+	_place = place
 	var walls: Array[Transform3D] = []
 	var roofs: Array[Transform3D] = []
 	for house in place.houses:
@@ -81,19 +85,29 @@ func _init(place: Place) -> void:
 		pad.material_override = _material(PAD)
 		add_child(pad)
 
-	if not place.residents.is_empty():
-		var people := Node3D.new()
-		add_child(people)
-		var torso := CapsuleMesh.new()
-		torso.radius = BODY_RADIUS
-		torso.height = BODY_HEIGHT
-		var head := SphereMesh.new()
-		head.radius = HEAD_RADIUS
-		head.height = HEAD_RADIUS * 2.0
-		for resident in place.residents:
-			var at := place.local(resident.east, resident.north)
-			_add_one(people, torso, COAT, at + Vector3.UP * BODY_HEIGHT / 2.0)
-			_add_one(people, head, SKIN, at + Vector3.UP * (BODY_HEIGHT + HEAD_RADIUS))
+	add_child(_people)
+	update_people()
+
+
+# Draws who stands at the place now: some may have come or gone.
+func update_people() -> void:
+	for child in _people.get_children():
+		_people.remove_child(child)
+		child.queue_free()
+	for resident in _place.residents:
+		add_person(_people, _place.local(resident.east, resident.north))
+
+
+# Someone standing with their feet there: a body with a head on top.
+static func add_person(parent: Node3D, at: Vector3) -> void:
+	var torso := CapsuleMesh.new()
+	torso.radius = BODY_RADIUS
+	torso.height = BODY_HEIGHT
+	var head := SphereMesh.new()
+	head.radius = HEAD_RADIUS
+	head.height = HEAD_RADIUS * 2.0
+	_add_one(parent, torso, COAT, at + Vector3.UP * BODY_HEIGHT / 2.0)
+	_add_one(parent, head, SKIN, at + Vector3.UP * (BODY_HEIGHT + HEAD_RADIUS))
 
 
 # Where it is from the ship, in world axes, and how it is turned.
@@ -114,7 +128,7 @@ func _round(top: float, bottom: float) -> CylinderMesh:
 	return mesh
 
 
-func _add_one(parent: Node3D, shape: Mesh, color: Color, at: Vector3) -> void:
+static func _add_one(parent: Node3D, shape: Mesh, color: Color, at: Vector3) -> void:
 	var node := MeshInstance3D.new()
 	node.mesh = shape
 	node.material_override = _material(color)
@@ -137,7 +151,7 @@ func _add_many(shape: Mesh, color: Color, transforms: Array[Transform3D]) -> voi
 	add_child(node)
 
 
-func _material(color: Color) -> StandardMaterial3D:
+static func _material(color: Color) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	material.roughness = 1.0
