@@ -58,6 +58,9 @@ var shape: Array[AABB] = []  # the ship's solid boxes in its axes; empty, a sphe
 var turrets: Array[Turret] = [Turret.new(ENEMY_MUZZLE)]  # the ship's cannons
 var auto := true    # whether the cannons nobody sits at fire on their own
 var manned := -1    # the cannon the player works, or -1
+# For each cannon, whether a gunner sits at it, so that it fires on its own; all
+# do if it is empty.
+var crewed: Array[bool] = []
 var _auto_gunners: Array[AutoGunner] = [AutoGunner.new()]
 var _shape_reach := SHIP_RADIUS  # nothing of the shape is farther from the centre
 var _ship_from := PackedFloat64Array([0.0, 0.0, 0.0])
@@ -269,7 +272,7 @@ func _work_cannons(ship: Ship, planets: Array[Planet], dt: float) -> void:
 		if i == manned:
 			_auto_gunners[i].engaged = false  # the player's
 			continue
-		if not auto:
+		if not auto or not is_crewed(i):
 			_auto_gunners[i].engaged = false
 			turrets[i].point(turrets[i].facing)
 			continue
@@ -306,6 +309,11 @@ func choose_enemy(ship: Ship, planets: Array[Planet], cannon := -1, reach := INF
 			best_score = score
 			best = aim
 	return best
+
+
+# Whether a gunner sits at the cannon (see crewed).
+func is_crewed(cannon: int) -> bool:
+	return crewed.is_empty() or (cannon >= 0 and cannon < crewed.size() and crewed[cannon])
 
 
 # Whether a cannon is working on its own at an enemy: in reach and inside its arc.

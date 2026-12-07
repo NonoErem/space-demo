@@ -1,6 +1,6 @@
-# Those who have joined the player's crew. Someone who joins leaves the place
-# they live in, and goes back there on leaving. There is room for one for each
-# seat but the player's.
+# Those who have joined the player's crew, and the posts they work. Someone who
+# joins leaves the place they live in, and goes back there on leaving. There is
+# room for one pilot, and for one gunner per cannon.
 extends RefCounted
 
 const Resident := preload("res://core/resident.gd")
@@ -8,7 +8,7 @@ const Place := preload("res://core/place.gd")
 
 const ROLES: Array[String] = ["gunner", "pilot"]
 
-var capacity := 0                    # how many there is room for
+var cannons := 0                     # the ship's: one gunner for each
 var members: Array[Resident] = []    # in the order they joined
 var places: Array[Place] = []        # where those who join may live
 var version := 0                     # goes up at each change, for views to redraw
@@ -19,15 +19,48 @@ func has(someone: Resident) -> bool:
 	return members.has(someone)
 
 
-func has_room() -> bool:
-	return members.size() < capacity
+# Whether there is room for one more with this role.
+func has_room(role: String) -> bool:
+	var room := 1 if role == "pilot" else cannons if role == "gunner" else 0
+	return _with(role).size() < room
+
+
+func gunners() -> Array[Resident]:
+	return _with("gunner")
+
+
+# The pilot, or null.
+func pilot() -> Resident:
+	var found := _with("pilot")
+	return null if found.is_empty() else found[0]
+
+
+# Who works each cannon: the gunners, in the order they joined, take the cannons
+# in order, leaving out the one the player sits at (-1 for none). Null where
+# nobody does; those left over stand by.
+func posts(player_cannon := -1) -> Array[Resident]:
+	var at: Array[Resident] = []
+	at.resize(cannons)
+	var waiting := gunners()
+	for i in cannons:
+		if i != player_cannon and not waiting.is_empty():
+			at[i] = waiting.pop_front()
+	return at
+
+
+func _with(role: String) -> Array[Resident]:
+	var found: Array[Resident] = []
+	for someone in members:
+		if someone.role == role:
+			found.append(someone)
+	return found
 
 
 # Takes someone on, by the name they go by, out of the place they live in.
 # Returns whether they joined: not without room, nor twice, nor one who lives
 # in none of the places (they would have nowhere to go back to).
 func join(someone: Resident, name: String) -> bool:
-	if someone == null or has(someone) or not has_room():
+	if someone == null or has(someone) or not has_room(someone.role):
 		return false
 	var home: Place = null
 	for place in places:

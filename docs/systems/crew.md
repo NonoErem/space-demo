@@ -1,7 +1,7 @@
 # Crew
 
 Built one step at a time. So far: villagers who can be talked into joining your
-crew, and who then stand aboard your ship. They do not work it yet.
+crew, and who then work your ship: gunners at the cannons, a pilot at the helm.
 
 ## Who would join
 
@@ -16,17 +16,35 @@ crew, and who then stand aboard your ship. They do not work it yet.
 - None signs on with a stranger: the reply that asks them to join is offered
   only once they think well of you (opinion 1 or more). Asking them about
   themselves does it.
-- There is room for one crew member for each of the ship's seats but the
-  player's: one per cannon, whatever their role. The starter has one cannon, so
-  room for one. With no room, they say so and stay. Step 2 will need a rule that
-  keeps a pilot from taking a gunner's place.
+- There is room for one pilot, and for one gunner per cannon. The starter has
+  one cannon: a pilot and a gunner, but not two gunners. With no room for their
+  role, they say so and stay.
 
 ## Aboard
 
-- Someone who joins leaves the village and stands in the cabin, on the floor of
-  a room, clear of the seats, of the door and of each other
-  (`ShipLayout.standing_spots`). They are seen, but not solid. Beyond the last
-  spot, they are not shown.
+- Someone who joins leaves the village and comes aboard. They are seen, but not
+  solid.
+- Those not at a post stand in the cabin, on the floor of a room, clear of the
+  seats, of the door and of each other (`ShipLayout.standing_spots`). Beyond the
+  last spot, they are not shown.
+
+## At their posts (`Crew.posts`)
+
+Without crew nothing on the ship works on its own: alone, you either fly or
+shoot.
+
+- The gunners, in the order they joined, sit at the cannons in order, leaving
+  out the one you sit at: there they move along to the next, or stand by if
+  there is none. A cannon with a gunner at it fires on its own (`combat.md`,
+  Auto gunners).
+- J from the pilot's seat tells them to hold fire or to fire at will (as they
+  start). With no gunner aboard, J says so.
+- The pilot flies the ship for you (`combat.md`, AI pilot): P from the pilot's
+  seat gives them the helm, and again takes it back. With no pilot aboard, P
+  says so. They sit in the pilot's seat while they have the helm and you are
+  not in it; otherwise they stand by.
+- The readouts name the pilot and what they are doing, whether the gunners fire,
+  and who is at each cannon.
 - E beside them talks to them, aboard as on foot. One reply lets them go: they
   are back in the village at once, wherever the ship is.
 - The readouts list the crew, with their roles.
@@ -40,13 +58,16 @@ with replies marked `join` and `leave` (`dialogue.md`).
 
 ## In code
 
-- `core/crew.gd`: who has joined, the room there is, and where each lives.
+- `core/crew.gd`: who has joined, the room there is for each role, who works
+  which post, and where each lives.
 - `core/conversation.gd`: the `join` and `leave` replies.
 - `core/ship_layout.gd`: `standing_spots()`, where crew stand aboard.
-- `crew_view.gd`: draws the crew aboard, and says who is near enough to talk to.
+- `crew_view.gd`: draws the crew aboard, seated or standing, and says who is
+  near enough to talk to.
+- `main.gd` (`_update_crew`): sends them to their posts each frame, so that the
+  cannons they sit at fire and the AI pilot has someone to fly.
 - `village_view.gd`: draws again who is left in a village.
 
 ## Next
 
-The crew work the ship: a gunner sits at a free cannon and works it in place of
-the cannon working on its own, and a pilot flies it in place of the AI pilot.
+Not yet: crew skill making a difference, crew being hurt, and paying them.

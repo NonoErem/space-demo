@@ -5,6 +5,7 @@ extends SceneTree
 
 const ErrorCounter := preload("res://tests/error_counter.gd")
 const AiPilot := preload("res://core/ai_pilot.gd")
+const Resident := preload("res://core/resident.gd")
 
 var _failures := 0
 var _errors := ErrorCounter.new()
@@ -25,6 +26,16 @@ func _check(passed: bool, what: String) -> void:
 		print("FAIL ", what)
 
 
+# Somebody aboard with a role, as if they had joined.
+func _hire(role: String, name: String) -> void:
+	var crew: RefCounted = _main.get("_crew")
+	var someone := Resident.new()
+	someone.role = role
+	someone.name = name
+	crew.members.append(someone)
+	crew.version += 1
+
+
 func _press(code: Key) -> void:
 	var event := InputEventKey.new()
 	event.physical_keycode = code
@@ -41,7 +52,14 @@ func _physics_process(_delta: float) -> bool:
 		5:
 			_main.call("_set_seated", true)
 			_main.call("_draw_hud")
-			_check("AI pilot off (P" in label.text, label.text)
+			_check("No pilot aboard" in label.text, label.text)
+			_press(KEY_P)
+			_check(not ship.ai_pilot().on and "no pilot aboard" in _main.get("_warp_message"),
+					"nobody to fly: %s" % _main.get("_warp_message"))
+			_hire("pilot", "Bram")
+			_main.call("_physics_process", 0.0)  # aboard
+			_main.call("_draw_hud")
+			_check("Pilot Bram: standing by (P" in label.text, label.text)
 			# Without flight assist it will not fly.
 			ship.assisted = false
 			_press(KEY_P)
@@ -49,7 +67,7 @@ func _physics_process(_delta: float) -> bool:
 					_main.get("_warp_message"))
 			ship.assisted = true
 			_press(KEY_P)
-			_check(ship.ai_pilot().on and "AI pilot ON" in _main.get("_warp_message"), "P: on")
+			_check(ship.ai_pilot().on and "Bram has the helm" in _main.get("_warp_message"), "P: on")
 			# An enemy to the side: the pilot is up and the AI flies on.
 			_press(KEY_K)
 			var enemy: Variant = ship.gunnery().enemies[0]
@@ -66,7 +84,10 @@ func _physics_process(_delta: float) -> bool:
 			var turned: float = ship.get_state().orientation.angle_to(_orientation)
 			_check(turned > 0.1, "it turns towards the enemy: %f rad" % turned)
 			_main.call("_draw_hud")
-			_check("AI pilot ON: closing in" in label.text, label.text)
+			_check("Pilot Bram: at the helm, closing in" in label.text, label.text)
+			var view: Node3D = _main.get("_crew_view")
+			var feet: PackedVector3Array = view.get("_feet")
+			_check(feet.size() == 1 and feet[0].is_equal_approx(ship.layout.seat), "Bram in the pilot's seat")
 			# Back at the pilot's seat, a flying key takes the controls back.
 			_main.call("_set_seated", true)
 			var key := InputEventKey.new()
@@ -74,7 +95,7 @@ func _physics_process(_delta: float) -> bool:
 			key.pressed = true
 			Input.parse_input_event(key)
 		67:
-			_check(not ship.ai_pilot().on and "you have the controls" in _main.get("_warp_message"),
+			_check(not ship.ai_pilot().on and "have the controls" in _main.get("_warp_message"),
 					"W takes the controls back: %s" % _main.get("_warp_message"))
 			var key := InputEventKey.new()
 			key.physical_keycode = KEY_W
@@ -93,7 +114,7 @@ func _physics_process(_delta: float) -> bool:
 			_press(KEY_P)
 			_check(ship.ai_pilot().on, "on once more")
 			_press(KEY_SPACE)
-			_check(not ship.ai_pilot().on and ship.cruising and "you have the controls" in _main.get("_warp_message"),
+			_check(not ship.ai_pilot().on and ship.cruising and "have the controls" in _main.get("_warp_message"),
 					"Space: %s" % _main.get("_warp_message"))
 			ship.cruising = false
 			_check(_errors.count == 0 and _errors.script_count == 0,

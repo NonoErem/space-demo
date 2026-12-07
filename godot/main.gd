@@ -143,7 +143,7 @@ var _relations := Relations.new()
 var _facts := Facts.new()
 var _crew := Crew.new()
 var _crew_view := CrewView.new()
-var _crew_drawn := -1  # the crew's version last drawn
+var _crew_seen: Array = []  # the crew's version, posts and pilot at the helm, as last drawn
 var _talk_screen := TalkScreen.new()
 var _talking := false  # on foot, to somebody; docked talk goes with the dock
 var _target := 0  # planets first, then stations, portals and places
@@ -268,7 +268,7 @@ func _ready() -> void:
 
 # A parent is processed before its children, so the ship gets this frame's input.
 func _physics_process(delta: float) -> void:
-	_draw_crew()
+	_update_crew()
 	# Loose things stay only as long as the ship is on the ground with them.
 	if _loose.is_set_up() and _ship.get_state().landed_on == null:
 		_loose.clear()
@@ -292,13 +292,13 @@ func _physics_process(delta: float) -> void:
 		if _seated and _flying_keys_down():
 			_ship.set_ai_pilot(false)
 			_throttle = _ship.throttle()  # no jump
-			show_notice("AI pilot off: you have the controls")
+			show_notice("You have the controls")
 		else:
 			var why := _ship.fly_by_ai(_gunner, delta)
 			if why == "":
 				return
 			_throttle = _ship.throttle()  # no jump
-			show_notice("AI pilot off: " + why)
+			show_notice(("You have the controls: " if _seated else "Nobody at the helm: ") + why)
 	if not _seated:
 		_ship.set_controls(_throttle, 0.0, 0.0, 0.0)
 		return
@@ -315,13 +315,13 @@ func _physics_process(delta: float) -> void:
 			_axis(KEY_CTRL, KEY_SHIFT), Input.is_physical_key_pressed(KEY_C))
 
 
-# Takes the controls back from the AI pilot, if it is on: cruise and flight
+# Takes the controls back from the pilot, if they fly: cruise and flight
 # assist off are not for it.
 func _take_controls() -> void:
 	if _ship.ai_pilot().on:
 		_ship.set_ai_pilot(false)
 		_throttle = _ship.throttle()  # no jump
-		show_notice("AI pilot off: you have the controls")
+		show_notice("You have the controls")
 
 
 # Whether a key that flies the ship is held: it takes the controls back from the
@@ -446,10 +446,21 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif key.physical_keycode == KEY_K:
 		_ship.place_enemy()
 	elif key.physical_keycode == KEY_J:
-		_ship.set_auto_gunners(not _ship.gunnery().auto)
+		if _crew.gunners().is_empty():
+			show_notice("No gunner aboard")
+		else:
+			_ship.set_auto_gunners(not _ship.gunnery().auto)
+			show_notice("Gunners: fire at will" if _ship.gunnery().auto else "Gunners: hold fire")
 	elif key.physical_keycode == KEY_P:
+		var pilot := _crew.pilot()
+		_ship.pilot_aboard = pilot != null  # as it is now, not as it was last frame
 		var why := _ship.set_ai_pilot(not _ship.ai_pilot().on)
-		show_notice("AI pilot: " + why if why != "" else "AI pilot %s" % ("ON" if _ship.ai_pilot().on else "off"))
+		if why != "":
+			show_notice("Nobody takes the helm: " + why)
+		elif _ship.ai_pilot().on:
+			show_notice("%s has the helm" % pilot.name)
+		else:
+			show_notice("You have the controls")
 		if not _ship.ai_pilot().on:
 			_throttle = _ship.throttle()  # no jump
 	elif key.physical_keycode == KEY_SPACE and _ship.get_state().landed_on == null:
@@ -771,18 +782,49 @@ func _start_talk(resident: Resident) -> void:
 	_talking = true
 	_character.active = false  # stands still, and the mouse is free for the replies
 	_crew.places = _places
-	_crew.capacity = _ship.layout.gun_seats.size()  # a seat for each, the pilot's being the player's
 	_talk_screen.open("Talking  (%s to leave)" % _key_name(KEY_E),
 			Dialogue.load_file(resident.dialogue_path), _relations, _facts, "Leave", _crew, resident)
 
 
-# Puts the crew aboard, and those who left it back where they live, once it has
-# changed.
-func _draw_crew() -> void:
-	if _crew.version == _crew_drawn:
+# Sends the crew to their posts (Crew.posts): the gunners make their cannons
+# fire on their own, and the pilot lets the ship be flown for the player. Draws
+# them there, or standing by, and those who left back where they live, once that
+# has changed.
+func _update_crew() -> void:
+	var cannons := _ship.gunnery().turrets.size()
+	_crew.cannons = cannons
+	var posts := _crew.posts(_gunner)
+	var crewed: Array[bool] = []
+	for someone in posts:
+		crewed.append(someone != null)
+	_ship.set_crewed(crewed)
+	var pilot := _crew.pilot()
+	_ship.pilot_aboard = pilot != null
+	var at_helm := pilot if pilot != null and _ship.ai_pilot().on and not _seated else null
+	var seen := [_crew.version, posts, at_helm]
+	if seen == _crew_seen:
 		return
-	_crew_drawn = _crew.version
-	_crew_view.show_crew(_crew.members, _ship.layout.standing_spots())
+	var moved_home: bool = _crew_seen.is_empty() or _crew_seen[0] != _crew.version
+	_crew_seen = seen
+	var seated: Array[Resident] = []
+	var seats: Array[Vector3] = []
+	var facing: Array[Vector3] = []
+	for i in mini(posts.size(), _ship.layout.gun_seats.size()):
+		if posts[i] != null:
+			seated.append(posts[i])
+			seats.append(_ship.layout.gun_seats[i])
+			facing.append(_ship.layout.gun_facing[i])
+	if at_helm != null:
+		seated.append(at_helm)
+		seats.append(_ship.layout.seat)
+		facing.append(Vector3.FORWARD)
+	var standing: Array[Resident] = []
+	for someone in _crew.members:
+		if not seated.has(someone):
+			standing.append(someone)
+	_crew_view.show_crew(standing, _ship.layout.standing_spots(), seated, seats, facing)
+	if not moved_home:
+		return
 	for system in _systems:
 		for village in system.villages:
 			village.update_people()
@@ -1242,15 +1284,23 @@ No cannon. Your hull %d%%" % ceili(gunnery.health() * 100.0)
 		recoil, _key_name(KEY_B), _key_name(KEY_K)]
 	text += "\nYour hull %d%%" % ceili(gunnery.health() * 100.0)
 	var ai := _ship.ai_pilot()
-	text += "\nAI pilot %s (%s from the pilot's seat)" % ["ON: " + ai.doing_text() if ai.on else "off", _key_name(KEY_P)]
-	if gunnery.turrets.size() > (1 if _gunner >= 0 else 0):
-		text += "\nAuto gunners %s (%s from the pilot's seat)" % ["ON" if gunnery.auto else "off", _key_name(KEY_J)]
-		var busy := PackedStringArray()
-		for i in gunnery.turrets.size():
-			if gunnery.engaged(i):
-				busy.append(str(i + 1))
-		if not busy.is_empty():
-			text += ": cannon %s working at the enemy" % ", ".join(busy)
+	var pilot := _crew.pilot()
+	if pilot == null:
+		text += "\nNo pilot aboard: nobody flies when you leave the seat"
+	else:
+		text += "\nPilot %s: %s (%s from the pilot's seat)" % [pilot.name,
+				"at the helm, " + ai.doing_text() if ai.on else "standing by", _key_name(KEY_P)]
+	if _crew.gunners().is_empty():
+		text += "\nNo gunner aboard: a cannon fires only while you sit at it"
+	else:
+		var posts := _crew.posts(_gunner)
+		text += "\nGunners %s (%s from the pilot's seat)%s" % ["fire at will" if gunnery.auto else "hold fire",
+				_key_name(KEY_J), "" if posts.any(func(someone: Resident) -> bool: return someone != null)
+				else ": standing by, the cannon is yours" if _gunner >= 0 else ": standing by"]
+		for i in posts.size():
+			if posts[i] != null:
+				text += "\nCannon %d: %s%s" % [i + 1, posts[i].name,
+						", working at the enemy" if gunnery.engaged(i) else ""]
 	if gunnery.fired > 0:
 		text += "\nFired %d: %.2f m/s of recoil in all" % [gunnery.fired, gunnery.fired * recoil]
 	var target := gunnery.target

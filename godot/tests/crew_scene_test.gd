@@ -74,12 +74,26 @@ func _physics_process(_delta: float) -> bool:
 			_check(label.text.contains("Crew: Ana Velko (gunner)"), label.text)
 			var spots: Array[Vector3] = _ship.layout.standing_spots()
 			var view: Node3D = _main.get("_crew_view")
-			_check(view.get_child_count() == 2, "she stands aboard: %d meshes" % view.get_child_count())
-			_check(spots.size() >= _ship.layout.gun_seats.size(), "room for a full crew to stand")
-			# Beside her, facing the same way.
-			_character.position = spots[0] + Vector3(1.0, 0.01, 0.0) \
-					if _ship.layout.is_walkable(_ship.layout.cell_at(spots[0] + Vector3(1.0, 0.0, 0.0))) \
-					else spots[0] + Vector3(-1.0, 0.01, 0.0)
+			_check(view.get_child_count() == 2, "she is aboard: %d meshes" % view.get_child_count())
+			_check(spots.size() >= _ship.layout.gun_seats.size() + 1, "room for a full crew to stand")
+			# A gunner: at the cannon, which fires on its own.
+			_check(_feet() == PackedVector3Array([_ship.layout.gun_seats[0]]), "at the cannon: %s" % _feet())
+			_check(_ship.gunnery().is_crewed(0), "the cannon is crewed")
+			_main.call("_set_seated", true)
+			_main.call("_draw_hud")
+			_check(label.text.contains("Cannon 1: Ana Velko"), label.text)
+			_main.call("_set_seated", false)
+			# The player at her cannon: she stands by.
+			_main.call("_set_gunner", 0)
+		218:
+			_check(_feet() == PackedVector3Array([_ship.layout.standing_spots()[0]]), "she stands by: %s" % _feet())
+			_check(not _ship.gunnery().is_crewed(0), "the cannon is the player's")
+			_main.call("_set_gunner", -1)
+		221:
+			_check(_feet() == PackedVector3Array([_ship.layout.gun_seats[0]]), "back at it")
+			# Beside her seat, she can be talked to.
+			_character.position = _ship.layout.gun_seats[0] - (_ship.layout.gun_facing[0] as Vector3) * 0.9 \
+					+ Vector3(0.0, 0.01, 0.0)
 		260:
 			_check(_prompt().contains("to talk"), "near her aboard: %s" % _prompt())
 			_key(KEY_E)
@@ -142,6 +156,11 @@ func _by_door(height: float) -> Vector3:
 func _people_drawn() -> int:
 	var view: Node3D = _main.get("_village_views")[0]
 	return floori((view.get("_people") as Node3D).get_child_count() / 2.0)
+
+
+# Where the crew aboard have their feet.
+func _feet() -> PackedVector3Array:
+	return (_main.get("_crew_view") as Node3D).get("_feet")
 
 
 func _solid_residents() -> int:

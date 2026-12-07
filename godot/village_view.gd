@@ -106,8 +106,8 @@ static func add_person(parent: Node3D, at: Vector3) -> void:
 	var head := SphereMesh.new()
 	head.radius = HEAD_RADIUS
 	head.height = HEAD_RADIUS * 2.0
-	_add_one(parent, torso, COAT, at + Vector3.UP * BODY_HEIGHT / 2.0)
-	_add_one(parent, head, SKIN, at + Vector3.UP * (BODY_HEIGHT + HEAD_RADIUS))
+	add_mesh(parent, torso, COAT, at + Vector3.UP * BODY_HEIGHT / 2.0)
+	add_mesh(parent, head, SKIN, at + Vector3.UP * (BODY_HEIGHT + HEAD_RADIUS))
 
 
 # Where it is from the ship, in world axes, and how it is turned.
@@ -128,7 +128,7 @@ func _round(top: float, bottom: float) -> CylinderMesh:
 	return mesh
 
 
-static func _add_one(parent: Node3D, shape: Mesh, color: Color, at: Vector3) -> void:
+static func add_mesh(parent: Node3D, shape: Mesh, color: Color, at: Vector3) -> void:
 	var node := MeshInstance3D.new()
 	node.mesh = shape
 	node.material_override = _material(color)

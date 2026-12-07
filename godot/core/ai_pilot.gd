@@ -22,9 +22,11 @@ var distance := 0.0      # m to the enemy it goes for; 0 while waiting
 var pilot := Pilot.new(null, null)
 
 
-# Why it cannot fly the ship now, or "" if it can: it needs flight assist, and
-# does not fly from a dock, from the ground or in cruise.
-static func why_not(ship: Ship, assisted: bool, cruising: bool) -> String:
+# Why it cannot fly the ship now, or "" if it can: it needs a pilot aboard and
+# flight assist, and does not fly from a dock, from the ground or in cruise.
+static func why_not(ship: Ship, assisted: bool, cruising: bool, pilot_aboard := true) -> String:
+	if not pilot_aboard:
+		return "no pilot aboard"
 	if ship.docked_at != null:
 		return "not while docked"
 	if ship.landed_on != null:

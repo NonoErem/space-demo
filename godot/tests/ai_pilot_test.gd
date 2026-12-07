@@ -114,6 +114,8 @@ func _test_waits() -> bool:
 	_check(ai.doing == AiPilot.Doing.WAITING and ai.pilot.throttle == 0.0 and ai.pilot.yaw == 0.0,
 			"no enemy: hands off")
 	_check("waiting" in ai.doing_text(), ai.doing_text())
+	_check(AiPilot.why_not(ship, true, false, false) == "no pilot aboard" and AiPilot.why_not(ship, true, false) == "",
+			"it needs a pilot aboard")
 	return true
 
 

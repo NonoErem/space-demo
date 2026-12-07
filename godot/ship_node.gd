@@ -66,6 +66,7 @@ var _warp := TimeWarp.new()
 var _cabin := Cabin.new()
 var _gunnery := Gunnery.new()
 var _ai := AiPilot.new()
+var pilot_aboard := true  # someone to fly it for the player: the AI pilot needs one
 var _throttle := 0.0
 var _pitch := 0.0
 var _yaw := 0.0
@@ -223,14 +224,19 @@ func man_cannon(cannon: int) -> void:
 	_gunnery.manned = cannon
 
 
-# Whether the cannons nobody sits at fire on their own at enemies.
+# Whether the gunners fire at will at enemies, or hold fire.
 func set_auto_gunners(on: bool) -> void:
 	_gunnery.auto = on
 
 
+# Which cannons have a gunner at them (see Gunnery.crewed).
+func set_crewed(crewed: Array[bool]) -> void:
+	_gunnery.crewed = crewed
+
+
 # Turns the AI pilot on or off. Returns why it cannot be on, or "".
 func set_ai_pilot(on: bool) -> String:
-	var why := AiPilot.why_not(_ship, assisted, cruising) if on else ""
+	var why := AiPilot.why_not(_ship, assisted, cruising, pilot_aboard) if on else ""
 	_ai.on = on and why == ""
 	return why
 
@@ -244,7 +250,7 @@ func ai_pilot() -> AiPilot:
 # gunner (or -1). It lets go, and is off, once it cannot fly. Returns why then,
 # or "".
 func fly_by_ai(gunner: int, delta: float) -> String:
-	var why := AiPilot.why_not(_ship, assisted, cruising)
+	var why := AiPilot.why_not(_ship, assisted, cruising, pilot_aboard)
 	if why != "":
 		_ai.on = false
 		return why

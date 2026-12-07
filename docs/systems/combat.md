@@ -1,8 +1,8 @@
 # Space combat
 
 Built one step at a time. So far: enemy ships that fight, as many as wanted,
-help to aim at them, auto gunners on your cannons, and an AI pilot to fly your
-ship while you work one.
+help to aim at them, and crew to work your cannons and fly your ship while you
+work one (`crew.md`).
 
 ## A fight
 
@@ -38,8 +38,10 @@ ship while you work one.
 
 ## Auto gunners (`core/auto_gunner.gd`)
 
-Each of your cannons nobody sits at fires on its own at enemies, while the auto
-gunners are on. They start on; J from the pilot's seat turns them off and on.
+Each of your cannons with a crew gunner at it (`crew.md`) fires on its own at
+enemies, while the gunners fire at will. They start so; J from the pilot's seat
+tells them to hold fire, and again to fire. Without a gunner, a cannon fires
+only while you sit at it.
 
 - Each takes the nearest enemy it has a shot at (a lead, see Aiming help), from
   its own muzzle, and turns its cannon towards the lead.
@@ -50,13 +52,13 @@ gunners are on. They start on; J from the pilot's seat turns them off and on.
 - Of several enemies, each takes the nearest it can shoot at (in reach and inside
   its arc), else the nearest with a lead.
 - With the lead outside its arc, it waits at the edge nearest it. With no enemy
-  in reach, it turns its cannon back to the way it faces; so do they all when
-  turned off.
+  in reach, it turns its cannon back to the way it faces; so do they all while
+  holding fire, and a cannon nobody sits at.
 - Not at the cannon the player sits at, and not docked; the cannons' own rules
   apply too (no firing in cruise). There is no faster time while an enemy is
   around, so they never fire in it.
-- The readouts say whether they are on, and which cannons are working at the
-  enemy (in reach and inside the arc).
+- The readouts say whether they fire, who is at each cannon, and which are
+  working at the enemy (in reach and inside the arc).
 
 Measured in headless duels, with the auto gunners off, from the start of a fight, with the ship's controls
 held, with the figures flown before ship designs (the enemy now turns as fast as
@@ -67,8 +69,10 @@ Its cannon, unlike yours, does not turn: it points along its nose.
 
 ## AI pilot (`core/ai_pilot.gd`)
 
-It flies your ship in a fight, so that you can work a cannon. P from the pilot's
-seat turns it on and off; it starts off. It stays on when you leave the seat.
+Your crew's pilot (`crew.md`) flies your ship in a fight with it, so that you
+can work a cannon. P from the pilot's seat gives them the helm, and again takes
+it back; it starts with you. They keep it when you leave the seat. With no pilot
+aboard, nobody flies when you leave the seat.
 
 - It flies as the enemy does (`core/pilot.gd`): the ground first, then passes at
   the nearest enemy, breaking away at 200 m and turning back at 600 m.
@@ -78,12 +82,14 @@ seat turns it on and off; it starts off. It stays on when you leave the seat.
   It only thrusts as much as that cannon looks ahead, so with one facing back it
   lets assist hold the ship.
 - With no enemy it lets go of the controls, and flight assist holds the ship.
-- It needs flight assist, and does not fly docked, on the ground or in cruise:
-  P says why not, and it turns itself off if any of these comes about.
+- It needs a pilot aboard and flight assist, and does not fly docked, on the
+  ground or in cruise: P says why not, and the pilot hands back the helm if any
+  of these comes about.
 - Any flying key from the pilot's seat takes the controls back.
-- The readouts say whether it is on and what it is doing.
+- The readouts name the pilot, and say whether they have the helm and what they
+  are doing.
 
-Measured in headless duels against one enemy, with the auto gunners on: it shoots
+Measured in headless duels against one enemy, with gunners at every cannon: it shoots
 it down after about 6 s with one cannon facing ahead (hull 38% left), 8 s with
 one on each side (78% left).
 

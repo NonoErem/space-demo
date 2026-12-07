@@ -25,7 +25,7 @@ var _errors := ErrorCounter.new()
 
 func _initialize() -> void:
 	OS.add_logger(_errors)
-	for test: Callable in [_test_join_and_leave, _test_room, _test_talked_round, _test_no_room, _test_not_for_all,
+	for test: Callable in [_test_join_and_leave, _test_room, _test_posts, _test_talked_round, _test_no_room, _test_not_for_all,
 			_test_bad_data, _test_recruits]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
@@ -50,15 +50,16 @@ func _pick(talk: Conversation, text: String) -> void:
 	talk.choose(index)
 
 
-# A village with one who would be a gunner, and a crew with room for some.
-func _village(room: int) -> Crew:
+# A village with one who would be a gunner, and a crew for a ship with some
+# cannons.
+func _village(cannons: int) -> Crew:
 	var place := Place.new(Planet.new("p", 0.0, 0.0, 0.0, 1000.0, 9.8), 0.0, 1.0, 0.0)
 	var ana := Resident.new()
 	ana.role = "gunner"
 	ana.dialogue_path = ANA
 	place.residents.append(ana)
 	var crew := Crew.new()
-	crew.capacity = room
+	crew.cannons = cannons
 	crew.places = [place]
 	return crew
 
@@ -82,15 +83,48 @@ func _test_join_and_leave() -> bool:
 	return true
 
 
+# Room for one pilot, and one gunner per cannon.
 func _test_room() -> bool:
 	var crew := _village(1)
-	var other := Resident.new()
-	other.role = "pilot"
-	crew.places[0].residents.append(other)
-	_check(crew.join(other, "Other") and not crew.has_room(), "full")
-	_check(not crew.join(crew.places[0].residents[0], "Ana") and crew.places[0].residents.size() == 1,
-			"no room: she stays")
+	var place := crew.places[0]
+	var ana := place.residents[0]
+	var bram := _living_in(place, "pilot")
+	var sefa := _living_in(place, "gunner")
+	var second_pilot := _living_in(place, "pilot")
+	_check(crew.has_room("pilot") and crew.has_room("gunner") and not crew.has_room(""), "room for each")
+	_check(crew.join(bram, "Bram") and crew.pilot() == bram, "a pilot")
+	_check(crew.join(ana, "Ana") and crew.gunners() == [ana], "and a gunner: a pilot takes no cannon")
+	_check(not crew.join(sefa, "Sefa") and place.residents.has(sefa), "no second gunner for one cannon")
+	_check(not crew.join(second_pilot, "Two") and place.residents.has(second_pilot), "nor a second pilot")
+	crew.cannons = 2
+	_check(crew.join(sefa, "Sefa") and crew.gunners() == [ana, sefa], "with two cannons, two gunners")
 	return true
+
+
+# The gunners take the cannons in the order they joined, leaving the player's.
+func _test_posts() -> bool:
+	var crew := _village(3)
+	var place := crew.places[0]
+	var ana := place.residents[0]
+	var sefa := _living_in(place, "gunner")
+	_check(crew.posts() == [null, null, null], "nobody at the cannons")
+	crew.join(_living_in(place, "pilot"), "Bram")
+	crew.join(ana, "Ana")
+	crew.join(sefa, "Sefa")
+	_check(crew.posts() == [ana, sefa, null], "in order: %s" % [crew.posts()])
+	_check(crew.posts(0) == [null, ana, sefa], "the player at the first: they move along")
+	_check(crew.posts(1) == [ana, null, sefa], "the player at the second")
+	crew.cannons = 1
+	_check(crew.posts(0) == [null], "one cannon, the player's: they stand by")
+	_check(crew.posts() == [ana], "one cannon: the first to join")
+	return true
+
+
+func _living_in(place: Place, role: String) -> Resident:
+	var someone := Resident.new()
+	someone.role = role
+	place.residents.append(someone)
+	return someone
 
 
 # She does not sign on with a stranger: the reply to ask comes once she likes you.

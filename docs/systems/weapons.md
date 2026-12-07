@@ -103,8 +103,8 @@ backwards.
 ### In the game
 
 - Each cannon is worked from its gunner's seat, in its cell: R within 1.5 m of
-  it sits there, and R stands up again. The pilot's seat does not fire. The
-  cannons nobody sits at fire on their own at enemies (`combat.md`, Auto
+  it sits there, and R stands up again. The pilot's seat does not fire. A
+  cannon with a crew gunner at it fires on its own at enemies (`combat.md`, Auto
   gunners).
 - At a cannon the view is the gunner's, from just outside the cannon's face,
   with the ship's outside around it. The mouse turns the view (captured; Escape

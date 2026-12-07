@@ -6,6 +6,7 @@ const ErrorCounter := preload("res://tests/error_counter.gd")
 const Enemy := preload("res://core/enemy.gd")
 const Gunnery := preload("res://core/gunnery.gd")
 const Turret := preload("res://core/turret.gd")
+const Resident := preload("res://core/resident.gd")
 
 var _failures := 0
 var _errors := ErrorCounter.new()
@@ -24,6 +25,16 @@ func _check(passed: bool, what: String) -> void:
 	if not passed:
 		_failures += 1
 		print("FAIL ", what)
+
+
+# Somebody aboard with a role, as if they had joined.
+func _hire(role: String, name: String) -> void:
+	var crew: RefCounted = _main.get("_crew")
+	var someone := Resident.new()
+	someone.role = role
+	someone.name = name
+	crew.members.append(someone)
+	crew.version += 1
 
 
 func _press(code: Key) -> void:
@@ -171,10 +182,16 @@ func _physics_process(_delta: float) -> bool:
 					"the pilot: the box, no lead")
 			# J turns the auto gunners off and on, and the screen says so.
 			_main.call("_draw_hud")
-			_check("Auto gunners ON" in label.text, label.text)
+			_check("No gunner aboard" in label.text, label.text)
+			_press(KEY_J)
+			_check("No gunner aboard" in _main.get("_warp_message"), "J: nobody to tell")
+			_hire("gunner", "Ana")
+			_main.call("_physics_process", 0.0)  # to their posts
+			_main.call("_draw_hud")
+			_check("Gunners fire at will" in label.text, label.text)
 			_press(KEY_J)
 			_main.call("_draw_hud")
-			_check(not ship.gunnery().auto and "Auto gunners off" in label.text, "J: off")
+			_check(not ship.gunnery().auto and "Gunners hold fire" in label.text, "J: off")
 			_press(KEY_J)
 			_check(ship.gunnery().auto, "J: on again")
 			_main.call("_set_seated", false)

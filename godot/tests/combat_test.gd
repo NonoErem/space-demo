@@ -770,6 +770,20 @@ func _test_auto_cannons() -> bool:
 		other.ship.z = 400.0 * case[3]
 		_run(quiet, still, 3.0)
 		_check(quiet.fired == 0 and not quiet.engaged(0), "not when %s" % case[0])
+	# Only a cannon with a gunner at it fires on its own.
+	var crewed := Gunnery.new()
+	crewed.turrets = [Turret.new(Vector3(0.0, 0.0, -5.0)), Turret.new(Vector3(2.0, 0.0, -5.0))]
+	crewed.crewed = [false, true]
+	var crewed_ship := Ship.new()
+	_sitting(crewed, crewed_ship)
+	_run(crewed, crewed_ship, 3.0)
+	_check(not crewed.engaged(0) and crewed.engaged(1) and crewed.is_crewed(1) and not crewed.is_crewed(0),
+			"only the crewed cannon works")
+	_check(crewed.fired > 0 and crewed.turrets[0].cooldown == 0.0, "and only it fires: %d" % crewed.fired)
+	crewed.crewed = [false, false]
+	var fired := crewed.fired
+	_run(crewed, crewed_ship, 3.0)
+	_check(crewed.fired == fired and not crewed.engaged(1), "nobody at either: no fire")
 	var docked := Gunnery.new()
 	var at_dock := Ship.new()
 	_sitting(docked, at_dock)
