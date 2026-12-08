@@ -13,6 +13,8 @@ const CellKind := preload("res://core/cell_kind.gd")
 const CellKindList := preload("res://core/cell_kind_list.gd")
 const DesignView := preload("res://design_view.gd")
 const FlownDesign := preload("res://flown_design.gd")
+const Screens := preload("res://screens.gd")
+const Start := preload("res://start.gd")
 
 const CELL_KINDS := "res://data/ship_cells.json"
 const STARTER := "res://data/ships/starter.json"
@@ -24,6 +26,7 @@ const PANEL_WIDTH := 300.0
 # Where designs are saved; tests use another folder.
 var save_dir := "user://ships"
 var flown_file := FlownDesign.PATH
+var game_scene: PackedScene  # null for the full game; tests use a smaller one
 var design: ShipDesign
 var tool := ""  # a cell kind's name, WINDOW or DOOR
 var view := DesignView.new()
@@ -36,6 +39,7 @@ var _figures := Label.new()
 var _saved := OptionButton.new()
 var _paths: Array[String] = []  # of the designs in _saved
 var _status := Label.new()
+var _play_now := Button.new()  # shown once a design is chosen to fly
 var _deck := Label.new()
 
 
@@ -177,7 +181,21 @@ func fly() -> bool:
 		_status.text = "Saved, but could not write %s" % flown_file
 		return false
 	_status.text = "Saved. The game flies %s from its next start" % design.name
+	_play_now.visible = true
 	return true
+
+
+# Starts the game, flying the design chosen with "Fly this" (start.gd).
+func play_now() -> void:
+	var start := Start.new()
+	if game_scene != null:
+		start.game_scene = game_scene
+	start.flown_file = flown_file
+	Screens.replace(self, start)
+
+
+func back() -> void:
+	Screens.to_menu(self)
 
 
 # The design as JSON, as in data/ships/starter.json. Returns whether it was written.
@@ -276,4 +294,12 @@ func _info_panel() -> Control:
 	panel.add_child(load_button)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	panel.add_child(_status)
+	_play_now.text = "Play it now"
+	_play_now.visible = false
+	_play_now.pressed.connect(play_now)
+	panel.add_child(_play_now)
+	var back_button := Button.new()
+	back_button.text = "Back to the menu"
+	back_button.pressed.connect(back)
+	panel.add_child(back_button)
 	return panel

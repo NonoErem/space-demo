@@ -151,7 +151,7 @@ the airlock: one now steps out beside the ship rather than behind it.
 
 ## The build screen (`godot/builder.tscn`)
 
-Run on its own, apart from the game:
+Opened from the main menu ("Ship builder", `menu.md`), or run on its own:
 
 ```powershell
 & "D:\SDK\Godot\Godot_v4.6-stable_win64.exe" --path godot res://builder.tscn
@@ -195,7 +195,11 @@ Run on its own, apart from the game:
 
 ## Flying a design
 
-The game starts with `start.tscn`: it loads the full game, gives its ship the
+"Fly this" saves the design and copies it to `user://flown_ship.json`; a
+**Play it now** button then appears, and starts the game at once. Play in the
+main menu does the same with whichever design was last chosen.
+
+The game is started by `start.gd`: it loads the full game, gives its ship the
 design in `user://flown_ship.json` if there is one, then hands over. Its first
 line says "Flying <name>"; if the design cannot be read or built, it says why
 and the ship is the starter. Without that file, the starter, saying nothing.
@@ -255,10 +259,10 @@ inside:
   the hull solid for walking outside.
 - `godot/builder.gd`, `godot/design_view.gd`: the build screen, and its view of
   the deck.
-- `godot/start.gd`, `godot/flown_design.gd`: the game's first scene, and the
+- `godot/start.gd`, `godot/flown_design.gd`: what starts the game, and the
   design it flies.
 
 ## Next
 
 Later: damage to cells (combat step 4, put off), the enemy flying a design of
-its own, stairs, and going between the builder and the game without restarting.
+its own, and stairs.

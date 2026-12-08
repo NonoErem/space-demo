@@ -174,7 +174,10 @@ func _physics_process(_delta: float) -> bool:
 			"and the starter again")
 	# Flown: saved, and copied for the game.
 	(_builder.get("_name") as LineEdit).text = "Flown Test"
+	var play_now: Button = _builder.get("_play_now")
+	_check(not play_now.visible, "no Play it now before Fly this")
 	_check(_builder.call("fly") and "flies Flown Test" in _text("_status"), "fly this: %s" % _text("_status"))
+	_check(play_now.visible, "then Play it now")
 	var flown: ShipDesign = ShipDesign.load_file(FLOWN, CellKindList.load_file("res://data/ship_cells.json"))
 	_check(flown != null and flown.name == "Flown Test" and flown.cells.size() == _design().cells.size()
 			and FileAccess.file_exists(SAVE_DIR.path_join("flown_test.json")), "copied for the game, and saved")

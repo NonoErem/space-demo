@@ -45,6 +45,7 @@ const Portal := preload("res://core/portal.gd")
 const PortalView := preload("res://portal_view.gd")
 const SystemList := preload("res://core/system_list.gd")
 const StarSystem := preload("res://core/star_system.gd")
+const PauseMenu := preload("res://pause_menu.gd")
 const Travel := preload("res://core/travel.gd")
 const Place := preload("res://core/place.gd")
 const VillageView := preload("res://village_view.gd")
@@ -145,6 +146,8 @@ var _crew := Crew.new()
 var _crew_view := CrewView.new()
 var _crew_seen: Array = []  # the crew's version, posts and pilot at the helm, as last drawn
 var _talk_screen := TalkScreen.new()
+var _pause_menu := PauseMenu.new()
+var _captured_before_pause := false  # to take the mouse again on resuming
 var _talking := false  # on foot, to somebody; docked talk goes with the dock
 var _target := 0  # planets first, then stations, portals and places
 var _ground := Ground.new()
@@ -198,6 +201,9 @@ func _ready() -> void:
 	_world.add_child(_ground)
 	_world.add_child(_stars)
 	add_child(_talk_screen)
+	_pause_menu.game = self
+	_pause_menu.resumed.connect(_resumed)
+	add_child(_pause_menu)
 	_talk_screen.leave_requested.connect(_leave_talk)
 	$Hud.add_child(_prompt)
 	_crosshair.text = "+"
@@ -357,8 +363,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if not key.pressed or key.echo:
 		return
-	if key.physical_keycode == KEY_ESCAPE and _gunner >= 0:
+	# At a cannon, the first Escape only frees the mouse; the next one pauses.
+	if key.physical_keycode == KEY_ESCAPE and _gunner >= 0 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_capture_mouse(false)
+		return
+	if key.physical_keycode == KEY_ESCAPE:
+		pause()
+		get_viewport().set_input_as_handled()  # the character need not free the mouse too
 		return
 	if key.physical_keycode == KEY_V and _seated:
 		_outside = not _outside
@@ -723,6 +734,17 @@ func _leave_gun() -> void:
 # In a seat, the pilot's or a gunner's: not walking.
 func _sitting() -> bool:
 	return _seated or _gunner >= 0
+
+
+# Stops the game and opens the pause menu (pause_menu.gd).
+func pause() -> void:
+	_captured_before_pause = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	_pause_menu.open()
+
+
+func _resumed() -> void:
+	if _captured_before_pause:
+		_capture_mouse(true)
 
 
 func _capture_mouse(captured: bool) -> void:

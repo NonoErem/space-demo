@@ -1,6 +1,6 @@
-# The game's first scene: the full game, flying the design chosen in the builder
-# (flown_design.gd) if it can be built, else the starter. Tests load the game's
-# scenes directly, so they always fly the starter.
+# Starts the game, from the menu or the builder: the full game, flying the design
+# chosen in the builder (flown_design.gd) if it can be built, else the starter.
+# Tests load the game's scenes directly, so they always fly the starter.
 extends Node
 
 const FlownDesign := preload("res://flown_design.gd")

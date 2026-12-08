@@ -202,7 +202,10 @@ func _physics_process(_delta: float) -> bool:
 		9:
 			if elapsed < 60:
 				return false
-			_check(is_equal_approx(ship.get_state().turn_speed(), 0.5), "standing, a turn goes on")
+			# Nearly as it was: the starter's engines, 1 cm off its middle and at full
+			# throttle here, slow it by 0.01 rad/s in the second.
+			_check(absf(ship.get_state().turn_speed() - 0.5) < 0.02, "standing, a turn goes on: %f"
+					% ship.get_state().turn_speed())
 			_check("sit down and hold" in _main.get_node("Hud/Label").text, "and the screen says what to do")
 			quit(0 if _failures == 0 else 1)
 	return false
