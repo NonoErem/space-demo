@@ -167,6 +167,7 @@ func get_limits() -> ShipLimits:
 	limits.pitch_acceleration = _figures.pitch_acceleration
 	limits.yaw_acceleration = _figures.yaw_acceleration
 	limits.roll_acceleration = _figures.roll_acceleration
+	limits.engine_turn = _figures.engine_turn
 	limits.cruise_speed = cruise_speed
 	limits.cruise_acceleration = cruise_acceleration
 	limits.cruise_turn_factor = cruise_turn_factor

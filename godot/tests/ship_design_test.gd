@@ -18,8 +18,8 @@ var _kinds: Dictionary[String, CellKind] = {}
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	_kinds = CellKindList.load_file("res://data/ship_cells.json")
-	for test: Callable in [_test_data, _test_like_todays_ship, _test_sums, _test_spread, _test_rules,
-			_test_faces, _test_bad_data]:
+	for test: Callable in [_test_data, _test_like_todays_ship, _test_sums, _test_spread, _test_engines,
+			_test_rules, _test_faces, _test_bad_data]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -124,6 +124,52 @@ func _test_spread() -> bool:
 	_starter().fill(before)
 	pushed.fill(limits)
 	_check(limits.acceleration > before.acceleration * 1.3, "a third engine")
+	return true
+
+
+# Engines off to one side turn the ship as they push.
+func _test_engines() -> bool:
+	var starter := _starter()
+	# Its cannon and longer right wing put its middle 1 cm right of between the
+	# engines: next to nothing.
+	_check(starter.engine_turn().length() < 0.01 * starter.turn_acceleration().y
+			and starter.warnings().is_empty(), "the starter goes straight: %s" % starter.engine_turn())
+	var limits := ShipLimits.new()
+	starter.fill(limits)
+	_check(limits.engine_turn == starter.engine_turn(), "filled in")
+	# A third engine on the left: worked out by hand, each engine's thrust times
+	# how far it is across from the middle. It pushes the left side forwards, so
+	# the nose turns right (negative about +Y); all on one deck, so no pitch.
+	var pushed := _starter()
+	var at := Vector3i(-1, 0, 5)
+	pushed.cells[at] = _kinds["engine"]
+	var by_hand := 0.0  # it also moves the middle left, so the other two turn it back a little
+	for engine: Vector3i in [at, Vector3i(0, 0, 5), Vector3i(1, 0, 5)]:
+		by_hand += (pushed.middle(engine).x - pushed.centre_of_mass().x) * _kinds["engine"].thrust
+	by_hand /= pushed.inertia().y
+	var turn := pushed.engine_turn()
+	_check(turn.y < 0.0 and is_equal_approx(turn.y, by_hand) and turn.x == 0.0 and turn.z == 0.0,
+			"a third engine on the left: %s, not %f" % [turn, by_hand])
+	var share := pushed.engine_share()
+	_check(is_equal_approx(share.y, -turn.y / pushed.turn_acceleration().y) and share.x == 0.0
+			and share.y < 1.0 and pushed.warnings().is_empty(), "its thrusters hold it: %s" % share)
+	# Two more further out, more than the thrusters can hold: built, with a warning.
+	pushed.cells[Vector3i(-2, 0, 5)] = _kinds["engine"]
+	_check(pushed.engine_share().y > 1.0 and pushed.problems().is_empty()
+			and pushed.warnings().size() == 1 and "yaws on its own" in pushed.warnings()[0],
+			"two on the left: %s" % [pushed.warnings()])
+	# One under the ship pitches it: pushing below the middle lifts the nose.
+	var under := _starter()
+	under.cells.erase(Vector3i(0, 0, 5))
+	under.cells.erase(Vector3i(1, 0, 5))
+	under.cells[Vector3i(0, -1, 4)] = _kinds["engine"]
+	under.cells[Vector3i(1, -1, 4)] = _kinds["engine"]
+	_check(under.engine_turn().x > 0.0, "engines underneath: %s" % under.engine_turn())
+	# A thruster on the yaw axis cannot yaw, so cannot hold an engine beside it
+	# (one facing back, the other side, only balances the mass).
+	var flat: ShipDesign = ShipDesign.from_data({"cells": [{"at": [0, 0, 0], "kind": "thruster"},
+			{"at": [1, 0, 0], "kind": "engine"}, {"at": [-1, 0, 0], "kind": "engine", "facing": "back"}]}, _kinds)
+	_check(flat.engine_share().y == INF and flat.engine_share().x == 0.0, "nothing to hold it: %s" % flat.engine_share())
 	return true
 
 

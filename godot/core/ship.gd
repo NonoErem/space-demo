@@ -60,6 +60,9 @@ var push_x := 0.0
 var push_y := 0.0
 var push_z := 0.0
 var spin_up := Vector3.ZERO  # change of turn rate, rad/s^2, ship axes
+# How hard the engines pushed in the last step, 0 to 1: off-centre ones turn the
+# ship by that much of ShipLimits.engine_turn.
+var engine_use := 0.0
 # A change of velocity from outside, such as a cannon's recoil, for the next step.
 var _kick := PackedFloat64Array([0.0, 0.0, 0.0])
 # The acceleration of the frame being flown in: a body's, during its step.
@@ -288,12 +291,17 @@ func _fly(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLi
 		[turn_z, -_input(roll, -1.0), _limit(limits.max_roll_rate) * agility, _limit(limits.roll_acceleration)],
 	]
 	var held := assist or drive_active
+	# Off-centre engines turn the ship as they push (not the cruise drive).
+	var engines := Vector3.ZERO
+	if not drive_active and limits.engine_turn.is_finite():
+		engines = limits.engine_turn * engine_use
 	var first := PackedFloat64Array()  # angles turned by half the step
 	var whole := PackedFloat64Array()  # and by all of it
 	var rates := PackedFloat64Array()
-	for axis: Array in axes:
-		first.append(_spun(axis[0], axis[1], axis[2], axis[3], held, stop_turning, dt / 2.0)[1])
-		var after := _spun(axis[0], axis[1], axis[2], axis[3], held, stop_turning, dt)
+	for i: int in axes.size():
+		var axis: Array = axes[i]
+		first.append(_pushed(axis[0], axis[1], axis[2], axis[3], engines[i], held, stop_turning, dt / 2.0)[1])
+		var after := _pushed(axis[0], axis[1], axis[2], axis[3], engines[i], held, stop_turning, dt)
 		rates.append(after[0])
 		whole.append(after[1])
 	turn_x = rates[0]
@@ -336,6 +344,22 @@ func _fly(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLi
 	_settle(planets, limits, vertical_input)
 
 
+# As _spun, with the engines also turning the ship at push rad/s^2. Held, or told
+# to stop turning, the thrusters hold against it, and steer either way with what
+# is left; what they cannot hold still turns the ship. Not held, it simply adds
+# up. Thrusters that turn at once (acceleration 0) hold anything.
+static func _pushed(rate: float, input: float, top: float, acceleration: float, push: float, held: bool,
+		stop: bool, t: float) -> PackedFloat64Array:
+	if push == 0.0 or acceleration == 0.0:
+		return _spun(rate, input, top, acceleration, held, stop, t)
+	var extra := push
+	if held or stop:
+		extra = signf(push) * maxf(absf(push) - acceleration, 0.0)
+		acceleration = maxf(acceleration - absf(push), acceleration * 1e-9)
+	var spun := _spun(rate, input, top, acceleration, held, stop, t)
+	return PackedFloat64Array([spun[0] + extra * t, spun[1] + 0.5 * extra * t * t])
+
+
 # One axis of turning over t seconds: [rate at the end, angle turned]. input is
 # -1 to 1, in the direction of the rate. held: the flight computer flies.
 static func _spun(rate: float, input: float, top: float, acceleration: float, held: bool,
@@ -365,8 +389,9 @@ func turn_speed() -> float:
 	return _length(turn_x, turn_y, turn_z)
 
 
-# Ends any turning at once, as the ground or a dock does.
+# Ends any turning at once, as the ground or a dock does, and the engines' push.
 func _stop_dead() -> void:
+	engine_use = 0.0
 	turn_x = 0.0
 	turn_y = 0.0
 	turn_z = 0.0
@@ -589,6 +614,7 @@ func _step_assisted(throttle: float, vertical_input: float, limits: ShipLimits, 
 
 	var start := along
 	var gap := target - start
+	_note_engine_use(gap, acceleration, dt, limits, planets, before)
 	# The speed changes for ramp seconds, then holds for the rest of the step.
 	var ramp := 0.0
 	if gap != 0.0:
@@ -672,9 +698,31 @@ func _step_assisted(throttle: float, vertical_input: float, limits: ShipLimits, 
 			_set_velocity(vx * limit / now, vy * limit / now, vz * limit / now)
 
 
+# How hard the engines push in an assisted step, for the turn they give: to speed
+# up along the nose (not to slow down, which the thrusters and drag do), and to
+# hold the speed against gravity along it. Not for the cruise drive, nor resting
+# on the ground with nothing to speed up to: the ground holds it.
+func _note_engine_use(gap: float, acceleration: float, dt: float, limits: ShipLimits,
+		planets: Array[Planet], nose: PackedFloat64Array) -> void:
+	var full := _limit(limits.acceleration)
+	if drive_active or full <= 0.0 or dt <= 0.0:
+		engine_use = 0.0
+		return
+	if gap <= 0.0:
+		var ground := nearest_planet(planets)
+		if ground != null and height_above(ground, limits) <= GROUND_TOLERANCE:
+			engine_use = 0.0
+			return
+	var speeding := minf(gap / dt, acceleration) if gap > 0.0 else 0.0
+	var g := _felt_gravity(planets)
+	var holding := -(g[0] * nose[0] + g[1] * nose[1] + g[2] * nose[2])
+	engine_use = clampf((speeding + holding) / full, 0.0, 1.0)
+
+
 # Velocity Verlet: keeps the energy of an orbit steady over many revolutions.
 func _step_newtonian(throttle: float, vertical_input: float, limits: ShipLimits, dt: float,
 		planets: Array[Planet], nose: PackedFloat64Array) -> void:
+	engine_use = throttle
 	var thrust := throttle * _limit(limits.acceleration)
 	var up := _up(orientation)
 	var lift := vertical_input * _limit(limits.lift_acceleration)

@@ -146,6 +146,47 @@ func forward_thrust() -> float:
 	return total
 
 
+# How fast the engines that face forwards, at full thrust, start turning the
+# ship: rad/s^2 about its axes through the centre of mass, as inertia() (x: nose
+# up, y: nose left). Each pushes forwards from where it is, so one off to the
+# side turns the ship with its thrust times its distance; balanced, they cancel.
+func engine_turn() -> Vector3:
+	var centre := centre_of_mass()
+	var torque := Vector3.ZERO
+	for at: Vector3i in _with_job("engine"):
+		if facing_of(at) == Vector3i.FORWARD:
+			torque += (middle(at) - centre).cross(Vector3.FORWARD * cells[at].thrust)
+	var resists := inertia()
+	return Vector3(torque.x / resists.x if resists.x > 0.0 else 0.0,
+			torque.y / resists.y if resists.y > 0.0 else 0.0, 0.0)
+
+
+# How much of the thrusters' pitching and yawing the engines take at full
+# thrust, holding the nose straight: 0 for none, above 1 for more than they can
+# (INF where the thrusters cannot turn it that way at all).
+func engine_share() -> Vector2:
+	var engines := engine_turn()
+	var thrusters := turn_acceleration()
+	var share := Vector2.ZERO
+	for axis: int in 2:
+		if engines[axis] != 0.0:
+			share[axis] = absf(engines[axis]) / thrusters[axis] if thrusters[axis] > 0.0 else INF
+	return share
+
+
+# What will fly, but badly, in words.
+func warnings() -> Array[String]:
+	var found: Array[String] = []
+	if not problems().is_empty():
+		return found
+	var share := engine_share()
+	for axis: int in 2:
+		if share[axis] > 1.0:
+			found.append("Its engines are off centre: at full thrust it %s on its own, more than its thrusters can hold"
+					% ["pitches", "yaws"][axis])
+	return found
+
+
 # What is wrong with the design, in words. Empty when it can be built.
 func problems() -> Array[String]:
 	var found: Array[String] = []
@@ -293,6 +334,7 @@ func fill(limits: ShipLimits) -> void:
 	limits.pitch_acceleration = turning.x
 	limits.yaw_acceleration = turning.y
 	limits.roll_acceleration = turning.z
+	limits.engine_turn = engine_turn()
 	limits.max_pitch_rate = turning.x * TOP_TURN_SECONDS
 	limits.max_yaw_rate = turning.y * TOP_TURN_SECONDS
 	limits.max_roll_rate = turning.z * TOP_TURN_SECONDS

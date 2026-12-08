@@ -122,19 +122,28 @@ func _on_wall(wall: Vector3i, button: MouseButton) -> void:
 
 func _changed() -> void:
 	var problems := design.problems()
+	var warnings := design.warnings()
 	_problems.text = "Can be built" if problems.is_empty() \
 			else "Cannot be built yet:\n- " + "\n- ".join(problems)
-	_problems.modulate = Color(0.6, 1.0, 0.6) if problems.is_empty() else Color(1.0, 0.75, 0.6)
+	if not warnings.is_empty():
+		_problems.text += ", but:\n- " + "\n- ".join(warnings)
+	_problems.modulate = Color(1.0, 0.75, 0.6) if not problems.is_empty() \
+			else Color(1.0, 0.95, 0.5) if not warnings.is_empty() else Color(0.6, 1.0, 0.6)
 	var limits := ShipLimits.new()
 	design.fill(limits)
-	_figures.text = "\n".join([
+	var lines: Array[String] = [
 			"%d cells, %.1f t" % [design.cells.size(), design.mass() / 1000.0],
 			"Acceleration %.1f m/s2, top speed %.0f m/s" % [limits.acceleration, limits.max_speed],
 			"Thrusters lift %.1f m/s2" % limits.lift_acceleration,
 			"Turning, rad/s2 (pitch, yaw, roll):",
 			"  %.2f, %.2f, %.2f" % [limits.pitch_acceleration, limits.yaw_acceleration, limits.roll_acceleration],
 			"Top turn rates, rad/s:",
-			"  %.2f, %.2f, %.2f" % [limits.max_pitch_rate, limits.max_yaw_rate, limits.max_roll_rate]])
+			"  %.2f, %.2f, %.2f" % [limits.max_pitch_rate, limits.max_yaw_rate, limits.max_roll_rate]]
+	var share := design.engine_share()
+	if maxf(share.x, share.y) >= 0.005:  # not just rounding
+		lines.append("Off-centre engines take %.0f%% of the pitch, %.0f%% of the yaw"
+				% [minf(share.x, 9.99) * 100.0, minf(share.y, 9.99) * 100.0])
+	_figures.text = "\n".join(lines)
 	view.queue_redraw()
 
 

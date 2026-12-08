@@ -22,7 +22,7 @@ func _initialize() -> void:
 	for test: Callable in [_test_speed, _test_turning, _test_velocity_follows_nose,
 			_test_turning_path, _test_bad_input, _test_bad_dt, _test_huge_values,
 			_test_no_acceleration, _test_braking_never_negative, _test_orientation_stays_unit,
-			_test_large_turn_rate, _test_far_from_origin]:
+			_test_large_turn_rate, _test_far_from_origin, _test_off_centre_engines]:
 		if not test.call():
 			_fail("%s did not finish" % test.get_method())
 		# Stop at the first error: looping tests would log it thousands of times.
@@ -112,6 +112,65 @@ func _test_turning_path() -> bool:
 	var radius := 100.0 / QUARTER_TURN
 	_near(ship.x, radius, "turn path x", 0.01)
 	_near(ship.z, -radius, "turn path z", 0.01)
+	return true
+
+
+# A ship whose engines turn it, at full thrust, at turn rad/s^2 nose left (about
+# +Y); its thrusters turn it at 2 rad/s^2, up to 1 rad/s.
+func _pushing(turn: float) -> ShipLimits:
+	var limits := ShipLimits.new(100.0, 10.0, 1.0, 1.0, 1.0)
+	limits.pitch_acceleration = 2.0
+	limits.yaw_acceleration = 2.0
+	limits.roll_acceleration = 2.0
+	limits.engine_turn = Vector3(0.0, turn, 0.0)
+	return limits
+
+
+func _flown(limits: ShipLimits, yaw: float, seconds: float, assist := true, cruise := false) -> Ship:
+	var ship := Ship.new()
+	for i in roundi(seconds * 60.0):
+		ship.step(1, 0, yaw, 0, limits, 1.0 / 60.0, cruise, [], [], assist)
+	return ship
+
+
+func _test_off_centre_engines() -> bool:
+	# The thrusters hold it straight, with half their strength.
+	var held := _flown(_pushing(1.0), 0.0, 2.0)
+	_near(held.turn_y, 0.0, "held straight")
+	_direction(held, Vector3.FORWARD, Vector3.FORWARD, "still goes forwards")
+	_near(held.engine_use, 1.0, "at full thrust")
+	# So they turn it right, against the engines, more slowly: 0.25 s at 2 rad/s^2
+	# reaches 0.5 rad/s; at 1 rad/s^2 (after the first step, which still turns
+	# fully: the engines' use is from the step before), about 0.25.
+	var balanced := _flown(_pushing(0.0), 1.0, 0.25)
+	var against := _flown(_pushing(1.0), 1.0, 0.25)
+	_near(balanced.turn_y, -0.5, "turns right", 1e-6)
+	_near(against.turn_y, -0.25 - 1.0 / 60.0, "turns right more slowly", 1e-6)
+	# Engines turning it at 3 rad/s^2 beat the thrusters' 2: it turns left by 1
+	# rad/s^2, from the second step on.
+	var beaten := _flown(_pushing(3.0), 0.0, 1.0)
+	_near(beaten.turn_y, 1.0 - 1.0 / 60.0, "drifts round", 1e-6)
+	if not (beaten.orientation * Vector3.FORWARD).x < -0.3:
+		_fail("the nose went left: %s" % (beaten.orientation * Vector3.FORWARD))
+	# Without the flight computer nothing holds it: it spins up.
+	var free := _flown(_pushing(1.0), 0.0, 1.0, false)
+	_near(free.turn_y, 1.0 - 1.0 / 60.0, "spins up without assist", 1e-6)
+	# The stop key holds them, and brakes the spin, at what the thrusters keep.
+	for i in 120:
+		free.step(1, 0, 0, 0, _pushing(1.0), 1.0 / 60.0, false, [], [], false, 0.0, true)
+	_near(free.turn_y, 0.0, "the stop key stops it")
+	# Thrusters that turn at once hold anything.
+	var instant := _pushing(3.0)
+	instant.yaw_acceleration = 0.0
+	_near(_flown(instant, 0.0, 1.0).turn_y, 0.0, "instant thrusters hold it")
+	# The cruise drive pushes from the middle.
+	var cruising := _pushing(3.0)
+	cruising.cruise_speed = 1000.0
+	cruising.cruise_acceleration = 100.0
+	var cruised := _flown(cruising, 0.0, 1.0, true, true)
+	if not cruised.drive_active:
+		_fail("cruising")
+	_near(cruised.turn_y, 0.0, "the cruise drive does not turn it")
 	return true
 
 

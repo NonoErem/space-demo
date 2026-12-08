@@ -11,6 +11,9 @@ var max_roll_rate := 0.0   # rad/s
 var pitch_acceleration := 0.0
 var yaw_acceleration := 0.0
 var roll_acceleration := 0.0
+# How fast the engines turn the ship at full thrust, rad/s^2 about its own axes
+# (x: nose up, y: nose left), when they are not in line with its centre of mass.
+var engine_turn := Vector3.ZERO
 
 
 func _init(speed := 0.0, accel := 0.0, pitch_rate := 0.0, yaw_rate := 0.0, roll_rate := 0.0) -> void:

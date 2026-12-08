@@ -43,6 +43,19 @@ acceleration of 0 means that axis starts and stops instantly.
 - Self-levelling near the ground waits until pitch and roll have stopped.
 - The three axes are independent. A real body's axes disturb each other,
   depending on how its mass is spread.
+- Engines off centre turn the ship as they push (`ShipLimits.engine_turn`, from
+  the design; `ship_builder.md`), by how hard they pushed in the step before:
+  - With assist, they push to speed up and to hold gravity along the nose, not
+    to brake, nor resting on the ground. The thrusters hold the nose against
+    them, and steer with what is left, either way: while the engines push,
+    turning and stopping a turn are slower. Where the engines turn it harder
+    than the thrusters can hold, the rest turns it, so at full thrust it
+    drifts round.
+  - Without assist, they push with the throttle, and nothing holds them: the
+    ship spins up unless steered against. The stop key holds them as assist
+    does.
+  - Not cruising (the cruise drive pushes from the middle), nor landed. Where
+    an axis turns instantly (acceleration 0), the thrusters hold anything.
 - The screen shows the turn rate with assist off above 1 degree per second.
 
 ## Assisted flight

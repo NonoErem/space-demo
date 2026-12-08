@@ -94,6 +94,20 @@ func _physics_process(_delta: float) -> bool:
 	_check("21.9 t" in _text("_figures"), "the figures follow: %s" % _text("_figures"))
 	_click(Vector3i(5, 0, 2), MOUSE_BUTTON_RIGHT)
 	_check(not _design().cells.has(Vector3i(5, 0, 2)), "a right click takes it away")
+	_check(not "Off-centre" in _text("_figures"), "the starter's engines are in line")
+
+	# Two more engines on the left turn it harder than its thrusters hold: still
+	# built, with a warning.
+	_builder.call("choose_tool", "engine")
+	_click(Vector3i(-1, 0, 5))
+	_check("Off-centre engines take 0% of the pitch, 51% of the yaw" in _text("_figures"),
+			"one engine more: %s" % _text("_figures"))
+	_click(Vector3i(-2, 0, 5))
+	_check(_text("_problems").begins_with("Can be built, but:") and "yaws on its own" in _text("_problems"),
+			"two engines more: %s" % _text("_problems"))
+	_click(Vector3i(-2, 0, 5), MOUSE_BUTTON_RIGHT)
+	_click(Vector3i(-1, 0, 5), MOUSE_BUTTON_RIGHT)
+	_check(_text("_problems") == "Can be built", "taken away again")
 
 	_click(Vector3i(0, 0, 0), MOUSE_BUTTON_RIGHT)
 	_check("It needs one cockpit, not 0" in _text("_problems"), "without the cockpit: " + _text("_problems"))

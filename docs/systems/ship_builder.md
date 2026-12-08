@@ -64,11 +64,24 @@ A design can be built only if:
   once, when it takes the design). Cruise, how fast it climbs and how it lands
   stay settings of the ship node.
 - Each thruster counts fully for every way of turning; which thrusters would
-  fire for which turn is left aside, and nothing off centre makes the ship spin.
+  fire for which turn is left aside, and thrusters off centre do not make the
+  ship spin.
+- Engines off centre do (`engine_turn()`): each pushes forwards from where it
+  is, so it turns the ship about the pitch and yaw axes with its thrust times
+  how far it is from the centre of mass, across or up and down; divided by the
+  moment of inertia as above. Balanced engines cancel. How much of the
+  thrusters' turning that takes at full thrust (`engine_share()`) is shown as
+  "Off-centre engines take N% of the pitch, M% of the yaw" when it is at least
+  half a percent. `flight.md` says how it flies.
+- More than all of it, on pitch or yaw, is a warning (`warnings()`), not a
+  problem: the design can be built and flown, but at full thrust it turns on its
+  own. The builder shows "Can be built, but:" and the warnings, in yellow.
 
 The starter design (`data/ships/starter.json`) is the ship flown so far written
 as cells: 20.4 t, 24.5 m/s^2 (top speed 98 m/s), 14.7 m/s^2 upwards, turning
-2.45, 2.45 and 3.96 rad/s^2 (pitch, yaw, roll). Yaw is half as fast again as
+2.45, 2.45 and 3.96 rad/s^2 (pitch, yaw, roll). Its cannon and longer right wing
+put its centre of mass 1 cm right of between its engines: they yaw it right at
+0.01 rad/s^2, too little to show. Yaw is half as fast again as
 the 1.6 flown before: its thrusters are as far from the yaw axis as from the
 pitch axis.
 
