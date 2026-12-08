@@ -19,6 +19,11 @@ crew, enemies and shells. The menu itself runs while paused.
 
 - **Resume**, or Escape again, carries on. If the mouse was taken for looking
   before, it is taken again.
+- **Crew** opens the crew page: who has joined, what each is doing, and where
+  they came from (`crew.md`). It is filled when the menu opens; the game is
+  paused, so it stays true. **Back**, or Escape, returns to the first page.
+- **Quests** opens the quests page, filled the same way: the quests going, with
+  what to do next, then those done (`quests.md`).
 - **Main menu** leaves the game for the main menu. Nothing is saved.
 - **Quit** closes the game.
 
@@ -36,8 +41,8 @@ back to it, as preloading each other would go round in a circle.
 ## Tests
 
 `tests/menu_scene_test.gd` goes from the menu to the builder and back, plays,
-pauses and resumes with Escape, leaves for the menu from the pause menu, and
-plays from the builder.
+pauses, opens the crew and quests pages and steps back from them, resumes with Escape, leaves
+for the menu from the pause menu, and plays from the builder.
 
 ## Later
 

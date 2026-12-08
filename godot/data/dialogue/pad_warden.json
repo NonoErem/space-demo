@@ -20,7 +20,8 @@
 				{ "text": "Anything I can do for you?", "next": "favour", "unless": "tam_message" },
 				{ "text": "I passed your message to Marr.", "next": "heard", "opinion": 2,
 					"if": "marr_answered", "set": "tam_heard_back", "unless": "tam_heard_back" },
-				{ "text": "About that message...", "next": "reminder", "if": "tam_message", "unless": "marr_answered" }
+				{ "text": "About that message...", "next": "reminder", "if": "tam_message", "unless": "marr_answered" },
+				{ "text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "unless": "tam_crew_hint" }
 			]
 		},
 		"cold": {
@@ -35,7 +36,8 @@
 			"replies": [
 				{ "text": "What do you do here?", "next": "job" },
 				{ "text": "Goodbye.", "next": "bye" },
-				{ "text": "Anything I can do for you?", "next": "favour", "unless": "tam_message" }
+				{ "text": "Anything I can do for you?", "next": "favour", "unless": "tam_message" },
+				{ "text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "unless": "tam_crew_hint" }
 			]
 		},
 		"job": {
@@ -43,7 +45,8 @@
 			"replies": [
 				{ "text": "Tell me about the village.", "next": "village" },
 				{ "text": "Goodbye.", "next": "bye" },
-				{ "text": "Anything I can do for you?", "next": "favour", "unless": "tam_message" }
+				{ "text": "Anything I can do for you?", "next": "favour", "unless": "tam_message" },
+				{ "text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "unless": "tam_crew_hint" }
 			]
 		},
 		"rude": {
@@ -82,6 +85,13 @@
 			"text": "The next supply run? I will believe it when it lands. Still, thank you for going all that way.",
 			"replies": [
 				{ "text": "Any time." }
+			]
+		},
+		"crew_hint": {
+			"text": "Ana Velko worked the turret on an ore hauler for years. She is by the houses. Get her talking about it and she might sign on.",
+			"replies": [
+				{ "text": "I will ask her.", "next": "bye", "set": "tam_crew_hint" },
+				{ "text": "Maybe later.", "next": "bye" }
 			]
 		},
 		"bye": {

@@ -20,7 +20,8 @@ var _old: Node  # the screen before the last change
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	DirAccess.remove_absolute(NO_FLOWN)
-	_steps = [_opens, _to_builder, _back_to_menu, _to_game, _pauses, _resumes, _pauses_again,
+	_steps = [_opens, _to_builder, _back_to_menu, _to_game, _pauses, _crew_page, _back_from_crew, _quests_page,
+			_back_from_quests, _resumes, _pauses_again,
 			_to_menu_from_pause, _menu_unpaused, _plays_from_builder, _in_game]
 	var menu: Menu = load("res://menu.tscn").instantiate()
 	root.add_child(menu)
@@ -105,7 +106,30 @@ func _to_game() -> void:
 
 
 func _pauses() -> void:
-	_check(paused and _pause_menu().visible, "Escape pauses it")
+	_check(paused and _pause_menu().visible and not _pause_menu().showing_crew(), "Escape pauses it")
+	_pause_menu().crew_button.pressed.emit()
+
+
+func _crew_page() -> void:
+	_check(_pause_menu().showing_crew() and _pause_menu().crew_text.text == "Nobody has joined your crew yet",
+			"the crew page: %s" % _pause_menu().crew_text.text)
+	_escape()
+
+
+func _back_from_crew() -> void:
+	_check(paused and _pause_menu().visible and not _pause_menu().showing_crew(), "Escape goes back from it")
+	_check(_pause_menu().crew_button.has_focus(), "to the Crew button")
+	_pause_menu().quests_button.pressed.emit()
+
+
+func _quests_page() -> void:
+	_check(_pause_menu().showing_quests() and _pause_menu().quests_text.text == "No quests yet",
+			"the quests page: %s" % _pause_menu().quests_text.text)
+	_escape()
+
+
+func _back_from_quests() -> void:
+	_check(paused and _pause_menu().visible and not _pause_menu().showing_quests(), "Escape goes back from quests")
 	_escape()
 
 

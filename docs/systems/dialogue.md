@@ -51,6 +51,8 @@ A fact is a named note that something has happened, such as `tam_message`.
   or only until then (`unless`).
 - Facts are shared by all characters, so one can react to what was said to
   another. They are never removed, and are not saved when the game closes.
+- The game records some too: docking at a station, and someone joining the
+  crew (`quests.md`). Quests follow the facts.
 - Every node can reach the end by replies that depend on nothing, so no
   combination of facts can trap the player.
 
@@ -60,7 +62,11 @@ A fact is a named note that something has happened, such as `tam_message`.
 2. Dock at Lantern and give Ilse Marr the message.
 3. Go back and tell Tam.
 
-Nothing lists the errand on screen: asking Tam again repeats it.
+It is a quest (`quests.md`): the readouts and the pause menu's Quests page say
+what to do next, and asking Tam again repeats it.
+
+Tam can also be asked who could crew the ship: he names Ana Velko, which starts
+the quest to find a gunner.
 
 ## In code
 
@@ -87,5 +93,5 @@ rules live in `core/`, and our headless tests.
 
 ## Later
 
-Greetings that depend on facts, quest lists, several characters per station,
+Greetings that depend on facts, several characters per station,
 saving, opinion affecting prices or work, residents who move.

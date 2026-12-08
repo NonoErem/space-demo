@@ -25,8 +25,8 @@ var _errors := ErrorCounter.new()
 
 func _initialize() -> void:
 	OS.add_logger(_errors)
-	for test: Callable in [_test_join_and_leave, _test_room, _test_posts, _test_talked_round, _test_no_room, _test_not_for_all,
-			_test_bad_data, _test_recruits]:
+	for test: Callable in [_test_join_and_leave, _test_room, _test_posts, _test_roster, _test_talked_round, _test_no_room,
+			_test_not_for_all, _test_bad_data, _test_recruits]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -62,6 +62,34 @@ func _village(cannons: int) -> Crew:
 	crew.cannons = cannons
 	crew.places = [place]
 	return crew
+
+
+# The crew page: what each is doing, and where they came from.
+func _test_roster() -> bool:
+	var crew := _village(2)
+	var place := crew.places[0]
+	place.name = "Millbrook"
+	_check(crew.roster() == PackedStringArray(["Nobody has joined your crew yet"]), "nobody yet: %s" % crew.roster())
+	var ana := place.residents[0]
+	var bo := Resident.new()
+	bo.role = "gunner"
+	var cy := Resident.new()
+	cy.role = "pilot"
+	place.residents.append_array([bo, cy])
+	for entry: Array in [[ana, "Ana"], [bo, "Bo"], [cy, "Cy"]]:
+		crew.join(entry[0], entry[1])
+	_check(crew.roster() == PackedStringArray(["Pilot 1 of 1, gunners 2 of 2",
+			"Ana, gunner: at cannon 1. From Millbrook", "Bo, gunner: at cannon 2. From Millbrook",
+			"Cy, pilot: standing by. From Millbrook"]), "all at their posts: %s" % crew.roster())
+	# The player at the first cannon: Ana takes the second, Bo stands by.
+	_check(crew.duty(ana, 0) == "at cannon 2" and crew.duty(bo, 0) == "standing by", "the player at a cannon")
+	_check(crew.duty(cy, -1, true) == "at the helm, flying the ship", "the pilot flying")
+	_check(crew.home_of(cy) == "Millbrook", "home")
+	var outsider := Resident.new()
+	_check(crew.duty(outsider) == "" and crew.home_of(outsider) == "", "not crew")
+	crew.leave(bo)
+	_check(crew.roster()[0] == "Pilot 1 of 1, gunners 1 of 2" and crew.roster().size() == 3, "one left")
+	return true
 
 
 func _test_join_and_leave() -> bool:
@@ -132,12 +160,15 @@ func _test_talked_round() -> bool:
 	var crew := _village(2)
 	var ana := crew.places[0].residents[0]
 	var relations := Relations.new()
-	var talk := Conversation.new(Dialogue.load_file(ANA), relations, Facts.new(), crew, ana)
+	var facts := Facts.new()
+	var talk := Conversation.new(Dialogue.load_file(ANA), relations, facts, crew, ana)
 	_check(not ASK in talk.replies() and not GO_HOME in talk.replies(), "not yet")
 	_pick(talk, "What was that like?")
 	_pick(talk, "Sounds like you were good at it.")
+	_check(not facts.knows(Facts.CREW_JOINED), "nobody has joined yet")
 	_pick(talk, ASK)
 	_check(crew.has(ana) and "aboard" in talk.line(), "she joins: %s" % talk.line())
+	_check(facts.knows(Facts.CREW_JOINED) and facts.knows("crew_joined:gunner"), "which is a fact, for quests")
 	# Aboard, she can be let go, and not asked again.
 	var aboard := Conversation.new(Dialogue.load_file(ANA), relations, Facts.new(), crew, ana)
 	_check(not ASK in aboard.replies(), "no asking twice")

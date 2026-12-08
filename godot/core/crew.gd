@@ -88,6 +88,39 @@ func leave(someone: Resident) -> bool:
 	return true
 
 
+# What someone in the crew is doing now: the pilot flies while flying (the AI
+# pilot has the helm); gunners work the cannons as posts() says. "" for one not
+# in the crew.
+func duty(someone: Resident, player_cannon := -1, flying := false) -> String:
+	if not has(someone):
+		return ""
+	if someone.role == "pilot":
+		return "at the helm, flying the ship" if flying and someone == pilot() else "standing by"
+	var cannon := posts(player_cannon).find(someone)
+	return "at cannon %d" % (cannon + 1) if cannon >= 0 else "standing by"
+
+
+# The name of the place someone in the crew came from, and goes back to; "" for
+# one not in the crew.
+func home_of(someone: Resident) -> String:
+	return _homes[someone].name if _homes.has(someone) else ""
+
+
+# The crew page: the posts filled, then one line for each, in the order they
+# joined. Arguments as duty().
+func roster(player_cannon := -1, flying := false) -> PackedStringArray:
+	var lines := PackedStringArray()
+	if members.is_empty():
+		lines.append("Nobody has joined your crew yet")
+		return lines
+	lines.append("Pilot %d of 1, gunners %d of %d" % [_with("pilot").size(), gunners().size(), cannons])
+	for someone in members:
+		var from := home_of(someone)
+		lines.append("%s, %s: %s%s" % [someone.name, someone.role, duty(someone, player_cannon, flying),
+				". From %s" % from if from != "" else ""])
+	return lines
+
+
 # One line for the readouts, or "" without a crew.
 func text() -> String:
 	if members.is_empty():

@@ -88,6 +88,13 @@ func _physics_process(_delta: float) -> bool:
 		218:
 			_check(_feet() == PackedVector3Array([_ship.layout.standing_spots()[0]]), "she stands by: %s" % _feet())
 			_check(not _ship.gunnery().is_crewed(0), "the cannon is the player's")
+			# The pause menu's crew page says so.
+			_main.call("pause")
+			var menu: CanvasLayer = _main.get("_pause_menu")
+			var page: String = (menu.get("crew_text") as Label).text
+			_check(page == "Pilot 0 of 1, gunners 1 of 1\nAna Velko, gunner: standing by. From %s" % _place().name,
+					"the crew page: %s" % page)
+			menu.call("resume")
 			_main.call("_set_gunner", -1)
 		221:
 			_check(_feet() == PackedVector3Array([_ship.layout.gun_seats[0]]), "back at it")

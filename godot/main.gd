@@ -46,10 +46,13 @@ const PortalView := preload("res://portal_view.gd")
 const SystemList := preload("res://core/system_list.gd")
 const StarSystem := preload("res://core/star_system.gd")
 const PauseMenu := preload("res://pause_menu.gd")
+const QuestLog := preload("res://core/quest_log.gd")
 const Travel := preload("res://core/travel.gd")
 const Place := preload("res://core/place.gd")
 const VillageView := preload("res://village_view.gd")
 const VillageSolid := preload("res://village_solid.gd")
+
+const QUESTS := "res://data/quests.json"
 # Bodies larger than this get a finer sphere, or its flat faces would sit
 # kilometres below the surface.
 const LARGE_RADIUS := 1000000.0  # m
@@ -142,6 +145,8 @@ var _stations: Array[Station] = []
 var _station_meshes: Array[Node3D] = []
 var _relations := Relations.new()
 var _facts := Facts.new()
+# A broken file is reported once, and the game goes on without quests.
+var _quests: QuestLog = _load_quests()
 var _crew := Crew.new()
 var _crew_view := CrewView.new()
 var _crew_seen: Array = []  # the crew's version, posts and pilot at the helm, as last drawn
@@ -275,6 +280,7 @@ func _ready() -> void:
 # A parent is processed before its children, so the ship gets this frame's input.
 func _physics_process(delta: float) -> void:
 	_update_crew()
+	_update_quests()
 	# Loose things stay only as long as the ship is on the ground with them.
 	if _loose.is_set_up() and _ship.get_state().landed_on == null:
 		_loose.clear()
@@ -736,10 +742,25 @@ func _sitting() -> bool:
 	return _seated or _gunner >= 0
 
 
-# Stops the game and opens the pause menu (pause_menu.gd).
+func _load_quests() -> QuestLog:
+	var loaded := QuestLog.load_file(QUESTS)
+	return loaded if loaded != null else QuestLog.new()
+
+
+# Says what the facts recorded since the last frame did to the quests.
+func _update_quests() -> void:
+	var news := _quests.news(_facts)
+	if not news.is_empty():
+		show_notice("\n".join(news))
+
+
+# Stops the game and opens the pause menu (pause_menu.gd), with its crew and
+# quests pages.
 func pause() -> void:
 	_captured_before_pause = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	_pause_menu.open()
+	# The pilot flies while the AI pilot has the helm and the player is not in the seat.
+	var flying := _crew.pilot() != null and _ship.ai_pilot().on and not _seated
+	_pause_menu.open(_crew.roster(_gunner, flying), _quests.page(_facts))
 
 
 func _resumed() -> void:
@@ -777,6 +798,7 @@ func _dock() -> void:
 	_throttle = 0.0
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE  # for the buttons
 	var station := _ship.docked_at
+	_facts.record(Facts.station_fact(station.name))
 	_talk_screen.open("Docked at %s  (%s to undock)" % [station.name, _key_name(KEY_F)],
 			Dialogue.load_file(station.dialogue_path), _relations, _facts, "Undock")
 
@@ -1181,6 +1203,9 @@ func _draw_hud() -> void:
 		_label.text += "\n" + _generator_text() + _cannon_text()
 	if _crew.text() != "":
 		_label.text += "\n" + _crew.text()
+	var quest := _quests.tracked(_facts)
+	if quest != "":
+		_label.text += "\n" + quest
 	var flying := _ship.docked_at == null
 	_label.visible = flying
 	_draw_marker(speed)

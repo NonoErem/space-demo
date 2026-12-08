@@ -55,6 +55,9 @@ func choose(index: int) -> bool:
 	if reply.has("join") and not _crew.join(_speaker, dialogue.name):
 		_node = reply["full"]
 		return true
+	if reply.has("join"):
+		_facts.record(Facts.CREW_JOINED)
+		_facts.record(Facts.joined_fact(_speaker.role))
 	if reply.has("leave"):
 		_crew.leave(_speaker)
 	_relations.apply(dialogue.id, "%s/%d" % [_node, written], int(reply.get("opinion", 0)))

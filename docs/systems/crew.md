@@ -48,6 +48,11 @@ shoot.
 - E beside them talks to them, aboard as on foot. One reply lets them go: they
   are back in the village at once, wherever the ship is.
 - The readouts list the crew, with their roles.
+- The pause menu's **Crew** page (`menu.md`, `Crew.roster`) shows the posts
+  filled ("Pilot 1 of 1, gunners 1 of 2"), then one line for each, in the
+  order they joined: name, role, what they are doing (`Crew.duty`: "at the
+  helm, flying the ship", "at cannon 2" or "standing by") and the place they
+  came from. Without a crew: "Nobody has joined your crew yet".
 - The crew is not saved when the game closes, like opinions and facts.
 
 ## Data
@@ -59,7 +64,7 @@ with replies marked `join` and `leave` (`dialogue.md`).
 ## In code
 
 - `core/crew.gd`: who has joined, the room there is for each role, who works
-  which post, and where each lives.
+  which post, where each lives, and the crew page's lines.
 - `core/conversation.gd`: the `join` and `leave` replies.
 - `core/ship_layout.gd`: `standing_spots()`, where crew stand aboard.
 - `crew_view.gd`: draws the crew aboard, seated or standing, and says who is
@@ -70,4 +75,5 @@ with replies marked `join` and `leave` (`dialogue.md`).
 
 ## Next
 
-Not yet: crew skill making a difference, crew being hurt, and paying them.
+Not yet: crew skill making a difference, crew being hurt, and paying them;
+letting someone go from the crew page.

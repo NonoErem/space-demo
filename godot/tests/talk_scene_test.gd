@@ -88,8 +88,19 @@ func _physics_process(_delta: float) -> bool:
 			_check(_screen.visible, "can talk again")
 			var line: Label = _screen.get("_line")
 			_check(line.text.begins_with("There you are again"), "remembered: %s" % line.text)
-			_key(KEY_E)
+			_key(KEY_5)  # anyone who could crew my ship?
 		310:
+			_key(KEY_1)  # I will ask her
+		315:
+			_check(String(_main.get("_warp_message")).contains("New quest: Find a gunner"),
+					"a quest: %s" % _main.get("_warp_message"))
+			_main.call("_draw_hud")
+			var hud: Label = _main.get_node("Hud/Label")
+			_check(hud.text.contains("Quest: Find someone in Hamlet"), "on the readouts: %s" % hud.text)
+			_key(KEY_1)  # ends it
+		320:
+			_key(KEY_E)
+		325:
 			_check(not _screen.visible and _character.active, "E leaves")
 			# As if the ship had landed right beside them.
 			var solid: Node3D = _main.get("_solid")

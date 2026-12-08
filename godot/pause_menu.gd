@@ -1,5 +1,6 @@
 # The menu Escape opens in the game. The game stops while it is open: everything
-# under the tree's root is paused but this menu.
+# under the tree's root is paused but this menu. Besides its first page, it has
+# a crew page (who has joined, and what each is doing) and a quests page.
 extends CanvasLayer
 
 signal resumed
@@ -9,8 +10,17 @@ const Screens := preload("res://screens.gd")
 var game: Node  # the game's scene, left for the main menu
 
 var resume_button := Button.new()
+var crew_button := Button.new()
+var quests_button := Button.new()
 var menu_button := Button.new()
 var quit_button := Button.new()
+var crew_text := Label.new()    # the crew page's lines
+var quests_text := Label.new()  # the quests page's lines
+
+var _main_page := VBoxContainer.new()
+var _crew_page := VBoxContainer.new()
+var _quests_page := VBoxContainer.new()
+var _back_buttons: Dictionary[VBoxContainer, Button] = {}
 
 
 func _ready() -> void:
@@ -24,29 +34,90 @@ func _ready() -> void:
 	var middle := CenterContainer.new()
 	middle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(middle)
-	var column := VBoxContainer.new()
-	column.custom_minimum_size.x = 220.0
-	column.add_theme_constant_override("separation", 10)
-	middle.add_child(column)
-	var title := Label.new()
-	title.text = "Paused"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 28)
-	column.add_child(title)
-	for entry: Array in [[resume_button, "Resume (Esc)", resume], [menu_button, "Main menu", to_menu],
-			[quit_button, "Quit", quit]]:
+	var pages := VBoxContainer.new()
+	middle.add_child(pages)
+
+	_main_page.custom_minimum_size.x = 220.0
+	_main_page.add_theme_constant_override("separation", 10)
+	pages.add_child(_main_page)
+	_main_page.add_child(_title("Paused"))
+	for entry: Array in [[resume_button, "Resume (Esc)", resume],
+			[crew_button, "Crew", show_page.bind(_crew_page)],
+			[quests_button, "Quests", show_page.bind(_quests_page)],
+			[menu_button, "Main menu", to_menu], [quit_button, "Quit", quit]]:
 		var button: Button = entry[0]
 		button.text = entry[1]
 		button.pressed.connect(entry[2])
-		column.add_child(button)
+		_main_page.add_child(button)
+
+	for entry: Array in [[_crew_page, "Crew", crew_text, crew_button],
+			[_quests_page, "Quests", quests_text, quests_button]]:
+		var page: VBoxContainer = entry[0]
+		var text: Label = entry[2]
+		page.custom_minimum_size.x = 460.0
+		page.add_theme_constant_override("separation", 10)
+		page.visible = false
+		pages.add_child(page)
+		page.add_child(_title(entry[1]))
+		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		page.add_child(text)
+		var back := Button.new()
+		back.text = "Back (Esc)"
+		back.pressed.connect(show_main.bind(entry[3]))
+		page.add_child(back)
+		_back_buttons[page] = back
 
 
-func open() -> void:
+func _title(text: String) -> Label:
+	var title := Label.new()
+	title.text = text
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 28)
+	return title
+
+
+# Opens on its first page, with the lines of the crew page (Crew.roster()) and
+# of the quests page (QuestLog.page()): the game is paused, so they stay true
+# while it is open.
+func open(crew_lines := PackedStringArray(), quest_lines := PackedStringArray()) -> void:
+	crew_text.text = "\n".join(crew_lines)
+	quests_text.text = "\n".join(quest_lines)
 	visible = true
 	get_tree().paused = true
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	resume_button.grab_focus()
+	show_main()
+
+
+func show_page(page: VBoxContainer) -> void:
+	_main_page.visible = false
+	for other: VBoxContainer in _back_buttons:
+		other.visible = other == page
+	_back_buttons[page].grab_focus()
+
+
+func show_crew() -> void:
+	show_page(_crew_page)
+
+
+func show_quests() -> void:
+	show_page(_quests_page)
+
+
+# Back to the first page, with focus on a button: the one the player came from.
+func show_main(focus: Button = resume_button) -> void:
+	for page: VBoxContainer in _back_buttons:
+		page.visible = false
+	_main_page.visible = true
+	focus.grab_focus()
+
+
+func showing_crew() -> bool:
+	return visible and _crew_page.visible
+
+
+func showing_quests() -> bool:
+	return visible and _quests_page.visible
 
 
 func resume() -> void:
@@ -65,9 +136,15 @@ func quit() -> void:
 	get_tree().quit()
 
 
-# Escape again carries on. The game opens the menu itself, when not paused.
+# Escape steps back: from a page to the first, and from there carries on. The
+# game opens the menu itself, when not paused.
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if visible and key != null and key.pressed and not key.echo and key.physical_keycode == KEY_ESCAPE:
-		resume()
+		if _crew_page.visible:
+			show_main(crew_button)
+		elif _quests_page.visible:
+			show_main(quests_button)
+		else:
+			resume()
 		get_viewport().set_input_as_handled()
