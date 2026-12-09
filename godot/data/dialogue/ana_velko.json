@@ -1,6 +1,7 @@
 {
 	"id": "ana_velko",
 	"greetings": [
+		{"when": ["weapon drawn"], "node": "gunpoint"},
 		{"node": "hello"}
 	],
 	"nodes": {
@@ -44,6 +45,21 @@
 			"text": "It was good to be out there again. You know where to find me.",
 			"replies": [
 				{"text": "Take care."}
+			]
+		},
+		"gunpoint": {
+			"text": "You are pulling that on me? I stared down pirate guns for twelve years. Use it or put it away.",
+			"replies": [
+				{"text": "(Holster the gun) Sorry.", "next": "calmer", "do": ["holster", "opinion +1 you put the gun away"]},
+				{"text": "(Leave)"}
+			]
+		},
+		"calmer": {
+			"text": "Better. Now, what do you want?",
+			"replies": [
+				{"text": "What was it like on the hauler?", "next": "story"},
+				{"text": "Are you looking for work?", "next": "work"},
+				{"text": "Goodbye."}
 			]
 		}
 	}

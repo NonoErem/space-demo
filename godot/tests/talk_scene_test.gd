@@ -4,9 +4,12 @@ extends SceneTree
 
 const Place := preload("res://core/place.gd")
 const Resident := preload("res://core/resident.gd")
+const Relations := preload("res://core/relations.gd")
+const Looks := preload("res://core/looks.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 var _failures := 0
+var _before := 0  # Tam's opinion when held at gunpoint
 var _errors := ErrorCounter.new()
 var _main: Node
 var _ship: Node3D
@@ -49,12 +52,12 @@ func _physics_process(_delta: float) -> bool:
 			_character.position = _by_resident(1.5)
 		240:
 			_check(_prompt().contains("to talk"), "near enough: %s" % _prompt())
-			_key(KEY_Q)  # draws the gun
 		245:
 			_key(KEY_E)
 		250:
 			_check(_screen.visible and not _character.active, "E talks, and the player stands still")
-			_check(not _main.get("_gun").drawn, "with the gun away")
+			_check(not _main.get("_gun").drawn, "the gun still holstered")
+			_check(_relations().looks.weapon == Looks.Weapon.HOLSTERED, "as it is seen")
 			var title: Label = _screen.get("_title")
 			_check(title.text.contains("to leave"), "title: %s" % title.text)
 			var speaker: Label = _screen.get("_speaker")
@@ -102,6 +105,42 @@ func _physics_process(_delta: float) -> bool:
 			_key(KEY_E)
 		325:
 			_check(not _screen.visible and _character.active, "E leaves")
+			_key(KEY_Q)  # draws the gun
+		330:
+			_key(KEY_E)
+		335:
+			var relations: RefCounted = _main.get("_relations")
+			_before = relations.opinion("pad_warden")
+			_check(_screen.visible and _main.get("_gun").drawn, "talking at gunpoint")
+			var line: Label = _screen.get("_line")
+			_check(line.text.begins_with("Easy!"), "Tam is frightened: %s" % line.text)
+			_check(relations.reasons("pad_warden").has("you drew a gun on me -3"), "and remembers it: %s"
+					% relations.reasons("pad_warden"))
+			var hud: Label = _main.get_node("Hud/Label")
+			_main.call("_draw_hud")
+			_check(hud.text.contains("Gun drawn"), "the readouts say so")
+			_key(KEY_1)  # holster the gun
+		340:
+			_check(not _main.get("_gun").drawn, "the reply puts the gun away")
+			_check((_main.get("_relations") as RefCounted).opinion("pad_warden") == _before + 1, "which helps")
+			var line: Label = _screen.get("_line")
+			_check(line.text.contains("heart"), "Tam calms down: %s" % line.text)
+			_key(KEY_3)  # goodbye
+		345:
+			_key(KEY_1)  # ends it
+		350:
+			_key(KEY_2)  # leave
+		355:
+			_check(not _screen.visible, "left")
+			# Drawn some other way, the gun is seen the next frame.
+			(_main.get("_gun") as Node3D).call("draw", true, _character)
+		360:
+			_check(_relations().looks.weapon == Looks.Weapon.DRAWN, "the looks follow the gun")
+			_character.position = _by_resident(6.0)
+			_key(KEY_E)  # nobody to talk to: the hands are wanted
+		365:
+			_check(not _main.get("_gun").drawn and _relations().looks.weapon == Looks.Weapon.HOLSTERED,
+					"E holsters it, as seen")
 			# As if the ship had landed right beside them.
 			var solid: Node3D = _main.get("_solid")
 			var state: RefCounted = _ship.get_state()
@@ -159,6 +198,10 @@ func _by_resident(away: float) -> Vector3:
 	var at := Vector3(place.x - state.x, place.y - state.y, place.z - state.z) \
 			+ place.frame() * place.local(toward.x, toward.y, 0.05)
 	return state.orientation.inverse() * at
+
+
+func _relations() -> Relations:
+	return _main.get("_relations")
 
 
 func _prompt() -> String:

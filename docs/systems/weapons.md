@@ -46,7 +46,9 @@ when shot from inside.
 
 - Q draws or puts away the gun, 1 and 2 choose it, click fires. On foot, aboard
   or outside. Drawing puts down what is held, and is refused if there is no room
-  for it; E or sitting puts the gun away.
+  for it. Sitting puts the gun in its holster, and so does E to pick
+  something up or use it. E to talk keeps it drawn: people see it
+  (`characters.md`, Looks).
 - Nothing can be fired during time warp.
 - The barrel is turned onto whatever is under the crosshair, so a shot misses it
   only by what happens in flight. With nothing within 300 m, it is set to cross

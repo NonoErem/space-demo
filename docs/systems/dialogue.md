@@ -11,7 +11,8 @@
 ## Talking on foot
 
 - Within 2.5 m of someone, standing on the ground with empty hands, E talks.
-  This takes priority over picking things up; a drawn gun is put away.
+  This takes priority over picking things up. A drawn gun stays drawn, and
+  is seen (`characters.md`, At gunpoint).
 - While talking, the player stands still and the mouse is free. E leaves, at any
   point. The rest of the game carries on.
 - Residents stand still and are solid. Like the rest of the village, one within
@@ -42,9 +43,11 @@ easy to write:
 | `fact NAME` | the fact has been recorded |
 | `opinion OP N` | the character's opinion compares so to N; OP is `<`, `<=`, `>` or `>=` |
 | `standing OP N` | so does the player's standing with the character's faction |
-| `attitude OP N` | so does the character's attitude: opinion and standing added |
+| `attitude OP N` | so does the character's attitude: opinion, standing and looks added |
 | `trait NAME` | the character has the trait (`characters.md`) |
 | `faction NAME` | the character belongs to the faction |
+| `weapon STATE` | the player's gun is `none`, `holstered` or `drawn` |
+| `wearing TAG` | the player's clothes say TAG (`characters.md`, Looks) |
 | `crew` | the character is in the player's crew |
 
 Any condition can start with `not`. A reply is offered only while all its
@@ -55,6 +58,7 @@ conditions hold.
 | `set NAME` | records the fact |
 | `opinion N REASON` | changes the opinion by N (written `+1`, `-2`), for a reason in the character's words |
 | `standing N REASON` | changes the player's standing with the character's faction, and so with those tied to it |
+| `holster` | the player puts a drawn gun away |
 
 - `greetings` is a list. The conversation opens on the first greeting whose
   conditions all hold. The last one, and only the last, has no conditions, so

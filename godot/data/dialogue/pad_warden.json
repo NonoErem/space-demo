@@ -1,9 +1,10 @@
 {
 	"id": "pad_warden",
 	"greetings": [
-		{"when": ["attitude < 0"], "node": "cold"},
+		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["opinion < 0"], "node": "cold"},
 		{"when": ["fact shot_down:raiders", "standing >= 2", "not fact tam_praised_fighting"], "node": "raiders_gone"},
-		{"when": ["attitude > 0"], "node": "welcome_back"},
+		{"when": ["opinion > 0"], "node": "welcome_back"},
 		{"node": "hello"}
 	],
 	"nodes": {
@@ -108,6 +109,28 @@
 			"text": "Mind the trees when you take off.",
 			"replies": [
 				{"text": "(End the conversation)"}
+			]
+		},
+		"gunpoint": {
+			"text": "Easy! Easy. I sweep the pad and count who lands. There is nothing here worth shooting.",
+			"replies": [
+				{"text": "(Holster the gun) Sorry.", "next": "calmer", "do": ["holster", "opinion +1 you put the gun away"]},
+				{"text": "Then tell me who here is worth robbing.", "next": "robbing", "do": ["opinion -2 you talked of robbing us", "standing -1 you threatened Hamlet's pad warden"]},
+				{"text": "(Leave)"}
+			]
+		},
+		"calmer": {
+			"text": "Thank you. My heart is going like a pump. What did you want?",
+			"replies": [
+				{"text": "What is this place?", "next": "village"},
+				{"text": "What do you do here?", "next": "job"},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"robbing": {
+			"text": "Nobody! We grow beans. Take your gun and go, and I will not tell the others you asked.",
+			"replies": [
+				{"text": "(Leave)"}
 			]
 		}
 	}

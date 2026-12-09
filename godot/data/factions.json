@@ -3,12 +3,14 @@
 		"hamlet": {
 			"name": "Hamlet",
 			"about": "The village on Cradle: twenty houses, a landing pad, and people who look after each other.",
-			"ties": { "lantern": "ally", "raiders": "enemy" }
+			"ties": { "lantern": "ally", "raiders": "enemy" },
+			"reacts": { "gun_drawn": -1 }
 		},
 		"lantern": {
 			"name": "Lantern Authority",
 			"about": "Runs Lantern station above Ember, and the supply runs down to Cradle.",
-			"ties": { "hamlet": "ally", "raiders": "enemy" }
+			"ties": { "hamlet": "ally", "raiders": "enemy" },
+			"reacts": { "gun_drawn": -2 }
 		},
 		"raiders": {
 			"name": "Raiders",

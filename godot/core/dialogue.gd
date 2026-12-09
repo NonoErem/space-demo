@@ -19,9 +19,12 @@
 #   "opinion OP N"    the character's opinion of the player compares so to N,
 #                     OP being one of < <= > >=
 #   "standing OP N"   so does the player's standing with their faction
-#   "attitude OP N"   so does their attitude: both added (relations.gd)
+#   "attitude OP N"   so does their attitude: opinion, standing and looks added
+#                     (relations.gd)
 #   "trait NAME"      the character has the trait (Character.TRAITS)
 #   "faction NAME"    the character belongs to the faction
+#   "weapon STATE"    the player's gun is "none", "holstered" or "drawn" (looks.gd)
+#   "wearing TAG"     the player's clothes say TAG (looks.gd)
 #   "crew"            the character is in the player's crew
 # An effect is text:
 #   "set NAME"            records the fact
@@ -33,6 +36,7 @@
 #                         faction, and so with those tied to it (relations.gd).
 #                         The reason is about the player: "you carried Tam's
 #                         message". At most one, too.
+#   "holster"             the player puts a drawn gun away
 #
 # "join" takes the character into the player's crew, offered only to one who
 # could join and is not in it; with no room it leads to "full" instead of
@@ -47,6 +51,7 @@ extends RefCounted
 
 const Dialogue := preload("res://core/dialogue.gd")
 const Character := preload("res://core/character.gd")
+const Looks := preload("res://core/looks.gd")
 const REPLY_PARTS: Array[String] = ["text", "next", "when", "do", "join", "full", "leave"]
 # Those that mean a reply is offered only now and then.
 const CONDITIONS: Array[String] = ["when", "join", "leave"]
@@ -92,6 +97,10 @@ static func read_condition(text: String) -> Dictionary:
 		return {"not": negated, "kind": words[0], "name": words[1]}
 	if words.size() == 2 and words[0] == "trait" and words[1] in Character.TRAITS:
 		return {"not": negated, "kind": "trait", "name": words[1]}
+	if words.size() == 2 and words[0] == "weapon" and words[1] in Looks.WEAPON_NAMES:
+		return {"not": negated, "kind": "weapon", "name": words[1]}
+	if words.size() == 2 and words[0] == "wearing" and words[1] in Looks.TAGS:
+		return {"not": negated, "kind": "wearing", "name": words[1]}
 	if words.size() == 3 and words[0] in MEASURES and words[1] in COMPARISONS and _is_whole(words[2], false):
 		return {"not": negated, "kind": words[0], "op": words[1], "value": words[2].to_int()}
 	if words.size() == 1 and words[0] == "crew":
@@ -104,6 +113,8 @@ static func read_effect(text: String) -> Dictionary:
 	var words := text.split(" ", false)
 	if words.size() == 2 and words[0] == "set":
 		return {"kind": "set", "name": words[1]}
+	if words.size() == 1 and words[0] == "holster":
+		return {"kind": "holster"}
 	if words.size() >= 3 and words[0] in CHANGES and _is_whole(words[1], true) and words[1].to_int() != 0:
 		return {"kind": words[0], "value": words[1].to_int(),
 				"reason": " ".join(words.slice(2))}

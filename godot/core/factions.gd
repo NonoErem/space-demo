@@ -2,19 +2,24 @@
 # file and checked when loaded:
 #
 # { "factions": { id: { "name": "...", "about": "...",
-#     "ties": { other id: "ally" or "enemy" } } } }
+#     "ties": { other id: "ally" or "enemy" },
+#     "reacts": { tag: N } } } }
 #
 # Ties go both ways: if one names another, the other must name it back the same.
-# A faction not named in another's ties is indifferent to it.
+# A faction not named in another's ties is indifferent to it. "reacts" says how
+# its people take what they see of the player (looks.gd): each tag seen changes
+# their attitude by N, from -10 to 10, while it is seen.
 extends RefCounted
 
 const Factions := preload("res://core/factions.gd")
+const Looks := preload("res://core/looks.gd")
 const FILE := "res://data/factions.json"
 const TIES: Array[String] = ["ally", "enemy"]
 
 var names: Dictionary[String, String] = {}  # id -> name, in the file's order
 var about: Dictionary[String, String] = {}  # id -> a sentence about it
 var _ties: Dictionary[String, Dictionary] = {}  # id -> other id -> "ally" or "enemy"
+var _reacts: Dictionary[String, Dictionary] = {}  # id -> tag -> change
 
 static var _shared: Factions
 
@@ -41,6 +46,10 @@ static func load_file(path: String) -> Factions:
 		factions.names[id] = entry["name"]
 		factions.about[id] = entry["about"]
 		factions._ties[id] = entry.get("ties", {})
+		var reacts: Dictionary = {}
+		for tag: String in entry.get("reacts", {}):
+			reacts[tag] = int(entry["reacts"][tag])
+		factions._reacts[id] = reacts
 	return factions
 
 
@@ -51,6 +60,16 @@ func has(id: String) -> bool:
 # "ally", "enemy", or "" for one indifferent, or itself.
 func tie(id: String, other: String) -> String:
 	return _ties.get(id, {}).get(other, "")
+
+
+# What its people make of these tags.
+func reaction(id: String, tags: Array[String]) -> int:
+	var total := 0
+	var reacts: Dictionary = _reacts.get(id, {})
+	for tag: String in reacts:
+		if tag in tags:
+			total += reacts[tag]
+	return total
 
 
 # The others it has a tie with, in the file's order.
@@ -74,10 +93,17 @@ static func _problem(data: Variant) -> String:
 				or not entry.get("about") is String:
 			return "faction %s needs a name and an about" % id
 		for part: String in entry:
-			if not part in ["name", "about", "ties"]:
+			if not part in ["name", "about", "ties", "reacts"]:
 				return "faction %s has an unknown part, %s" % [id, part]
 		if not entry.get("ties", {}) is Dictionary:
 			return "faction %s: ties must be an object" % id
+		var reacts: Variant = entry.get("reacts", {})
+		if not reacts is Dictionary:
+			return "faction %s: reacts must be an object" % id
+		for tag: Variant in reacts:
+			var change: Variant = reacts[tag]
+			if not tag in Looks.TAGS or not change is float or change != roundf(change) or absf(change) > 10.0:
+				return "faction %s reacts to %s, which is not a tag, or by more than 10" % [id, tag]
 	# Each is an object with its ties as one by now.
 	for id: String in all:
 		var ties: Dictionary = all[id].get("ties", {})

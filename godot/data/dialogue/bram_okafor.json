@@ -1,6 +1,7 @@
 {
 	"id": "bram_okafor",
 	"greetings": [
+		{"when": ["weapon drawn"], "node": "gunpoint"},
 		{"node": "hello"}
 	],
 	"nodes": {
@@ -44,6 +45,28 @@
 			"text": "The tractor will be glad to see me. Call on me again.",
 			"replies": [
 				{"text": "Take care."}
+			]
+		},
+		"gunpoint": {
+			"text": "Someone waved a gun at me once, over a mail sack. It did not impress me then either.",
+			"replies": [
+				{"text": "(Holster the gun) Sorry.", "next": "calmer", "do": ["holster", "opinion +1 you put the gun away"]},
+				{"text": "Fly me off this rock. Now.", "next": "refused", "do": ["opinion -2 you tried to make me fly at gunpoint"]},
+				{"text": "(Leave)"}
+			]
+		},
+		"calmer": {
+			"text": "Thank you. A pilot likes to choose who he flies for. What is it?",
+			"replies": [
+				{"text": "Where did you learn to fly?", "next": "story"},
+				{"text": "Are you looking for work?", "next": "work"},
+				{"text": "Goodbye."}
+			]
+		},
+		"refused": {
+			"text": "No. Shoot me and you will have no pilot at all. Find someone else.",
+			"replies": [
+				{"text": "(Leave)"}
 			]
 		}
 	}

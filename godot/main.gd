@@ -17,6 +17,7 @@ const Dialogue := preload("res://core/dialogue.gd")
 const Relations := preload("res://core/relations.gd")
 const Cast := preload("res://core/cast.gd")
 const Factions := preload("res://core/factions.gd")
+const Looks := preload("res://core/looks.gd")
 const Facts := preload("res://core/facts.gd")
 const TalkScreen := preload("res://talk_screen.gd")
 const Resident := preload("res://core/resident.gd")
@@ -154,6 +155,7 @@ var _crew_view := CrewView.new()
 var _crew_seen: Array = []  # the crew's version, posts and pilot at the helm, as last drawn
 var _talk_screen := TalkScreen.new()
 var _pause_menu := PauseMenu.new()
+var _weapon_seen := Looks.Weapon.HOLSTERED  # the gun as last kept in step with the looks
 var _destroyed_seen := 0  # enemies shot down whose effect on standings is counted
 var _captured_before_pause := false  # to take the mouse again on resuming
 var _talking := false  # on foot, to somebody; docked talk goes with the dock
@@ -276,6 +278,7 @@ func _ready() -> void:
 	_interior.add_child(_aboard)
 	_interior.add_child(_crew_view)
 	_gun = Gun.new(_interior)
+	_draw_gun(false)  # the gun is carried, put away
 	_ship.add_child(_gun)
 	_set_seated(false)
 
@@ -283,6 +286,7 @@ func _ready() -> void:
 # A parent is processed before its children, so the ship gets this frame's input.
 func _physics_process(delta: float) -> void:
 	_update_crew()
+	_update_gun()
 	_update_standings()
 	_update_quests()
 	# Loose things stay only as long as the ship is on the ground with them.
@@ -411,11 +415,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		if key.physical_keycode == KEY_F:
 			_get_in()
 		elif key.physical_keycode == KEY_E:
+			# A drawn gun stays drawn to talk: they see it (Conversation).
 			var resident := _resident_to_talk_to()
-			_gun.draw(false, _character)  # hands are needed, and nobody talks at gunpoint
 			if resident != null:
 				_start_talk(resident)
 			else:
+				_draw_gun(false)  # the hands are needed
 				_loose.use(_character)
 		else:
 			_gun_key(key.physical_keycode, _loose)
@@ -424,11 +429,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_go_out()
 		return
 	if key.physical_keycode == KEY_E and not _sitting():
-		_gun.draw(false, _character)
 		var member := _member_to_talk_to()
 		if member != null:
 			_start_talk(member)
 		else:
+			_draw_gun(false)
 			_aboard.use(_character)
 		return
 	if not _sitting() and _gun_key(key.physical_keycode, _aboard):
@@ -441,7 +446,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_set_gunner(-1)
 		elif seat != Interior.NO_SEAT:
 			_aboard.drop_held()
-			_gun.draw(false, _character)
+			_draw_gun(false)
 			if seat == Interior.PILOT:
 				_set_seated(true)
 			else:
@@ -679,12 +684,34 @@ func _gun_key(code: Key, hands: Hands) -> bool:
 		# The hands must be empty first; there may be no room to put it down.
 		if not _gun.drawn and not hands.put_down(_character):
 			return true
-		_gun.draw(not _gun.drawn, _character)
+		_draw_gun(not _gun.drawn)
 	elif code == KEY_1 or code == KEY_2:
 		_gun.select(code - KEY_1)
 	else:
 		return false
 	return true
+
+
+# Draws the gun or puts it in its holster, as others will see it (Looks).
+func _draw_gun(out: bool) -> void:
+	_gun.draw(out, _character)
+	var looks := _relations.looks
+	if _gun.weapons.is_empty():
+		looks.weapon = Looks.Weapon.NONE  # no gun to be seen
+	else:
+		looks.weapon = Looks.Weapon.DRAWN if _gun.drawn else Looks.Weapon.HOLSTERED
+	_weapon_seen = _relations.looks.weapon
+
+
+# Keeps the gun and what others see of it together. A conversation can put the
+# gun away (the "holster" effect): the gun follows. Otherwise what is seen
+# follows the gun.
+func _update_gun() -> void:
+	var looks := _relations.looks
+	if looks.weapon != _weapon_seen:
+		_draw_gun(looks.weapon == Looks.Weapon.DRAWN)
+	elif _gun.drawn != (looks.weapon == Looks.Weapon.DRAWN):
+		_draw_gun(_gun.drawn)
 
 
 # A click: fires the gun if it is drawn, else throws what is held.
@@ -1228,6 +1255,7 @@ func _draw_hud() -> void:
 	var quest := _quests.tracked(_facts)
 	if quest != "":
 		_label.text += "\n" + quest
+	_label.text += "\n" + _relations.looks.text()
 	var flying := _ship.docked_at == null
 	_label.visible = flying
 	_draw_marker(speed)

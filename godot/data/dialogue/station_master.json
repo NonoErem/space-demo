@@ -1,8 +1,9 @@
 {
 	"id": "station_master",
 	"greetings": [
-		{"when": ["attitude < 0"], "node": "cold"},
-		{"when": ["attitude > 0"], "node": "welcome_back"},
+		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["opinion < 0"], "node": "cold"},
+		{"when": ["opinion > 0"], "node": "welcome_back"},
 		{"node": "hello"}
 	],
 	"nodes": {
@@ -70,6 +71,28 @@
 			"text": "Fly safe.",
 			"replies": [
 				{"text": "(End the conversation)"}
+			]
+		},
+		"gunpoint": {
+			"text": "Lower that weapon. Station security watches every dock, and my hand is on the alarm.",
+			"replies": [
+				{"text": "(Holster the gun) Sorry.", "next": "calmer", "do": ["holster", "opinion +1 you put the gun away"]},
+				{"text": "Open the station stores for me.", "next": "security", "do": ["opinion -3 you tried to rob my station", "standing -3 you threatened Lantern's station master"]},
+				{"text": "(Leave)"}
+			]
+		},
+		"calmer": {
+			"text": "Better. Now state your business.",
+			"replies": [
+				{"text": "What is this place?", "next": "place"},
+				{"text": "Any work going?", "next": "work"},
+				{"text": "Nothing. Leaving.", "next": "bye"}
+			]
+		},
+		"security": {
+			"text": "The alarm is ringing. Security is on its way, and every dock on Lantern will hear of this. Undock while you can.",
+			"replies": [
+				{"text": "(Leave)"}
 			]
 		}
 	}

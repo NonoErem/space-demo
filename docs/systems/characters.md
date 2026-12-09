@@ -26,13 +26,12 @@ everywhere at once.
    change carries its reason, and the crew page shows why each member feels as
    they do.
 2. [x] **Characters and factions as data** (below).
-3. [ ] **Weapons and clothes**.
-   - The weapon is not carried, holstered and visible, or drawn. Talking no
-     longer puts it away.
-   - A drawn weapon changes the conversation: fear, anger, or threats that work
-     on some characters and backfire on others.
-   - Outfits carry tags (work clothes, militia uniform, armour, finery). They
-     are changed at a locker aboard. Villagers wear their faction's colours.
+3. **Weapons and clothes**.
+   - [x] 3a. The gun is not carried, holstered, or drawn, and characters
+     react to it (below).
+   - [ ] 3b. Outfits with tags (work clothes, armoured vest, good coat), chosen
+     in a wardrobe aboard with whether to carry the gun. Villagers wear their
+     faction's colours.
 4. [ ] **Relationships between characters**: family, friends, rivals. What the
    player does to one person echoes to those close to them, and characters talk
    about each other.
@@ -84,15 +83,60 @@ Ties go both ways, and the file is refused if they do not match.
   - a conversation (`standing N REASON`, `dialogue.md`), each reply once;
   - each enemy ship shot down: -2 with the Raiders, so +1 with Hamlet and
     Lantern.
-- A character's **attitude** is their opinion plus the standing with their
-  faction. Their mood, the greeting they choose and whether they would join
-  the crew follow it.
+- A character's **attitude** is their opinion, plus the standing with their
+  faction, plus how they take the player's looks (below). Their mood, shown
+  as they talk, and whether they would join the crew follow it. Greetings
+  about the past ("You again", "Good to see you again") follow the opinion
+  alone.
 - Neither opinion nor standing goes beyond -100 or 100. The ripple still
   spreads from a faction already at the limit: with the Raiders at -100, each
   ship shot down still pleases Hamlet and Lantern.
 - The pause menu's Factions page lists each standing and why. The crew page
-  gives each member's attitude, opinion and standing.
+  gives each member's attitude, opinion, standing and, if it counts, looks.
 - Not saved when the game closes.
+
+## Looks (`core/looks.gd`)
+
+What others see of the player, as tags:
+
+| Tag | Seen when |
+|---|---|
+| `armed` | the gun is holstered or drawn |
+| `gun_drawn` | the gun is drawn |
+
+- The gun is holstered from the start (Q draws it and puts it back). "Not
+  carried" comes with the wardrobe (3b). The readouts say which.
+- While a tag is seen, it changes the attitude of those who react to it, by
+  their faction (`"reacts"` in `data/factions.json`) and by their traits
+  (`Character.REACTIONS`). It changes back once the tag goes.
+
+| Who | Tag | Change |
+|---|---|---|
+| Hamlet | `gun_drawn` | -1 |
+| Lantern Authority | `gun_drawn` | -2 |
+| nervous | `armed`, `gun_drawn` | -1, -2 more |
+| cautious, kind | `gun_drawn` | -1 |
+| stern | `armed` | -1 |
+
+- The crew page shows it after the standing: "looks -1".
+
+### At gunpoint
+
+- E talks with the gun drawn, and it stays drawn.
+- The first time each character is talked to at gunpoint, their opinion drops
+  by 3: "you drew a gun on me". Every greeting at gunpoint comes before the
+  others, and each character has their own.
+- Each can be answered by holstering the gun and apologising (+1, then the
+  conversation carries on), or by leaving.
+- Threats, which backfire:
+  - Tam, asked who is worth robbing: -2, and -1 with Hamlet.
+  - Bram, told to fly the player off at gunpoint: -2, he refuses.
+  - Sefa, told to hand over her rifle: -3.
+  - Marr, told to open the station stores: -3, and -3 with Lantern (so -1
+    with Hamlet), and she sounds the alarm.
+- Marr's is written but cannot happen yet: the ship docks only from the
+  pilot's seat, which holsters the gun, and nobody stands up while docked. It
+  waits for walking aboard stations.
 
 Saving matters much more once relationships last, and nothing is saved yet. A
 save system should come soon after steps 1 and 2, as a step of its own.

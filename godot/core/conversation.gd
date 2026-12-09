@@ -1,7 +1,10 @@
 # A conversation in progress. Which greeting opens it and which replies are
 # offered depend on their conditions (dialogue.gd): the facts, what the
 # character and their faction think of the player, who the character is (the
-# relations' cast) and the crew.
+# relations' cast), what they see of the player (the relations' looks) and the
+# crew.
+#
+# Talking to someone with a gun drawn costs their opinion, once.
 extends RefCounted
 
 const Dialogue := preload("res://core/dialogue.gd")
@@ -10,6 +13,10 @@ const Facts := preload("res://core/facts.gd")
 const Crew := preload("res://core/crew.gd")
 const Resident := preload("res://core/resident.gd")
 const Character := preload("res://core/character.gd")
+const Looks := preload("res://core/looks.gd")
+
+const GUNPOINT := -3  # opinion, the first time someone is talked to at gunpoint
+const GUNPOINT_REASON := "you drew a gun on me"
 
 var dialogue: Dialogue
 var _relations: Relations
@@ -34,6 +41,8 @@ func _init(spoken: Dialogue, relations: Relations, facts: Facts, crew: Crew = nu
 	_crew = crew
 	_speaker = speaker
 	_who = relations.cast.find(dialogue.id)
+	if relations.looks.weapon == Looks.Weapon.DRAWN:
+		relations.apply(dialogue.id, "gunpoint", GUNPOINT, GUNPOINT_REASON)
 	for greeting: Dictionary in dialogue.greetings:
 		if _all_hold(greeting["when"]):
 			_node = greeting["node"]
@@ -78,6 +87,8 @@ func choose(index: int) -> bool:
 		match effect["kind"]:
 			"set":
 				_facts.record(effect["name"])
+			"holster":
+				_relations.looks.holster()
 			"opinion":
 				_relations.apply(dialogue.id, "%s/%d" % [_node, written], effect["value"], effect["reason"])
 			"standing":
@@ -128,6 +139,10 @@ func _holds(condition: Dictionary) -> bool:
 			found = _who != null and _who.traits.has(condition["name"])
 		"faction":
 			found = _relations.faction_of(dialogue.id) == condition["name"]
+		"weapon":
+			found = _relations.looks.weapon_name() == condition["name"]
+		"wearing":
+			found = condition["name"] in _relations.looks.outfit_tags
 		"crew":
 			found = _in_crew()
 	return found != condition["not"]

@@ -1,6 +1,7 @@
 {
 	"id": "sefa_lind",
 	"greetings": [
+		{"when": ["weapon drawn"], "node": "gunpoint"},
 		{"node": "hello"}
 	],
 	"nodes": {
@@ -44,6 +45,28 @@
 			"text": "Back to the hills, then. The birds will be sorry.",
 			"replies": [
 				{"text": "Take care."}
+			]
+		},
+		"gunpoint": {
+			"text": "I do not miss, and there is a rifle by my door. Think about that.",
+			"replies": [
+				{"text": "(Holster the gun) Sorry.", "next": "calmer", "do": ["holster", "opinion +1 you put the gun away"]},
+				{"text": "Hand over that rifle.", "next": "never", "do": ["opinion -3 you tried to take my rifle"]},
+				{"text": "(Leave)"}
+			]
+		},
+		"calmer": {
+			"text": "Good choice. What do you want?",
+			"replies": [
+				{"text": "Never miss?", "next": "story"},
+				{"text": "Are you looking for work?", "next": "work"},
+				{"text": "Goodbye."}
+			]
+		},
+		"never": {
+			"text": "Over my dead body, and it would not be mine. Get away from my door.",
+			"replies": [
+				{"text": "(Leave)"}
 			]
 		}
 	}

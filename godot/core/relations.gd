@@ -2,13 +2,15 @@
 # only, not saved.
 #
 # A character's opinion is theirs alone; the player's standing is with a whole
-# faction. A character's attitude is both added: their opinion, and the
-# standing with their faction.
+# faction. A character's attitude adds three things: their opinion, the standing
+# with their faction, and how they take what they see of the player now
+# (looks.gd), by their faction and their traits.
 extends RefCounted
 
 const Cast := preload("res://core/cast.gd")
 const Character := preload("res://core/character.gd")
 const Factions := preload("res://core/factions.gd")
+const Looks := preload("res://core/looks.gd")
 
 const LIMIT := 100  # neither opinion nor standing goes beyond this, either way
 const SHOT_DOWN := -2  # the standing with a faction for each of its ships shot down
@@ -16,6 +18,7 @@ const FACTION := "faction:"  # before a faction's id where reasons are kept
 
 var cast: Cast          # who is who; empty without one
 var factions: Factions  # empty without them
+var looks := Looks.new()  # the player's, as others see them now
 var _opinions: Dictionary[String, int] = {}   # character id -> opinion
 var _standings: Dictionary[String, int] = {}  # faction id -> standing
 # Character id, or FACTION and faction id -> reason -> what it changed, in the order first given.
@@ -43,7 +46,16 @@ func faction_of(character: String) -> String:
 
 
 func attitude(character: String) -> int:
-	return opinion(character) + standing(faction_of(character))
+	return opinion(character) + standing(faction_of(character)) + looks_reaction(character)
+
+
+# How the character takes what they see of the player now.
+func looks_reaction(character: String) -> int:
+	var someone := cast.find(character)
+	if someone == null:
+		return 0
+	var seen := looks.tags()
+	return someone.reaction(seen) + factions.reaction(someone.faction, seen)
 
 
 func mood(character: String) -> String:
@@ -97,13 +109,17 @@ func reasons(id: String) -> PackedStringArray:
 
 
 # One line for the crew page: "Attitude 3 (friendly): opinion 2, Hamlet 1. You
-# asked about my past +1, you praised my aim +1". Why the faction thinks as it
-# does is on the factions page.
+# asked about my past +1, you praised my aim +1". How they take the player's
+# looks comes after the standing, if it counts: "looks -1". Why the faction
+# thinks as it does is on the factions page.
 func summary(character: String) -> String:
 	var text := "Attitude %d (%s): opinion %d" % [attitude(character), mood(character), opinion(character)]
 	var faction := faction_of(character)
 	if factions.has(faction):
 		text += ", %s %d" % [factions.names[faction], standing(faction)]
+	var seen := looks_reaction(character)
+	if seen != 0:
+		text += ", looks %d" % seen
 	var why := ", ".join(reasons(character))
 	if why != "":
 		text += ". " + why.left(1).to_upper() + why.substr(1)
