@@ -1,49 +1,50 @@
 {
 	"id": "sefa_lind",
 	"name": "Sefa Lind",
-	"greetings": { "hostile": "hello", "neutral": "hello", "friendly": "hello" },
+	"greetings": [
+		{"node": "hello"}
+	],
 	"nodes": {
 		"hello": {
 			"text": "Sefa Lind. I hunt birds in the hills. Never miss, if you were wondering.",
 			"replies": [
-				{ "text": "Never?", "next": "story", "opinion": 1 },
-				{ "text": "Are you looking for work?", "next": "work" },
-				{ "text": "A ship's cannon is a bigger gun. Will you join my crew?", "next": "joined",
-					"min_opinion": 1, "join": true, "full": "no_room" },
-				{ "text": "You can go home now, Sefa. Thank you.", "next": "farewell", "leave": true },
-				{ "text": "Goodbye." }
+				{"text": "Never?", "next": "story", "do": ["opinion +1 you asked about my life"]},
+				{"text": "Are you looking for work?", "next": "work"},
+				{"text": "A ship's cannon is a bigger gun. Will you join my crew?", "next": "joined", "when": ["opinion >= 1"], "join": true, "full": "no_room"},
+				{"text": "You can go home now, Sefa. Thank you.", "next": "farewell", "leave": true},
+				{"text": "Goodbye."}
 			]
 		},
 		"story": {
 			"text": "Well, once. A hawk turned at the last moment. I respect that hawk.",
 			"replies": [
-				{ "text": "I would like to meet that hawk.", "next": "hello", "opinion": 1 },
-				{ "text": "Goodbye." }
+				{"text": "I would like to meet that hawk.", "next": "hello", "do": ["opinion +1 you wanted to meet my hawk"]},
+				{"text": "Goodbye."}
 			]
 		},
 		"work": {
 			"text": "Maybe. Talk to me a little first. I like to know who I am shooting for.",
 			"replies": [
-				{ "text": "Fair enough.", "next": "hello" },
-				{ "text": "Goodbye." }
+				{"text": "Fair enough.", "next": "hello"},
+				{"text": "Goodbye."}
 			]
 		},
 		"joined": {
 			"text": "A bigger gun. Yes. I will be aboard your ship.",
 			"replies": [
-				{ "text": "Welcome aboard." }
+				{"text": "Welcome aboard."}
 			]
 		},
 		"no_room": {
 			"text": "You have no seat for me. Come back when you do.",
 			"replies": [
-				{ "text": "Understood." }
+				{"text": "Understood."}
 			]
 		},
 		"farewell": {
 			"text": "Back to the hills, then. The birds will be sorry.",
 			"replies": [
-				{ "text": "Take care." }
+				{"text": "Take care."}
 			]
 		}
 	}

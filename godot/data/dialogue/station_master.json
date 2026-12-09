@@ -1,75 +1,76 @@
 {
 	"id": "station_master",
 	"name": "Ilse Marr, station master",
-	"greetings": { "hostile": "cold", "neutral": "hello", "friendly": "welcome_back" },
+	"greetings": [
+		{"when": ["opinion < 0"], "node": "cold"},
+		{"when": ["opinion > 0"], "node": "welcome_back"},
+		{"node": "hello"}
+	],
 	"nodes": {
 		"hello": {
 			"text": "New transponder. You came a long way from Cradle. What brings you to Lantern?",
 			"replies": [
-				{ "text": "Looking for honest work.", "next": "work", "opinion": 1 },
-				{ "text": "What is this place?", "next": "place" },
-				{ "text": "None of your business.", "next": "rude", "opinion": -1 },
-				{ "text": "I have a message from the pad warden in Hamlet.", "next": "message", "opinion": 1,
-					"if": "tam_message", "set": "marr_answered", "unless": "marr_answered" }
+				{"text": "Looking for honest work.", "next": "work", "do": ["opinion +1 you came looking for honest work"]},
+				{"text": "What is this place?", "next": "place"},
+				{"text": "None of your business.", "next": "rude", "do": ["opinion -1 you were rude to me"]},
+				{"text": "I have a message from the pad warden in Hamlet.", "next": "message", "when": ["fact tam_message", "not fact marr_answered"], "do": ["opinion +1 you brought Tam's message", "set marr_answered"]}
 			]
 		},
 		"welcome_back": {
 			"text": "Good to see you again, pilot. What can I do for you?",
 			"replies": [
-				{ "text": "Any work going?", "next": "work" },
-				{ "text": "Tell me about the station.", "next": "place" },
-				{ "text": "Just passing through.", "next": "bye" },
-				{ "text": "I have a message from the pad warden in Hamlet.", "next": "message", "opinion": 1,
-					"if": "tam_message", "set": "marr_answered", "unless": "marr_answered" }
+				{"text": "Any work going?", "next": "work"},
+				{"text": "Tell me about the station.", "next": "place"},
+				{"text": "Just passing through.", "next": "bye"},
+				{"text": "I have a message from the pad warden in Hamlet.", "next": "message", "when": ["fact tam_message", "not fact marr_answered"], "do": ["opinion +1 you brought Tam's message", "set marr_answered"]}
 			]
 		},
 		"cold": {
 			"text": "You again. Keep it short.",
 			"replies": [
-				{ "text": "I was out of line last time. Sorry.", "next": "forgiven", "opinion": 2 },
-				{ "text": "Nothing. Leaving." },
-				{ "text": "I have a message from the pad warden in Hamlet.", "next": "message",
-					"if": "tam_message", "set": "marr_answered", "unless": "marr_answered" }
+				{"text": "I was out of line last time. Sorry.", "next": "forgiven", "do": ["opinion +2 you apologised"]},
+				{"text": "Nothing. Leaving."},
+				{"text": "I have a message from the pad warden in Hamlet.", "next": "message", "when": ["fact tam_message", "not fact marr_answered"], "do": ["set marr_answered"]}
 			]
 		},
 		"work": {
 			"text": "Not yet. I have nothing for a face I do not know. I will remember that you asked.",
 			"replies": [
-				{ "text": "Tell me about the station.", "next": "place" },
-				{ "text": "Thanks. Until then.", "next": "bye" }
+				{"text": "Tell me about the station.", "next": "place"},
+				{"text": "Thanks. Until then.", "next": "bye"}
 			]
 		},
 		"place": {
 			"text": "Lantern is a refuelling post above Ember. Forty people, one dock, and coffee you should avoid.",
 			"replies": [
-				{ "text": "Any work going?", "next": "work" },
-				{ "text": "Goodbye.", "next": "bye" }
+				{"text": "Any work going?", "next": "work"},
+				{"text": "Goodbye.", "next": "bye"}
 			]
 		},
 		"rude": {
 			"text": "Then my dock is none of yours for much longer.",
 			"replies": [
-				{ "text": "Sorry. It was a long trip.", "next": "forgiven", "opinion": 1 },
-				{ "text": "Fine by me." }
+				{"text": "Sorry. It was a long trip.", "next": "forgiven", "do": ["opinion +1 you apologised"]},
+				{"text": "Fine by me."}
 			]
 		},
 		"forgiven": {
 			"text": "Long trips do that. We will say no more about it.",
 			"replies": [
-				{ "text": "Thank you." }
+				{"text": "Thank you."}
 			]
 		},
 		"message": {
 			"text": "From Orrel? Let me guess: the lamps. Say the right ones go down with the next supply run.",
 			"replies": [
-				{ "text": "I will pass it on." },
-				{ "text": "Any work going?", "next": "work" }
+				{"text": "I will pass it on."},
+				{"text": "Any work going?", "next": "work"}
 			]
 		},
 		"bye": {
 			"text": "Fly safe.",
 			"replies": [
-				{ "text": "(End the conversation)" }
+				{"text": "(End the conversation)"}
 			]
 		}
 	}

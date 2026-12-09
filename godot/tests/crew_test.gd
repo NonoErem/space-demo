@@ -14,7 +14,7 @@ const Facts := preload("res://core/facts.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const PATH := "user://crew_test.json"
-const HEAD := '"id": "a", "name": "A", "greetings": {"hostile": "n", "neutral": "n", "friendly": "n"}'
+const HEAD := '"id": "a", "name": "A", "greetings": [{"node": "n"}]'
 const ANA := "res://data/dialogue/ana_velko.json"
 const ASK := "I need a gunner. Will you join my crew?"
 const GO_HOME := "You can go home now, Ana. Thank you."
@@ -87,6 +87,14 @@ func _test_roster() -> bool:
 	_check(crew.home_of(cy) == "Millbrook", "home")
 	var outsider := Resident.new()
 	_check(crew.duty(outsider) == "" and crew.home_of(outsider) == "", "not crew")
+	# With what they think of the player, and why.
+	var relations := Relations.new()
+	relations.apply("ana_velko", "x", 2, "you asked about my years on the hauler")
+	var lines := crew.roster(-1, false, relations)
+	_check(lines.size() == 7 and lines[1] == "Ana, gunner: at cannon 1. From Millbrook"
+			and lines[2] == "    Opinion 2 (friendly): you asked about my years on the hauler +2"
+			and lines[4] == "    Opinion 0 (neutral)", "with opinions: %s" % lines)
+	_check(ana.character_id() == "ana_velko", "known by her file's name")
 	crew.leave(bo)
 	_check(crew.roster()[0] == "Pilot 1 of 1, gunners 1 of 2" and crew.roster().size() == 3, "one left")
 	return true
@@ -181,12 +189,12 @@ func _test_no_room() -> bool:
 	var crew := _village(0)
 	var ana := crew.places[0].residents[0]
 	var relations := Relations.new()
-	relations.apply("ana_velko", "test", 5)
+	relations.apply("ana_velko", "test", 5, "test")
 	var talk := Conversation.new(Dialogue.load_file(ANA), relations, Facts.new(), crew, ana)
 	_pick(talk, ASK)
 	_check(not crew.has(ana) and "no seat" in talk.line(), "no room: %s" % talk.line())
 	# Nor does it record a fact or change the opinion.
-	var dialogue := _load('{"text": "j", "join": true, "full": "n", "set": "joined", "opinion": 3}, {"text": "end"}')
+	var dialogue := _load('{"text": "j", "join": true, "full": "n", "do": ["set joined", "opinion +3 test"]}, {"text": "end"}')
 	var facts := Facts.new()
 	var full := Conversation.new(dialogue, relations, facts, crew, ana)
 	_pick(full, "j")
@@ -197,7 +205,7 @@ func _test_no_room() -> bool:
 # Without a crew, or for one who would not join, nothing is offered.
 func _test_not_for_all() -> bool:
 	var relations := Relations.new()
-	relations.apply("ana_velko", "test", 5)
+	relations.apply("ana_velko", "test", 5, "test")
 	_check(not ASK in Conversation.new(Dialogue.load_file(ANA), relations, Facts.new()).replies(), "no crew")
 	var crew := _village(2)
 	var stranger := Resident.new()
@@ -215,16 +223,18 @@ func _load(replies: String, nodes := "") -> Dialogue:
 
 # The loader reports each bad file with push_error, so these errors are expected.
 func _test_bad_data() -> bool:
-	_check(_load('{"text": "j", "join": true, "full": "n", "min_opinion": 2}, {"text": "l", "leave": true},'
+	_check(_load('{"text": "j", "join": true, "full": "n", "when": ["opinion >= 2"]}, {"text": "l", "leave": true},'
 			+ ' {"text": "end"}') != null, "a good one")
 	for replies: String in [
 			'{"text": "r", "join": true, "full": "n"}',  # no other way out
-			'{"text": "r", "min_opinion": 1}', '{"text": "r", "leave": true}',
+			'{"text": "r", "when": ["opinion >= 1"]}', '{"text": "r", "leave": true}',
+			'{"text": "r", "when": ["crew"]}',  # nor out of the crew
 			'{"text": "r"}, {"text": "s", "join": true}', '{"text": "r"}, {"text": "s", "full": "n"}',
 			'{"text": "r"}, {"text": "s", "join": true, "full": "x"}',
 			'{"text": "r"}, {"text": "s", "join": false, "full": "n"}', '{"text": "r"}, {"text": "s", "leave": 1}',
 			'{"text": "r"}, {"text": "s", "join": true, "full": "n", "leave": true}',
-			'{"text": "r"}, {"text": "s", "min_opinion": 1.5}', '{"text": "r"}, {"text": "s", "min_opinion": "1"}']:
+			'{"text": "r"}, {"text": "s", "when": ["opinion >= 1.5"]}',
+			'{"text": "r"}, {"text": "s", "when": ["opinion => 1"]}']:
 		var before := _errors.count
 		_check(_load(replies) == null and _errors.count > before, "refuses %s" % replies)
 		_errors.count = before

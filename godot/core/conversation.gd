@@ -1,5 +1,6 @@
-# A conversation in progress. The greeting depends on the character's opinion,
-# and which replies are offered on the facts, the opinion and the crew.
+# A conversation in progress. Which greeting opens it and which replies are
+# offered depend on their conditions (dialogue.gd): the facts, the character's
+# opinion of the player and the crew.
 extends RefCounted
 
 const Dialogue := preload("res://core/dialogue.gd")
@@ -23,7 +24,10 @@ func _init(spoken: Dialogue, relations: Relations, facts: Facts, crew: Crew = nu
 	_facts = facts
 	_crew = crew
 	_speaker = speaker
-	_node = dialogue.greetings[relations.mood(dialogue.id)]
+	for greeting: Dictionary in dialogue.greetings:
+		if _all_hold(greeting["when"]):
+			_node = greeting["node"]
+			break
 
 
 func is_over() -> bool:
@@ -60,9 +64,12 @@ func choose(index: int) -> bool:
 		_facts.record(Facts.joined_fact(_speaker.role))
 	if reply.has("leave"):
 		_crew.leave(_speaker)
-	_relations.apply(dialogue.id, "%s/%d" % [_node, written], int(reply.get("opinion", 0)))
-	if reply.has("set"):
-		_facts.record(reply["set"])
+	for effect: Dictionary in reply["do"]:
+		match effect["kind"]:
+			"set":
+				_facts.record(effect["name"])
+			"opinion":
+				_relations.apply(dialogue.id, "%s/%d" % [_node, written], effect["value"], effect["reason"])
 	var next: Variant = reply.get("next")
 	_node = "" if next == null else next
 	return true
@@ -76,16 +83,38 @@ func _offered() -> PackedInt32Array:
 	var all: Array = dialogue.nodes[_node]["replies"]
 	for i in all.size():
 		var reply: Dictionary = all[i]
-		if reply.has("if") and not _facts.knows(reply["if"]):
-			continue
-		if reply.has("unless") and _facts.knows(reply["unless"]):
-			continue
-		if reply.has("min_opinion") and _relations.opinion(dialogue.id) < int(reply["min_opinion"]):
+		if not _all_hold(reply["when"]):
 			continue
 		var could_join := _crew != null and _speaker != null and _speaker.role != ""
-		if reply.has("join") and not (could_join and not _crew.has(_speaker)):
+		if reply.has("join") and not (could_join and not _in_crew()):
 			continue
-		if reply.has("leave") and not (could_join and _crew.has(_speaker)):
+		if reply.has("leave") and not (could_join and _in_crew()):
 			continue
 		offered.append(i)
 	return offered
+
+
+func _all_hold(conditions: Array[Dictionary]) -> bool:
+	return conditions.all(_holds)
+
+
+func _holds(condition: Dictionary) -> bool:
+	var found := false
+	match condition["kind"]:
+		"fact":
+			found = _facts.knows(condition["name"])
+		"opinion":
+			var value := _relations.opinion(dialogue.id)
+			var limit: int = condition["value"]
+			match condition["op"]:
+				"<": found = value < limit
+				"<=": found = value <= limit
+				">": found = value > limit
+				">=": found = value >= limit
+		"crew":
+			found = _in_crew()
+	return found != condition["not"]
+
+
+func _in_crew() -> bool:
+	return _crew != null and _speaker != null and _crew.has(_speaker)

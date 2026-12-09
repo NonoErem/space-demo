@@ -19,9 +19,9 @@ crew, enemies and shells. The menu itself runs while paused.
 
 - **Resume**, or Escape again, carries on. If the mouse was taken for looking
   before, it is taken again.
-- **Crew** opens the crew page: who has joined, what each is doing, and where
-  they came from (`crew.md`). It is filled when the menu opens; the game is
-  paused, so it stays true. **Back**, or Escape, returns to the first page.
+- **Crew** opens the crew page: who has joined, what each is doing, where
+  they came from, and what they think of you and why (`crew.md`). It is
+  filled when the menu opens; the game is paused, so it stays true. **Back**, or Escape, returns to the first page.
 - **Quests** opens the quests page, filled the same way: the quests going, with
   what to do next, then those done (`quests.md`).
 - **Main menu** leaves the game for the main menu. Nothing is saved.

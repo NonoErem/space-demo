@@ -5,6 +5,7 @@ extends RefCounted
 
 const Resident := preload("res://core/resident.gd")
 const Place := preload("res://core/place.gd")
+const Relations := preload("res://core/relations.gd")
 
 const ROLES: Array[String] = ["gunner", "pilot"]
 
@@ -107,8 +108,9 @@ func home_of(someone: Resident) -> String:
 
 
 # The crew page: the posts filled, then one line for each, in the order they
-# joined. Arguments as duty().
-func roster(player_cannon := -1, flying := false) -> PackedStringArray:
+# joined, followed with relations by what they think of the player, and why.
+# Other arguments as duty().
+func roster(player_cannon := -1, flying := false, relations: Relations = null) -> PackedStringArray:
 	var lines := PackedStringArray()
 	if members.is_empty():
 		lines.append("Nobody has joined your crew yet")
@@ -118,6 +120,8 @@ func roster(player_cannon := -1, flying := false) -> PackedStringArray:
 		var from := home_of(someone)
 		lines.append("%s, %s: %s%s" % [someone.name, someone.role, duty(someone, player_cannon, flying),
 				". From %s" % from if from != "" else ""])
+		if relations != null:
+			lines.append("    " + relations.summary(someone.character_id()))
 	return lines
 
 

@@ -3,6 +3,7 @@
 extends SceneTree
 
 const QuestLog := preload("res://core/quest_log.gd")
+const Dialogue := preload("res://core/dialogue.gd")
 const Facts := preload("res://core/facts.gd")
 const Crew := preload("res://core/crew.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
@@ -58,11 +59,7 @@ func _test_all_can_happen() -> bool:
 			recordable.append(Facts.station_fact(station["name"]))
 	_check(Facts.station_fact("Lantern Station") == "docked_at:lantern_station", "a station's fact")
 	for file: String in DirAccess.get_files_at("res://data/dialogue"):
-		var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/dialogue".path_join(file)))
-		for node: Dictionary in data["nodes"].values():
-			for reply: Dictionary in node["replies"]:
-				if reply.has("set"):
-					recordable.append(reply["set"])
+		recordable.append_array(Dialogue.load_file("res://data/dialogue".path_join(file)).recorded_facts())
 	var quests := QuestLog.load_file(QUESTS)
 	_check(quests.unrecordable(recordable).is_empty(), "facts nothing records: %s" % [quests.unrecordable(recordable)])
 	_check(quests.unrecordable([]).has("tam_message"), "and it would see one")

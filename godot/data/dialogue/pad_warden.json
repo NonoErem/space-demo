@@ -1,103 +1,106 @@
 {
 	"id": "pad_warden",
 	"name": "Tam Orrel, pad warden",
-	"greetings": { "hostile": "cold", "neutral": "hello", "friendly": "welcome_back" },
+	"greetings": [
+		{"when": ["opinion < 0"], "node": "cold"},
+		{"when": ["opinion > 0"], "node": "welcome_back"},
+		{"node": "hello"}
+	],
 	"nodes": {
 		"hello": {
 			"text": "That was you coming down? Nobody uses the pad much. Welcome to Hamlet.",
 			"replies": [
-				{ "text": "Glad to be here.", "next": "village", "opinion": 1 },
-				{ "text": "What is this place?", "next": "village" },
-				{ "text": "Move along. I am busy.", "next": "rude", "opinion": -1 }
+				{"text": "Glad to be here.", "next": "village", "do": ["opinion +1 you were glad to be here"]},
+				{"text": "What is this place?", "next": "village"},
+				{"text": "Move along. I am busy.", "next": "rude", "do": ["opinion -1 you brushed me off"]}
 			]
 		},
 		"welcome_back": {
 			"text": "There you are again. The pad has not gone anywhere.",
 			"replies": [
-				{ "text": "How is the village?", "next": "village" },
-				{ "text": "What do you do here?", "next": "job" },
-				{ "text": "Just stretching my legs.", "next": "bye" },
-				{ "text": "Anything I can do for you?", "next": "favour", "unless": "tam_message" },
-				{ "text": "I passed your message to Marr.", "next": "heard", "opinion": 2,
-					"if": "marr_answered", "set": "tam_heard_back", "unless": "tam_heard_back" },
-				{ "text": "About that message...", "next": "reminder", "if": "tam_message", "unless": "marr_answered" },
-				{ "text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "unless": "tam_crew_hint" }
+				{"text": "How is the village?", "next": "village"},
+				{"text": "What do you do here?", "next": "job"},
+				{"text": "Just stretching my legs.", "next": "bye"},
+				{"text": "Anything I can do for you?", "next": "favour", "when": ["not fact tam_message"]},
+				{"text": "I passed your message to Marr.", "next": "heard", "when": ["fact marr_answered", "not fact tam_heard_back"], "do": ["opinion +2 you passed on my message", "set tam_heard_back"]},
+				{"text": "About that message...", "next": "reminder", "when": ["fact tam_message", "not fact marr_answered"]},
+				{"text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "when": ["not fact tam_crew_hint"]}
 			]
 		},
 		"cold": {
 			"text": "Busy, are you? Then do not let me keep you.",
 			"replies": [
-				{ "text": "I was short with you. Sorry.", "next": "forgiven", "opinion": 2 },
-				{ "text": "Right." }
+				{"text": "I was short with you. Sorry.", "next": "forgiven", "do": ["opinion +2 you apologised"]},
+				{"text": "Right."}
 			]
 		},
 		"village": {
 			"text": "Twenty houses, a lot of trees, and the best view of the sunrise on Cradle. We spin once a day, so you get one.",
 			"replies": [
-				{ "text": "What do you do here?", "next": "job" },
-				{ "text": "Goodbye.", "next": "bye" },
-				{ "text": "Anything I can do for you?", "next": "favour", "unless": "tam_message" },
-				{ "text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "unless": "tam_crew_hint" }
+				{"text": "What do you do here?", "next": "job"},
+				{"text": "Goodbye.", "next": "bye"},
+				{"text": "Anything I can do for you?", "next": "favour", "when": ["not fact tam_message"]},
+				{"text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "when": ["not fact tam_crew_hint"]}
 			]
 		},
 		"job": {
 			"text": "I keep the pad swept and count who lands. It is not a long count.",
 			"replies": [
-				{ "text": "Tell me about the village.", "next": "village" },
-				{ "text": "Goodbye.", "next": "bye" },
-				{ "text": "Anything I can do for you?", "next": "favour", "unless": "tam_message" },
-				{ "text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "unless": "tam_crew_hint" }
+				{"text": "Tell me about the village.", "next": "village"},
+				{"text": "Goodbye.", "next": "bye"},
+				{"text": "Anything I can do for you?", "next": "favour", "when": ["not fact tam_message"]},
+				{"text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "when": ["not fact tam_crew_hint"]}
 			]
 		},
 		"rude": {
 			"text": "On my own pad. Well.",
 			"replies": [
-				{ "text": "Sorry. Rough landing.", "next": "forgiven", "opinion": 1 },
-				{ "text": "(Say nothing)" }
+				{"text": "Sorry. Rough landing.", "next": "forgiven", "do": ["opinion +1 you apologised"]},
+				{"text": "(Say nothing)"}
 			]
 		},
 		"forgiven": {
 			"text": "No harm done. Rough landings I have seen.",
 			"replies": [
-				{ "text": "Thanks." }
+				{"text": "Thanks."}
 			]
 		},
 		"favour": {
 			"text": "Now you mention it, you have a ship. Tell Ilse Marr, up at Lantern station above Ember, that the pad lamps they sent are the wrong size.",
 			"replies": [
-				{ "text": "I will tell Marr.", "next": "thanks", "opinion": 1, "set": "tam_message" },
-				{ "text": "Not now.", "next": "bye" }
+				{"text": "I will tell Marr.", "next": "thanks", "do": ["opinion +1 you agreed to carry my message", "set tam_message"]},
+				{"text": "Not now.", "next": "bye"}
 			]
 		},
 		"thanks": {
 			"text": "Obliged. Lantern is a long way up, so no hurry.",
 			"replies": [
-				{ "text": "(End the conversation)" }
+				{"text": "(End the conversation)"}
 			]
 		},
 		"reminder": {
 			"text": "Ilse Marr, at Lantern above Ember. The lamps are the wrong size.",
 			"replies": [
-				{ "text": "Right." }
+				{"text": "Right."}
 			]
 		},
 		"heard": {
 			"text": "The next supply run? I will believe it when it lands. Still, thank you for going all that way.",
 			"replies": [
-				{ "text": "Any time." }
+				{"text": "Any time."}
 			]
 		},
 		"crew_hint": {
 			"text": "Ana Velko worked the turret on an ore hauler for years. She is by the houses. Get her talking about it and she might sign on.",
 			"replies": [
-				{ "text": "I will ask her.", "next": "bye", "set": "tam_crew_hint" },
-				{ "text": "Maybe later.", "next": "bye" }
+				{"text": "I will ask her.", "next": "bye", "do": ["set tam_crew_hint"]},
+				{"text": "Maybe later.", "next": "bye"}
 			]
 		},
 		"bye": {
 			"text": "Mind the trees when you take off.",
 			"replies": [
-				{ "text": "(End the conversation)" }
+				{"text": "(End the conversation)"}
 			]
 		}
 	}

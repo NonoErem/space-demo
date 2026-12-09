@@ -92,7 +92,7 @@ func _test_game_data() -> bool:
 
 func _check_every_node_is_used(dialogue: Dialogue) -> void:
 	var reached := {}
-	var waiting: Array = dialogue.greetings.values()
+	var waiting: Array = dialogue.greetings.map(func(greeting: Dictionary) -> String: return greeting["node"])
 	while not waiting.is_empty():
 		var key: String = waiting.pop_back()
 		if reached.has(key):
@@ -123,8 +123,8 @@ func _test_opinion_is_remembered() -> bool:
 	_check(rude.mood(dialogue.id) == "friendly", "an apology repairs it")
 
 	var repeated := Relations.new()
-	repeated.apply("a", "b", 1)
-	repeated.apply("a", "b", 1)
+	repeated.apply("a", "b", 1, "why")
+	repeated.apply("a", "b", 1, "why")
 	_check(repeated.opinion("a") == 1, "a choice counts once")
 	return true
 
@@ -151,7 +151,7 @@ func _write(path: String, text: String) -> void:
 # The loaders report bad data with push_error, so these errors are expected.
 func _test_bad_dialogue() -> bool:
 	var path := "user://bad_dialogue.json"
-	var head := '"id": "a", "name": "A", "greetings": {"hostile": "n", "neutral": "n", "friendly": "n"}'
+	var head := '"id": "a", "name": "A", "greetings": [{"node": "n"}]'
 	var cases: Array[String] = [
 		"[]",
 		"{%s}" % head,
@@ -159,10 +159,11 @@ func _test_bad_dialogue() -> bool:
 		'{%s, "nodes": {"n": {"text": "t", "replies": []}}}' % head,
 		'{%s, "nodes": {"n": {"replies": [{"text": "r"}]}}}' % head,
 		'{%s, "nodes": {"n": {"text": "t", "replies": [{"text": "r", "next": "gone"}]}}}' % head,
-		'{%s, "nodes": {"n": {"text": "t", "replies": [{"text": "r", "opinion": 0.5}]}}}' % head,
+		'{%s, "nodes": {"n": {"text": "t", "replies": [{"text": "r", "do": ["opinion +0.5 why"]}]}}}' % head,
 		'{%s, "nodes": {"n": {"text": "t", "replies": [{"text": "r", "next": "n"}]}}}' % head,
-		'{%s, "nodes": {"n": {"text": "t", "replies": [{"text": "r", "opinion": 1e999}]}}}' % head,
-		'{%s, "nodes": {"n": {"text": "t", "replies": [{"text": "r", "opinion": -1e300}]}}}' % head,
+		'{%s, "nodes": {"n": {"text": "t", "replies": [{"text": "r", "do": ["opinion +999 why"]}]}}}' % head,
+		'{%s, "nodes": {"n": {"text": "t", "replies": [{"text": "r", "do": ["opinion -101 why"]}]}}}' % head,
+		'{%s, "nodes": {"n": {"text": "t", "replies": [{"text": "r", "opinion": 1}]}}}' % head,
 	]
 	for text in cases:
 		_write(path, text)

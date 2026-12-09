@@ -1,4 +1,5 @@
-# Facts in conversations, and the errand between Hamlet and Lantern. Run headless:
+# Conditions and effects in conversations, and the errand between Hamlet and
+# Lantern. Run headless:
 # godot --headless --path godot --script res://tests/dialogue_test.gd
 extends SceneTree
 
@@ -9,7 +10,8 @@ const Facts := preload("res://core/facts.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const PATH := "user://dialogue_test.json"
-const HEAD := '"id": "a", "name": "A", "greetings": {"hostile": "n", "neutral": "n", "friendly": "n"}'
+const HEAD := '"id": "a", "name": "A"'
+const ONE_GREETING := '"greetings": [{"node": "n"}]'
 const TAM := "res://data/dialogue/pad_warden.json"
 const MARR := "res://data/dialogue/station_master.json"
 
@@ -19,7 +21,8 @@ var _errors := ErrorCounter.new()
 
 func _initialize() -> void:
 	OS.add_logger(_errors)
-	for test: Callable in [_test_conditions, _test_moved_reply, _test_bad_data, _test_facts_can_happen, _test_errand]:
+	for test: Callable in [_test_conditions, _test_opinion_conditions, _test_moved_reply, _test_greetings,
+			_test_reasons, _test_reading, _test_bad_data, _test_files, _test_errand]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -37,17 +40,19 @@ func _check(passed: bool, what: String) -> void:
 		print("FAIL ", what)
 
 
-func _load(replies: String) -> Dialogue:
+# One node, "n", with these replies; and other nodes and greetings if given.
+func _load(replies: String, greetings := ONE_GREETING, nodes := "") -> Dialogue:
 	var file := FileAccess.open(PATH, FileAccess.WRITE)
-	file.store_string('{%s, "nodes": {"n": {"text": "t", "replies": [%s]}}}' % [HEAD, replies])
+	file.store_string('{%s, %s, "nodes": {"n": {"text": "t", "replies": [%s]}%s}}' % [HEAD, greetings, replies, nodes])
 	file.close()
 	return Dialogue.load_file(PATH)
 
 
 func _test_conditions() -> bool:
-	var dialogue := _load('{"text": "later", "if": "x", "next": "n", "opinion": 5},'
-			+ ' {"text": "learn", "set": "x", "next": "n"},'
-			+ ' {"text": "before", "unless": "x", "next": "n"}, {"text": "end"}')
+	var dialogue := _load('{"text": "later", "when": ["fact x"], "next": "n", "do": ["opinion +5 why"]},'
+			+ ' {"text": "learn", "do": ["set x"], "next": "n"},'
+			+ ' {"text": "before", "when": ["not fact x"], "next": "n"},'
+			+ ' {"text": "both", "when": ["fact x", "fact y"], "next": "n"}, {"text": "end"}')
 	var relations := Relations.new()
 	var facts := Facts.new()
 	var talk := Conversation.new(dialogue, relations, facts)
@@ -59,12 +64,30 @@ func _test_conditions() -> bool:
 	talk.choose(0)
 	_check(relations.opinion("a") == 5, "the position is among those offered")
 	_check(Conversation.new(dialogue, relations, facts).replies()[0] == "later", "facts outlast a conversation")
+	facts.record("y")
+	_check(Conversation.new(dialogue, relations, facts).replies().has("both"), "all conditions must hold")
+	return true
+
+
+func _test_opinion_conditions() -> bool:
+	var dialogue := _load('{"text": "<0", "when": ["opinion < 0"]}, {"text": "<=0", "when": ["opinion <= 0"]},'
+			+ ' {"text": ">0", "when": ["opinion > 0"]}, {"text": ">=2", "when": ["opinion >= 2"]},'
+			+ ' {"text": "not >=2", "when": ["not opinion >= 2"]},'
+			+ ' {"text": "crew", "when": ["crew"]}, {"text": "not crew", "when": ["not crew"]}, {"text": "end"}')
+	var relations := Relations.new()
+	var cases := [[0, ["<=0", "not >=2", "not crew", "end"]], [-1, ["<0", "<=0", "not >=2", "not crew", "end"]],
+			[3, [">0", ">=2", "not crew", "end"]]]
+	for case: Array in cases:
+		relations.apply("a", "set to %d" % case[0], case[0] - relations.opinion("a"), "test")
+		var offered := Conversation.new(dialogue, relations, Facts.new()).replies()
+		_check(offered == Array(case[1], TYPE_STRING, "", null), "at %d: %s" % [case[0], offered])
 	return true
 
 
 func _test_moved_reply() -> bool:
-	var dialogue := _load('{"text": "hidden", "if": "x", "next": "n"}, {"text": "nice", "opinion": 1, "next": "n"},'
-			+ ' {"text": "learn", "set": "x", "next": "n"}, {"text": "end"}')
+	var dialogue := _load('{"text": "hidden", "when": ["fact x"], "next": "n"},'
+			+ ' {"text": "nice", "do": ["opinion +1 you were nice"], "next": "n"},'
+			+ ' {"text": "learn", "do": ["set x"], "next": "n"}, {"text": "end"}')
 	var relations := Relations.new()
 	var talk := Conversation.new(dialogue, relations, Facts.new())
 	_pick(talk, "nice")
@@ -75,23 +98,90 @@ func _test_moved_reply() -> bool:
 	return true
 
 
+# The first greeting whose conditions hold opens the conversation.
+func _test_greetings() -> bool:
+	var greetings := '"greetings": [{"when": ["fact met", "opinion > 0"], "node": "friend"},'
+	greetings += ' {"when": ["fact met"], "node": "again"}, {"node": "n"}]'
+	var nodes := ', "friend": {"text": "friend", "replies": [{"text": "end"}]}'
+	nodes += ', "again": {"text": "again", "replies": [{"text": "end"}]}'
+	var dialogue := _load('{"text": "end"}', greetings, nodes)
+	var relations := Relations.new()
+	var facts := Facts.new()
+	_check(Conversation.new(dialogue, relations, facts).line() == "t", "the last, at first")
+	relations.apply("a", "x", 1, "test")
+	_check(Conversation.new(dialogue, relations, facts).line() == "t", "the first needs both")
+	facts.record("met")
+	_check(Conversation.new(dialogue, relations, facts).line() == "friend", "in order")
+	relations.apply("a", "y", -1, "test")
+	_check(Conversation.new(dialogue, relations, facts).line() == "again", "the next that holds")
+	return true
+
+
+# Each opinion change gives its reason, and the same reason adds up.
+func _test_reasons() -> bool:
+	var dialogue := _load('{"text": "ask", "next": "n", "do": ["opinion +1 you asked about my past"]},'
+			+ ' {"text": "rude", "next": "n", "do": ["opinion -2 you were rude", "set rude"]},'
+			+ ' {"text": "sorry", "next": "n", "do": ["opinion +2 you were rude"]}, {"text": "end"}')
+	var relations := Relations.new()
+	var facts := Facts.new()
+	var talk := Conversation.new(dialogue, relations, facts)
+	_check(relations.summary("a") == "Opinion 0 (neutral)", "nothing yet: " + relations.summary("a"))
+	_pick(talk, "ask")
+	_pick(talk, "rude")
+	_check(facts.knows("rude") and relations.opinion("a") == -1, "both effects apply")
+	_check(relations.reasons("a") == PackedStringArray(["you asked about my past +1", "you were rude -2"]),
+			"why: %s" % relations.reasons("a"))
+	_check(relations.summary("a") == "Opinion -1 (hostile): you asked about my past +1, you were rude -2",
+			relations.summary("a"))
+	_pick(talk, "sorry")
+	_check(relations.reasons("a") == PackedStringArray(["you asked about my past +1"]), "made up for: %s"
+			% relations.reasons("a"))
+	return true
+
+
+func _test_reading() -> bool:
+	_check(Dialogue.read_condition("not fact x") == {"not": true, "kind": "fact", "name": "x"}, "not fact")
+	_check(Dialogue.read_condition("opinion >= -3") == {"not": false, "kind": "opinion", "op": ">=", "value": -3},
+			"opinion")
+	_check(Dialogue.read_effect("opinion -2 you were  rude") ==
+			{"kind": "opinion", "value": -2, "reason": "you were rude"}, "a reason")
+	for text: String in ["", "not", "fact", "fact a b", "opinion > x", "opinion = 1", "opinion >= 101", "crew x",
+			"not not crew", "knows x", "opinion >= -99999999999999999999"]:
+		_check(Dialogue.read_condition(text).is_empty(), "not a condition: '%s'" % text)
+	for text: String in ["", "set", "set a b", "opinion +1", "opinion 1 why", "opinion +0 why", "opinion +1.5 why",
+			"opinion +101 why", "record x", "opinion -99999999999999999999 why"]:
+		_check(Dialogue.read_effect(text).is_empty(), "not an effect: '%s'" % text)
+	return true
+
+
 # The loader reports each bad file with push_error, so these errors are expected.
 func _test_bad_data() -> bool:
 	for replies: String in [
-			'{"text": "r", "set": 1}', '{"text": "r", "set": ""}', '{"text": "r", "set": null}',
-			'{"text": "r"}, {"text": "s", "if": 2}', '{"text": "r"}, {"text": "s", "unless": ""}',
-			'{"text": "r"}, {"text": "s", "unles": "x"}',
+			'{"text": "r", "do": ["set"]}', '{"text": "r", "do": []}', '{"text": "r", "do": "set x"}',
+			'{"text": "r", "do": [1]}', '{"text": "r"}, {"text": "s", "when": ["if x"]}',
+			'{"text": "r"}, {"text": "s", "when": []}', '{"text": "r"}, {"text": "s", "if": "x"}',
+			'{"text": "r", "set": "x"}', '{"text": "r", "opinion": 1}',
+			'{"text": "r", "do": ["opinion +1 you were kind", "opinion -1 you lied"]}',
 			# Without the fact, or with it, there would be no way out.
-			'{"text": "r", "if": "x"}', '{"text": "r", "unless": "x"}',
-			'{"text": "r", "next": "n"}, {"text": "s", "if": "x"}']:
+			'{"text": "r", "when": ["fact x"]}', '{"text": "r", "when": ["not fact x"]}',
+			'{"text": "r", "next": "n"}, {"text": "s", "when": ["fact x"]}']:
 		var before := _errors.count
 		_check(_load(replies) == null and _errors.count > before, "refuses %s" % replies)
+		_errors.count = before
+	for greetings: String in ['"greetings": []', '"greetings": [{"node": "x"}]',
+			'"greetings": [{"node": "n", "when": ["fact x"]}]', '"greetings": {"neutral": "n"}',
+			'"greetings": [{"node": "n", "when": ["fact"]}, {"node": "n"}]',
+			'"greetings": [{"node": "n", "mood": "x"}]', '"greetings": [{"node": "n", "when": []}, {"node": "n"}]',
+			'"greetings": [{"node": "n"}, {"node": "n", "when": ["fact x"]}, {"node": "n"}]']:
+		var before := _errors.count
+		_check(_load('{"text": "end"}', greetings) == null and _errors.count > before, "refuses %s" % greetings)
 		_errors.count = before
 	return true
 
 
-# A fact asked for but never recorded is likely a misspelling.
-func _test_facts_can_happen() -> bool:
+# Every conversation loads, is named after its file, and waits only for facts that
+# something records: a fact asked for but never recorded is likely a misspelling.
+func _test_files() -> bool:
 	var recorded := {}
 	var asked := {}
 	for file in DirAccess.get_files_at("res://data/dialogue"):
@@ -99,13 +189,11 @@ func _test_facts_can_happen() -> bool:
 		_check(dialogue != null, "%s loads" % file)
 		if dialogue == null:
 			continue
-		for node: Dictionary in dialogue.nodes.values():
-			for reply: Dictionary in node["replies"]:
-				if reply.has("set"):
-					recorded[reply["set"]] = true
-				for part: String in ["if", "unless"]:
-					if reply.has(part):
-						asked[reply[part]] = true
+		_check(dialogue.id == file.get_basename(), "%s has the id %s" % [file, dialogue.id])
+		for fact in dialogue.recorded_facts():
+			recorded[fact] = true
+		for fact in dialogue.asked_facts():
+			asked[fact] = true
 	_check(not asked.is_empty(), "some replies depend on facts")
 	for fact: String in asked:
 		_check(recorded.has(fact), "something records %s" % fact)

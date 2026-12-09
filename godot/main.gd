@@ -760,7 +760,7 @@ func pause() -> void:
 	_captured_before_pause = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	# The pilot flies while the AI pilot has the helm and the player is not in the seat.
 	var flying := _crew.pilot() != null and _ship.ai_pilot().on and not _seated
-	_pause_menu.open(_crew.roster(_gunner, flying), _quests.page(_facts))
+	_pause_menu.open(_crew.roster(_gunner, flying, _relations), _quests.page(_facts))
 
 
 func _resumed() -> void:

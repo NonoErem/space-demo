@@ -25,17 +25,52 @@
   cannot lead to the end of the conversation.
 - Replies are chosen with the mouse or the number keys.
 
+## Conditions and effects
+
+The first step of `characters.md`. Greetings and replies depend on conditions,
+and replies have effects. Both are short pieces of text, so that files stay
+easy to write:
+
+```json
+{ "text": "I passed your message to Marr.", "next": "heard",
+  "when": ["fact marr_answered", "not fact tam_heard_back"],
+  "do": ["opinion +2 you passed on my message", "set tam_heard_back"] }
+```
+
+| Condition | Holds when |
+|---|---|
+| `fact NAME` | the fact has been recorded |
+| `opinion OP N` | the character's opinion compares so to N; OP is `<`, `<=`, `>` or `>=` |
+| `crew` | the character is in the player's crew |
+
+Any condition can start with `not`. A reply is offered only while all its
+conditions hold.
+
+| Effect | Does |
+|---|---|
+| `set NAME` | records the fact |
+| `opinion N REASON` | changes the opinion by N (written `+1`, `-2`), for a reason in the character's words |
+
+- `greetings` is a list. The conversation opens on the first greeting whose
+  conditions all hold. The last one, and only the last, has no conditions, so
+  one always does.
+- A reply changes the opinion at most once, since each reply counts once.
+- A file's `id` is its file name, without `.json`: that is how the crew page
+  finds what someone thinks.
+- Files using a condition or an effect the game does not know are refused, with
+  the reason.
+
 ## Opinion
 
 - Each character has an opinion of the player, starting at 0. Above 0 is
-  friendly, below 0 hostile, and each mood has its own greeting.
+  friendly, below 0 hostile. Tam and Marr greet each mood differently.
 - A reply can raise or lower it. Each reply counts once, so it cannot be farmed.
+- Every change has its reason, such as "you apologised". The same reason given
+  twice adds up. The crew page shows each member's opinion and its reasons.
 - Opinion is not saved when the game closes.
 
 ## Crew
 
-- A reply with `min_opinion` is offered only while the character thinks at least
-  that well of the player.
 - A reply with `join` takes the character into the crew. It is offered only to
   one who could join (a resident with a role, see `crew.md`) and is not crew
   yet; without room in the crew it leads to the node named by `full` instead,
@@ -47,8 +82,8 @@
 
 A fact is a named note that something has happened, such as `tam_message`.
 
-- A reply can record one (`set`), be offered only once one is recorded (`if`),
-  or only until then (`unless`).
+- A reply can record one (`set NAME`), or be offered only once one is recorded
+  (`fact NAME`), or only until then (`not fact NAME`).
 - Facts are shared by all characters, so one can react to what was said to
   another. They are never removed, and are not saved when the game closes.
 - The game records some too: docking at a station, and someone joining the
@@ -71,8 +106,8 @@ the quest to find a gunner.
 ## In code
 
 - `core/dialogue.gd`, `core/conversation.gd`, `core/relations.gd`,
-  `core/facts.gd`: the file, a conversation in progress, what characters think
-  and what has happened.
+  `core/facts.gd`: the file and its conditions and effects, a conversation in
+  progress, what characters think and why, and what has happened.
 - `core/resident.gd`: who stands at a place, and how near one must be. Which
   places have whom is in the places data.
 - `talk_screen.gd`: the panel, shared by docking and talking on foot.
@@ -93,5 +128,6 @@ rules live in `core/`, and our headless tests.
 
 ## Later
 
-Greetings that depend on facts, several characters per station,
-saving, opinion affecting prices or work, residents who move.
+Several characters per station, saving, opinion affecting prices or work,
+residents who move. Factions, clothes, weapons and relationships: see
+`characters.md`.

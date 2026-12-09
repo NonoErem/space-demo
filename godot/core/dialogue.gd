@@ -2,33 +2,50 @@
 #
 # {
 #   "id": "...", "name": "...",
-#   "greetings": { "hostile": node, "neutral": node, "friendly": node },
+#   "greetings": [ { "when": [condition, ...], "node": node }, ..., { "node": node } ],
 #   "nodes": { node: { "text": "...", "replies": [
-#       { "text": "...", "next": node, "opinion": 1,
-#         "set": fact, "if": fact, "unless": fact, "min_opinion": 1,
+#       { "text": "...", "next": node, "when": [condition, ...], "do": [effect, ...],
 #         "join": true, "full": node, "leave": true } ] } }
 # }
 #
-# A reply without "next" ends the conversation. The rest is optional: choosing a
-# reply records the fact named by "set"; a reply with "if" is offered only once
-# its fact is recorded, one with "unless" only until then, and one with
-# "min_opinion" only while the character thinks at least that well of the player.
+# The conversation opens on the first greeting whose conditions all hold; the
+# last has none, so one always does, and only the last. A reply is offered only while all its
+# conditions hold, and choosing it applies its effects in order. A reply without
+# "next" ends the conversation.
+#
+# A condition is text, optionally starting with "not":
+#   "fact NAME"       the fact has been recorded (facts.gd)
+#   "opinion OP N"    the character's opinion of the player compares so to N,
+#                     OP being one of < <= > >=
+#   "crew"            the character is in the player's crew
+# An effect is text:
+#   "set NAME"            records the fact
+#   "opinion N REASON"    changes the opinion by N (+1, -2...), for the reason
+#                         given in the character's words: "you asked about my
+#                         past". Each reply counts once, so a reply has at most
+#                         one.
+#
 # "join" takes the character into the player's crew, offered only to one who
 # could join and is not in it; with no room it leads to "full" instead of
-# "next". "leave" lets them go, offered only to one in the crew. Every node must
-# be able to reach the end by replies that are always offered.
+# "next", and the effects do not apply. "leave" lets them go, offered only to one
+# in the crew. Every node must be able to reach the end by replies that are
+# always offered.
+#
+# Once loaded, "when" and "do" hold the conditions and effects read, as
+# dictionaries: { "not": bool, "kind": ..., "name" or "op" and "value" } and
+# { "kind": ..., "name" or "value" and "reason" }.
 extends RefCounted
 
 const Dialogue := preload("res://core/dialogue.gd")
-const MOODS: Array[String] = ["hostile", "neutral", "friendly"]
-const REPLY_PARTS: Array[String] = ["text", "next", "opinion", "set", "if", "unless", "min_opinion",
-		"join", "full", "leave"]
-# Those offered only now and then.
-const CONDITIONS: Array[String] = ["if", "unless", "min_opinion", "join", "leave"]
+const REPLY_PARTS: Array[String] = ["text", "next", "when", "do", "join", "full", "leave"]
+# Those that mean a reply is offered only now and then.
+const CONDITIONS: Array[String] = ["when", "join", "leave"]
+const COMPARISONS: Array[String] = ["<", "<=", ">", ">="]
+const LIMIT := 100  # the largest opinion a condition or an effect may name
 
 var id := ""
 var name := ""
-var greetings: Dictionary = {}
+var greetings: Array[Dictionary] = []  # { "when": conditions, "node": node }
 var nodes: Dictionary = {}
 
 
@@ -42,9 +59,85 @@ static func load_file(path: String) -> Dialogue:
 	var dialogue := Dialogue.new()
 	dialogue.id = data["id"]
 	dialogue.name = data["name"]
-	dialogue.greetings = data["greetings"]
+	for greeting: Dictionary in data["greetings"]:
+		dialogue.greetings.append({"when": _conditions(greeting.get("when", [])), "node": greeting["node"]})
 	dialogue.nodes = data["nodes"]
+	for node: Dictionary in dialogue.nodes.values():
+		for reply: Dictionary in node["replies"]:
+			reply["when"] = _conditions(reply.get("when", []))
+			var effects: Array[Dictionary] = []
+			for text: String in reply.get("do", []):
+				effects.append(read_effect(text))
+			reply["do"] = effects
 	return dialogue
+
+
+# Reads a condition, as described at the top. Returns {} if it is not one.
+static func read_condition(text: String) -> Dictionary:
+	var words := text.split(" ", false)
+	var negated := not words.is_empty() and words[0] == "not"
+	if negated:
+		words.remove_at(0)
+	if words.size() == 2 and words[0] == "fact":
+		return {"not": negated, "kind": "fact", "name": words[1]}
+	if words.size() == 3 and words[0] == "opinion" and words[1] in COMPARISONS and _is_whole(words[2], false):
+		return {"not": negated, "kind": "opinion", "op": words[1], "value": words[2].to_int()}
+	if words.size() == 1 and words[0] == "crew":
+		return {"not": negated, "kind": "crew"}
+	return {}
+
+
+# Reads an effect, as described at the top. Returns {} if it is not one.
+static func read_effect(text: String) -> Dictionary:
+	var words := text.split(" ", false)
+	if words.size() == 2 and words[0] == "set":
+		return {"kind": "set", "name": words[1]}
+	if words.size() >= 3 and words[0] == "opinion" and _is_whole(words[1], true) and words[1].to_int() != 0:
+		return {"kind": "opinion", "value": words[1].to_int(),
+				"reason": " ".join(words.slice(2))}
+	return {}
+
+
+# The facts that replies record, and those that greetings and replies wait for.
+func recorded_facts() -> Array[String]:
+	var found: Array[String] = []
+	for node: Dictionary in nodes.values():
+		for reply: Dictionary in node["replies"]:
+			for effect: Dictionary in reply["do"]:
+				if effect["kind"] == "set":
+					found.append(effect["name"])
+	return found
+
+
+func asked_facts() -> Array[String]:
+	var found: Array[String] = []
+	var lists: Array = greetings.map(func(greeting: Dictionary) -> Array: return greeting["when"])
+	for node: Dictionary in nodes.values():
+		for reply: Dictionary in node["replies"]:
+			lists.append(reply["when"])
+	for conditions: Array in lists:
+		for condition: Dictionary in conditions:
+			if condition["kind"] == "fact":
+				found.append(condition["name"])
+	return found
+
+
+static func _conditions(texts: Array) -> Array[Dictionary]:
+	var read: Array[Dictionary] = []
+	for text: String in texts:
+		read.append(read_condition(text))
+	return read
+
+
+# A whole number from -LIMIT to LIMIT, written with a sign if `signed`.
+static func _is_whole(text: String, signed: bool) -> bool:
+	if signed and not (text.begins_with("+") or text.begins_with("-")):
+		return false
+	# Short first: to_int() cannot hold a very long number, and reports it.
+	if text.length() > 4 or not text.is_valid_int():
+		return false
+	var value := text.to_int()
+	return value >= -LIMIT and value <= LIMIT
 
 
 # What is wrong with the data, or "" if nothing is.
@@ -55,11 +148,22 @@ static func _problem(data: Variant) -> String:
 		return "id and name must be text"
 	var all: Variant = data.get("nodes")
 	var starts: Variant = data.get("greetings")
-	if not all is Dictionary or not starts is Dictionary:
-		return "greetings and nodes must be objects"
-	for mood in MOODS:
-		if not starts.get(mood) is String or not all.has(starts[mood]):
-			return "the %s greeting must name a node" % mood
+	if not all is Dictionary or not starts is Array or starts.is_empty():
+		return "greetings must be a list and nodes an object"
+	for i: int in starts.size():
+		var greeting: Variant = starts[i]
+		if not greeting is Dictionary or not greeting.get("node") is String or not all.has(greeting["node"]):
+			return "greeting %d must name a node" % (i + 1)
+		for part: String in greeting:
+			if not part in ["when", "node"]:
+				return "greeting %d has an unknown part, %s" % [i + 1, part]
+		var problem := _list_problem(greeting, "when", read_condition, "condition")
+		if problem != "":
+			return "greeting %d: %s" % [i + 1, problem]
+		if i == starts.size() - 1 and greeting.has("when"):
+			return "the last greeting must have no conditions, so that one always holds"
+		if i < starts.size() - 1 and not greeting.has("when"):
+			return "greeting %d has no conditions, so those after it could never open" % (i + 1)
 	for key: String in all:
 		var node: Variant = all[key]
 		if not node is Dictionary or not node.get("text") is String:
@@ -68,33 +172,50 @@ static func _problem(data: Variant) -> String:
 		if not replies is Array or replies.is_empty():
 			return "node %s needs at least one reply" % key
 		for reply: Variant in replies:
-			if not reply is Dictionary or not reply.get("text") is String:
-				return "node %s has a reply without text" % key
-			for part: String in reply:
-				if not part in REPLY_PARTS:
-					return "node %s has a reply with an unknown part, %s" % [key, part]
-			for part: String in ["next", "full"]:
-				var next: Variant = reply.get(part)
-				if next != null and (not next is String or not all.has(next)):
-					return "node %s leads to an unknown node" % key
-			for part: String in ["opinion", "min_opinion"]:
-				if not _whole(reply.get(part, 0.0)):
-					return "node %s has an %s that is not a whole number from -100 to 100" % [key, part]
-			for part: String in ["join", "leave"]:
-				if reply.has(part) and not (reply[part] is bool and reply[part]):
-					return "node %s has a reply whose \"%s\" is not true" % [key, part]
-			if reply.has("join") and reply.has("leave"):
-				return "node %s has a reply that both joins and leaves" % key
-			if reply.has("join") != reply.has("full"):
-				return "node %s has a reply with \"join\" or \"full\" without the other" % key
-			for part: String in ["set", "if", "unless"]:
-				if reply.has(part) and (not reply[part] is String or reply[part] == ""):
-					return "node %s has a reply whose \"%s\" is not a fact's name" % [key, part]
+			var problem := _reply_problem(reply, all)
+			if problem != "":
+				return "node %s: %s" % [key, problem]
 	return _trap(all)
 
 
-static func _whole(value: Variant) -> bool:
-	return value is float and is_finite(value) and absf(value) <= 100.0 and value == roundf(value)
+static func _reply_problem(reply: Variant, all: Dictionary) -> String:
+	if not reply is Dictionary or not reply.get("text") is String:
+		return "a reply has no text"
+	for part: String in reply:
+		if not part in REPLY_PARTS:
+			return "a reply has an unknown part, %s" % part
+	for part: String in ["next", "full"]:
+		var next: Variant = reply.get(part)
+		if next != null and (not next is String or not all.has(next)):
+			return "a reply leads to an unknown node"
+	for part: String in ["join", "leave"]:
+		if reply.has(part) and not (reply[part] is bool and reply[part]):
+			return "a reply's \"%s\" is not true" % part
+	if reply.has("join") and reply.has("leave"):
+		return "a reply both joins and leaves"
+	if reply.has("join") != reply.has("full"):
+		return "a reply has \"join\" or \"full\" without the other"
+	var problem := _list_problem(reply, "when", read_condition, "condition")
+	if problem == "":
+		problem = _list_problem(reply, "do", read_effect, "effect")
+	if problem == "" and reply.get("do", []).filter(func(text: String) -> bool:
+			return read_effect(text)["kind"] == "opinion").size() > 1:
+		problem = "a reply changes the opinion twice; each reply counts once, so give it one change"
+	return problem
+
+
+# Checks the list of conditions or effects under `part`, if there is one, each
+# read by `read`.
+static func _list_problem(parts: Dictionary, part: String, read: Callable, what: String) -> String:
+	if not parts.has(part):
+		return ""
+	var list: Variant = parts[part]
+	if not list is Array or list.is_empty():
+		return "a list of %ss must be a list, not empty" % what
+	for text: Variant in list:
+		if not text is String or (read.call(text) as Dictionary).is_empty():
+			return "\"%s\" is not a %s" % [text, what]
+	return ""
 
 
 # Every node must have a way to the end of the conversation, whatever the facts:

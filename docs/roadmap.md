@@ -34,6 +34,7 @@
 30. [x] Crew: villagers who join, then crew who work the ship
 31. [x] A main menu and a pause menu
 32. [x] Quests that the facts move on, with a quest log
+33. [ ] Characters who react to who you are and what you do (`systems/characters.md`)
 
 Later, not in scope yet: organisation management, politics, planet exploration
 (beyond the village of step 19), commanding ships in combat, RPG progression.

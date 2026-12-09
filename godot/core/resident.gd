@@ -11,6 +11,12 @@ var role := ""  # what they would do as crew, one of Crew.ROLES; "" for those wh
 var name := ""  # set once they join a crew
 
 
+# Who they are, to what remembers them (relations.gd): their dialogue file's
+# name, which is also its id.
+func character_id() -> String:
+	return dialogue_path.get_file().get_basename()
+
+
 # Which of these feet, given from the same origin as `from`, is nearest and near
 # enough to talk to: its index, or -1. Talking takes standing on the ground with
 # empty hands.
