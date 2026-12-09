@@ -1,0 +1,8 @@
+{
+	"outfits": {
+		"flight_suit": { "name": "Flight suit", "tags": [] },
+		"work_clothes": { "name": "Work clothes", "tags": ["plain"] },
+		"armoured_vest": { "name": "Armoured vest", "tags": ["armour"] },
+		"good_coat": { "name": "Good coat", "tags": ["wealthy"] }
+	}
+}

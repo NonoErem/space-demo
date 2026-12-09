@@ -9,10 +9,12 @@ const TRAITS: Array[String] = ["blunt", "cautious", "curious", "greedy", "kind",
 # what it does to their attitude, while it is seen. Their faction reacts too
 # (factions.gd).
 const REACTIONS: Dictionary[String, Dictionary] = {
-	"nervous": {"armed": -1, "gun_drawn": -2},
+	"nervous": {"armed": -1, "gun_drawn": -2, "armour": -1},
 	"cautious": {"gun_drawn": -1},
 	"kind": {"gun_drawn": -1},
-	"stern": {"armed": -1},
+	"stern": {"armed": -1, "armour": -1},
+	"greedy": {"wealthy": 1},
+	"proud": {"plain": -1},
 }
 
 var id := ""

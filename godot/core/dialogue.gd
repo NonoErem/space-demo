@@ -99,7 +99,7 @@ static func read_condition(text: String) -> Dictionary:
 		return {"not": negated, "kind": "trait", "name": words[1]}
 	if words.size() == 2 and words[0] == "weapon" and words[1] in Looks.WEAPON_NAMES:
 		return {"not": negated, "kind": "weapon", "name": words[1]}
-	if words.size() == 2 and words[0] == "wearing" and words[1] in Looks.TAGS:
+	if words.size() == 2 and words[0] == "wearing" and words[1] in Looks.OUTFIT_TAGS:
 		return {"not": negated, "kind": "wearing", "name": words[1]}
 	if words.size() == 3 and words[0] in MEASURES and words[1] in COMPARISONS and _is_whole(words[2], false):
 		return {"not": negated, "kind": words[0], "op": words[1], "value": words[2].to_int()}

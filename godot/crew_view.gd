@@ -27,11 +27,11 @@ func show_crew(standing: Array[Resident], spots: Array[Vector3], seated: Array[R
 	for i in mini(standing.size(), spots.size()):
 		_members.append(standing[i])
 		_feet.append(spots[i])
-		VillageView.add_person(self, spots[i])
+		VillageView.add_person(self, spots[i], VillageView.coat_of(standing[i]))
 	for i in mini(seated.size(), mini(seats.size(), facing.size())):
 		_members.append(seated[i])
 		_feet.append(seats[i])
-		_add_seated(seats[i] - facing[i] * LEAN_BACK)
+		_add_seated(seats[i] - facing[i] * LEAN_BACK, VillageView.coat_of(seated[i]))
 
 
 # Who the player, with their feet there in the cabin's frame, can talk to, or null.
@@ -41,13 +41,13 @@ func member_to_talk_to(from: Vector3, on_floor: bool, hands_empty: bool) -> Resi
 
 
 # Someone sitting on a seat whose floor is there: a shorter body on the seat.
-func _add_seated(under: Vector3) -> void:
+func _add_seated(under: Vector3, coat: Color) -> void:
 	var torso := CapsuleMesh.new()
 	torso.radius = VillageView.BODY_RADIUS
 	torso.height = SEATED_BODY
 	var head := SphereMesh.new()
 	head.radius = VillageView.HEAD_RADIUS
 	head.height = VillageView.HEAD_RADIUS * 2.0
-	VillageView.add_mesh(self, torso, VillageView.COAT, under + Vector3.UP * (SEAT_HEIGHT + SEATED_BODY / 2.0))
+	VillageView.add_mesh(self, torso, coat, under + Vector3.UP * (SEAT_HEIGHT + SEATED_BODY / 2.0))
 	VillageView.add_mesh(self, head, VillageView.SKIN,
 			under + Vector3.UP * (SEAT_HEIGHT + SEATED_BODY + VillageView.HEAD_RADIUS))

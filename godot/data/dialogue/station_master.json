@@ -2,6 +2,7 @@
 	"id": "station_master",
 	"greetings": [
 		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["wearing armour", "not fact marr_armour_noted"], "node": "armour"},
 		{"when": ["opinion < 0"], "node": "cold"},
 		{"when": ["opinion > 0"], "node": "welcome_back"},
 		{"node": "hello"}
@@ -93,6 +94,13 @@
 			"text": "The alarm is ringing. Security is on its way, and every dock on Lantern will hear of this. Undock while you can.",
 			"replies": [
 				{"text": "(Leave)"}
+			]
+		},
+		"armour": {
+			"text": "You dock in armour? This is a refuelling post, pilot, not a war. Nobody here will shoot at you.",
+			"replies": [
+				{"text": "Old habit.", "next": "calmer", "do": ["set marr_armour_noted"]},
+				{"text": "Not yet, anyway.", "next": "calmer", "do": ["set marr_armour_noted", "opinion -1 you took my station for a battlefield"]}
 			]
 		}
 	}

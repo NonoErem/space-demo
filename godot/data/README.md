@@ -16,7 +16,8 @@ portals between them (`docs/systems/portals.md`).
 
 `characters.json`: everyone the player can meet: name, faction, role, traits
 (`core/cast.gd`). `factions.json`: the factions and their ties
-(`core/factions.gd`). Both in `docs/systems/characters.md`.
+(`core/factions.gd`). `outfits.json`: the clothes in the wardrobe aboard
+(`core/wardrobe.gd`). All in `docs/systems/characters.md`.
 
 `dialogue/`: one conversation per character, named after their id; see
 `core/dialogue.gd`.

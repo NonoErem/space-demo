@@ -29,9 +29,8 @@ everywhere at once.
 3. **Weapons and clothes**.
    - [x] 3a. The gun is not carried, holstered, or drawn, and characters
      react to it (below).
-   - [ ] 3b. Outfits with tags (work clothes, armoured vest, good coat), chosen
-     in a wardrobe aboard with whether to carry the gun. Villagers wear their
-     faction's colours.
+   - [x] 3b. Outfits with tags, chosen in a wardrobe aboard with whether to
+     carry the gun. Villagers and crew wear their faction's colours (below).
 4. [ ] **Relationships between characters**: family, friends, rivals. What the
    player does to one person echoes to those close to them, and characters talk
    about each other.
@@ -103,22 +102,49 @@ What others see of the player, as tags:
 |---|---|
 | `armed` | the gun is holstered or drawn |
 | `gun_drawn` | the gun is drawn |
+| `armour`, `plain`, `wealthy` | the clothes say so (below) |
 
-- The gun is holstered from the start (Q draws it and puts it back). "Not
-  carried" comes with the wardrobe (3b). The readouts say which.
+- The gun is holstered from the start, with the flight suit on. Q draws the
+  gun and puts it back. The readouts say both: "Gun holstered, flight suit".
 - While a tag is seen, it changes the attitude of those who react to it, by
   their faction (`"reacts"` in `data/factions.json`) and by their traits
   (`Character.REACTIONS`). It changes back once the tag goes.
 
 | Who | Tag | Change |
 |---|---|---|
-| Hamlet | `gun_drawn` | -1 |
-| Lantern Authority | `gun_drawn` | -2 |
-| nervous | `armed`, `gun_drawn` | -1, -2 more |
+| Hamlet | `gun_drawn`, `armour`, `plain` | -1, -1, +1 |
+| Lantern Authority | `gun_drawn`, `wealthy` | -2, +1 |
+| nervous | `armed`, `gun_drawn`, `armour` | -1, -2 more, -1 |
 | cautious, kind | `gun_drawn` | -1 |
-| stern | `armed` | -1 |
+| stern | `armed`, `armour` | -1, -1 |
+| greedy | `wealthy` | +1 |
+| proud | `plain` | -1 |
 
 - The crew page shows it after the standing: "looks -1".
+
+### The wardrobe (`data/outfits.json`, `core/wardrobe.gd`)
+
+| Outfit | Tags |
+|---|---|
+| Flight suit | (none) |
+| Work clothes | `plain` |
+| Armoured vest | `armour` |
+| Good coat | `wealthy` |
+
+- I, standing on the floor aboard with empty hands, opens the wardrobe. The
+  player stands still and the mouse is free; I or Close shuts it. Opening it
+  puts a drawn gun away. Floating, or holding something, it says why not.
+- Each outfit can be put on, and the gun left aboard or taken. Left aboard,
+  nobody sees a gun, and Q says it is in the wardrobe.
+- Marr remarks on armour when she sees it, until the player answers her.
+- An outfit names only tags in `Looks.OUTFIT_TAGS`; the file is refused
+  otherwise. Conversations ask with `wearing TAG`.
+
+### Colours
+
+Villagers and crew wear their faction's colour (`"colour"` in
+`data/factions.json`): orange for Hamlet, blue for Lantern, red for the
+Raiders.
 
 ### At gunpoint
 

@@ -7,6 +7,9 @@
 extends Node3D
 
 const Place := preload("res://core/place.gd")
+const Resident := preload("res://core/resident.gd")
+const Cast := preload("res://core/cast.gd")
+const Factions := preload("res://core/factions.gd")
 
 const VIEW_RANGE := 20000.0  # m: farther, it is not worth drawing
 const TRUNK_RADIUS := 0.25   # m
@@ -21,7 +24,7 @@ const ROOFS := Color(0.55, 0.22, 0.16)
 const TRUNKS := Color(0.32, 0.22, 0.14)
 const LEAVES := Color(0.13, 0.35, 0.17)
 const PAD := Color(0.35, 0.36, 0.38)
-const COAT := Color(0.95, 0.5, 0.05)  # bright, to be found
+const COAT := Color(0.95, 0.5, 0.05)  # bright, to be found; for those of no faction with a colour
 const SKIN := Color(0.6, 0.42, 0.32)
 
 # A resident: a body with a head on top, feet on the ground.
@@ -95,18 +98,24 @@ func update_people() -> void:
 		_people.remove_child(child)
 		child.queue_free()
 	for resident in _place.residents:
-		add_person(_people, _place.local(resident.east, resident.north))
+		add_person(_people, _place.local(resident.east, resident.north), coat_of(resident))
+
+
+# What someone wears: their faction's colour.
+static func coat_of(someone: Resident) -> Color:
+	var who := Cast.shared().find(someone.character)
+	return COAT if who == null else Factions.shared().colours.get(who.faction, COAT)
 
 
 # Someone standing with their feet there: a body with a head on top.
-static func add_person(parent: Node3D, at: Vector3) -> void:
+static func add_person(parent: Node3D, at: Vector3, coat := COAT) -> void:
 	var torso := CapsuleMesh.new()
 	torso.radius = BODY_RADIUS
 	torso.height = BODY_HEIGHT
 	var head := SphereMesh.new()
 	head.radius = HEAD_RADIUS
 	head.height = HEAD_RADIUS * 2.0
-	add_mesh(parent, torso, COAT, at + Vector3.UP * BODY_HEIGHT / 2.0)
+	add_mesh(parent, torso, coat, at + Vector3.UP * BODY_HEIGHT / 2.0)
 	add_mesh(parent, head, SKIN, at + Vector3.UP * (BODY_HEIGHT + HEAD_RADIUS))
 
 

@@ -20,6 +20,8 @@ const Factions := preload("res://core/factions.gd")
 const Looks := preload("res://core/looks.gd")
 const Facts := preload("res://core/facts.gd")
 const TalkScreen := preload("res://talk_screen.gd")
+const WardrobeScreen := preload("res://wardrobe_screen.gd")
+const Wardrobe := preload("res://core/wardrobe.gd")
 const Resident := preload("res://core/resident.gd")
 const Crew := preload("res://core/crew.gd")
 const CrewView := preload("res://crew_view.gd")
@@ -154,6 +156,8 @@ var _crew := Crew.new()
 var _crew_view := CrewView.new()
 var _crew_seen: Array = []  # the crew's version, posts and pilot at the helm, as last drawn
 var _talk_screen := TalkScreen.new()
+var _wardrobe_screen := WardrobeScreen.new()
+var _dressing := false  # aboard, at the wardrobe
 var _pause_menu := PauseMenu.new()
 var _weapon_seen := Looks.Weapon.HOLSTERED  # the gun as last kept in step with the looks
 var _destroyed_seen := 0  # enemies shot down whose effect on standings is counted
@@ -215,6 +219,8 @@ func _ready() -> void:
 	_pause_menu.resumed.connect(_resumed)
 	add_child(_pause_menu)
 	_talk_screen.leave_requested.connect(_leave_talk)
+	add_child(_wardrobe_screen)
+	_wardrobe_screen.close_requested.connect(_close_wardrobe)
 	$Hud.add_child(_prompt)
 	_crosshair.text = "+"
 	_crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -278,7 +284,9 @@ func _ready() -> void:
 	_interior.add_child(_aboard)
 	_interior.add_child(_crew_view)
 	_gun = Gun.new(_interior)
-	_draw_gun(false)  # the gun is carried, put away
+	_relations.looks.carry(not _gun.weapons.is_empty())  # the gun is carried, put away
+	Wardrobe.shared().dress(_relations.looks, Wardrobe.shared().first())
+	_draw_gun(false)
 	_ship.add_child(_gun)
 	_set_seated(false)
 
@@ -405,6 +413,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		elif key.physical_keycode >= KEY_1 and key.physical_keycode <= KEY_9:
 			_talk_screen.press(key.physical_keycode - KEY_1)
 		return
+	if _dressing:
+		if key.physical_keycode == KEY_I:
+			_close_wardrobe()
+		elif key.physical_keycode >= KEY_1 and key.physical_keycode <= KEY_9:
+			_wardrobe_screen.press(key.physical_keycode - KEY_1)
+		return
 	if _ship.docked_at != null:
 		if key.physical_keycode == KEY_F:
 			_undock()
@@ -427,6 +441,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if key.physical_keycode == KEY_F and not _sitting():
 		_go_out()
+		return
+	if key.physical_keycode == KEY_I and not _sitting():
+		# Standing still to change: floating, it would stop the player in the air.
+		if not _character.is_on_floor():
+			show_notice("Stand on the floor to change")
+		elif _aboard.held != null:
+			show_notice("Put down what you hold first")
+		else:
+			_open_wardrobe()
 		return
 	if key.physical_keycode == KEY_E and not _sitting():
 		var member := _member_to_talk_to()
@@ -681,6 +704,9 @@ func _get_in() -> void:
 # one of those. Drawing lets go of what is held.
 func _gun_key(code: Key, hands: Hands) -> bool:
 	if code == KEY_Q:
+		if not _relations.looks.carries_gun():
+			show_notice("The gun is aboard, in the wardrobe (%s)" % _key_name(KEY_I))
+			return true
 		# The hands must be empty first; there may be no room to put it down.
 		if not _gun.drawn and not hands.put_down(_character):
 			return true
@@ -692,15 +718,17 @@ func _gun_key(code: Key, hands: Hands) -> bool:
 	return true
 
 
-# Draws the gun or puts it in its holster, as others will see it (Looks).
+# Draws the gun or puts it in its holster, as others will see it (Looks). A
+# gun left aboard (the wardrobe) stays away.
 func _draw_gun(out: bool) -> void:
-	_gun.draw(out, _character)
 	var looks := _relations.looks
-	if _gun.weapons.is_empty():
-		looks.weapon = Looks.Weapon.NONE  # no gun to be seen
-	else:
+	var carried := looks.carries_gun() and not _gun.weapons.is_empty()
+	_gun.draw(out and carried, _character)
+	if carried:
 		looks.weapon = Looks.Weapon.DRAWN if _gun.drawn else Looks.Weapon.HOLSTERED
-	_weapon_seen = _relations.looks.weapon
+	else:
+		looks.weapon = Looks.Weapon.NONE
+	_weapon_seen = looks.weapon
 
 
 # Keeps the gun and what others see of it together. A conversation can put the
@@ -925,6 +953,22 @@ func _update_crew() -> void:
 		_solid.build(_places, _ship.get_state())
 
 
+# Aboard, the clothes and the gun: they are kept on the ship.
+func _open_wardrobe() -> void:
+	_dressing = true
+	_draw_gun(false)
+	_character.active = false  # stands still, and the mouse is free for the buttons
+	_wardrobe_screen.open("Wardrobe  (%s to close)" % _key_name(KEY_I), Wardrobe.shared(), _relations.looks)
+
+
+func _close_wardrobe() -> void:
+	if not _dressing:
+		return
+	_dressing = false
+	_wardrobe_screen.close()
+	_character.active = true
+
+
 # The button of the talk panel, or the key.
 func _leave_talk() -> void:
 	if not _talking:
@@ -1117,7 +1161,7 @@ func _draw_sky() -> void:
 # Holding the right button looks through a glass, from wherever one looks.
 func _zoom() -> void:
 	var zoom := ZOOM if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and _ship.docked_at == null \
-			and not _talking and not _map.visible else 1.0
+			and not _talking and not _dressing and not _map.visible else 1.0
 	var view := 2.0 * rad_to_deg(atan(tan(deg_to_rad(VIEW / 2.0)) / zoom))
 	for camera: Camera3D in [_outside_camera, _interior.seat_camera, _character.camera, _gun_camera]:
 		camera.fov = view
@@ -1467,12 +1511,16 @@ func _walking_text(speed: float) -> String:
 		"ON" if _ship.assisted else "OFF", where,
 	]
 	text += "\n%s\n%s take or put down, click to throw" % [_generator_text(), _key_name(KEY_E)]
+	if _on_planet == null:
+		text += ", %s wardrobe" % _key_name(KEY_I)
 	return text + _gun_text() + _turning_text()
 
 
 # Starts with a line break.
 func _gun_text() -> String:
 	var text := "\n%s draws the gun" % _key_name(KEY_Q)
+	if not _relations.looks.carries_gun():
+		text = "\nGun left aboard (%s wardrobe)" % _key_name(KEY_I)
 	if _gun.drawn:
 		var weapon := _gun.weapon()
 		text = "\n%s: %d g at %d m/s, recoil %.2f m/s when floating. Click fires, 1 and 2 change, %s puts away" % [
@@ -1683,7 +1731,7 @@ func _path_end(altitude: float, planet: Planet) -> String:
 func _draw_prompt() -> void:
 	var state := _ship.get_state()
 	_prompt.text = ""
-	if _talking:
+	if _talking or _dressing:
 		pass  # the panel says what can be done
 	elif _on_planet != null:
 		var lines := PackedStringArray()

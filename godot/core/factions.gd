@@ -3,12 +3,13 @@
 #
 # { "factions": { id: { "name": "...", "about": "...",
 #     "ties": { other id: "ally" or "enemy" },
-#     "reacts": { tag: N } } } }
+#     "reacts": { tag: N }, "colour": "#rrggbb" } } }
 #
 # Ties go both ways: if one names another, the other must name it back the same.
 # A faction not named in another's ties is indifferent to it. "reacts" says how
 # its people take what they see of the player (looks.gd): each tag seen changes
-# their attitude by N, from -10 to 10, while it is seen.
+# their attitude by N, from -10 to 10, while it is seen. "colour" is what its
+# people wear; without one, they wear what views choose.
 extends RefCounted
 
 const Factions := preload("res://core/factions.gd")
@@ -20,6 +21,7 @@ var names: Dictionary[String, String] = {}  # id -> name, in the file's order
 var about: Dictionary[String, String] = {}  # id -> a sentence about it
 var _ties: Dictionary[String, Dictionary] = {}  # id -> other id -> "ally" or "enemy"
 var _reacts: Dictionary[String, Dictionary] = {}  # id -> tag -> change
+var colours: Dictionary[String, Color] = {}  # id -> what its people wear, for those that say
 
 static var _shared: Factions
 
@@ -50,6 +52,8 @@ static func load_file(path: String) -> Factions:
 		for tag: String in entry.get("reacts", {}):
 			reacts[tag] = int(entry["reacts"][tag])
 		factions._reacts[id] = reacts
+		if entry.has("colour"):
+			factions.colours[id] = Color.html(entry["colour"])
 	return factions
 
 
@@ -93,10 +97,13 @@ static func _problem(data: Variant) -> String:
 				or not entry.get("about") is String:
 			return "faction %s needs a name and an about" % id
 		for part: String in entry:
-			if not part in ["name", "about", "ties", "reacts"]:
+			if not part in ["name", "about", "ties", "reacts", "colour"]:
 				return "faction %s has an unknown part, %s" % [id, part]
 		if not entry.get("ties", {}) is Dictionary:
 			return "faction %s: ties must be an object" % id
+		var colour: Variant = entry.get("colour", "#000000")
+		if not colour is String or not colour.begins_with("#") or colour.length() != 7 or not Color.html_is_valid(colour):
+			return "faction %s: a colour is written #rrggbb" % id
 		var reacts: Variant = entry.get("reacts", {})
 		if not reacts is Dictionary:
 			return "faction %s: reacts must be an object" % id
