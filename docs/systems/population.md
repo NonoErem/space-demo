@@ -1,7 +1,7 @@
 # Population: people from a formula
 
-Status: design agreed, not built yet. Tam, Ana, Bram and Sefa become
-generated people like everyone else; Marr stays a notable.
+Status: step 2 built (the formula); the rest is design. Tam, Ana, Bram and
+Sefa become generated people like everyone else; Marr stays a notable.
 
 ## The idea
 
@@ -33,13 +33,14 @@ only on those present, those remembered, or those found directly by number.
 
 ### Reproducible numbers
 
-`Seeded.value(seed, place, number, field)` mixes its inputs into a number, the
-same every time. It is a hash, not a random generator that must be stepped in
+`Seeded.value(seed, [place, number, field, ...])` mixes its inputs into a
+number, the same every time. It is a hash, not a random generator that must be stepped in
 order: person 900 000 costs the same as person 1, and nothing before them is
 computed.
 
-- Each field has its own name in the mix ("name", "traits", "job"...), so
-  adding a field later changes no other.
+- Each field has its own name in the mix ("first", "family", "age",
+  "trait", "faction", "household"...), so adding a field later changes no
+  other. Jobs are not mixed: they come from the place's list, by number.
 - The mix works on 32-bit parts kept inside GDScript's 64-bit integers, so it
   never overflows and gives the same result on every machine.
 
@@ -63,7 +64,9 @@ Each place gains a `"people"` part:
   warden and persons 1 to 3 are gunners. So whoever has a job is found by
   number, without searching.
 - `household`: the smallest and largest household. Households follow each
-  other in order (persons 0–3, then 4–5...), their sizes from the formula.
+  other in order (persons 0–3, then 4–5...), their sizes from the formula,
+  in blocks of twice the largest, so that finding one looks at a block only.
+  Only the last, at the end of the place, may be smaller than the smallest.
 
 ### What the formula gives
 
@@ -79,7 +82,9 @@ Each place gains a `"people"` part:
 | where they stand | for the few shown (below) |
 
 Ties come from the formula too, so "is X tied to Y?" is answered for any two
-people without listing anyone.
+people without listing anyone (`Population.tie`). A person as made
+(`person()`) knows their family; all their ties (`ties_of()`), friends and
+rivals included, look at 60 others and are worked out only when needed.
 
 ### Who is shown
 
@@ -96,7 +101,12 @@ they leave. Only the remembered keep anything.
 ### Cost
 
 Making one person must take well under 0.1 ms, and a shown village under 2 ms.
-Tests measure it.
+Tests measure it: about 40 µs for a person, 160 µs for all their ties, in a
+place of 50 million.
+
+The game's seed is `Population.GAME_SEED` for now. Each place keeps the value
+of the seed and its own id, and adds to it the person's number and the
+field's name (`Seeded.step`), so a person costs a few dozen mixes.
 
 ## Notables
 
@@ -211,7 +221,7 @@ millions. It becomes:
 ## Steps
 
 1. This file, agreed.
-2. **The formula:** `seeded.gd`, `population.gd`, `data/names.json`. Tests:
+2. [x] **The formula:** `seeded.gd`, `population.gd`, `data/names.json`. Tests:
    the same id gives the same person, ties read the same both ways, jobs by
    number, and the cost.
 3. **Generated villages:** places show people from the formula; `memory.gd`;

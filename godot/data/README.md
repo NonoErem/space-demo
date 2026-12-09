@@ -19,6 +19,9 @@ portals between them (`docs/systems/portals.md`).
 (`core/factions.gd`). `outfits.json`: the clothes in the wardrobe aboard
 (`core/wardrobe.gd`). All in `docs/systems/characters.md`.
 
+`names.json`: syllable tables that names are made from, by culture
+(`core/population.gd`, `docs/systems/population.md`).
+
 `dialogue/`: one conversation per character, named after their id; see
 `core/dialogue.gd`.
 

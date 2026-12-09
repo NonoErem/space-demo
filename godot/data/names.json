@@ -1,0 +1,14 @@
+{
+	"cultures": {
+		"cradle": {
+			"first": [
+				["A", "Be", "Ca", "Da", "E", "Fe", "Ga", "Ha", "I", "Jo", "Ka", "La", "Ma", "Na", "O", "Pe", "Ra", "Sa", "Ta", "U", "Ve", "Wi", "Ya", "Ze"],
+				["na", "ra", "lo", "fa", "ni", "ko", "m", "ren", "sa", "th", "lia", "do", "ve", "ri", "n", "ssa", "mi", "l", "to", "ya"]
+			],
+			"family": [
+				["Ab", "Bel", "Cor", "Dun", "Ek", "Fal", "Gor", "Hal", "Ish", "Jar", "Kel", "Lin", "Mor", "Nor", "Ok", "Pell", "Quar", "Ros", "Sil", "Tor", "Ul", "Var", "Wen", "Yor"],
+				["afor", "ane", "by", "den", "ell", "fen", "gard", "holm", "is", "ko", "lind", "mere", "nor", "rel", "sk", "ton", "vik", "ward", "wick", "ys"]
+			]
+		}
+	}
+}
