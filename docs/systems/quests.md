@@ -46,8 +46,8 @@ conversation, or is one of these, so that no quest can be left hanging.
 
 | Quest | Starts | Stages |
 |---|---|---|
-| An errand for Tam | Tam Orrel, asked for a favour: `tam_message` | Tell Ilse Marr at Lantern (`marr_answered`); go back to Tam (`tam_heard_back`) |
-| Find a gunner | Tam, asked who could crew the ship: `tam_crew_hint` | Someone joins as a gunner (`crew_joined:gunner`) |
+| An errand for the pad warden | Hamlet's pad warden, asked for a favour: `lamps_message` | Tell Ilse Marr at Lantern (`marr_answered`); go back to the pad warden (`lamps_reported`) |
+| Find a gunner | The pad warden, asked who could crew the ship: `crew_hint` | Someone joins as a gunner (`crew_joined:gunner`) |
 
 ## In code
 

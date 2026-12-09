@@ -160,6 +160,7 @@ var _talk_screen := TalkScreen.new()
 var _wardrobe_screen := WardrobeScreen.new()
 var _dressing := false  # aboard, at the wardrobe
 var _unhappy_told: Dictionary[String, bool] = {}  # crew the player was told are unhappy, by character id
+var _landed_seen: Planet  # where the ship was landed last frame, to notice landing
 var _pause_menu := PauseMenu.new()
 var _weapon_seen := Looks.Weapon.HOLSTERED  # the gun as last kept in step with the looks
 var _destroyed_seen := 0  # enemies shot down whose effect on standings is counted
@@ -298,6 +299,7 @@ func _physics_process(delta: float) -> void:
 	_update_crew()
 	_update_gun()
 	_update_standings()
+	_update_shown_people()
 	_update_news()
 	_update_crew_mood()
 	_update_quests()
@@ -862,6 +864,34 @@ func _update_news() -> void:
 	_relations.update_news(_ship.time_warp().elapsed, where)
 
 
+# On landing, chooses again who is shown in the places of that planet, for this
+# hour of game time (Place.show_people), while the player is still aboard: so
+# nobody vanishes in front of them. The crew are not shown in the village.
+func _update_shown_people() -> void:
+	var landed := _ship.get_state().landed_on
+	if landed == _landed_seen:
+		return
+	_landed_seen = landed
+	if landed == null:
+		return
+	var hour := floori(_ship.time_warp().elapsed / 3600.0)
+	var away: Array[String] = []
+	for member in _crew.members:
+		away.append(member.character)
+	var changed := false
+	for place in _places:
+		if place.body == landed and place.people != null and place.shown_hour != hour:
+			place.show_people(hour, away)
+			changed = true
+	if not changed:
+		return
+	for system in _systems:
+		for village in system.villages:
+			village.update_people()
+	if _solid.is_built():
+		_solid.build(_places, _ship.get_state())
+
+
 # Tells the player once when someone in the crew becomes unhappy, and lets those
 # unhappy enough leave at the next stop (Crew.QUITS): landed or docked. For now
 # they are home at once, as when sent home.
@@ -982,8 +1012,7 @@ func _start_talk(resident: Resident) -> void:
 
 # The conversation of someone in the cast, or null if there is none to be had.
 func _dialogue_of(character: String) -> Dialogue:
-	var who := _relations.cast.find(character)
-	return null if who == null else Dialogue.load_file(who.dialogue_path())
+	return Dialogue.for_character(_relations.cast.find(character))
 
 
 # Sends the crew to their posts (Crew.posts): the gunners make their cannons

@@ -5,8 +5,11 @@
 | Character | Where | How |
 |---|---|---|
 | Ilse Marr, station master | Lantern station, above Ember | Docked: the panel opens by itself |
-| Tam Orrel, pad warden | Hamlet's landing pad, on full-size Cradle | On foot: E |
-| Ana Velko, Bram Okafor, Sefa Lind | Hamlet, near the pad; aboard once they join | E, on foot or aboard |
+| Hamlet's pad warden, gunners and pilot | on the pad of Hamlet, on full-size Cradle; aboard once they join | E, on foot or aboard |
+| Others of Hamlet, from the formula | by its houses | On foot: E |
+
+Who says what: a notable's own file, or for people from the formula the
+template that fits them (`population.md`, Conversations from templates).
 
 ## Talking on foot
 
@@ -34,8 +37,8 @@ easy to write:
 
 ```json
 { "text": "I passed your message to Marr.", "next": "heard",
-  "when": ["fact marr_answered", "not fact tam_heard_back"],
-  "do": ["opinion +2 you passed on my message", "set tam_heard_back"] }
+  "when": ["fact marr_answered", "not fact lamps_reported"],
+  "do": ["opinion +2 you passed on my message", "set lamps_reported"] }
 ```
 
 | Condition | Holds when |
@@ -78,7 +81,7 @@ conditions hold.
 - Each character has an opinion of the player, starting at 0. With the
   player's standing with their faction, it makes their attitude
   (`characters.md`). Above 0 is friendly, below 0 hostile: the talk screen
-  shows it, and Tam and Marr greet each differently.
+  shows it, and the pad warden and Marr greet each differently.
 - A reply can raise or lower it. Each reply counts once, so it cannot be farmed.
 - Every change has its reason, such as "you apologised". The same reason given
   twice adds up. The crew page shows each member's attitude, opinion and
@@ -96,12 +99,14 @@ conditions hold.
 
 ## Facts
 
-A fact is a named note that something has happened, such as `tam_message`.
+A fact is a named note that something has happened, such as `lamps_message`.
 
 - A reply can record one (`set NAME`), or be offered only once one is recorded
   (`fact NAME`), or only until then (`not fact NAME`).
 - Facts are shared by all characters, so one can react to what was said to
-  another. They are never removed, and are not saved when the game closes.
+  another, unless they start with `self.`: `self.praised_fighting` is the
+  speaker's own (stored as `hamlet/0.praised_fighting`). They are never
+  removed, and are not saved when the game closes.
 - The game records some too: docking at a station, someone joining the crew
   (`quests.md`), and shooting down a faction's ship (`shot_down:raiders`). Quests follow the facts.
 - Every node can reach the end by replies that depend on nothing, so no
@@ -109,19 +114,19 @@ A fact is a named note that something has happened, such as `tam_message`.
 
 ### The errand
 
-1. Ask Tam, in Hamlet, whether there is anything to do, and accept.
+1. Ask the pad warden, in Hamlet, whether there is anything to do, and accept.
 2. Dock at Lantern and give Ilse Marr the message.
-3. Go back and tell Tam.
+3. Go back and tell the pad warden.
 
 It is a quest (`quests.md`): the readouts and the pause menu's Quests page say
-what to do next, and asking Tam again repeats it. Telling Tam it is done raises
+what to do next, and asking again repeats it. Telling the pad warden it is done raises
 the standing with Hamlet by 2, and so with Lantern by 1.
 
 Once the player has shot down a raider, and has a standing of 2 with Hamlet,
-Tam has heard of it, and says so the next time, once.
+the pad warden has heard of it, and says so the next time, once.
 
-Tam can also be asked who could crew the ship: he names Ana Velko, which starts
-the quest to find a gunner.
+The pad warden can also be asked who could crew the ship: there are gunners by
+the houses, which starts the quest to find a gunner.
 
 ## In code
 

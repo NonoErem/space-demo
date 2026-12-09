@@ -87,7 +87,7 @@ func _test_game_data() -> bool:
 		for place in system.places:
 			for resident in place.residents:
 				var who := Cast.shared().find(resident.character)
-				var dialogue: Dialogue = null if who == null else Dialogue.load_file(who.dialogue_path())
+				var dialogue: Dialogue = Dialogue.for_character(who)
 				_check(dialogue != null, "a dialogue of %s loads" % place.name)
 				if dialogue != null:
 					_check_every_node_is_used(dialogue)

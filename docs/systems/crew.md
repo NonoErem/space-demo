@@ -5,13 +5,11 @@ crew, and who then work your ship: gunners at the cannons, a pilot at the helm.
 
 ## Who would join
 
-| Character | Role | Where |
-|---|---|---|
-| Ana Velko | gunner | Hamlet, on full-size Cradle |
-| Bram Okafor | pilot | Hamlet |
-| Sefa Lind | gunner | Hamlet |
+Hamlet, on full-size Cradle, has two gunners and a pilot, from the formula
+(`population.md`). A gunner talks as `gunner.json` says, or `proud_gunner.json`
+if proud; a pilot as `pilot.json`.
 
-- Each stands near the landing pad and is talked to like anyone else (E, see
+- Each stands on the landing pad and is talked to like anyone else (E, see
   `dialogue.md`).
 - None signs on with a stranger: the reply that asks them to join is offered
   only once their attitude to you is friendly (`attitude >= 1`, see
@@ -81,7 +79,7 @@ feelings, later).
   and the standing with their faction, not how the player looks now.
 - At -3 or below (`Crew.UNHAPPY`) a member is unhappy: the player is told
   once, with what weighs most against them, from their opinion or the
-  standing ("Ana Velko is unhappy with you: you shot down one of our ships"),
+  standing ("Yani Varrel is unhappy with you: you shot down one of our ships"),
   and the crew page adds "Unhappy: may leave". Talked to, they say so (their
   greeting goes by attitude, looks included): asking what is wrong helps
   (+1), "Then walk." does not (-1).

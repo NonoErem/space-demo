@@ -1,14 +1,20 @@
-# One character's conversation, read from a JSON file and checked when loaded.
+# A conversation, read from a JSON file and checked when loaded: a notable's
+# own (cast.gd), or a template for whoever fits it (population.gd).
 #
 # {
 #   "id": "...",
+#   "for": [condition, ...],
 #   "greetings": [ { "when": [condition, ...], "node": node }, ..., { "node": node } ],
 #   "nodes": { node: { "text": "...", "replies": [
 #       { "text": "...", "next": node, "when": [condition, ...], "do": [effect, ...],
 #         "join": true, "full": node, "leave": true } ] } }
 # }
 #
-# "id" is the character's (cast.gd), and the file's name. The conversation
+# "id" is the file's name: for a notable, their id. A template says whom it is
+# for: conditions about the person only (job, trait, faction). Of the templates
+# that fit someone, the one with the most conditions is theirs; between
+# equals, the formula picks one from their id, so they always say the same
+# (for_character()). The conversation
 # opens on the first greeting whose conditions all hold; the last has none, so
 # one always does, and only the last. A reply is offered only while all its
 # conditions hold, and choosing it applies its effects in order. A reply without
@@ -26,8 +32,10 @@
 #   "weapon STATE"    the player's gun is "none", "holstered" or "drawn" (looks.gd)
 #   "wearing TAG"     the player's clothes say TAG (looks.gd)
 #   "crew"            the character is in the player's crew
+#   "job NAME"        the character has that job (population.gd)
 # An effect is text:
-#   "set NAME"            records the fact
+#   "set NAME"            records the fact. A fact named "self.NAME" is the
+#                         speaker's own: "hamlet/17.NAME"; others are shared
 #   "opinion N REASON"    changes the opinion by N (+1, -2...), for the reason
 #                         given in the character's words: "you asked about my
 #                         past". Each reply counts once, so a reply has at most
@@ -44,6 +52,9 @@
 # in the crew. Every node must be able to reach the end by replies that are
 # always offered.
 #
+# Texts may say {name}, {first_name} and {place} (where the speaker lives):
+# conversation.gd fills them in.
+#
 # Once loaded, "when" and "do" hold the conditions and effects read, as
 # dictionaries: { "not": bool, "kind": ..., "name" or "op" and "value" } and
 # { "kind": ..., "name" or "value" and "reason" }.
@@ -52,6 +63,12 @@ extends RefCounted
 const Dialogue := preload("res://core/dialogue.gd")
 const Character := preload("res://core/character.gd")
 const Looks := preload("res://core/looks.gd")
+const Seeded := preload("res://core/seeded.gd")
+const Population := preload("res://core/population.gd")
+const FOLDER := "res://data/dialogue"
+const PLACEHOLDERS: Array[String] = ["name", "first_name", "place"]
+const ABOUT_THE_PERSON: Array[String] = ["job", "trait", "faction"]  # what "for" may ask
+const SELF := "self."  # before a fact that is the speaker's own
 const REPLY_PARTS: Array[String] = ["text", "next", "when", "do", "join", "full", "leave"]
 # Those that mean a reply is offered only now and then.
 const CONDITIONS: Array[String] = ["when", "join", "leave"]
@@ -61,6 +78,8 @@ const CHANGES: Array[String] = ["opinion", "standing"]  # effects by a number, w
 const LIMIT := 100  # the largest opinion a condition or an effect may name
 
 var id := ""
+var for_whom: Array[Dictionary] = []  # a template's conditions; empty for a notable's own
+var is_template := false
 var greetings: Array[Dictionary] = []  # { "when": conditions, "node": node }
 var nodes: Dictionary = {}
 
@@ -74,6 +93,8 @@ static func load_file(path: String) -> Dialogue:
 		return null
 	var dialogue := Dialogue.new()
 	dialogue.id = data["id"]
+	dialogue.is_template = data.has("for")
+	dialogue.for_whom = _conditions(data.get("for", []))
 	for greeting: Dictionary in data["greetings"]:
 		dialogue.greetings.append({"when": _conditions(greeting.get("when", [])), "node": greeting["node"]})
 	dialogue.nodes = data["nodes"]
@@ -109,7 +130,66 @@ static func read_condition(text: String) -> Dictionary:
 		return {"not": negated, "kind": "heard", "name": words[1], "good": words[2] == "good"}
 	if words.size() == 1 and words[0] == "crew":
 		return {"not": negated, "kind": "crew"}
+	if words.size() == 2 and words[0] == "job":
+		return {"not": negated, "kind": "job", "name": words[1]}
 	return {}
+
+
+# Whether the person is one this template is for.
+func fits(who: Character) -> bool:
+	if not is_template:
+		return false
+	for condition in for_whom:
+		var found := false
+		match condition["kind"]:
+			"job":
+				found = who.job == condition["name"]
+			"trait":
+				found = condition["name"] in who.traits
+			"faction":
+				found = who.faction == condition["name"]
+		if found == condition["not"]:
+			return false
+	return true
+
+
+static var _templates: Array[Dialogue] = []
+
+
+# What someone says: a notable's own file, or, for a person from the formula,
+# the template that fits them best. null if there is none.
+static func for_character(who: Character) -> Dialogue:
+	if who == null:
+		return null
+	if who.number < 0:
+		return load_file(who.dialogue_path())
+	var best: Array[Dialogue] = []
+	for template in templates():
+		if not template.fits(who):
+			continue
+		if not best.is_empty() and template.for_whom.size() > best[0].for_whom.size():
+			best.clear()
+		if best.is_empty() or template.for_whom.size() == best[0].for_whom.size():
+			best.append(template)
+	if best.is_empty():
+		return null
+	return best[Seeded.pick(best.size(), Population.GAME_SEED, [who.id, "dialogue"])]
+
+
+# Every template in FOLDER, read once, in the order of their files' names.
+static func templates() -> Array[Dialogue]:
+	if _templates.is_empty():
+		var files := DirAccess.get_files_at(FOLDER)
+		files.sort()
+		for file in files:
+			if not file.ends_with(".json"):
+				continue
+			var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(FOLDER.path_join(file)))
+			if data is Dictionary and data.has("for"):
+				var template := load_file(FOLDER.path_join(file))
+				if template != null:
+					_templates.append(template)
+	return _templates
 
 
 # Reads an effect, as described at the top. Returns {} if it is not one.
@@ -174,8 +254,17 @@ static func _problem(data: Variant) -> String:
 	if not data.get("id") is String or data["id"] == "":
 		return "the id must be text"
 	for part: String in data:
-		if not part in ["id", "greetings", "nodes"]:
+		if not part in ["id", "for", "greetings", "nodes"]:
 			return "unknown part, %s" % part
+	if data.has("for") and not data["for"] is Array:
+		return "for must be a list: empty for anyone"
+	if data.has("for") and not data["for"].is_empty():
+		var problem := _list_problem(data, "for", read_condition, "condition")
+		if problem != "":
+			return "for: " + problem
+		for text: String in data["for"]:
+			if not read_condition(text)["kind"] in ABOUT_THE_PERSON:
+				return "for: %s is not about the person" % text
 	var all: Variant = data.get("nodes")
 	var starts: Variant = data.get("greetings")
 	if not all is Dictionary or not starts is Array or starts.is_empty():
@@ -198,14 +287,31 @@ static func _problem(data: Variant) -> String:
 		var node: Variant = all[key]
 		if not node is Dictionary or not node.get("text") is String:
 			return "node %s needs a text" % key
+		var wrong := _placeholder_problem(node["text"])
+		if wrong != "":
+			return "node %s: %s" % [key, wrong]
 		var replies: Variant = node.get("replies")
 		if not replies is Array or replies.is_empty():
 			return "node %s needs at least one reply" % key
+		for reply: Variant in replies:
+			if reply is Dictionary and reply.get("text") is String and _placeholder_problem(reply["text"]) != "":
+				return "node %s: %s" % [key, _placeholder_problem(reply["text"])]
 		for reply: Variant in replies:
 			var problem := _reply_problem(reply, all)
 			if problem != "":
 				return "node %s: %s" % [key, problem]
 	return _trap(all)
+
+
+# Every {word} in the text must be one of PLACEHOLDERS.
+static func _placeholder_problem(text: String) -> String:
+	var at := text.find("{")
+	while at >= 0:
+		var end := text.find("}", at)
+		if end < 0 or not text.substr(at + 1, end - at - 1) in PLACEHOLDERS:
+			return "unknown placeholder in %s; known: %s" % [text, ", ".join(PLACEHOLDERS)]
+		at = text.find("{", end)
+	return ""
 
 
 static func _reply_problem(reply: Variant, all: Dictionary) -> String:

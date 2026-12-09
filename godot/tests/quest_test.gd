@@ -11,7 +11,7 @@ const ErrorCounter := preload("res://tests/error_counter.gd")
 const QUESTS := "res://data/quests.json"
 const PATH := "user://quest_test.json"
 const ERRAND_FIRST := "Tell Ilse Marr, at Lantern station above Ember, that the pad lamps are the wrong size"
-const ERRAND_SECOND := "Go back to Tam Orrel, at Hamlet's landing pad"
+const ERRAND_SECOND := "Go back to the pad warden, at Hamlet's landing pad"
 
 var _failures := 0
 var _errors := ErrorCounter.new()
@@ -62,7 +62,7 @@ func _test_all_can_happen() -> bool:
 		recordable.append_array(Dialogue.load_file("res://data/dialogue".path_join(file)).recorded_facts())
 	var quests := QuestLog.load_file(QUESTS)
 	_check(quests.unrecordable(recordable).is_empty(), "facts nothing records: %s" % [quests.unrecordable(recordable)])
-	_check(quests.unrecordable([]).has("tam_message"), "and it would see one")
+	_check(quests.unrecordable([]).has("lamps_message"), "and it would see one")
 	return true
 
 
@@ -70,24 +70,24 @@ func _test_all_can_happen() -> bool:
 func _test_errand() -> bool:
 	var quests := QuestLog.load_file(QUESTS)
 	var facts := Facts.new()
-	facts.record("tam_message")
-	_check(quests.news(facts) == PackedStringArray(["New quest: An errand for Tam: " + ERRAND_FIRST]),
+	facts.record("lamps_message")
+	_check(quests.news(facts) == PackedStringArray(["New quest: An errand for the pad warden: " + ERRAND_FIRST]),
 			"started: %s" % quests.news(facts))
 	_check(quests.news(facts).is_empty(), "said once")
 	_check(quests.tracked(facts) == "Quest: " + ERRAND_FIRST, "tracked: %s" % quests.tracked(facts))
-	_check(quests.page(facts) == PackedStringArray(["An errand for Tam: " + ERRAND_FIRST]), "on the page")
+	_check(quests.page(facts) == PackedStringArray(["An errand for the pad warden: " + ERRAND_FIRST]), "on the page")
 	facts.record("marr_answered")
-	_check(quests.news(facts) == PackedStringArray(["Quest updated: An errand for Tam: " + ERRAND_SECOND]),
+	_check(quests.news(facts) == PackedStringArray(["Quest updated: An errand for the pad warden: " + ERRAND_SECOND]),
 			"moved on")
 	_check(quests.tracked(facts) == "Quest: " + ERRAND_SECOND, "what to do next")
-	facts.record("tam_heard_back")
-	_check(quests.news(facts) == PackedStringArray(["Quest done: An errand for Tam"]), "done")
-	_check(quests.tracked(facts) == "" and quests.page(facts) == PackedStringArray(["Done: An errand for Tam"]),
+	facts.record("lamps_reported")
+	_check(quests.news(facts) == PackedStringArray(["Quest done: An errand for the pad warden"]), "done")
+	_check(quests.tracked(facts) == "" and quests.page(facts) == PackedStringArray(["Done: An errand for the pad warden"]),
 			"done, on the page: %s" % quests.page(facts))
 	# A stage's fact known before the one before it does not skip ahead.
 	var early := Facts.new()
-	early.record("tam_message")
-	early.record("tam_heard_back")
+	early.record("lamps_message")
+	early.record("lamps_reported")
 	_check(quests.stage_of(quests.quests[0], early) == 0, "stages in order")
 	return true
 
@@ -96,19 +96,19 @@ func _test_errand() -> bool:
 func _test_tracked() -> bool:
 	var quests := QuestLog.load_file(QUESTS)
 	var facts := Facts.new()
-	facts.record("tam_message")
+	facts.record("lamps_message")
 	quests.news(facts)
-	facts.record("tam_crew_hint")
+	facts.record("crew_hint")
 	quests.news(facts)
 	_check(quests.tracked(facts).begins_with("Quest: Find someone in Hamlet"), "the newest: %s" % quests.tracked(facts))
 	_check(quests.page(facts).size() == 2, "both on the page")
 	facts.record("marr_answered")
 	quests.news(facts)
 	_check(quests.tracked(facts) == "Quest: " + ERRAND_SECOND, "the one moved on")
-	facts.record("tam_heard_back")
+	facts.record("lamps_reported")
 	quests.news(facts)
 	_check(quests.tracked(facts).begins_with("Quest: Find someone"), "then the one still going")
-	_check(quests.page(facts)[1] == "Done: An errand for Tam", "those done last: %s" % quests.page(facts))
+	_check(quests.page(facts)[1] == "Done: An errand for the pad warden", "those done last: %s" % quests.page(facts))
 	return true
 
 
@@ -118,7 +118,7 @@ func _test_at_once() -> bool:
 	var facts := Facts.new()
 	facts.record(Facts.joined_fact("gunner"))
 	_check(quests.news(facts).is_empty(), "not started")
-	facts.record("tam_crew_hint")
+	facts.record("crew_hint")
 	_check(quests.news(facts) == PackedStringArray(["Quest done: Find a gunner"]), "done at once: %s" % quests.news(facts))
 	return true
 

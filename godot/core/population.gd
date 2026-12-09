@@ -34,6 +34,7 @@ const TIE_FIELD := 0x7469  # mixed in for ties, apart from every other field
 const YOUNGEST := 18
 const OLDEST := 80
 
+var place_name := ""  # as people say it: "Hamlet"
 var place := "":  # the place's id, before "/" in a person's id
 	set(value):
 		place = value
@@ -115,6 +116,7 @@ func person(n: int) -> Character:
 	var someone := Character.new()
 	someone.id = id_of(n)
 	someone.number = n
+	someone.home = place_name
 	var house := household_of(n)
 	someone.name = "%s %s" % [_name("first", n), _name("family", house[0])]
 	someone.faction = faction

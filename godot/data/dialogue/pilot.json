@@ -1,20 +1,19 @@
 {
-	"id": "bram_okafor",
+	"id": "pilot",
+	"for": ["job pilot"],
 	"greetings": [
 		{"when": ["weapon drawn"], "node": "gunpoint"},
 		{"when": ["crew", "attitude <= -3"], "node": "unhappy"},
-		{"when": ["heard sefa_lind good", "not fact bram_noted_sefa"], "node": "sefa_likes_you"},
 		{"node": "hello"}
 	],
 	"nodes": {
 		"hello": {
-			"text": "Bram Okafor. I fly anything with an engine. Right now that is a tractor.",
+			"text": "{name}. I fly anything with an engine. Right now that is a tractor.",
 			"replies": [
 				{"text": "Where did you learn to fly?", "next": "story", "do": ["opinion +1 you asked how I learned to fly"]},
 				{"text": "Are you looking for work?", "next": "work"},
 				{"text": "I need a pilot. Will you join my crew?", "next": "joined", "when": ["attitude >= 1"], "join": true, "full": "no_room"},
-				{"text": "You can go home now, Bram. Thank you.", "next": "farewell", "leave": true},
-				{"text": "What do you think of Sefa?", "next": "about_sefa", "when": ["met sefa_lind"]},
+				{"text": "You can go home now, {first_name}. Thank you.", "next": "farewell", "leave": true},
 				{"text": "Goodbye."}
 			]
 		},
@@ -59,7 +58,7 @@
 			]
 		},
 		"calmer": {
-			"text": "Thank you. A pilot likes to choose who he flies for. What is it?",
+			"text": "Thank you. A pilot likes to choose who they fly for. What is it?",
 			"replies": [
 				{"text": "Where did you learn to fly?", "next": "story"},
 				{"text": "Are you looking for work?", "next": "work"},
@@ -70,20 +69,6 @@
 			"text": "No. Shoot me and you will have no pilot at all. Find someone else.",
 			"replies": [
 				{"text": "(Leave)"}
-			]
-		},
-		"sefa_likes_you": {
-			"text": "So Sefa Lind speaks well of you. Then I suppose you want her on your guns and me nowhere near your helm.",
-			"replies": [
-				{"text": "I can use you both.", "next": "hello", "do": ["set bram_noted_sefa", "opinion +1 you said you could use us both"]},
-				{"text": "Jealous?", "next": "hello", "do": ["set bram_noted_sefa"]}
-			]
-		},
-		"about_sefa": {
-			"text": "She thinks a steady hand on a gun matters more than a steady hand on the stick. She is wrong, and she knows it.",
-			"replies": [
-				{"text": "Fair enough.", "next": "hello"},
-				{"text": "Goodbye."}
 			]
 		},
 		"unhappy": {

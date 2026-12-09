@@ -7,15 +7,23 @@
 # come from Character.TRAITS, and "ties" name others in the cast with one of
 # Character.TIES, the same both ways; all are optional. Each has a conversation, in
 # dialogue/<id>.json. Places and stations name who is there by id.
+#
+# These are the notables, written by hand. The people of places, made from a
+# formula (population.gd), are found here too once their place is added
+# (add_people()), by ids such as "hamlet/17".
 extends RefCounted
 
 const Cast := preload("res://core/cast.gd")
 const Character := preload("res://core/character.gd")
 const Factions := preload("res://core/factions.gd")
+const Population := preload("res://core/population.gd")
+const KEPT := 256  # people from the formula kept made, so as not to make them every frame
 const FILE := "res://data/characters.json"
 const ROLES: Array[String] = ["gunner", "pilot"]  # as Crew.ROLES, which needs residents
 
 var characters: Dictionary[String, Character] = {}  # id -> who, in the file's order
+var populations: Dictionary[String, Population] = {}  # place id -> its people
+var _made: Dictionary[String, Character] = {}  # people from the formula made lately, by id
 
 static var _shared: Cast
 
@@ -51,13 +59,40 @@ static func load_file(path: String, factions: Factions) -> Cast:
 	return cast
 
 
-# null for one not in the cast.
+# Lets the people of a place be found by their ids. A place added again (read
+# again) takes the place of the first.
+func add_people(people: Population) -> void:
+	var before: Population = populations.get(people.place)
+	if before != null and before != people and before.place_name != people.place_name:
+		push_error("two places have the id %s: %s and %s" % [people.place, before.place_name, people.place_name])
+	populations[people.place] = people
+	_made.clear()
+
+
+# A notable, or one of the people of a place added; null for nobody.
 func find(id: String) -> Character:
-	return characters.get(id)
+	if characters.has(id):
+		return characters[id]
+	if _made.has(id):
+		return _made[id]
+	var people: Population = populations.get(id.get_slice("/", 0))
+	if people == null or not id.contains("/"):
+		return null
+	var n := people.number_of(id)
+	if n < 0:
+		return null
+	if _made.size() >= KEPT:
+		_made.clear()
+	_made[id] = people.person(n)
+	return _made[id]
 
 
-# How the two are tied, one of Character.TIES, or "".
+# How the two are tied, one of Character.TIES, or "". For two people of the
+# same place, from its formula, friends and rivals included.
 func tie(id: String, other: String) -> String:
+	var people: Population = populations.get(id.get_slice("/", 0))
+	if people != null and not characters.has(id) and other.get_slice("/", 0) == people.place:
+		return people.tie(people.number_of(id), people.number_of(other))
 	var someone := find(id)
 	return "" if someone == null else someone.ties.get(other, "")
 

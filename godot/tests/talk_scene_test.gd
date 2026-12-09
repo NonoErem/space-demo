@@ -9,7 +9,10 @@ const Looks := preload("res://core/looks.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 var _failures := 0
-var _before := 0  # Tam's opinion when held at gunpoint
+const WARDEN := "hamlet/0"  # Hamlet's pad warden, the first from the formula
+const VillageView := preload("res://village_view.gd")
+const Surface := preload("res://core/surface.gd")
+var _before := 0  # the warden's opinion when held at gunpoint
 var _errors := ErrorCounter.new()
 var _main: Node
 var _ship: Node3D
@@ -74,7 +77,7 @@ func _physics_process(_delta: float) -> bool:
 			_key(KEY_1)
 		285:
 			var relations: RefCounted = _main.get("_relations")
-			_check(relations.opinion("pad_warden") == 1, "key 1 picks the first reply")
+			_check(relations.opinion(WARDEN) == 1, "key 1 picks the first reply")
 			_key(KEY_2)  # goodbye
 		290:
 			_key(KEY_1)  # ends it
@@ -93,7 +96,7 @@ func _physics_process(_delta: float) -> bool:
 			_check(line.text.begins_with("There you are again"), "remembered: %s" % line.text)
 			_key(KEY_5)  # anyone who could crew my ship?
 		310:
-			_key(KEY_1)  # I will ask her
+			_key(KEY_1)  # I will ask around
 		315:
 			_check(String(_main.get("_warp_message")).contains("New quest: Find a gunner"),
 					"a quest: %s" % _main.get("_warp_message"))
@@ -110,16 +113,16 @@ func _physics_process(_delta: float) -> bool:
 			_key(KEY_E)
 		335:
 			var relations: RefCounted = _main.get("_relations")
-			_before = relations.opinion("pad_warden")
+			_before = relations.opinion(WARDEN)
 			_check(_screen.visible and _main.get("_gun").drawn, "talking at gunpoint")
 			var line: Label = _screen.get("_line")
-			_check(line.text.begins_with("Easy!"), "Tam is frightened: %s" % line.text)
-			_check(relations.reasons("pad_warden").has("you drew a gun on me -3"), "and remembers it: %s"
-					% relations.reasons("pad_warden"))
+			_check(line.text.begins_with("Easy!"), "the warden is frightened: %s" % line.text)
+			_check(relations.reasons(WARDEN).has("you drew a gun on me -3"), "and remembers it: %s"
+					% relations.reasons(WARDEN))
 			var news: RefCounted = relations.get("news")
 			var deeds: Array = news.get("deeds")
-			_check(not deeds.is_empty() and deeds[-1]["about"] == "pad_warden", "news of it")
-			_check("pad_warden" in relations.get("earshot"), "Tam, close by, hears the player")
+			_check(not deeds.is_empty() and deeds[-1]["about"] == WARDEN, "news of it")
+			_check(WARDEN in relations.get("earshot"), "the warden, close by, hears the player")
 			_check(float(news.get("now")) > 0.0, "the game's clock runs: %s" % news.get("now"))
 			var hud: Label = _main.get_node("Hud/Label")
 			_main.call("_draw_hud")
@@ -127,9 +130,9 @@ func _physics_process(_delta: float) -> bool:
 			_key(KEY_1)  # holster the gun
 		340:
 			_check(not _main.get("_gun").drawn, "the reply puts the gun away")
-			_check((_main.get("_relations") as RefCounted).opinion("pad_warden") == _before + 1, "which helps")
+			_check((_main.get("_relations") as RefCounted).opinion(WARDEN) == _before + 1, "which helps")
 			var line: Label = _screen.get("_line")
-			_check(line.text.contains("heart"), "Tam calms down: %s" % line.text)
+			_check(line.text.contains("heart"), "the warden calms down: %s" % line.text)
 			_key(KEY_3)  # goodbye
 		345:
 			_key(KEY_1)  # ends it
@@ -150,15 +153,23 @@ func _physics_process(_delta: float) -> bool:
 			var solid: Node3D = _main.get("_solid")
 			var state: RefCounted = _ship.get_state()
 			var place: Place = _main.get("_places")[0]
-			var aside := place.frame() * Vector3(14.0, 0.0, 0.0)
+			var warden := place.residents[0]
+			var spot := Vector2(warden.east, warden.north)
+			spot -= spot.normalized() * 6.0  # 6 m from the warden, towards the centre
+			var aside := place.frame() * Vector3(spot.x, 0.0, -spot.y)
 			state.x += aside.x
 			state.y += aside.y
 			state.z += aside.z
-			_check(_solid_residents(solid) == 4, "solid from afar")
+			_check(_solid_residents(solid) == place.residents.size(), "solid from afar")
 			solid.build(_main.get("_places"), state)
-			_check(_solid_residents(solid) == 3, "the warden not solid beside the ship")
+			var clear := 0
+			for someone in place.residents:
+				if (Vector2(someone.east, someone.north) - spot).length() >= Surface.SOLID_CLEAR + VillageView.BODY_RADIUS:
+					clear += 1
+			_check(clear < place.residents.size(), "someone by the ship")
+			_check(_solid_residents(solid) == clear, "the warden not solid beside the ship: %d" % _solid_residents(solid))
 			var feet: Vector3 = state.orientation.inverse() * (Vector3(place.x - state.x, place.y - state.y,
-					place.z - state.z) + place.frame() * place.local(18.0, 0.0))
+					place.z - state.z) + place.frame() * place.local(warden.east, warden.north))
 			_check(solid.resident_to_talk_to(feet, true, true) == place.residents[0], "but they can still be talked to")
 			_check(_errors.count == 0, "%d error(s)" % _errors.count)
 			print("OK" if _failures == 0 else "FAIL: %d check(s)" % _failures)

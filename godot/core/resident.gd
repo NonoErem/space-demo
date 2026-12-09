@@ -9,6 +9,7 @@ var north := 0.0
 var character := ""  # who they are: their id in the cast (cast.gd)
 var role := ""  # what they would do as crew, one of Crew.ROLES; "" for those who would not
 var name := ""  # set once they join a crew
+var number := -1  # their number in the place's people (population.gd); -1 for one written in
 
 
 # Which of these feet, given from the same origin as `from`, is nearest and near

@@ -5,6 +5,8 @@ extends SceneTree
 
 const Place := preload("res://core/place.gd")
 const Resident := preload("res://core/resident.gd")
+const Dialogue := preload("res://core/dialogue.gd")
+const Cast := preload("res://core/cast.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 var _failures := 0
@@ -13,7 +15,9 @@ var _main: Node
 var _ship: Node3D
 var _character: CharacterBody3D
 var _screen: CanvasLayer
-var _ana: Resident
+var _ana: Resident  # a gunner of Hamlet who talks as gunner.json says
+var _name := ""
+var _shown := 0  # how many are shown in the village
 var _frames := 0
 
 
@@ -41,14 +45,24 @@ func _physics_process(_delta: float) -> bool:
 			_character.position = _ship.layout.entry + Vector3(0.0, 0.01, 0.0)
 			_main.call("_go_out")
 			_check(_main.get("_on_planet") != null, "outside")
-			_ana = _place().residents[1]
-			_check(_ana.role == "gunner", "Ana would be a gunner")
+			_shown = _place().residents.size()
+			for someone in _place().residents:
+				var who := Cast.shared().find(someone.character)
+				if someone.role == "gunner" and Dialogue.for_character(who).id == "gunner":
+					_ana = someone
+					_name = who.name
+					break
+			_check(_ana != null, "a gunner, who talks as gunner.json says")
+			if _ana == null:
+				print("FAIL: %d check(s)" % _failures)
+				quit(1)
+				return true
 			_character.position = _by(_ana, 1.5)
 		180:
 			_check(_prompt().contains("to talk"), "near Ana: %s" % _prompt())
 			_key(KEY_E)
 		185:
-			_check(_screen.visible and (_screen.get("_speaker") as Label).text.contains("Ana Velko"), "talking to Ana")
+			_check(_screen.visible and (_screen.get("_speaker") as Label).text.contains(_name), "talking to her")
 			_key(KEY_1)  # what was that like?
 		190:
 			_key(KEY_1)  # sounds like you were good at it
@@ -58,8 +72,8 @@ func _physics_process(_delta: float) -> bool:
 		200:
 			var crew: RefCounted = _main.get("_crew")
 			_check(crew.has(_ana) and not _place().residents.has(_ana), "she has joined, and left the village")
-			_check(_people_drawn() == 3, "three left in the village: %d" % _people_drawn())
-			_check(_solid_residents() == 3, "three solid: %d" % _solid_residents())
+			_check(_people_drawn() == _shown - 1, "one fewer in the village: %d" % _people_drawn())
+			_check(_solid_residents() == _shown - 1, "one fewer solid: %d" % _solid_residents())
 			_key(KEY_1)  # welcome aboard
 		205:
 			_key(KEY_E)  # away from the panel
@@ -71,7 +85,7 @@ func _physics_process(_delta: float) -> bool:
 			_check(_main.get("_on_planet") == null, "aboard")
 			_main.call("_draw_hud")
 			var label: Label = _main.get_node("Hud/Label")
-			_check(label.text.contains("Crew: Ana Velko (gunner)"), label.text)
+			_check(label.text.contains("Crew: %s (gunner)" % _name), label.text)
 			var spots: Array[Vector3] = _ship.layout.standing_spots()
 			var view: Node3D = _main.get("_crew_view")
 			_check(view.get_child_count() == 2, "she is aboard: %d meshes" % view.get_child_count())
@@ -81,7 +95,7 @@ func _physics_process(_delta: float) -> bool:
 			_check(_ship.gunnery().is_crewed(0), "the cannon is crewed")
 			_main.call("_set_seated", true)
 			_main.call("_draw_hud")
-			_check(label.text.contains("Cannon 1: Ana Velko"), label.text)
+			_check(label.text.contains("Cannon 1: " + _name), label.text)
 			_main.call("_set_seated", false)
 			# The player at her cannon: she stands by.
 			_main.call("_set_gunner", 0)
@@ -92,9 +106,9 @@ func _physics_process(_delta: float) -> bool:
 			_main.call("pause")
 			var menu: CanvasLayer = _main.get("_pause_menu")
 			var page: String = (menu.get("crew_text") as Label).text
-			_check(page == ("Pilot 0 of 1, gunners 1 of 1\nAna Velko, gunner: standing by. From %s\n"
-					+ "    Attitude 2 (friendly): opinion 2, Hamlet 0. You asked about my years on the hauler +1,"
-					+ " you thought I was good at it +1") % _place().name, "the crew page: %s" % page)
+			_check(page.begins_with("Pilot 0 of 1, gunners 1 of 1\n%s, gunner: standing by. From %s\n"
+					% [_name, _place().name]) and page.contains("opinion 2, Hamlet 0") and page.contains("You asked about my years on"
+					+ " the hauler +1, you thought I was good at it +1"), "the crew page: %s" % page)
 			menu.call("resume")
 			_main.call("_set_gunner", -1)
 		221:
@@ -112,28 +126,28 @@ func _physics_process(_delta: float) -> bool:
 		270:
 			var crew: RefCounted = _main.get("_crew")
 			_check(not crew.has(_ana) and _place().residents.has(_ana), "she is home again")
-			_check(_people_drawn() == 4, "four in the village again: %d" % _people_drawn())
+			_check(_people_drawn() == _shown, "all in the village again: %d" % _people_drawn())
 			var view: Node3D = _main.get("_crew_view")
 			_check(view.get_child_count() == 0, "nobody aboard")
 			# Taken on again, then made unhappy: the player is told. Nobody leaves
 			# while the player is talking (the talk with her is still open).
-			crew.call("join", _ana, "Ana Velko")
+			crew.call("join", _ana, _name)
 			var relations: RefCounted = _main.get("_relations")
-			relations.call("apply", "ana_velko", "", -5, "you mocked my hauler")
+			relations.call("apply", _ana.character, "", -5, "you mocked my hauler")
 		275:
 			var relations: RefCounted = _main.get("_relations")
-			_check(relations.call("attitude", "ana_velko") == -3, "attitude %s" % relations.call("attitude", "ana_velko"))
-			_check(String(_main.get("_warp_message")) == "Ana Velko is unhappy with you: you mocked my hauler",
+			_check(relations.call("opinion", _ana.character) == -3, "opinion %s" % relations.call("opinion", _ana.character))
+			_check(String(_main.get("_warp_message")) == "%s is unhappy with you: you mocked my hauler" % _name,
 					"told: %s" % _main.get("_warp_message"))
 			_check((_main.get("_crew") as RefCounted).call("has", _ana), "she stays, for now")
-			relations.call("apply", "ana_velko", "", -3, "you mocked my hauler")
+			relations.call("apply", _ana.character, "", -3, "you mocked my hauler")
 		280:
 			_check((_main.get("_crew") as RefCounted).call("has", _ana), "not while talking")
 			_main.call("_leave_talk")
 		285:
 			_check(not (_main.get("_crew") as RefCounted).call("has", _ana) and _place().residents.has(_ana),
 					"unhappy enough, she leaves at once, the ship being landed")
-			_check(String(_main.get("_warp_message")) == "Ana Velko has left the crew: you mocked my hauler",
+			_check(String(_main.get("_warp_message")) == "%s has left the crew: you mocked my hauler" % _name,
 					"told: %s" % _main.get("_warp_message"))
 			_check(_errors.count == 0, "%d error(s)" % _errors.count)
 			print("OK" if _failures == 0 else "FAIL: %d check(s)" % _failures)

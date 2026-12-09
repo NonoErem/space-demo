@@ -17,7 +17,12 @@ const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const PATH := "user://crew_test.json"
 const HEAD := '"id": "a", "greetings": [{"node": "n"}]'
-const ANA := "res://data/dialogue/ana_velko.json"
+const ANA := "res://data/dialogue/gunner.json"
+const CAST_PATH := "user://crew_test_cast.json"
+# Two of Hamlet who would be gunners, as a cast of their own: the game's gunners come from a formula.
+const PEOPLE := '{"characters": {"ana_velko": {"name": "Ana Velko", "faction": "hamlet", "role": "gunner",' \
+		+ ' "traits": ["blunt", "loyal"]}, "sefa_lind": {"name": "Sefa Lind", "faction": "hamlet", "role": "gunner",' \
+		+ ' "traits": ["proud", "cautious"]}}}'
 const ASK := "I need a gunner. Will you join my crew?"
 const GO_HOME := "You can go home now, Ana. Thank you."
 
@@ -34,6 +39,7 @@ func _initialize() -> void:
 		if _errors.script_count > 0:
 			break
 	DirAccess.remove_absolute(PATH)
+	DirAccess.remove_absolute(CAST_PATH)
 	_check(_errors.count == 0 and _errors.script_count == 0,
 			"%d engine error(s), %d script error(s)" % [_errors.count, _errors.script_count])
 	print("OK" if _failures == 0 else "FAIL: %d check(s)" % _failures)
@@ -168,7 +174,7 @@ func _living_in(place: Place, role: String) -> Resident:
 func _test_talked_round() -> bool:
 	var crew := _village(2)
 	var ana := crew.places[0].residents[0]
-	var relations := Relations.new()
+	var relations := _relations()
 	var facts := Facts.new()
 	var talk := Conversation.new(Dialogue.load_file(ANA), relations, facts, crew, ana)
 	_check(not ASK in talk.replies() and not GO_HOME in talk.replies(), "not yet")
@@ -189,7 +195,7 @@ func _test_talked_round() -> bool:
 func _test_no_room() -> bool:
 	var crew := _village(0)
 	var ana := crew.places[0].residents[0]
-	var relations := Relations.new()
+	var relations := _relations()
 	relations.apply("ana_velko", "test", 5, "test")
 	var talk := Conversation.new(Dialogue.load_file(ANA), relations, Facts.new(), crew, ana)
 	_pick(talk, ASK)
@@ -205,7 +211,7 @@ func _test_no_room() -> bool:
 
 # Without a crew, or for one who would not join, nothing is offered.
 func _test_not_for_all() -> bool:
-	var relations := Relations.new()
+	var relations := _relations()
 	relations.apply("ana_velko", "test", 5, "test")
 	_check(not ASK in Conversation.new(Dialogue.load_file(ANA), relations, Facts.new()).replies(), "no crew")
 	var crew := _village(2)
@@ -242,10 +248,10 @@ func _test_bad_data() -> bool:
 	return true
 
 
-# The three in Hamlet who would join: each can be talked round, asked and let go.
+# Those who would join, as their templates say: each can be talked round, asked and let go.
 func _test_recruits() -> bool:
-	for path: String in ["res://data/dialogue/ana_velko.json", "res://data/dialogue/bram_okafor.json",
-			"res://data/dialogue/sefa_lind.json"]:
+	for path: String in ["res://data/dialogue/gunner.json", "res://data/dialogue/pilot.json",
+			"res://data/dialogue/proud_gunner.json"]:
 		var dialogue := Dialogue.load_file(path)
 		_check(dialogue != null, "%s loads" % path)
 		if dialogue == null:
@@ -265,7 +271,7 @@ func _test_feelings() -> bool:
 	var crew := _village(2)
 	var ana := crew.places[0].residents[0]
 	crew.join(ana, "Ana")
-	var relations := Relations.new(Cast.shared(), Factions.shared())
+	var relations := _relations()
 	var aboard: Array[String] = ["ana_velko"]
 	relations.shot_down("raiders", aboard)
 	_check(relations.opinion("ana_velko") == 1, "Ana, of Hamlet, is glad to see a Raider shot down")
@@ -279,7 +285,7 @@ func _test_feelings() -> bool:
 	_check(relations.news.deeds.is_empty(), "seeing it is not news of something done to her")
 	_check(not crew.is_unhappy(Resident.new(), relations), "only crew can be unhappy")
 	# The thresholds, on how she feels: opinion and standing, not looks.
-	var feels := Relations.new(Cast.shared(), Factions.shared())
+	var feels := _relations()
 	_check(feels.worst_reason("ana_velko") == "", "nothing against the player")
 	feels.apply("ana_velko", "", -2, "you were rude")
 	_check(not crew.is_unhappy(ana, feels) and feels.feeling("ana_velko") == -2, "at -2, content enough")
@@ -293,13 +299,13 @@ func _test_feelings() -> bool:
 	feels.apply("ana_velko", "", -1, "you were rude")
 	_check(crew.quitting(feels) == [ana], "at -6, quitting")
 	# With the standing worse than any one opinion, that is what weighs most.
-	var standing := Relations.new(Cast.shared(), Factions.shared())
+	var standing := _relations()
 	standing.apply("ana_velko", "", -1, "you were rude")
 	standing.shot_down("hamlet")
 	_check(standing.worst_reason("ana_velko") == "you shot down a Hamlet ship", standing.worst_reason("ana_velko"))
 	# Two of Hamlet aboard, both in earshot: one Hamlet ship shot down costs
 	# each their -3, and nothing more through their ties.
-	var both := Relations.new(Cast.shared(), Factions.shared())
+	var both := _relations()
 	var two: Array[String] = ["ana_velko", "sefa_lind"]
 	both.earshot.assign(two)
 	both.shot_down("hamlet", two)
@@ -312,3 +318,10 @@ func _test_feelings() -> bool:
 	_pick(talk, "Tell me what I did wrong.")
 	_check(relations.opinion("ana_velko") == before + 1, "asking helps")
 	return true
+
+
+func _relations() -> Relations:
+	var file := FileAccess.open(CAST_PATH, FileAccess.WRITE)
+	file.store_string(PEOPLE)
+	file.close()
+	return Relations.new(Cast.load_file(CAST_PATH, Factions.shared()), Factions.shared())

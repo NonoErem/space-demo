@@ -15,6 +15,7 @@ const Character := preload("res://core/character.gd")
 const Factions := preload("res://core/factions.gd")
 const Looks := preload("res://core/looks.gd")
 const News := preload("res://core/news.gd")
+const Memory := preload("res://core/memory.gd")
 
 const LIMIT := 100  # neither opinion nor standing goes beyond this, either way
 const SHOT_DOWN := -2  # the standing with a faction for each of its ships shot down
@@ -29,6 +30,7 @@ var cast: Cast          # who is who; empty without one
 var factions: Factions  # empty without them
 var looks := Looks.new()  # the player's, as others see them now
 var news := News.new()
+var memory := Memory.new()  # who of the people from the formula is remembered
 var earshot: Array[String] = []  # who hears what the player does now; the game says
 var _opinions: Dictionary[String, int] = {}   # character id -> opinion
 var _standings: Dictionary[String, int] = {}  # faction id -> standing
@@ -81,9 +83,12 @@ func apply(character: String, choice: String, change: int, reason: String) -> vo
 	if change == 0 or (choice != "" and not _first_time("%s/%s" % [character, choice], change)):
 		return
 	var done := _change_opinion(character, change, reason)
+	memory.remember(character, Memory.DEED)
 	if done == 0:
 		return  # at the limit already: nothing happened to tell of
 	for learnt: String in news.tell(character, done, earshot):
+		if learnt != character:
+			memory.remember(learnt, Memory.WITNESS)
 		_take_to_heart(learnt, news.deeds.size() - 1)
 
 
@@ -235,6 +240,7 @@ func _take_to_heart(listener: String, deed: int) -> void:
 	var half := int(news.deeds[deed]["change"] / 2.0)
 	if tie == "" or half == 0:
 		return
+	memory.remember(listener, Memory.HEARD)
 	var name := cast.find(about).short_name()
 	var who: String = {"family": "%s, family of mine", "friend": "my friend %s", "rival": "my rival %s"}[tie] % name
 	_change_opinion(listener, -half if tie == "rival" else half, "how you treated " + who)

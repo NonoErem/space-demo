@@ -14,15 +14,17 @@ portals between them (`docs/systems/portals.md`).
 
 `places_full.json`: villages and the like on planets (`docs/systems/places.md`).
 
-`characters.json`: everyone the player can meet: name, faction, role, traits, ties
-(`core/cast.gd`). `factions.json`: the factions and their ties
+`characters.json`: the notables, written by hand: name, faction, role, traits,
+ties (`core/cast.gd`). Everyone else comes from a formula, from each place's
+`people` (`docs/systems/population.md`). `factions.json`: the factions and their ties
 (`core/factions.gd`). `outfits.json`: the clothes in the wardrobe aboard
 (`core/wardrobe.gd`). All in `docs/systems/characters.md`.
 
 `names.json`: syllable tables that names are made from, by culture
 (`core/population.gd`, `docs/systems/population.md`).
 
-`dialogue/`: one conversation per character, named after their id; see
+`dialogue/`: conversations, each named after its id: a notable's own, or a
+template with `"for"`, for people from the formula who fit it; see
 `core/dialogue.gd`.
 
 `ship_cells.json`: the kinds of cell ships are built from; `ships/`: ship

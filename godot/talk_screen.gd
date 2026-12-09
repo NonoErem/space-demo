@@ -107,7 +107,7 @@ func _show() -> void:
 
 
 func _mood_text() -> String:
-	return "%s (%s)" % [_conversation.speaker_name, _relations.mood(_dialogue.id)]
+	return "%s (%s)" % [_conversation.speaker_name, _relations.mood(_conversation.speaker_id)]
 
 
 func _add_choice(text: String, action: Callable) -> void:

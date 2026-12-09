@@ -1,20 +1,20 @@
 {
 	"quests": [
 		{
-			"id": "tam_errand",
-			"title": "An errand for Tam",
-			"start": "tam_message",
+			"id": "lamps_errand",
+			"title": "An errand for the pad warden",
+			"start": "lamps_message",
 			"stages": [
 				{ "text": "Tell Ilse Marr, at Lantern station above Ember, that the pad lamps are the wrong size", "done": "marr_answered" },
-				{ "text": "Go back to Tam Orrel, at Hamlet's landing pad", "done": "tam_heard_back" }
+				{ "text": "Go back to the pad warden, at Hamlet's landing pad", "done": "lamps_reported" }
 			]
 		},
 		{
 			"id": "find_gunner",
 			"title": "Find a gunner",
-			"start": "tam_crew_hint",
+			"start": "crew_hint",
 			"stages": [
-				{ "text": "Find someone in Hamlet who will work your cannon. Tam says Ana Velko knows guns", "done": "crew_joined:gunner" }
+				{ "text": "Find someone in Hamlet who will work your cannon. The pad warden says some of the gunners have seen real fighting", "done": "crew_joined:gunner" }
 			]
 		}
 	]

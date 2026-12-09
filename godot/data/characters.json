@@ -1,9 +1,5 @@
 {
 	"characters": {
-		"pad_warden": { "name": "Tam Orrel, pad warden", "faction": "hamlet", "traits": ["warm", "curious"], "ties": { "ana_velko": "friend" } },
-		"ana_velko": { "name": "Ana Velko", "faction": "hamlet", "role": "gunner", "traits": ["blunt", "loyal"], "ties": { "pad_warden": "friend", "sefa_lind": "family" } },
-		"bram_okafor": { "name": "Bram Okafor", "faction": "hamlet", "role": "pilot", "traits": ["proud", "warm"], "ties": { "sefa_lind": "rival" } },
-		"sefa_lind": { "name": "Sefa Lind", "faction": "hamlet", "role": "gunner", "traits": ["proud", "cautious"], "ties": { "ana_velko": "family", "bram_okafor": "rival" } },
 		"station_master": { "name": "Ilse Marr, station master", "faction": "lantern", "traits": ["stern", "cautious"] }
 	}
 }
