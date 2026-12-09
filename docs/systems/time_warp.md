@@ -3,6 +3,8 @@
 Time can run at 1, 10, 100 or 1000 times normal speed. The keys at the QWERTY
 comma and period positions make it slower and faster (`;` and `:` on AZERTY),
 from anywhere in the ship. Walking inside stays at normal speed.
+`TimeWarp.elapsed` counts the game's time, faster time included: news between
+characters travels by it (`characters.md`, News).
 
 ## When it may run fast
 

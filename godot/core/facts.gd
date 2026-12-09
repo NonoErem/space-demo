@@ -6,6 +6,7 @@ extends RefCounted
 const CREW_JOINED := "crew_joined"  # someone joined the crew; also crew_joined:<role>
 const DOCKED_AT := "docked_at:"     # then the station's name, as station_fact()
 const SHOT_DOWN := "shot_down:"     # then a faction's id: one of its ships was shot down
+const MET := "met:"                 # then a character's id: the player has talked to them
 
 var _known: Dictionary[String, bool] = {}
 

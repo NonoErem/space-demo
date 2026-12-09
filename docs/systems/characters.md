@@ -31,9 +31,9 @@ everywhere at once.
      react to it (below).
    - [x] 3b. Outfits with tags, chosen in a wardrobe aboard with whether to
      carry the gun. Villagers and crew wear their faction's colours (below).
-4. [ ] **Relationships between characters**: family, friends, rivals. What the
-   player does to one person echoes to those close to them, and characters talk
-   about each other.
+4. [x] **Relationships between characters**: family, friends, rivals. What the
+   player does to one person echoes to those close to them once they hear of
+   it, and characters talk about each other (below).
 5. [ ] **Reactions outside conversations**.
    - Residents turn to look at the player and remark on them as they pass.
    - They back away from a drawn weapon.
@@ -60,6 +60,56 @@ everywhere at once.
   conversations ask about them (`trait NAME`).
 - Files that name an unknown faction, role or trait are refused, with the
   reason.
+
+### Ties
+
+| Who | Tie |
+|---|---|
+| Tam and Ana | friends |
+| Ana and Sefa | family (cousins) |
+| Bram and Sefa | rivals |
+
+- `"ties"` in `data/characters.json` names others in the cast with one of
+  `Character.TIES`: family, friend, rival. A tie must be written the same on
+  both sides, or the file is refused.
+
+## News (`core/news.gd`)
+
+Nobody learns what the player did by magic. Each time the player's choices
+change someone's opinion, that is a deed, and:
+
+- The one it was done to knows at once, and so do the witnesses: villagers
+  within 25 m of the player (`HEARING` in `main.gd`), or the crew when the
+  player is aboard.
+- Others hear of it from someone who knows, once the two have been in the
+  same place, with the news, for 2 hours of game time (`SPREAD_TIME`). Those
+  who arrive start counting from their arrival. One who has heard passes it on
+  in turn.
+- Where people are, in every star system, not only the one the player is in:
+  villagers in their place, a station's character at their station, the crew
+  with the ship (at the place it has landed in, or the
+  station it is docked at, otherwise on their own aboard).
+- The game's clock is the time warp's (`TimeWarp.elapsed`), so faster time
+  aboard, landed, lets news travel.
+- Hearing of a deed done to someone they are tied to changes the listener's
+  opinion by half of what it changed, rounded towards nothing: the same way for family and
+  friends, the other way for a rival. The reason reads "how you treated my
+  friend Tam". An echo is not a deed, so it goes no further.
+- Conversations ask what the character has heard (`heard ID good|bad`) and
+  whom the player has met (`met ID`, recorded by talking to them).
+
+What characters say of each other:
+
+- Tam sends the player to Ana until they have met, and speaks for her once he
+  hears she was treated badly.
+- Ana warns the player off being hard on Tam, and says who Sefa is.
+- Bram is put out once he hears Sefa speaks well of the player, and says what
+  he thinks of her.
+- Sefa asks the player to look after Ana, and does not forget her being
+  treated badly.
+
+Still instant, to move onto news later: the standing with a faction and its
+ripple to allies and enemies, and shooting down a faction's ship.
 
 ## Factions (`data/factions.json`, `core/factions.gd`)
 

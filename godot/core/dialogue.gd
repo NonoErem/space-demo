@@ -103,6 +103,10 @@ static func read_condition(text: String) -> Dictionary:
 		return {"not": negated, "kind": "wearing", "name": words[1]}
 	if words.size() == 3 and words[0] in MEASURES and words[1] in COMPARISONS and _is_whole(words[2], false):
 		return {"not": negated, "kind": words[0], "op": words[1], "value": words[2].to_int()}
+	if words.size() == 2 and words[0] == "met":
+		return {"not": negated, "kind": "met", "name": words[1]}
+	if words.size() == 3 and words[0] == "heard" and words[2] in ["good", "bad"]:
+		return {"not": negated, "kind": "heard", "name": words[1], "good": words[2] == "good"}
 	if words.size() == 1 and words[0] == "crew":
 		return {"not": negated, "kind": "crew"}
 	return {}

@@ -14,7 +14,7 @@ portals between them (`docs/systems/portals.md`).
 
 `places_full.json`: villages and the like on planets (`docs/systems/places.md`).
 
-`characters.json`: everyone the player can meet: name, faction, role, traits
+`characters.json`: everyone the player can meet: name, faction, role, traits, ties
 (`core/cast.gd`). `factions.json`: the factions and their ties
 (`core/factions.gd`). `outfits.json`: the clothes in the wardrobe aboard
 (`core/wardrobe.gd`). All in `docs/systems/characters.md`.

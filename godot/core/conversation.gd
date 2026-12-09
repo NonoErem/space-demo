@@ -41,6 +41,7 @@ func _init(spoken: Dialogue, relations: Relations, facts: Facts, crew: Crew = nu
 	_crew = crew
 	_speaker = speaker
 	_who = relations.cast.find(dialogue.id)
+	facts.record(Facts.MET + dialogue.id)
 	if relations.looks.weapon == Looks.Weapon.DRAWN:
 		relations.apply(dialogue.id, "gunpoint", GUNPOINT, GUNPOINT_REASON)
 	for greeting: Dictionary in dialogue.greetings:
@@ -145,6 +146,10 @@ func _holds(condition: Dictionary) -> bool:
 			found = condition["name"] in _relations.looks.outfit_tags
 		"crew":
 			found = _in_crew()
+		"met":
+			found = _facts.knows(Facts.MET + condition["name"])
+		"heard":
+			found = _relations.news.has_heard(dialogue.id, condition["name"], condition["good"])
 	return found != condition["not"]
 
 

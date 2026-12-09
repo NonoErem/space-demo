@@ -1,6 +1,9 @@
 # Who someone is: what the game knows of them wherever they stand (cast.gd).
 extends RefCounted
 
+# How two people can be tied (cast.gd): what the player does to one, the other
+# takes to heart once they hear of it (news.gd).
+const TIES: Array[String] = ["family", "friend", "rival"]
 # What someone may be like. Conversations can ask (`trait NAME`, dialogue.gd),
 # and some shape how they take the player's looks (REACTIONS).
 const TRAITS: Array[String] = ["blunt", "cautious", "curious", "greedy", "kind", "loyal", "nervous", "proud",
@@ -22,6 +25,12 @@ var name := ""
 var faction := ""  # one of the factions' ids (factions.gd)
 var role := ""     # what they would do as crew, one of Crew.ROLES; "" for those who would not
 var traits: Array[String] = []
+var ties: Dictionary[String, String] = {}  # character id -> one of TIES
+
+
+# Their first name, as others call them: "Tam" for "Tam Orrel, pad warden".
+func short_name() -> String:
+	return name.get_slice(",", 0).get_slice(" ", 0)
 
 
 # What their traits make of these tags.

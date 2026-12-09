@@ -2,6 +2,7 @@
 	"id": "ana_velko",
 	"greetings": [
 		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["heard pad_warden bad", "not fact ana_spoke_for_tam"], "node": "for_tam"},
 		{"node": "hello"}
 	],
 	"nodes": {
@@ -12,6 +13,7 @@
 				{"text": "Are you looking for work?", "next": "work"},
 				{"text": "I need a gunner. Will you join my crew?", "next": "joined", "when": ["attitude >= 1"], "join": true, "full": "no_room"},
 				{"text": "You can go home now, Ana. Thank you.", "next": "farewell", "leave": true},
+				{"text": "Who is Sefa to you?", "next": "cousin", "when": ["met sefa_lind"]},
 				{"text": "Goodbye."}
 			]
 		},
@@ -59,6 +61,20 @@
 			"replies": [
 				{"text": "What was it like on the hauler?", "next": "story"},
 				{"text": "Are you looking for work?", "next": "work"},
+				{"text": "Goodbye."}
+			]
+		},
+		"for_tam": {
+			"text": "I hear you were hard on Tam. He has kept that pad open for twenty years, for nothing. Mind how you talk to him.",
+			"replies": [
+				{"text": "You are right. I will apologise.", "next": "hello", "do": ["set ana_spoke_for_tam"]},
+				{"text": "He had it coming.", "do": ["set ana_spoke_for_tam", "opinion -1 you said Tam had it coming"]}
+			]
+		},
+		"cousin": {
+			"text": "My cousin. Proud as a heron, and twice as hard to please. If she likes you, you have done something right.",
+			"replies": [
+				{"text": "Good to know.", "next": "hello"},
 				{"text": "Goodbye."}
 			]
 		}

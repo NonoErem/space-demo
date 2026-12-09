@@ -80,6 +80,16 @@ func resident_to_talk_to(from: Vector3, on_ground: bool, hands_empty: bool) -> R
 	return null if i < 0 else _residents[i]
 
 
+# Who stands within this distance of a point in the character's frame: their
+# ids in the cast.
+func within(from: Vector3, distance: float) -> Array[String]:
+	var near: Array[String] = []
+	for i in _feet.size():
+		if from.distance_to(_feet[i]) <= distance:
+			near.append(_residents[i].character)
+	return near
+
+
 func clear() -> void:
 	_residents.clear()
 	_feet.clear()

@@ -2,6 +2,7 @@
 	"id": "bram_okafor",
 	"greetings": [
 		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["heard sefa_lind good", "not fact bram_noted_sefa"], "node": "sefa_likes_you"},
 		{"node": "hello"}
 	],
 	"nodes": {
@@ -12,6 +13,7 @@
 				{"text": "Are you looking for work?", "next": "work"},
 				{"text": "I need a pilot. Will you join my crew?", "next": "joined", "when": ["attitude >= 1"], "join": true, "full": "no_room"},
 				{"text": "You can go home now, Bram. Thank you.", "next": "farewell", "leave": true},
+				{"text": "What do you think of Sefa?", "next": "about_sefa", "when": ["met sefa_lind"]},
 				{"text": "Goodbye."}
 			]
 		},
@@ -67,6 +69,20 @@
 			"text": "No. Shoot me and you will have no pilot at all. Find someone else.",
 			"replies": [
 				{"text": "(Leave)"}
+			]
+		},
+		"sefa_likes_you": {
+			"text": "So Sefa Lind speaks well of you. Then I suppose you want her on your guns and me nowhere near your helm.",
+			"replies": [
+				{"text": "I can use you both.", "next": "hello", "do": ["set bram_noted_sefa", "opinion +1 you said you could use us both"]},
+				{"text": "Jealous?", "next": "hello", "do": ["set bram_noted_sefa"]}
+			]
+		},
+		"about_sefa": {
+			"text": "She thinks a steady hand on a gun matters more than a steady hand on the stick. She is wrong, and she knows it.",
+			"replies": [
+				{"text": "Fair enough.", "next": "hello"},
+				{"text": "Goodbye."}
 			]
 		}
 	}

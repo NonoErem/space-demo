@@ -2,6 +2,7 @@
 	"id": "sefa_lind",
 	"greetings": [
 		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["heard ana_velko bad", "not fact sefa_spoke_for_ana"], "node": "for_ana"},
 		{"node": "hello"}
 	],
 	"nodes": {
@@ -12,6 +13,7 @@
 				{"text": "Are you looking for work?", "next": "work"},
 				{"text": "A ship's cannon is a bigger gun. Will you join my crew?", "next": "joined", "when": ["attitude >= 1"], "join": true, "full": "no_room"},
 				{"text": "You can go home now, Sefa. Thank you.", "next": "farewell", "leave": true},
+				{"text": "Is there anything I can do for you?", "next": "ask", "when": ["met ana_velko", "not fact sefa_asked"]},
 				{"text": "Goodbye."}
 			]
 		},
@@ -67,6 +69,20 @@
 			"text": "Over my dead body, and it would not be mine. Get away from my door.",
 			"replies": [
 				{"text": "(Leave)"}
+			]
+		},
+		"for_ana": {
+			"text": "You treated my cousin badly. I do not forget that kind of thing.",
+			"replies": [
+				{"text": "I regret it.", "next": "hello", "do": ["set sefa_spoke_for_ana"]},
+				{"text": "Then do not.", "do": ["set sefa_spoke_for_ana"]}
+			]
+		},
+		"ask": {
+			"text": "You have met Ana. If she flies with you, look after her. She takes risks she should not.",
+			"replies": [
+				{"text": "I will.", "next": "hello", "do": ["set sefa_asked", "opinion +1 you promised to look after Ana"]},
+				{"text": "She can look after herself.", "next": "hello", "do": ["set sefa_asked"]}
 			]
 		}
 	}

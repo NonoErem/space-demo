@@ -78,6 +78,7 @@ const OUTSIDE_REACHES := 4.0
 const HIT_COLOR := Color(1.0, 0.2, 0.1, 0.25)   # a shell into the hull
 const LOST_COLOR := Color(1.0, 0.35, 0.1, 0.9)  # the ship destroyed
 const PORTAL_PROMPT_RANGE := 3000.0  # m
+const HEARING := 25.0  # m: residents this close to the player witness what they do
 
 const THROTTLE_PER_SECOND := 0.5
 const DUST_COUNT := 400
@@ -296,6 +297,7 @@ func _physics_process(delta: float) -> void:
 	_update_crew()
 	_update_gun()
 	_update_standings()
+	_update_news()
 	_update_quests()
 	# Loose things stay only as long as the ship is on the ground with them.
 	if _loose.is_set_up() and _ship.get_state().landed_on == null:
@@ -815,6 +817,44 @@ func _update_standings() -> void:
 		_relations.shot_down(destroyed[i])
 		_facts.record(Facts.shot_down_fact(destroyed[i]))
 	_destroyed_seen = destroyed.size()
+
+
+# Says where everyone is and who hears the player now, so that news of what the
+# player does spreads as people meet (Relations, News). The crew are with the
+# ship: at a place it has landed in, or a station it is docked at.
+func _update_news() -> void:
+	var state := _ship.get_state()
+	var where: Dictionary[String, String] = {}
+	var ship_at := "the ship"
+	# Every system's people, not only those of the one shown: news goes on there.
+	var systems: Array[StarSystem] = []
+	if _travel != null:
+		systems = _travel.systems
+	else:
+		var only := StarSystem.new()
+		only.places = _places
+		only.stations = _stations
+		systems.append(only)
+	for system in systems:
+		for place in system.places:
+			for resident in place.residents:
+				where[resident.character] = "%s/%s" % [system.name, place.name]
+			if state.landed_on == place.body and place.distance(state.x, state.y, state.z) <= place.radius:
+				ship_at = "%s/%s" % [system.name, place.name]
+		for station in system.stations:
+			if station.character != "":
+				where[station.character] = "%s/%s" % [system.name, station.name]
+			if _ship.docked_at == station:
+				ship_at = "%s/%s" % [system.name, station.name]
+	var earshot: Array[String] = []
+	for member in _crew.members:
+		where[member.character] = ship_at
+		if _on_planet == null:
+			earshot.append(member.character)  # aboard, the crew hear it all
+	if _on_planet != null:
+		earshot = _solid.within(_character.position, HEARING)
+	_relations.earshot = earshot
+	_relations.update_news(_ship.time_warp().elapsed, where)
 
 
 # Says what the facts recorded since the last frame did to the quests.

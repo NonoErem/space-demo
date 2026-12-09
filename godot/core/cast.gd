@@ -1,10 +1,11 @@
 # Everyone the player can meet, read from a JSON file and checked when loaded:
 #
 # { "characters": { id: { "name": "...", "faction": faction id,
-#     "role": "gunner", "traits": ["blunt", ...] } } }
+#     "role": "gunner", "traits": ["blunt", ...], "ties": { id: "friend" } } } }
 #
-# "role" (one of Crew.ROLES) is for those who would join a crew, and "traits"
-# come from Character.TRAITS; both are optional. Each has a conversation, in
+# "role" (one of Crew.ROLES) is for those who would join a crew, "traits"
+# come from Character.TRAITS, and "ties" name others in the cast with one of
+# Character.TIES, the same both ways; all are optional. Each has a conversation, in
 # dialogue/<id>.json. Places and stations name who is there by id.
 extends RefCounted
 
@@ -45,6 +46,7 @@ static func load_file(path: String, factions: Factions) -> Cast:
 		someone.faction = entry["faction"]
 		someone.role = entry.get("role", "")
 		someone.traits.assign(entry.get("traits", []))
+		someone.ties.assign(entry.get("ties", {}))
 		cast.characters[id] = someone
 	return cast
 
@@ -52,6 +54,12 @@ static func load_file(path: String, factions: Factions) -> Cast:
 # null for one not in the cast.
 func find(id: String) -> Character:
 	return characters.get(id)
+
+
+# How the two are tied, one of Character.TIES, or "".
+func tie(id: String, other: String) -> String:
+	var someone := find(id)
+	return "" if someone == null else someone.ties.get(other, "")
 
 
 static func _problem(data: Variant, factions: Factions) -> String:
@@ -64,7 +72,7 @@ static func _problem(data: Variant, factions: Factions) -> String:
 		if not entry is Dictionary or not entry.get("name") is String or entry["name"] == "":
 			return "character %s needs a name" % id
 		for part: String in entry:
-			if not part in ["name", "faction", "role", "traits"]:
+			if not part in ["name", "faction", "role", "traits", "ties"]:
 				return "character %s has an unknown part, %s" % [id, part]
 		if not entry.get("faction") is String or not factions.has(entry["faction"]):
 			return "character %s needs one of the factions" % id
@@ -77,4 +85,13 @@ static func _problem(data: Variant, factions: Factions) -> String:
 		for name: Variant in traits:
 			if not name is String or not name in Character.TRAITS or traits.count(name) > 1:
 				return "character %s has an unknown or repeated trait, %s" % [id, name]
+		var ties: Variant = entry.get("ties", {})
+		if not ties is Dictionary:
+			return "character %s: ties must be an object" % id
+		for other: Variant in ties:
+			var back: Variant = data["characters"].get(other, {})
+			if other == id or not back is Dictionary or not ties[other] in Character.TIES \
+					or not back.get("ties") is Dictionary or back["ties"].get(id) != ties[other]:
+				return "character %s: the tie to %s must be one of %s, the same both ways" % [
+						id, other, ", ".join(Character.TIES)]
 	return ""

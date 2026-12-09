@@ -49,6 +49,8 @@ easy to write:
 | `weapon STATE` | the player's gun is `none`, `holstered` or `drawn` |
 | `wearing TAG` | the player's clothes say TAG (`characters.md`, Looks) |
 | `crew` | the character is in the player's crew |
+| `heard ID good` or `bad` | the character has heard of something the player did to character ID that raised, or lowered, ID's opinion (`characters.md`, News) |
+| `met ID` | the player has talked to character ID |
 
 Any condition can start with `not`. A reply is offered only while all its
 conditions hold.

@@ -5,12 +5,16 @@
 # faction. A character's attitude adds three things: their opinion, the standing
 # with their faction, and how they take what they see of the player now
 # (looks.gd), by their faction and their traits.
+#
+# What the player does to someone, those tied to them take to heart, half as
+# much (the other way for a rival), once they hear of it (news.gd).
 extends RefCounted
 
 const Cast := preload("res://core/cast.gd")
 const Character := preload("res://core/character.gd")
 const Factions := preload("res://core/factions.gd")
 const Looks := preload("res://core/looks.gd")
+const News := preload("res://core/news.gd")
 
 const LIMIT := 100  # neither opinion nor standing goes beyond this, either way
 const SHOT_DOWN := -2  # the standing with a faction for each of its ships shot down
@@ -19,6 +23,8 @@ const FACTION := "faction:"  # before a faction's id where reasons are kept
 var cast: Cast          # who is who; empty without one
 var factions: Factions  # empty without them
 var looks := Looks.new()  # the player's, as others see them now
+var news := News.new()
+var earshot: Array[String] = []  # who hears what the player does now; the game says
 var _opinions: Dictionary[String, int] = {}   # character id -> opinion
 var _standings: Dictionary[String, int] = {}  # faction id -> standing
 # Character id, or FACTION and faction id -> reason -> what it changed, in the order first given.
@@ -63,13 +69,23 @@ func mood(character: String) -> String:
 
 
 # Each choice counts once, so repeating it cannot pile up opinion. The same
-# reason given twice adds up under one entry.
+# reason given twice adds up under one entry. The one it was done to and those
+# in earshot know of it at once; others hear of it later (update_news()).
 func apply(character: String, choice: String, change: int, reason: String) -> void:
 	if not _first_time("%s/%s" % [character, choice], change):
 		return
-	var before := opinion(character)
-	_opinions[character] = _limited(before + change)
-	_note(character, reason, opinion(character) - before)
+	var done := _change_opinion(character, change, reason)
+	if done == 0:
+		return  # at the limit already: nothing happened to tell of
+	for learnt: String in news.tell(character, done, earshot):
+		_take_to_heart(learnt, news.deeds.size() - 1)
+
+
+# Moves the news on to this time, with everyone where the game says they are
+# (news.gd), and lets those who heard something take it to heart.
+func update_news(time: float, where: Dictionary[String, String]) -> void:
+	for heard: Array in news.update(time, where):
+		_take_to_heart(heard[0], heard[1])
 
 
 # Changes the standing with a faction. Half as much spreads to its allies, and
@@ -161,6 +177,27 @@ func _first_time(key: String, change: int) -> bool:
 		return false
 	_counted[key] = true
 	return true
+
+
+# Returns what it changed, within the limit.
+func _change_opinion(character: String, change: int, reason: String) -> int:
+	var before := opinion(character)
+	_opinions[character] = _limited(before + change)
+	_note(character, reason, opinion(character) - before)
+	return opinion(character) - before
+
+
+# Someone heard of a deed: if they are tied to the one it was done to, half of
+# it (rounded towards nothing) changes their own opinion.
+func _take_to_heart(listener: String, deed: int) -> void:
+	var about: String = news.deeds[deed]["about"]
+	var tie := cast.tie(listener, about)
+	var half := int(news.deeds[deed]["change"] / 2.0)
+	if tie == "" or half == 0:
+		return
+	var name := cast.find(about).short_name()
+	var who: String = {"family": "%s, family of mine", "friend": "my friend %s", "rival": "my rival %s"}[tie] % name
+	_change_opinion(listener, -half if tie == "rival" else half, "how you treated " + who)
 
 
 func _shift(faction: String, change: int, reason: String) -> void:

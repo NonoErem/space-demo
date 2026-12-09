@@ -116,6 +116,11 @@ func _physics_process(_delta: float) -> bool:
 			_check(line.text.begins_with("Easy!"), "Tam is frightened: %s" % line.text)
 			_check(relations.reasons("pad_warden").has("you drew a gun on me -3"), "and remembers it: %s"
 					% relations.reasons("pad_warden"))
+			var news: RefCounted = relations.get("news")
+			var deeds: Array = news.get("deeds")
+			_check(not deeds.is_empty() and deeds[-1]["about"] == "pad_warden", "news of it")
+			_check("pad_warden" in relations.get("earshot"), "Tam, close by, hears the player")
+			_check(float(news.get("now")) > 0.0, "the game's clock runs: %s" % news.get("now"))
 			var hud: Label = _main.get_node("Hud/Label")
 			_main.call("_draw_hud")
 			_check(hud.text.contains("Gun drawn"), "the readouts say so")

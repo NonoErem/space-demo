@@ -27,6 +27,7 @@ const STILL := 1e-4  # rad/s, slower counts as not turning
 enum Block { NONE, CONTROLS, OUTSIDE, ASSIST, ENGINE, SLOWING, TURNING, TOO_CLOSE, ENEMY }
 
 var level := 0  # index into FACTORS
+var elapsed := 0.0  # s of game time since the start, faster time included
 var block := Block.NONE   # what the last check found
 var block_planet: Planet  # the one too close
 var enemy_near := false    # no faster time then; see watch()
@@ -131,6 +132,7 @@ func advance(ship: Ship, limits: ShipLimits, dt: float, planets: Array[Planet],
 		while gunnery.incoming.size() > Gunnery.MOST_SHELLS_FAST:
 			gunnery.incoming.pop_front()
 	var total := dt * factor()
+	elapsed += total
 	var count := factor() if level <= POWERED else maxi(ceili(total / MAX_STEP), 1)
 	var step := total / count
 	for i in count:

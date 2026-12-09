@@ -2,6 +2,7 @@
 	"id": "pad_warden",
 	"greetings": [
 		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["heard ana_velko bad", "not fact tam_spoke_for_ana"], "node": "for_ana"},
 		{"when": ["opinion < 0"], "node": "cold"},
 		{"when": ["fact shot_down:raiders", "standing >= 2", "not fact tam_praised_fighting"], "node": "raiders_gone"},
 		{"when": ["opinion > 0"], "node": "welcome_back"},
@@ -13,6 +14,7 @@
 			"replies": [
 				{"text": "Glad to be here.", "next": "village", "do": ["opinion +1 you were glad to be here"]},
 				{"text": "What is this place?", "next": "village"},
+				{"text": "Who should I meet here?", "next": "meet_ana", "when": ["not met ana_velko"]},
 				{"text": "Move along. I am busy.", "next": "rude", "do": ["opinion -1 you brushed me off"]}
 			]
 		},
@@ -131,6 +133,20 @@
 			"text": "Nobody! We grow beans. Take your gun and go, and I will not tell the others you asked.",
 			"replies": [
 				{"text": "(Leave)"}
+			]
+		},
+		"meet_ana": {
+			"text": "Ana Velko, by the houses. Best shot in the hamlet, and my oldest friend. Tell her Tam sent you.",
+			"replies": [
+				{"text": "I will.", "next": "hello"},
+				{"text": "Goodbye."}
+			]
+		},
+		"for_ana": {
+			"text": "I heard how you treated Ana. She is my friend, pilot. I thought better of you.",
+			"replies": [
+				{"text": "I will make it right with her.", "do": ["set tam_spoke_for_ana"]},
+				{"text": "That is between her and me.", "do": ["set tam_spoke_for_ana", "opinion -1 you brushed me off about Ana"]}
 			]
 		}
 	}
