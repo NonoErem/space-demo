@@ -2,6 +2,7 @@
 	"id": "bram_okafor",
 	"greetings": [
 		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["crew", "attitude <= -3"], "node": "unhappy"},
 		{"when": ["heard sefa_lind good", "not fact bram_noted_sefa"], "node": "sefa_likes_you"},
 		{"node": "hello"}
 	],
@@ -83,6 +84,13 @@
 			"replies": [
 				{"text": "Fair enough.", "next": "hello"},
 				{"text": "Goodbye."}
+			]
+		},
+		"unhappy": {
+			"text": "I fly for people I respect. Right now I am not sure I do. One more like that and you can find another pilot.",
+			"replies": [
+				{"text": "Tell me what I did wrong.", "next": "hello", "do": ["opinion +1 you asked what was wrong"]},
+				{"text": "Then walk.", "do": ["opinion -1 you told me to walk"]}
 			]
 		}
 	}

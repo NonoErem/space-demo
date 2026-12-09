@@ -115,6 +115,26 @@ func _physics_process(_delta: float) -> bool:
 			_check(_people_drawn() == 4, "four in the village again: %d" % _people_drawn())
 			var view: Node3D = _main.get("_crew_view")
 			_check(view.get_child_count() == 0, "nobody aboard")
+			# Taken on again, then made unhappy: the player is told. Nobody leaves
+			# while the player is talking (the talk with her is still open).
+			crew.call("join", _ana, "Ana Velko")
+			var relations: RefCounted = _main.get("_relations")
+			relations.call("apply", "ana_velko", "", -5, "you mocked my hauler")
+		275:
+			var relations: RefCounted = _main.get("_relations")
+			_check(relations.call("attitude", "ana_velko") == -3, "attitude %s" % relations.call("attitude", "ana_velko"))
+			_check(String(_main.get("_warp_message")) == "Ana Velko is unhappy with you: you mocked my hauler",
+					"told: %s" % _main.get("_warp_message"))
+			_check((_main.get("_crew") as RefCounted).call("has", _ana), "she stays, for now")
+			relations.call("apply", "ana_velko", "", -3, "you mocked my hauler")
+		280:
+			_check((_main.get("_crew") as RefCounted).call("has", _ana), "not while talking")
+			_main.call("_leave_talk")
+		285:
+			_check(not (_main.get("_crew") as RefCounted).call("has", _ana) and _place().residents.has(_ana),
+					"unhappy enough, she leaves at once, the ship being landed")
+			_check(String(_main.get("_warp_message")) == "Ana Velko has left the crew: you mocked my hauler",
+					"told: %s" % _main.get("_warp_message"))
 			_check(_errors.count == 0, "%d error(s)" % _errors.count)
 			print("OK" if _failures == 0 else "FAIL: %d check(s)" % _failures)
 			quit(0 if _failures == 0 else 1)

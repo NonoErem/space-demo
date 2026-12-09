@@ -59,6 +59,37 @@ shoot.
   hauler +1, you thought I was good at it +1"). Without a crew: "Nobody has joined your crew yet".
 - The crew is not saved when the game closes, like opinions and facts.
 
+## Feelings
+
+A first, simple version, to be improved (`characters.md`, The crew's
+feelings, later).
+
+- Aboard, the crew see every ship the player shoots down, and take it to
+  heart by how its faction stands with theirs (`Relations.shot_down`):
+
+  | The ship's faction is | Opinion |
+  |---|---|
+  | theirs | -3, "you shot down one of our ships" |
+  | an ally of theirs | -1 |
+  | an enemy of theirs | +1 |
+
+  Seeing it is not news of something done to them, so it goes no further;
+  news of the shooting itself, for those not there, is for later.
+- What the player does to people reaches the crew through the news and their
+  ties; aboard, they are witnesses.
+- What counts is how a member feels (`Relations.feeling`): their opinion
+  and the standing with their faction, not how the player looks now.
+- At -3 or below (`Crew.UNHAPPY`) a member is unhappy: the player is told
+  once, with what weighs most against them, from their opinion or the
+  standing ("Ana Velko is unhappy with you: you shot down one of our ships"),
+  and the crew page adds "Unhappy: may leave". Talked to, they say so (their
+  greeting goes by attitude, looks included): asking what is wrong helps
+  (+1), "Then walk." does not (-1).
+- At -6 or below (`Crew.QUITS`) they leave whenever the ship is landed or
+  docked, as soon as the player is neither talking nor at the wardrobe (the
+  station's panel does not count): home at once, as when let go. One notice
+  names all who left or became unhappy that moment.
+
 ## Data
 
 A resident in the places data (`places.md`) may have a `role`, `"gunner"` or

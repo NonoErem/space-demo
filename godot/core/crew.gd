@@ -9,6 +9,11 @@ const Relations := preload("res://core/relations.gd")
 
 const ROLES: Array[String] = ["gunner", "pilot"]
 
+# How a member feels about the player (Relations.feeling: not how the player
+# looks now, which comes and goes): at UNHAPPY or below they may leave, and at
+# QUITS or below they leave at the next stop.
+const UNHAPPY := -3
+const QUITS := -6
 var cannons := 0                     # the ship's: one gunner for each
 var members: Array[Resident] = []    # in the order they joined
 var places: Array[Place] = []        # where those who join may live
@@ -121,8 +126,22 @@ func roster(player_cannon := -1, flying := false, relations: Relations = null) -
 		lines.append("%s, %s: %s%s" % [someone.name, someone.role, duty(someone, player_cannon, flying),
 				". From %s" % from if from != "" else ""])
 		if relations != null:
-			lines.append("    " + relations.summary(someone.character))
+			var unhappy := ". Unhappy: may leave" if is_unhappy(someone, relations) else ""
+			lines.append("    " + relations.summary(someone.character) + unhappy)
 	return lines
+
+
+func is_unhappy(someone: Resident, relations: Relations) -> bool:
+	return has(someone) and relations.feeling(someone.character) <= UNHAPPY
+
+
+# Those so unhappy they leave at the next stop: landed at a place, or docked.
+func quitting(relations: Relations) -> Array[Resident]:
+	var leaving: Array[Resident] = []
+	for someone in members:
+		if relations.feeling(someone.character) <= QUITS:
+			leaving.append(someone)
+	return leaving
 
 
 # One line for the readouts, or "" without a crew.

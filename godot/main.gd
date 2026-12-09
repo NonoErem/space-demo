@@ -159,6 +159,7 @@ var _crew_seen: Array = []  # the crew's version, posts and pilot at the helm, a
 var _talk_screen := TalkScreen.new()
 var _wardrobe_screen := WardrobeScreen.new()
 var _dressing := false  # aboard, at the wardrobe
+var _unhappy_told: Dictionary[String, bool] = {}  # crew the player was told are unhappy, by character id
 var _pause_menu := PauseMenu.new()
 var _weapon_seen := Looks.Weapon.HOLSTERED  # the gun as last kept in step with the looks
 var _destroyed_seen := 0  # enemies shot down whose effect on standings is counted
@@ -298,6 +299,7 @@ func _physics_process(delta: float) -> void:
 	_update_gun()
 	_update_standings()
 	_update_news()
+	_update_crew_mood()
 	_update_quests()
 	# Loose things stay only as long as the ship is on the ground with them.
 	if _loose.is_set_up() and _ship.get_state().landed_on == null:
@@ -813,8 +815,11 @@ func _load_quests() -> QuestLog:
 # fact. The ship's gunnery is made once, so its list only grows.
 func _update_standings() -> void:
 	var destroyed := _ship.gunnery().destroyed
+	var crew: Array[String] = []  # aboard, they all see it
+	for member in _crew.members:
+		crew.append(member.character)
 	for i in range(_destroyed_seen, destroyed.size()):
-		_relations.shot_down(destroyed[i])
+		_relations.shot_down(destroyed[i], crew)
 		_facts.record(Facts.shot_down_fact(destroyed[i]))
 	_destroyed_seen = destroyed.size()
 
@@ -855,6 +860,40 @@ func _update_news() -> void:
 		earshot = _solid.within(_character.position, HEARING)
 	_relations.earshot = earshot
 	_relations.update_news(_ship.time_warp().elapsed, where)
+
+
+# Tells the player once when someone in the crew becomes unhappy, and lets those
+# unhappy enough leave at the next stop (Crew.QUITS): landed or docked. For now
+# they are home at once, as when sent home.
+#
+# Not while talking or at the wardrobe aboard; the station's panel, docked,
+# does not count, or nobody would ever leave at a station.
+func _update_crew_mood() -> void:
+	var lines := PackedStringArray()
+	var stopped := _ship.get_state().landed_on != null or _ship.docked_at != null
+	var leaving: Array[Resident] = []
+	if stopped and not _talking and not _dressing:
+		leaving = _crew.quitting(_relations)
+	for member in _crew.members:
+		var id := member.character
+		if member in leaving:
+			lines.append("%s has left the crew%s" % [member.name, _because(id)])
+			_unhappy_told.erase(id)
+		elif not _crew.is_unhappy(member, _relations):
+			_unhappy_told.erase(id)
+		elif not _unhappy_told.has(id):
+			_unhappy_told[id] = true
+			lines.append("%s is unhappy with you%s" % [member.name, _because(id)])
+	for member in leaving:
+		_crew.leave(member)
+	if not lines.is_empty():
+		show_notice("\n".join(lines))
+
+
+# ": you shot down one of our ships", or "" when no one thing weighs most.
+func _because(character: String) -> String:
+	var worst := _relations.worst_reason(character)
+	return "" if worst == "" else ": " + worst
 
 
 # Says what the facts recorded since the last frame did to the quests.

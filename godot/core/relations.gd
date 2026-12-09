@@ -18,6 +18,11 @@ const News := preload("res://core/news.gd")
 
 const LIMIT := 100  # neither opinion nor standing goes beyond this, either way
 const SHOT_DOWN := -2  # the standing with a faction for each of its ships shot down
+# What seeing a ship shot down does to someone's opinion, by how its faction
+# stands with theirs.
+const SAW_OWN_SHOT_DOWN := -3
+const SAW_ALLY_SHOT_DOWN := -1
+const SAW_ENEMY_SHOT_DOWN := 1
 const FACTION := "faction:"  # before a faction's id where reasons are kept
 
 var cast: Cast          # who is who; empty without one
@@ -68,11 +73,12 @@ func mood(character: String) -> String:
 	return _mood(attitude(character))
 
 
-# Each choice counts once, so repeating it cannot pile up opinion. The same
-# reason given twice adds up under one entry. The one it was done to and those
+# Each choice counts once, so repeating it cannot pile up opinion, but ""
+# counts every time: for deeds such as shooting down a ship. The same reason
+# given twice adds up under one entry. The one it was done to and those
 # in earshot know of it at once; others hear of it later (update_news()).
 func apply(character: String, choice: String, change: int, reason: String) -> void:
-	if not _first_time("%s/%s" % [character, choice], change):
+	if change == 0 or (choice != "" and not _first_time("%s/%s" % [character, choice], change)):
 		return
 	var done := _change_opinion(character, change, reason)
 	if done == 0:
@@ -106,10 +112,44 @@ func change_standing(faction: String, choice: String, change: int, reason: Strin
 
 
 # The player shot down one of the faction's ships. Its allies take it the same
-# way; its enemies are glad of it.
-func shot_down(faction: String) -> void:
-	if factions.has(faction):
-		change_standing(faction, "", SHOT_DOWN, "you shot down %s ship" % _a(factions.names[faction]))
+# way; its enemies are glad of it. Those who saw it (the crew, aboard) take it
+# to heart themselves, by how the faction stands with theirs. That is not news
+# of something done to them, so it is not told on (news of the shooting itself
+# is for later).
+func shot_down(faction: String, witnesses: Array[String] = []) -> void:
+	if not factions.has(faction):
+		return
+	var what := "you shot down %s ship" % _a(factions.names[faction])
+	change_standing(faction, "", SHOT_DOWN, what)
+	for id in witnesses:
+		var theirs := faction_of(id)
+		if theirs == faction:
+			_change_opinion(id, SAW_OWN_SHOT_DOWN, "you shot down one of our ships")
+		elif factions.tie(theirs, faction) == "ally":
+			_change_opinion(id, SAW_ALLY_SHOT_DOWN, what)
+		elif factions.tie(theirs, faction) == "enemy":
+			_change_opinion(id, SAW_ENEMY_SHOT_DOWN, what)
+
+
+# How the character feels about the player, whatever the player looks like now:
+# their opinion and the standing with their faction.
+func feeling(character: String) -> int:
+	return opinion(character) + standing(faction_of(character))
+
+
+# What weighs most against the player in a character's mind: the reason that
+# lowered their opinion, or the standing with their faction, most. "" if none
+# did.
+func worst_reason(character: String) -> String:
+	var worst := ""
+	var lowest := 0
+	for id: String in [character, FACTION + faction_of(character)]:
+		var given: Dictionary = _reasons.get(id, {})
+		for reason: String in given:
+			if given[reason] < lowest:
+				lowest = given[reason]
+				worst = reason
+	return worst
 
 
 # Why a character thinks as they do: "you asked about my past +1", in the order

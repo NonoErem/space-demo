@@ -2,6 +2,7 @@
 	"id": "ana_velko",
 	"greetings": [
 		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["crew", "attitude <= -3"], "node": "unhappy"},
 		{"when": ["heard pad_warden bad", "not fact ana_spoke_for_tam"], "node": "for_tam"},
 		{"node": "hello"}
 	],
@@ -76,6 +77,13 @@
 			"replies": [
 				{"text": "Good to know.", "next": "hello"},
 				{"text": "Goodbye."}
+			]
+		},
+		"unhappy": {
+			"text": "I signed on to fight raiders, not to watch you make enemies of everyone we meet. Keep this up and I walk at the next stop.",
+			"replies": [
+				{"text": "Tell me what I did wrong.", "next": "hello", "do": ["opinion +1 you asked what was wrong"]},
+				{"text": "Then walk.", "do": ["opinion -1 you told me to walk"]}
 			]
 		}
 	}

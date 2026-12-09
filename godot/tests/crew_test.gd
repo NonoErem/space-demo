@@ -11,6 +11,8 @@ const Dialogue := preload("res://core/dialogue.gd")
 const Conversation := preload("res://core/conversation.gd")
 const Relations := preload("res://core/relations.gd")
 const Facts := preload("res://core/facts.gd")
+const Cast := preload("res://core/cast.gd")
+const Factions := preload("res://core/factions.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const PATH := "user://crew_test.json"
@@ -26,7 +28,7 @@ var _errors := ErrorCounter.new()
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	for test: Callable in [_test_join_and_leave, _test_room, _test_posts, _test_roster, _test_talked_round, _test_no_room,
-			_test_not_for_all, _test_bad_data, _test_recruits]:
+			_test_not_for_all, _test_bad_data, _test_recruits, _test_feelings]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -255,4 +257,58 @@ func _test_recruits() -> bool:
 				joins += 1 if reply.has("join") else 0
 				leaves += 1 if reply.has("leave") else 0
 		_check(joins == 1 and leaves == 1, "%s: a way to join and to leave" % path)
+	return true
+
+
+# What the crew make of what they see, and leaving when unhappy enough.
+func _test_feelings() -> bool:
+	var crew := _village(2)
+	var ana := crew.places[0].residents[0]
+	crew.join(ana, "Ana")
+	var relations := Relations.new(Cast.shared(), Factions.shared())
+	var aboard: Array[String] = ["ana_velko"]
+	relations.shot_down("raiders", aboard)
+	_check(relations.opinion("ana_velko") == 1, "Ana, of Hamlet, is glad to see a Raider shot down")
+	relations.shot_down("lantern", aboard)
+	_check(relations.opinion("ana_velko") == 0, "but not a ship of Lantern, an ally: %d" % relations.opinion("ana_velko"))
+	relations.shot_down("hamlet", aboard)
+	_check(relations.opinion("ana_velko") == -3, "and minds her own most: %d" % relations.opinion("ana_velko"))
+	_check(relations.worst_reason("ana_velko") == "you shot down one of our ships", relations.worst_reason("ana_velko"))
+	relations.shot_down("hamlet")
+	_check(relations.opinion("ana_velko") == -3, "unseen, only the standing changes")
+	_check(relations.news.deeds.is_empty(), "seeing it is not news of something done to her")
+	_check(not crew.is_unhappy(Resident.new(), relations), "only crew can be unhappy")
+	# The thresholds, on how she feels: opinion and standing, not looks.
+	var feels := Relations.new(Cast.shared(), Factions.shared())
+	_check(feels.worst_reason("ana_velko") == "", "nothing against the player")
+	feels.apply("ana_velko", "", -2, "you were rude")
+	_check(not crew.is_unhappy(ana, feels) and feels.feeling("ana_velko") == -2, "at -2, content enough")
+	feels.looks.weapon = feels.looks.Weapon.DRAWN
+	_check(feels.attitude("ana_velko") == -3 and not crew.is_unhappy(ana, feels), "a drawn gun does not count")
+	feels.apply("ana_velko", "", -1, "you were rude")
+	_check(crew.is_unhappy(ana, feels) and crew.quitting(feels).is_empty(), "at -3, unhappy, but staying")
+	_check(crew.roster(-1, false, feels)[2].ends_with(". Unhappy: may leave"), crew.roster(-1, false, feels)[2])
+	feels.apply("ana_velko", "", -2, "you were rude")
+	_check(crew.quitting(feels).is_empty(), "at -5, staying")
+	feels.apply("ana_velko", "", -1, "you were rude")
+	_check(crew.quitting(feels) == [ana], "at -6, quitting")
+	# With the standing worse than any one opinion, that is what weighs most.
+	var standing := Relations.new(Cast.shared(), Factions.shared())
+	standing.apply("ana_velko", "", -1, "you were rude")
+	standing.shot_down("hamlet")
+	_check(standing.worst_reason("ana_velko") == "you shot down a Hamlet ship", standing.worst_reason("ana_velko"))
+	# Two of Hamlet aboard, both in earshot: one Hamlet ship shot down costs
+	# each their -3, and nothing more through their ties.
+	var both := Relations.new(Cast.shared(), Factions.shared())
+	var two: Array[String] = ["ana_velko", "sefa_lind"]
+	both.earshot.assign(two)
+	both.shot_down("hamlet", two)
+	_check(both.opinion("ana_velko") == -3 and both.opinion("sefa_lind") == -3, "each minds it once: %d %d"
+			% [both.opinion("ana_velko"), both.opinion("sefa_lind")])
+	# She says so, and can be asked why.
+	var talk := Conversation.new(Dialogue.load_file(ANA), relations, Facts.new(), crew, ana)
+	_check(talk.line().contains("I walk at the next stop"), "Ana: " + talk.line())
+	var before := relations.opinion("ana_velko")
+	_pick(talk, "Tell me what I did wrong.")
+	_check(relations.opinion("ana_velko") == before + 1, "asking helps")
 	return true

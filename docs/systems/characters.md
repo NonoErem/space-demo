@@ -38,9 +38,11 @@ everywhere at once.
    - Residents turn to look at the player and remark on them as they pass.
    - They back away from a drawn weapon.
    - The crew comment on what happens.
-6. [ ] **The crew's own feelings**. The player's actions change what the crew
+6. [x] **The crew's own feelings**. The player's actions change what the crew
    think, for example attacking a crew member's faction. A crew member who is
-   unhappy enough leaves.
+   unhappy enough leaves. The first version is simple on purpose, and is to
+   be improved later: see "The crew's feelings, later" below. (`crew.md`,
+   Feelings.)
 
 ## Characters (`data/characters.json`, `core/cast.gd`)
 
@@ -110,6 +112,14 @@ What characters say of each other:
 
 Still instant, to move onto news later: the standing with a faction and its
 ripple to allies and enemies, and shooting down a faction's ship.
+
+## The crew's feelings, later
+
+Step 6 starts simple. To improve once it is built: feelings that fade or
+grow with time, pay and needs, fear in a hard fight, crew members' feelings
+for each other aboard, and leaving in a believable way (walking off at their
+home, not vanishing). News of a ship shot down, for those not
+aboard to see it, reacted to by faction.
 
 ## Factions (`data/factions.json`, `core/factions.gd`)
 

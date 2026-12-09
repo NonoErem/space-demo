@@ -2,6 +2,7 @@
 	"id": "sefa_lind",
 	"greetings": [
 		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["crew", "attitude <= -3"], "node": "unhappy"},
 		{"when": ["heard ana_velko bad", "not fact sefa_spoke_for_ana"], "node": "for_ana"},
 		{"node": "hello"}
 	],
@@ -83,6 +84,13 @@
 			"replies": [
 				{"text": "I will.", "next": "hello", "do": ["set sefa_asked", "opinion +1 you promised to look after Ana"]},
 				{"text": "She can look after herself.", "next": "hello", "do": ["set sefa_asked"]}
+			]
+		},
+		"unhappy": {
+			"text": "I do not like what I have seen aboard this ship. I will not stay where I am not proud to be.",
+			"replies": [
+				{"text": "Tell me what I did wrong.", "next": "hello", "do": ["opinion +1 you asked what was wrong"]},
+				{"text": "Then walk.", "do": ["opinion -1 you told me to walk"]}
 			]
 		}
 	}
