@@ -23,17 +23,17 @@ var z: float:
 var _x := 0.0
 var _y := 0.0
 var _z := 0.0
-var dialogue_path := ""  # conversation with the character aboard
+var character := ""  # who is aboard to talk to: their id in the cast (cast.gd)
 
 
 # With a body, px, py and pz are the offset from its centre.
-func _init(station_name := "", px := 0.0, py := 0.0, pz := 0.0, dialogue := "",
+func _init(station_name := "", px := 0.0, py := 0.0, pz := 0.0, who := "",
 		around: Planet = null) -> void:
 	name = station_name
 	_x = px
 	_y = py
 	_z = pz
-	dialogue_path = dialogue
+	character = who
 	body = around
 
 

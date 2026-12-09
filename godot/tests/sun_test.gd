@@ -266,11 +266,11 @@ func _test_bad_data() -> bool:
 		_check(PlanetList.load_file(path).size() == bad[1] and _errors.count > before, "rejects " + bad[0])
 		_errors.count = before
 	var planets := PlanetList.load_file("res://data/planets.json")
-	for station: String in ['{"name": "a", "body": "Nowhere", "offset": [1, 2, 3], "dialogue": "d"}',
-			'{"name": "a", "body": "Ember", "position": [1, 2, 3], "dialogue": "d"}',
-			'{"name": "a", "body": "Ember", "offset": [1, 2, 3], "dialogue": "d"}',
-			'{"name": "a", "body": "Ember", "offset": [9000000, 0, 0], "dialogue": "d"}',
-			'{"name": "a", "body": "Ember", "offset": [90000, 0, 0], "dialogue": "d"}']:  # in its turning zone
+	for station: String in ['{"name": "a", "body": "Nowhere", "offset": [1, 2, 3], "character": "d"}',
+			'{"name": "a", "body": "Ember", "position": [1, 2, 3], "character": "d"}',
+			'{"name": "a", "body": "Ember", "offset": [1, 2, 3], "character": "d"}',
+			'{"name": "a", "body": "Ember", "offset": [9000000, 0, 0], "character": "d"}',
+			'{"name": "a", "body": "Ember", "offset": [90000, 0, 0], "character": "d"}']:  # in its turning zone
 		_write(path, "[%s]" % station)
 		var before := _errors.count
 		_check(StationList.load_file(path, planets).is_empty() and _errors.count > before, "rejects " + station)

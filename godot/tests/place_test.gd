@@ -6,6 +6,7 @@ const SystemList := preload("res://core/system_list.gd")
 const PlaceList := preload("res://core/place_list.gd")
 const Place := preload("res://core/place.gd")
 const Dialogue := preload("res://core/dialogue.gd")
+const Cast := preload("res://core/cast.gd")
 const Resident := preload("res://core/resident.gd")
 const Surface := preload("res://core/surface.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
@@ -43,7 +44,8 @@ func _test_data() -> bool:
 	_check(village.residents.filter(func(r: Resident) -> bool: return r.role != "").size() == 3,
 			"three would join a crew")
 	var warden := village.residents[0]
-	_check(Dialogue.load_file(warden.dialogue_path) != null, "with something to say")
+	_check(warden.character == "pad_warden", "Tam, on the pad")
+	_check(Dialogue.load_file(Cast.shared().find(warden.character).dialogue_path()) != null, "with something to say")
 	var from_centre := Vector2(warden.east, warden.north).length()
 	_check(from_centre > Surface.SOLID_CLEAR + 1.0 and from_centre < village.pad_radius,
 			"on the pad, clear of a ship at its centre")
@@ -116,30 +118,31 @@ func _test_bad_data() -> bool:
 	var planets := SystemList.load_file("res://data/systems_full.json")[0].planets
 	var good := '[{"name": "A", "body": "Cradle", "direction": [0, 1, 0], "radius": 50, "pad_radius": 10,' \
 			+ ' "houses": [[20, 0, 5, 5, 3, 90]], "trees": [[-20, 0, 4]],' \
-			+ ' "residents": [{"at": [0, 5], "dialogue": "res://data/dialogue/a.json"}]}]'
+			+ ' "residents": [{"at": [0, 5], "character": "pad_warden"}]}]'
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	file.store_string(good)
 	file.close()
 	var places := PlaceList.load_file(path, planets)
 	_check(places.size() == 1 and absf(places[0].houses[0][5] - PI / 2.0) < 1e-9, "a good one")
 	_check(places[0].residents.size() == 1 and places[0].residents[0].north == 5.0, "and its resident")
-	_check(places[0].residents[0].role == "", "who would not join a crew")
+	_check(places[0].residents[0].role == "" and places[0].residents[0].character == "pad_warden",
+			"who would not join a crew")
 	file = FileAccess.open(path, FileAccess.WRITE)
-	file.store_string(good.replace('a.json"}', 'a.json", "role": "pilot"}'))
+	file.store_string(good.replace('"pad_warden"', '"bram_okafor"'))
 	file.close()
-	_check(PlaceList.load_file(path, planets)[0].residents[0].role == "pilot", "one who would fly")
-	for change: Array in [['[0, 5]', '[0, 60]'], ['[0, 5]', '[0]'], ['"res://data/dialogue/a.json"', '7'],
-			['res://data/dialogue/a.json', 'res://main.gd'], ['res://data/', 'res://data/../'],
-			['[{"at": [0, 5], "dialogue": "res://data/dialogue/a.json"}]', '[3]'],
-			['[{"at": [0, 5], "dialogue": "res://data/dialogue/a.json"}]', '3'],
+	_check(PlaceList.load_file(path, planets)[0].residents[0].role == "pilot", "one who would fly, from the cast")
+	for change: Array in [['[0, 5]', '[0, 60]'], ['[0, 5]', '[0]'], ['"pad_warden"', '7'],
+			['"pad_warden"', '"nobody"'], ['"character"', '"dialogue"'],
+			['"pad_warden"}', '"pad_warden", "role": "pilot"}'],
+			['[{"at": [0, 5], "character": "pad_warden"}]', '[3]'],
+			['[{"at": [0, 5], "character": "pad_warden"}]', '3'],
 			['"Cradle"', '"Nowhere"'], ['"Cradle"', '5'], ['[0, 1, 0]', '[0, 0, 0]'],
 			['"radius": 50', '"radius": 0'], ['"pad_radius": 10', '"pad_radius": 60'],
 			['[20, 0, 5, 5, 3, 90]', '[20, 0, 5, 5, 3]'], ['[20, 0, 5, 5, 3, 90]', '[20, 0, 5, 5, 0, 90]'],
 			['[-20, 0, 4]', '[-60, 0, 4]'], ['[-20, 0, 4]', '"oak"'], ['"name": "A"', '"title": "A"'],
 			['"pad_radius": 10', '"pad_radius": -1'], ['[-20, 0, 4]', '[-20, 0, 0]'],
 			['[20, 0, 5, 5, 3, 90]', '[60, 0, 5, 5, 3, 90]'], ['"houses": [[20, 0, 5, 5, 3, 90]]', '"houses": 3'],
-			['"radius": 50', '"radius": 700000'], ['[{', '{'], ['}]', '}'],
-			['a.json"}', 'a.json", "role": "cook"}'], ['a.json"}', 'a.json", "role": 3}']]:
+			['"radius": 50', '"radius": 700000'], ['[{', '{'], ['}]', '}']]:
 		file = FileAccess.open(path, FileAccess.WRITE)
 		file.store_string(good.replace(change[0], change[1]))
 		file.close()

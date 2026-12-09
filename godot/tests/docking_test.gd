@@ -9,6 +9,7 @@ const PlanetList := preload("res://core/planet_list.gd")
 const Station := preload("res://core/station.gd")
 const StationList := preload("res://core/station_list.gd")
 const Dialogue := preload("res://core/dialogue.gd")
+const Cast := preload("res://core/cast.gd")
 const SystemList := preload("res://core/system_list.gd")
 const Relations := preload("res://core/relations.gd")
 const Conversation := preload("res://core/conversation.gd")
@@ -76,14 +77,17 @@ func _test_game_data() -> bool:
 		for planet in planets:
 			_check(planet.altitude(station.x, station.y, station.z) > 2000.0,
 					"%s is clear of %s" % [station.name, planet.name])
-		var dialogue := Dialogue.load_file(station.dialogue_path)
+		var who := Cast.shared().find(station.character)
+		_check(who != null, "someone is aboard %s" % station.name)
+		var dialogue: Dialogue = null if who == null else Dialogue.load_file(who.dialogue_path())
 		_check(dialogue != null, "the dialogue of %s loads" % station.name)
 		if dialogue != null:
 			_check_every_node_is_used(dialogue)
 	for system in SystemList.load_file("res://data/systems_full.json"):
 		for place in system.places:
 			for resident in place.residents:
-				var dialogue := Dialogue.load_file(resident.dialogue_path)
+				var who := Cast.shared().find(resident.character)
+				var dialogue: Dialogue = null if who == null else Dialogue.load_file(who.dialogue_path())
 				_check(dialogue != null, "a dialogue of %s loads" % place.name)
 				if dialogue != null:
 					_check_every_node_is_used(dialogue)
@@ -151,7 +155,7 @@ func _write(path: String, text: String) -> void:
 # The loaders report bad data with push_error, so these errors are expected.
 func _test_bad_dialogue() -> bool:
 	var path := "user://bad_dialogue.json"
-	var head := '"id": "a", "name": "A", "greetings": [{"node": "n"}]'
+	var head := '"id": "a", "greetings": [{"node": "n"}]'
 	var cases: Array[String] = [
 		"[]",
 		"{%s}" % head,
@@ -182,8 +186,10 @@ func _test_bad_stations() -> bool:
 	var cases: Array[String] = [
 		"{}",
 		'[{"name": "a", "position": [1, 2, 3]}]',
-		'[{"name": "a", "position": [1, 2], "dialogue": "d"}]',
-		'[{"position": [1, 2, 3], "dialogue": "d"}]',
+		'[{"name": "a", "position": [1, 2], "character": "d"}]',
+		'[{"position": [1, 2, 3], "character": "d"}]',
+		'[{"name": "a", "position": [1, 2, 3], "dialogue": "d"}]',
+		'[{"name": "a", "position": [1, 2, 3], "character": "nobody"}]',
 	]
 	for text in cases:
 		_write(path, text)

@@ -41,6 +41,10 @@ easy to write:
 |---|---|
 | `fact NAME` | the fact has been recorded |
 | `opinion OP N` | the character's opinion compares so to N; OP is `<`, `<=`, `>` or `>=` |
+| `standing OP N` | so does the player's standing with the character's faction |
+| `attitude OP N` | so does the character's attitude: opinion and standing added |
+| `trait NAME` | the character has the trait (`characters.md`) |
+| `faction NAME` | the character belongs to the faction |
 | `crew` | the character is in the player's crew |
 
 Any condition can start with `not`. A reply is offered only while all its
@@ -50,23 +54,29 @@ conditions hold.
 |---|---|
 | `set NAME` | records the fact |
 | `opinion N REASON` | changes the opinion by N (written `+1`, `-2`), for a reason in the character's words |
+| `standing N REASON` | changes the player's standing with the character's faction, and so with those tied to it |
 
 - `greetings` is a list. The conversation opens on the first greeting whose
   conditions all hold. The last one, and only the last, has no conditions, so
   one always does.
-- A reply changes the opinion at most once, since each reply counts once.
-- A file's `id` is its file name, without `.json`: that is how the crew page
-  finds what someone thinks.
+- A reply changes the opinion at most once, and the standing at most once,
+  since each reply counts once.
+- A file's `id` is its file name, without `.json`, and someone's id in
+  `data/characters.json`, which gives their name. The file has no name of its
+  own.
 - Files using a condition or an effect the game does not know are refused, with
   the reason.
 
 ## Opinion
 
-- Each character has an opinion of the player, starting at 0. Above 0 is
-  friendly, below 0 hostile. Tam and Marr greet each mood differently.
+- Each character has an opinion of the player, starting at 0. With the
+  player's standing with their faction, it makes their attitude
+  (`characters.md`). Above 0 is friendly, below 0 hostile: the talk screen
+  shows it, and Tam and Marr greet each differently.
 - A reply can raise or lower it. Each reply counts once, so it cannot be farmed.
 - Every change has its reason, such as "you apologised". The same reason given
-  twice adds up. The crew page shows each member's opinion and its reasons.
+  twice adds up. The crew page shows each member's attitude, opinion and
+  standing, and the reasons for the opinion.
 - Opinion is not saved when the game closes.
 
 ## Crew
@@ -86,8 +96,8 @@ A fact is a named note that something has happened, such as `tam_message`.
   (`fact NAME`), or only until then (`not fact NAME`).
 - Facts are shared by all characters, so one can react to what was said to
   another. They are never removed, and are not saved when the game closes.
-- The game records some too: docking at a station, and someone joining the
-  crew (`quests.md`). Quests follow the facts.
+- The game records some too: docking at a station, someone joining the crew
+  (`quests.md`), and shooting down a faction's ship (`shot_down:raiders`). Quests follow the facts.
 - Every node can reach the end by replies that depend on nothing, so no
   combination of facts can trap the player.
 
@@ -98,7 +108,11 @@ A fact is a named note that something has happened, such as `tam_message`.
 3. Go back and tell Tam.
 
 It is a quest (`quests.md`): the readouts and the pause menu's Quests page say
-what to do next, and asking Tam again repeats it.
+what to do next, and asking Tam again repeats it. Telling Tam it is done raises
+the standing with Hamlet by 2, and so with Lantern by 1.
+
+Once the player has shot down a raider, and has a standing of 2 with Hamlet,
+Tam has heard of it, and says so the next time, once.
 
 Tam can also be asked who could crew the ship: he names Ana Velko, which starts
 the quest to find a gunner.

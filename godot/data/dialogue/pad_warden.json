@@ -1,9 +1,9 @@
 {
 	"id": "pad_warden",
-	"name": "Tam Orrel, pad warden",
 	"greetings": [
-		{"when": ["opinion < 0"], "node": "cold"},
-		{"when": ["opinion > 0"], "node": "welcome_back"},
+		{"when": ["attitude < 0"], "node": "cold"},
+		{"when": ["fact shot_down:raiders", "standing >= 2", "not fact tam_praised_fighting"], "node": "raiders_gone"},
+		{"when": ["attitude > 0"], "node": "welcome_back"},
 		{"node": "hello"}
 	],
 	"nodes": {
@@ -22,7 +22,7 @@
 				{"text": "What do you do here?", "next": "job"},
 				{"text": "Just stretching my legs.", "next": "bye"},
 				{"text": "Anything I can do for you?", "next": "favour", "when": ["not fact tam_message"]},
-				{"text": "I passed your message to Marr.", "next": "heard", "when": ["fact marr_answered", "not fact tam_heard_back"], "do": ["opinion +2 you passed on my message", "set tam_heard_back"]},
+				{"text": "I passed your message to Marr.", "next": "heard", "when": ["fact marr_answered", "not fact tam_heard_back"], "do": ["opinion +2 you passed on my message", "standing +2 you ran Hamlet's errand to Lantern", "set tam_heard_back"]},
 				{"text": "About that message...", "next": "reminder", "when": ["fact tam_message", "not fact marr_answered"]},
 				{"text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "when": ["not fact tam_crew_hint"]}
 			]
@@ -95,6 +95,13 @@
 			"replies": [
 				{"text": "I will ask her.", "next": "bye", "do": ["set tam_crew_hint"]},
 				{"text": "Maybe later.", "next": "bye"}
+			]
+		},
+		"raiders_gone": {
+			"text": "Word gets down to the pad: you have been knocking raiders out of the sky. Hamlet sleeps easier for it.",
+			"replies": [
+				{"text": "Just doing my part.", "next": "village", "do": ["opinion +1 you were modest about the raiders", "set tam_praised_fighting"]},
+				{"text": "They had it coming.", "next": "bye", "do": ["set tam_praised_fighting"]}
 			]
 		},
 		"bye": {

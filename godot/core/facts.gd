@@ -5,6 +5,7 @@ extends RefCounted
 
 const CREW_JOINED := "crew_joined"  # someone joined the crew; also crew_joined:<role>
 const DOCKED_AT := "docked_at:"     # then the station's name, as station_fact()
+const SHOT_DOWN := "shot_down:"     # then a faction's id: one of its ships was shot down
 
 var _known: Dictionary[String, bool] = {}
 
@@ -20,6 +21,12 @@ func knows(fact: String) -> bool:
 # The fact recorded on docking at a station: docked_at:lantern_station.
 static func station_fact(station_name: String) -> String:
 	return DOCKED_AT + station_name.to_lower().replace(" ", "_")
+
+
+# The fact recorded when one of a faction's ships is shot down:
+# shot_down:raiders.
+static func shot_down_fact(faction: String) -> String:
+	return SHOT_DOWN + faction
 
 
 # The fact recorded when someone with this role joins: crew_joined:gunner.

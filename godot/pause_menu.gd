@@ -1,6 +1,7 @@
 # The menu Escape opens in the game. The game stops while it is open: everything
 # under the tree's root is paused but this menu. Besides its first page, it has
-# a crew page (who has joined, and what each is doing) and a quests page.
+# a crew page (who has joined, what each is doing and thinks of the player), a
+# quests page and a factions page (the player's standing with each).
 extends CanvasLayer
 
 signal resumed
@@ -12,15 +13,19 @@ var game: Node  # the game's scene, left for the main menu
 var resume_button := Button.new()
 var crew_button := Button.new()
 var quests_button := Button.new()
+var factions_button := Button.new()
 var menu_button := Button.new()
 var quit_button := Button.new()
 var crew_text := Label.new()    # the crew page's lines
 var quests_text := Label.new()  # the quests page's lines
+var factions_text := Label.new()  # the factions page's lines
 
 var _main_page := VBoxContainer.new()
 var _crew_page := VBoxContainer.new()
 var _quests_page := VBoxContainer.new()
+var _factions_page := VBoxContainer.new()
 var _back_buttons: Dictionary[VBoxContainer, Button] = {}
+var _opened_by: Dictionary[VBoxContainer, Button] = {}  # each page's button on the first page
 
 
 func _ready() -> void:
@@ -44,6 +49,7 @@ func _ready() -> void:
 	for entry: Array in [[resume_button, "Resume (Esc)", resume],
 			[crew_button, "Crew", show_page.bind(_crew_page)],
 			[quests_button, "Quests", show_page.bind(_quests_page)],
+			[factions_button, "Factions", show_page.bind(_factions_page)],
 			[menu_button, "Main menu", to_menu], [quit_button, "Quit", quit]]:
 		var button: Button = entry[0]
 		button.text = entry[1]
@@ -51,7 +57,8 @@ func _ready() -> void:
 		_main_page.add_child(button)
 
 	for entry: Array in [[_crew_page, "Crew", crew_text, crew_button],
-			[_quests_page, "Quests", quests_text, quests_button]]:
+			[_quests_page, "Quests", quests_text, quests_button],
+			[_factions_page, "Factions", factions_text, factions_button]]:
 		var page: VBoxContainer = entry[0]
 		var text: Label = entry[2]
 		page.custom_minimum_size.x = 460.0
@@ -66,6 +73,7 @@ func _ready() -> void:
 		back.pressed.connect(show_main.bind(entry[3]))
 		page.add_child(back)
 		_back_buttons[page] = back
+		_opened_by[page] = entry[3]
 
 
 func _title(text: String) -> Label:
@@ -76,12 +84,15 @@ func _title(text: String) -> Label:
 	return title
 
 
-# Opens on its first page, with the lines of the crew page (Crew.roster()) and
-# of the quests page (QuestLog.page()): the game is paused, so they stay true
-# while it is open.
-func open(crew_lines := PackedStringArray(), quest_lines := PackedStringArray()) -> void:
+# Opens on its first page, with the lines of the crew page (Crew.roster()), of
+# the quests page (QuestLog.page()) and of the factions page
+# (Relations.standings_page()): the game is paused, so they stay true while it is
+# open.
+func open(crew_lines := PackedStringArray(), quest_lines := PackedStringArray(),
+		faction_lines := PackedStringArray()) -> void:
 	crew_text.text = "\n".join(crew_lines)
 	quests_text.text = "\n".join(quest_lines)
+	factions_text.text = "\n".join(faction_lines)
 	visible = true
 	get_tree().paused = true
 	if DisplayServer.get_name() != "headless":
@@ -116,8 +127,16 @@ func showing_crew() -> bool:
 	return visible and _crew_page.visible
 
 
+func show_factions() -> void:
+	show_page(_factions_page)
+
+
 func showing_quests() -> bool:
 	return visible and _quests_page.visible
+
+
+func showing_factions() -> bool:
+	return visible and _factions_page.visible
 
 
 func resume() -> void:
@@ -141,10 +160,9 @@ func quit() -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if visible and key != null and key.pressed and not key.echo and key.physical_keycode == KEY_ESCAPE:
-		if _crew_page.visible:
-			show_main(crew_button)
-		elif _quests_page.visible:
-			show_main(quests_button)
-		else:
+		var open_page: Array = _opened_by.keys().filter(func(page: VBoxContainer) -> bool: return page.visible)
+		if open_page.is_empty():
 			resume()
+		else:
+			show_main(_opened_by[open_page[0]])
 		get_viewport().set_input_as_handled()

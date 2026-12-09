@@ -21,9 +21,12 @@ crew, enemies and shells. The menu itself runs while paused.
   before, it is taken again.
 - **Crew** opens the crew page: who has joined, what each is doing, where
   they came from, and what they think of you and why (`crew.md`). It is
-  filled when the menu opens; the game is paused, so it stays true. **Back**, or Escape, returns to the first page.
+  filled when the menu opens; the game is paused, so it stays true. **Back**,
+  or Escape, returns to the first page.
 - **Quests** opens the quests page, filled the same way: the quests going, with
   what to do next, then those done (`quests.md`).
+- **Factions** opens the factions page, filled the same way: the player's
+  standing with each faction, and why (`characters.md`).
 - **Main menu** leaves the game for the main menu. Nothing is saved.
 - **Quit** closes the game.
 

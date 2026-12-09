@@ -15,6 +15,8 @@ const Station := preload("res://core/station.gd")
 const StationList := preload("res://core/station_list.gd")
 const Dialogue := preload("res://core/dialogue.gd")
 const Relations := preload("res://core/relations.gd")
+const Cast := preload("res://core/cast.gd")
+const Factions := preload("res://core/factions.gd")
 const Facts := preload("res://core/facts.gd")
 const TalkScreen := preload("res://talk_screen.gd")
 const Resident := preload("res://core/resident.gd")
@@ -143,7 +145,7 @@ var _haze_meshes: Dictionary[int, MeshInstance3D] = {}  # by planet index
 var _space_color: Color
 var _stations: Array[Station] = []
 var _station_meshes: Array[Node3D] = []
-var _relations := Relations.new()
+var _relations := Relations.new(Cast.shared(), Factions.shared())
 var _facts := Facts.new()
 # A broken file is reported once, and the game goes on without quests.
 var _quests: QuestLog = _load_quests()
@@ -152,6 +154,7 @@ var _crew_view := CrewView.new()
 var _crew_seen: Array = []  # the crew's version, posts and pilot at the helm, as last drawn
 var _talk_screen := TalkScreen.new()
 var _pause_menu := PauseMenu.new()
+var _destroyed_seen := 0  # enemies shot down whose effect on standings is counted
 var _captured_before_pause := false  # to take the mouse again on resuming
 var _talking := false  # on foot, to somebody; docked talk goes with the dock
 var _target := 0  # planets first, then stations, portals and places
@@ -280,6 +283,7 @@ func _ready() -> void:
 # A parent is processed before its children, so the ship gets this frame's input.
 func _physics_process(delta: float) -> void:
 	_update_crew()
+	_update_standings()
 	_update_quests()
 	# Loose things stay only as long as the ship is on the ground with them.
 	if _loose.is_set_up() and _ship.get_state().landed_on == null:
@@ -747,6 +751,17 @@ func _load_quests() -> QuestLog:
 	return loaded if loaded != null else QuestLog.new()
 
 
+# Each enemy shot down since the last frame lowers the standing with its faction,
+# and so raises it with that faction's enemies (Relations.shot_down), and is a
+# fact. The ship's gunnery is made once, so its list only grows.
+func _update_standings() -> void:
+	var destroyed := _ship.gunnery().destroyed
+	for i in range(_destroyed_seen, destroyed.size()):
+		_relations.shot_down(destroyed[i])
+		_facts.record(Facts.shot_down_fact(destroyed[i]))
+	_destroyed_seen = destroyed.size()
+
+
 # Says what the facts recorded since the last frame did to the quests.
 func _update_quests() -> void:
 	var news := _quests.news(_facts)
@@ -754,13 +769,14 @@ func _update_quests() -> void:
 		show_notice("\n".join(news))
 
 
-# Stops the game and opens the pause menu (pause_menu.gd), with its crew and
-# quests pages.
+# Stops the game and opens the pause menu (pause_menu.gd), with its crew, quests
+# and factions pages.
 func pause() -> void:
 	_captured_before_pause = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	# The pilot flies while the AI pilot has the helm and the player is not in the seat.
 	var flying := _crew.pilot() != null and _ship.ai_pilot().on and not _seated
-	_pause_menu.open(_crew.roster(_gunner, flying, _relations), _quests.page(_facts))
+	_pause_menu.open(_crew.roster(_gunner, flying, _relations), _quests.page(_facts),
+			_relations.standings_page())
 
 
 func _resumed() -> void:
@@ -800,7 +816,7 @@ func _dock() -> void:
 	var station := _ship.docked_at
 	_facts.record(Facts.station_fact(station.name))
 	_talk_screen.open("Docked at %s  (%s to undock)" % [station.name, _key_name(KEY_F)],
-			Dialogue.load_file(station.dialogue_path), _relations, _facts, "Undock")
+			_dialogue_of(station.character), _relations, _facts, "Undock")
 
 
 func _undock() -> void:
@@ -827,7 +843,13 @@ func _start_talk(resident: Resident) -> void:
 	_character.active = false  # stands still, and the mouse is free for the replies
 	_crew.places = _places
 	_talk_screen.open("Talking  (%s to leave)" % _key_name(KEY_E),
-			Dialogue.load_file(resident.dialogue_path), _relations, _facts, "Leave", _crew, resident)
+			_dialogue_of(resident.character), _relations, _facts, "Leave", _crew, resident)
+
+
+# The conversation of someone in the cast, or null if there is none to be had.
+func _dialogue_of(character: String) -> Dialogue:
+	var who := _relations.cast.find(character)
+	return null if who == null else Dialogue.load_file(who.dialogue_path())
 
 
 # Sends the crew to their posts (Crew.posts): the gunners make their cannons

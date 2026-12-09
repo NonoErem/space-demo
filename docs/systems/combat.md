@@ -108,6 +108,9 @@ one on each side (78% left).
 - Each hull takes 5 MJ, so about ten hits; your own shells coming back count too.
   An enemy is then destroyed, with a one-second flash. There is one flash at a
   time: a second enemy destroyed within the second moves it there.
+- Enemy ships are flown by the Raiders. Each one shot down lowers the
+  player's standing with them by 2, and so raises it with Hamlet and Lantern
+  by 1 (`characters.md`).
 - When your ship is destroyed, the screen flashes, the fight is over and your hull
   is whole again, where you are. A smaller flash marks each hit. Nothing on the
   ship breaks yet.

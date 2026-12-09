@@ -6,15 +6,9 @@ const REACH := 2.5  # m, feet to feet: how near one must stand to talk
 # Where they stand, in metres from the place's centre.
 var east := 0.0
 var north := 0.0
-var dialogue_path := ""
+var character := ""  # who they are: their id in the cast (cast.gd)
 var role := ""  # what they would do as crew, one of Crew.ROLES; "" for those who would not
 var name := ""  # set once they join a crew
-
-
-# Who they are, to what remembers them (relations.gd): their dialogue file's
-# name, which is also its id.
-func character_id() -> String:
-	return dialogue_path.get_file().get_basename()
 
 
 # Which of these feet, given from the same origin as `from`, is nearest and near

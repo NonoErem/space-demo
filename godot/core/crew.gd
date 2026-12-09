@@ -121,7 +121,7 @@ func roster(player_cannon := -1, flying := false, relations: Relations = null) -
 		lines.append("%s, %s: %s%s" % [someone.name, someone.role, duty(someone, player_cannon, flying),
 				". From %s" % from if from != "" else ""])
 		if relations != null:
-			lines.append("    " + relations.summary(someone.character_id()))
+			lines.append("    " + relations.summary(someone.character))
 	return lines
 
 

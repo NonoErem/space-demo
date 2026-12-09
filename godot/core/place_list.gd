@@ -4,6 +4,7 @@ extends RefCounted
 const Place := preload("res://core/place.gd")
 const Planet := preload("res://core/planet.gd")
 const Resident := preload("res://core/resident.gd")
+const Cast := preload("res://core/cast.gd")
 
 # A place is small beside its planet: its ground is measured flat from its centre.
 const LARGEST := 0.1  # of the planet's radius
@@ -13,8 +14,8 @@ const LARGEST := 0.1  # of the planet's radius
 # the planets given), "direction" from its centre before any spin, "radius" (at
 # most a tenth of the planet's), optionally "pad_radius", and lists of "houses"
 # [east, north, width, depth, height, turn in degrees] and "trees" [east, north,
-# height], and "residents": {"at": [east, north], "dialogue": a file in data/,
-# and for one who would join a crew "role": "gunner" or "pilot"}.
+# height], and "residents": {"at": [east, north], "character": an id in the cast
+# (cast.gd)}.
 static func load_file(path: String, planets: Array[Planet]) -> Array[Place]:
 	var places: Array[Place] = []
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -78,21 +79,22 @@ static func _place(entry: Variant, planets: Array[Planet]) -> Place:
 	return null
 
 
-# null if the entry is no use. The dialogue itself is checked when it is read.
+# null if the entry is no use: it must name someone in the cast, who brings their
+# role. Their dialogue is checked when it is read.
 static func _resident(entry: Variant, radius: float) -> Resident:
-	if not entry is Dictionary or not _stands(entry.get("at"), 2, radius) or not entry.get("dialogue") is String:
+	if not entry is Dictionary or not _stands(entry.get("at"), 2, radius) or not entry.get("character") is String:
 		return null
-	var path: String = entry["dialogue"]
-	if not path.begins_with("res://data/") or path.contains(".."):
-		return null
-	var role: Variant = entry.get("role", "")
-	if not role is String or (role != "" and not role in ["gunner", "pilot"]):
+	for part: String in entry:
+		if not part in ["at", "character"]:
+			return null
+	var who := Cast.shared().find(entry["character"])
+	if who == null:
 		return null
 	var resident := Resident.new()
-	resident.role = role
+	resident.character = who.id
+	resident.role = who.role
 	resident.east = entry["at"][0]
 	resident.north = entry["at"][1]
-	resident.dialogue_path = path
 	return resident
 
 

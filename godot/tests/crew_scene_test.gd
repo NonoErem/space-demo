@@ -93,7 +93,7 @@ func _physics_process(_delta: float) -> bool:
 			var menu: CanvasLayer = _main.get("_pause_menu")
 			var page: String = (menu.get("crew_text") as Label).text
 			_check(page == ("Pilot 0 of 1, gunners 1 of 1\nAna Velko, gunner: standing by. From %s\n"
-					+ "    Opinion 2 (friendly): you asked about my years on the hauler +1,"
+					+ "    Attitude 2 (friendly): opinion 2, Hamlet 0. You asked about my years on the hauler +1,"
 					+ " you thought I was good at it +1") % _place().name, "the crew page: %s" % page)
 			menu.call("resume")
 			_main.call("_set_gunner", -1)

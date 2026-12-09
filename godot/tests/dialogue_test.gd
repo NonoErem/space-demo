@@ -7,10 +7,11 @@ const Dialogue := preload("res://core/dialogue.gd")
 const Conversation := preload("res://core/conversation.gd")
 const Relations := preload("res://core/relations.gd")
 const Facts := preload("res://core/facts.gd")
+const Factions := preload("res://core/factions.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const PATH := "user://dialogue_test.json"
-const HEAD := '"id": "a", "name": "A"'
+const HEAD := '"id": "a"'
 const ONE_GREETING := '"greetings": [{"node": "n"}]'
 const TAM := "res://data/dialogue/pad_warden.json"
 const MARR := "res://data/dialogue/station_master.json"
@@ -125,13 +126,13 @@ func _test_reasons() -> bool:
 	var relations := Relations.new()
 	var facts := Facts.new()
 	var talk := Conversation.new(dialogue, relations, facts)
-	_check(relations.summary("a") == "Opinion 0 (neutral)", "nothing yet: " + relations.summary("a"))
+	_check(relations.summary("a") == "Attitude 0 (neutral): opinion 0", "nothing yet: " + relations.summary("a"))
 	_pick(talk, "ask")
 	_pick(talk, "rude")
 	_check(facts.knows("rude") and relations.opinion("a") == -1, "both effects apply")
 	_check(relations.reasons("a") == PackedStringArray(["you asked about my past +1", "you were rude -2"]),
 			"why: %s" % relations.reasons("a"))
-	_check(relations.summary("a") == "Opinion -1 (hostile): you asked about my past +1, you were rude -2",
+	_check(relations.summary("a") == "Attitude -1 (hostile): opinion -1. You asked about my past +1, you were rude -2",
 			relations.summary("a"))
 	_pick(talk, "sorry")
 	_check(relations.reasons("a") == PackedStringArray(["you asked about my past +1"]), "made up for: %s"
@@ -184,6 +185,8 @@ func _test_bad_data() -> bool:
 func _test_files() -> bool:
 	var recorded := {}
 	var asked := {}
+	for faction: String in Factions.shared().names:  # the game records these
+		recorded[Facts.shot_down_fact(faction)] = true
 	for file in DirAccess.get_files_at("res://data/dialogue"):
 		var dialogue := Dialogue.load_file("res://data/dialogue/" + file)
 		_check(dialogue != null, "%s loads" % file)

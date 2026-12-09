@@ -25,6 +25,7 @@ const WOBBLE := 0.03      # rad its aim strays, so that it is not perfect
 
 var ship := Ship.new()
 var limits: ShipLimits
+var faction := "raiders"  # who flies it (factions.gd)
 var hull := HULL      # J left
 var mode := Mode.FIGHT
 var cooldown := 0.0   # s until its cannon can fire again

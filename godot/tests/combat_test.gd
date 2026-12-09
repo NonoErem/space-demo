@@ -259,6 +259,7 @@ func _test_destroyed() -> bool:
 	_check(gunnery.enemies.is_empty() and gunnery.report == "Enemy destroyed", gunnery.report)
 	_check(shots >= 10 and shots <= 14, "after %d shots" % shots)
 	_check(gunnery.wreck != null, "with a flash")
+	_check(gunnery.destroyed == ["raiders"] and enemy.faction == "raiders", "a raider shot down: %s" % [gunnery.destroyed])
 	_run(gunnery, ship, Gunnery.FLASH + 0.1)
 	_check(gunnery.wreck == null, "which ends")
 	return true

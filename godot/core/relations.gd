@@ -1,51 +1,161 @@
-# What characters think of the player, and why. Kept in memory only, not saved.
+# What characters and factions think of the player, and why. Kept in memory
+# only, not saved.
+#
+# A character's opinion is theirs alone; the player's standing is with a whole
+# faction. A character's attitude is both added: their opinion, and the
+# standing with their faction.
 extends RefCounted
 
-var _opinions: Dictionary[String, int] = {}  # character id -> opinion
-# character id -> reason, in the character's words -> what it changed, in the
-# order first given.
+const Cast := preload("res://core/cast.gd")
+const Character := preload("res://core/character.gd")
+const Factions := preload("res://core/factions.gd")
+
+const LIMIT := 100  # neither opinion nor standing goes beyond this, either way
+const SHOT_DOWN := -2  # the standing with a faction for each of its ships shot down
+const FACTION := "faction:"  # before a faction's id where reasons are kept
+
+var cast: Cast          # who is who; empty without one
+var factions: Factions  # empty without them
+var _opinions: Dictionary[String, int] = {}   # character id -> opinion
+var _standings: Dictionary[String, int] = {}  # faction id -> standing
+# Character id, or FACTION and faction id -> reason -> what it changed, in the order first given.
 var _reasons: Dictionary[String, Dictionary] = {}
 var _counted: Dictionary[String, bool] = {}  # choices that have already had their effect
+
+
+func _init(people: Cast = null, sides: Factions = null) -> void:
+	cast = people if people != null else Cast.new()
+	factions = sides if sides != null else Factions.new()
 
 
 func opinion(character: String) -> int:
 	return _opinions.get(character, 0)
 
 
+func standing(faction: String) -> int:
+	return _standings.get(faction, 0)
+
+
+# The faction of a character, "" for one not in the cast.
+func faction_of(character: String) -> String:
+	var someone := cast.find(character)
+	return "" if someone == null else someone.faction
+
+
+func attitude(character: String) -> int:
+	return opinion(character) + standing(faction_of(character))
+
+
 func mood(character: String) -> String:
-	var value := opinion(character)
-	if value > 0:
-		return "friendly"
-	return "hostile" if value < 0 else "neutral"
+	return _mood(attitude(character))
 
 
 # Each choice counts once, so repeating it cannot pile up opinion. The same
 # reason given twice adds up under one entry.
 func apply(character: String, choice: String, change: int, reason: String) -> void:
-	var key := "%s/%s" % [character, choice]
-	if change == 0 or _counted.has(key):
+	if not _first_time("%s/%s" % [character, choice], change):
 		return
-	_counted[key] = true
-	_opinions[character] = opinion(character) + change
-	if not _reasons.has(character):
-		_reasons[character] = {}
-	_reasons[character][reason] = _reasons[character].get(reason, 0) + change
+	var before := opinion(character)
+	_opinions[character] = _limited(before + change)
+	_note(character, reason, opinion(character) - before)
 
 
-# Why the character thinks as they do: "you asked about my past +1", in the
-# order the reasons were first given. Reasons that came to nothing are left out.
-func reasons(character: String) -> PackedStringArray:
+# Changes the standing with a faction. Half as much spreads to its allies, and
+# half the other way to its enemies (rounded towards nothing, so a change of 1
+# stays where it is). A choice counts once, but "" counts every time: for deeds
+# such as shooting down a ship. Unknown factions are left alone.
+func change_standing(faction: String, choice: String, change: int, reason: String) -> void:
+	if not factions.has(faction):
+		return
+	if choice != "" and not _first_time("faction %s/%s" % [faction, choice], change):
+		return
+	_shift(faction, change, reason)
+	for other in factions.tied_to(faction):
+		var half := int(change / 2.0)
+		var ripple := half if factions.tie(faction, other) == "ally" else -half
+		if ripple != 0:
+			_shift(other, ripple, reason)
+
+
+# The player shot down one of the faction's ships. Its allies take it the same
+# way; its enemies are glad of it.
+func shot_down(faction: String) -> void:
+	if factions.has(faction):
+		change_standing(faction, "", SHOT_DOWN, "you shot down %s ship" % _a(factions.names[faction]))
+
+
+# Why a character thinks as they do: "you asked about my past +1", in the order
+# the reasons were first given. For a faction, give FACTION + its id. Reasons
+# that came to nothing are left out.
+func reasons(id: String) -> PackedStringArray:
 	var lines := PackedStringArray()
-	var given: Dictionary = _reasons.get(character, {})
+	var given: Dictionary = _reasons.get(id, {})
 	for reason: String in given:
 		if given[reason] != 0:
 			lines.append("%s %+d" % [reason, given[reason]])
 	return lines
 
 
-# One line for the crew page: "Opinion 2 (friendly): you asked about my past
-# +1, you praised my aim +1".
+# One line for the crew page: "Attitude 3 (friendly): opinion 2, Hamlet 1. You
+# asked about my past +1, you praised my aim +1". Why the faction thinks as it
+# does is on the factions page.
 func summary(character: String) -> String:
-	var why := reasons(character)
-	var text := "Opinion %d (%s)" % [opinion(character), mood(character)]
-	return text if why.is_empty() else "%s: %s" % [text, ", ".join(why)]
+	var text := "Attitude %d (%s): opinion %d" % [attitude(character), mood(character), opinion(character)]
+	var faction := faction_of(character)
+	if factions.has(faction):
+		text += ", %s %d" % [factions.names[faction], standing(faction)]
+	var why := ", ".join(reasons(character))
+	if why != "":
+		text += ". " + why.left(1).to_upper() + why.substr(1)
+	return text
+
+
+# The factions page: one line for each, with why.
+func standings_page() -> PackedStringArray:
+	var lines := PackedStringArray()
+	for faction: String in factions.names:
+		var value := standing(faction)
+		var line := "%s: %d (%s)" % [factions.names[faction], value, _mood(value)]
+		var why := reasons(FACTION + faction)
+		lines.append(line if why.is_empty() else "%s: %s" % [line, ", ".join(why)])
+	if lines.is_empty():
+		lines.append("No factions known")
+	return lines
+
+
+# The faction's name as it reads before "ship": "a Raider", "a Hamlet". A
+# final s is dropped, so names should be chosen to read well so.
+static func _a(faction_name: String) -> String:
+	var word := faction_name.trim_suffix("s") if faction_name.ends_with("s") else faction_name
+	return ("an " if word.left(1).to_lower() in ["a", "e", "i", "o", "u"] else "a ") + word
+
+
+static func _mood(value: int) -> String:
+	if value > 0:
+		return "friendly"
+	return "hostile" if value < 0 else "neutral"
+
+
+static func _limited(value: int) -> int:
+	return clampi(value, -LIMIT, LIMIT)
+
+
+func _first_time(key: String, change: int) -> bool:
+	if change == 0 or _counted.has(key):
+		return false
+	_counted[key] = true
+	return true
+
+
+func _shift(faction: String, change: int, reason: String) -> void:
+	var before := standing(faction)
+	_standings[faction] = _limited(before + change)
+	_note(FACTION + faction, reason, standing(faction) - before)
+
+
+func _note(id: String, reason: String, change: int) -> void:
+	if change == 0:
+		return
+	if not _reasons.has(id):
+		_reasons[id] = {}
+	_reasons[id][reason] = _reasons[id].get(reason, 0) + change

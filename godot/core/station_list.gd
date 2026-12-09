@@ -3,10 +3,12 @@ extends RefCounted
 
 const Station := preload("res://core/station.gd")
 const Planet := preload("res://core/planet.gd")
+const Cast := preload("res://core/cast.gd")
 
 
 # Invalid entries are reported and left out. A station has "position", or "body"
-# (the name of one of the planets given) and "offset" from its centre.
+# (the name of one of the planets given) and "offset" from its centre, and the
+# "character" aboard, an id in the cast (cast.gd).
 static func load_file(path: String, planets: Array[Planet] = []) -> Array[Station]:
 	var stations: Array[Station] = []
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -19,7 +21,7 @@ static func load_file(path: String, planets: Array[Planet] = []) -> Array[Statio
 		if _is_valid(entry, key) and (body != null or not entry.has("body")) \
 				and (body == null or is_beside(entry[key], body)):
 			var at: Array = entry[key]
-			stations.append(Station.new(entry["name"], at[0], at[1], at[2], entry["dialogue"], body))
+			stations.append(Station.new(entry["name"], at[0], at[1], at[2], entry["character"], body))
 		else:
 			push_error("%s: invalid station %s" % [path, entry])
 	return stations
@@ -45,7 +47,9 @@ static func _body_of(entry: Variant, planets: Array[Planet]) -> Planet:
 
 
 static func _is_valid(entry: Variant, key: String) -> bool:
-	if not entry is Dictionary or not entry.get("name") is String or not entry.get("dialogue") is String:
+	if not entry is Dictionary or not entry.get("name") is String or not entry.get("character") is String:
+		return false
+	if Cast.shared().find(entry["character"]) == null:
 		return false
 	var position: Variant = entry.get(key)
 	if not position is Array or position.size() != 3:

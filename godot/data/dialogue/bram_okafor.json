@@ -1,6 +1,5 @@
 {
 	"id": "bram_okafor",
-	"name": "Bram Okafor",
 	"greetings": [
 		{"node": "hello"}
 	],
@@ -10,7 +9,7 @@
 			"replies": [
 				{"text": "Where did you learn to fly?", "next": "story", "do": ["opinion +1 you asked how I learned to fly"]},
 				{"text": "Are you looking for work?", "next": "work"},
-				{"text": "I need a pilot. Will you join my crew?", "next": "joined", "when": ["opinion >= 1"], "join": true, "full": "no_room"},
+				{"text": "I need a pilot. Will you join my crew?", "next": "joined", "when": ["attitude >= 1"], "join": true, "full": "no_room"},
 				{"text": "You can go home now, Bram. Thank you.", "next": "farewell", "leave": true},
 				{"text": "Goodbye."}
 			]

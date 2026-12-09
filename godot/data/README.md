@@ -7,14 +7,19 @@ Definitions of ships, planets and items (JSON or CSV).
 filters, or these files are left out.
 
 `stations.json`: station names, the body each travels with and its offset in
-metres (or a fixed `position`), and their dialogue file.
+metres (or a fixed `position`), and the character aboard.
 `planets_full.json` and `stations_full.json`: the full-size system.
 `planets_ruby.json`: the second system. `systems_full.json`: the systems and the
 portals between them (`docs/systems/portals.md`).
 
 `places_full.json`: villages and the like on planets (`docs/systems/places.md`).
 
-`dialogue/`: one conversation per character; see `core/dialogue.gd`.
+`characters.json`: everyone the player can meet: name, faction, role, traits
+(`core/cast.gd`). `factions.json`: the factions and their ties
+(`core/factions.gd`). Both in `docs/systems/characters.md`.
+
+`dialogue/`: one conversation per character, named after their id; see
+`core/dialogue.gd`.
 
 `ship_cells.json`: the kinds of cell ships are built from; `ships/`: ship
 designs (`docs/systems/ship_builder.md`).

@@ -54,6 +54,7 @@ var enemies: Array[Enemy] = []
 var wreck: Shell               # where a ship was just destroyed, or null
 var report := ""               # the last thing a shell or the target did
 var fired := 0
+var destroyed: Array[String] = []  # the factions of the enemies shot down, in order
 var shape: Array[AABB] = []  # the ship's solid boxes in its axes; empty, a sphere
 var turrets: Array[Turret] = [Turret.new(ENEMY_MUZZLE)]  # the ship's cannons
 var auto := true    # whether the cannons nobody sits at fire on their own
@@ -536,6 +537,7 @@ func _hit_enemy(shell: Shell, enemy: Enemy) -> void:
 				roundi(energy / 1000.0), ceili(enemy.health() * 100.0)]
 		return
 	report = "Enemy destroyed"
+	destroyed.append(enemy.faction)
 	enemies.erase(enemy)
 	wreck = Shell.new()
 	wreck.x = enemy.ship.x

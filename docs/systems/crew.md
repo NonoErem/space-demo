@@ -14,8 +14,9 @@ crew, and who then work your ship: gunners at the cannons, a pilot at the helm.
 - Each stands near the landing pad and is talked to like anyone else (E, see
   `dialogue.md`).
 - None signs on with a stranger: the reply that asks them to join is offered
-  only once they think well of you (`opinion >= 1`). Asking them about
-  themselves does it.
+  only once their attitude to you is friendly (`attitude >= 1`, see
+  `characters.md`). Asking them about themselves does it, and so does a good
+  standing with Hamlet.
 - There is room for one pilot, and for one gunner per cannon. The starter has
   one cannon: a pilot and a gunner, but not two gunners. With no room for their
   role, they say so and stay.
@@ -52,9 +53,10 @@ shoot.
   filled ("Pilot 1 of 1, gunners 1 of 2"), then one line for each, in the
   order they joined: name, role, what they are doing (`Crew.duty`: "at the
   helm, flying the ship", "at cannon 2" or "standing by") and the place they
-  came from. Under each, what they think of you and why ("Opinion 2
-  (friendly): you asked about my years on the hauler +1, you thought I was
-  good at it +1"). Without a crew: "Nobody has joined your crew yet".
+  came from. Under each, their attitude to you, made of their own opinion and
+  your standing with their faction, and the reasons for the opinion
+  ("Attitude 3 (friendly): opinion 2, Hamlet 1. You asked about my years on the
+  hauler +1, you thought I was good at it +1"). Without a crew: "Nobody has joined your crew yet".
 - The crew is not saved when the game closes, like opinions and facts.
 
 ## Data

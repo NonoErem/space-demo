@@ -14,7 +14,7 @@ const Facts := preload("res://core/facts.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const PATH := "user://crew_test.json"
-const HEAD := '"id": "a", "name": "A", "greetings": [{"node": "n"}]'
+const HEAD := '"id": "a", "greetings": [{"node": "n"}]'
 const ANA := "res://data/dialogue/ana_velko.json"
 const ASK := "I need a gunner. Will you join my crew?"
 const GO_HOME := "You can go home now, Ana. Thank you."
@@ -56,7 +56,7 @@ func _village(cannons: int) -> Crew:
 	var place := Place.new(Planet.new("p", 0.0, 0.0, 0.0, 1000.0, 9.8), 0.0, 1.0, 0.0)
 	var ana := Resident.new()
 	ana.role = "gunner"
-	ana.dialogue_path = ANA
+	ana.character = "ana_velko"
 	place.residents.append(ana)
 	var crew := Crew.new()
 	crew.cannons = cannons
@@ -92,9 +92,8 @@ func _test_roster() -> bool:
 	relations.apply("ana_velko", "x", 2, "you asked about my years on the hauler")
 	var lines := crew.roster(-1, false, relations)
 	_check(lines.size() == 7 and lines[1] == "Ana, gunner: at cannon 1. From Millbrook"
-			and lines[2] == "    Opinion 2 (friendly): you asked about my years on the hauler +2"
-			and lines[4] == "    Opinion 0 (neutral)", "with opinions: %s" % lines)
-	_check(ana.character_id() == "ana_velko", "known by her file's name")
+			and lines[2] == "    Attitude 2 (friendly): opinion 2. You asked about my years on the hauler +2"
+			and lines[4] == "    Attitude 0 (neutral): opinion 0", "with opinions: %s" % lines)
 	crew.leave(bo)
 	_check(crew.roster()[0] == "Pilot 1 of 1, gunners 1 of 2" and crew.roster().size() == 3, "one left")
 	return true

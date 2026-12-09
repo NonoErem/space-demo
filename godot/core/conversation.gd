@@ -1,6 +1,7 @@
 # A conversation in progress. Which greeting opens it and which replies are
-# offered depend on their conditions (dialogue.gd): the facts, the character's
-# opinion of the player and the crew.
+# offered depend on their conditions (dialogue.gd): the facts, what the
+# character and their faction think of the player, who the character is (the
+# relations' cast) and the crew.
 extends RefCounted
 
 const Dialogue := preload("res://core/dialogue.gd")
@@ -8,6 +9,7 @@ const Relations := preload("res://core/relations.gd")
 const Facts := preload("res://core/facts.gd")
 const Crew := preload("res://core/crew.gd")
 const Resident := preload("res://core/resident.gd")
+const Character := preload("res://core/character.gd")
 
 var dialogue: Dialogue
 var _relations: Relations
@@ -15,6 +17,13 @@ var _facts: Facts
 var _crew: Crew          # null where nobody can join
 var _speaker: Resident   # the one talking, if they could join a crew
 var _node := ""  # "" once the conversation is over
+var _who: Character  # from the cast; null for one not in it
+
+
+# The name to show: the cast's, or the id of one not in it.
+var speaker_name: String:
+	get:
+		return dialogue.id if _who == null else _who.name
 
 
 func _init(spoken: Dialogue, relations: Relations, facts: Facts, crew: Crew = null,
@@ -24,6 +33,7 @@ func _init(spoken: Dialogue, relations: Relations, facts: Facts, crew: Crew = nu
 	_facts = facts
 	_crew = crew
 	_speaker = speaker
+	_who = relations.cast.find(dialogue.id)
 	for greeting: Dictionary in dialogue.greetings:
 		if _all_hold(greeting["when"]):
 			_node = greeting["node"]
@@ -56,7 +66,7 @@ func choose(index: int) -> bool:
 	var written := offered[index]
 	var reply: Dictionary = dialogue.nodes[_node]["replies"][written]
 	# Without room, a reply to join does nothing but lead to "full".
-	if reply.has("join") and not _crew.join(_speaker, dialogue.name):
+	if reply.has("join") and not _crew.join(_speaker, speaker_name):
 		_node = reply["full"]
 		return true
 	if reply.has("join"):
@@ -70,6 +80,9 @@ func choose(index: int) -> bool:
 				_facts.record(effect["name"])
 			"opinion":
 				_relations.apply(dialogue.id, "%s/%d" % [_node, written], effect["value"], effect["reason"])
+			"standing":
+				_relations.change_standing(_relations.faction_of(dialogue.id),
+						"%s/%s/%d" % [dialogue.id, _node, written], effect["value"], effect["reason"])
 	var next: Variant = reply.get("next")
 	_node = "" if next == null else next
 	return true
@@ -103,17 +116,30 @@ func _holds(condition: Dictionary) -> bool:
 	match condition["kind"]:
 		"fact":
 			found = _facts.knows(condition["name"])
-		"opinion":
-			var value := _relations.opinion(dialogue.id)
+		"opinion", "standing", "attitude":
+			var value := _measure(condition["kind"])
 			var limit: int = condition["value"]
 			match condition["op"]:
 				"<": found = value < limit
 				"<=": found = value <= limit
 				">": found = value > limit
 				">=": found = value >= limit
+		"trait":
+			found = _who != null and _who.traits.has(condition["name"])
+		"faction":
+			found = _relations.faction_of(dialogue.id) == condition["name"]
 		"crew":
 			found = _in_crew()
 	return found != condition["not"]
+
+
+func _measure(kind: String) -> int:
+	match kind:
+		"opinion":
+			return _relations.opinion(dialogue.id)
+		"standing":
+			return _relations.standing(_relations.faction_of(dialogue.id))
+	return _relations.attitude(dialogue.id)
 
 
 func _in_crew() -> bool:

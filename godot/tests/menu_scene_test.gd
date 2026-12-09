@@ -20,8 +20,8 @@ var _old: Node  # the screen before the last change
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	DirAccess.remove_absolute(NO_FLOWN)
-	_steps = [_opens, _to_builder, _back_to_menu, _to_game, _pauses, _crew_page, _back_from_crew, _quests_page,
-			_back_from_quests, _resumes, _pauses_again,
+	_steps = [_opens, _to_builder, _back_to_menu, _to_game, _after_a_fight, _pauses, _crew_page, _back_from_crew, _quests_page,
+			_back_from_quests, _factions_page, _back_from_factions, _resumes, _pauses_again,
 			_to_menu_from_pause, _menu_unpaused, _plays_from_builder, _in_game]
 	var menu: Menu = load("res://menu.tscn").instantiate()
 	root.add_child(menu)
@@ -102,6 +102,12 @@ func _back_to_menu() -> void:
 func _to_game() -> void:
 	_changed_to("pause", "Play starts the game")
 	_check(not paused and _pause_menu() != null and not _pause_menu().visible, "running")
+	# As if a raider had just been shot down: the game takes it into account.
+	var gunnery: RefCounted = (current_scene.get("_ship") as Node).call("gunnery")
+	(gunnery.get("destroyed") as Array).append("raiders")
+
+
+func _after_a_fight() -> void:
 	_escape()
 
 
@@ -130,6 +136,21 @@ func _quests_page() -> void:
 
 func _back_from_quests() -> void:
 	_check(paused and _pause_menu().visible and not _pause_menu().showing_quests(), "Escape goes back from quests")
+	_pause_menu().factions_button.pressed.emit()
+
+
+func _factions_page() -> void:
+	const PAGE := "Hamlet: 1 (friendly): you shot down a Raider ship +1\n" \
+			+ "Lantern Authority: 1 (friendly): you shot down a Raider ship +1\n" \
+			+ "Raiders: -2 (hostile): you shot down a Raider ship -2"
+	_check(_pause_menu().showing_factions() and _pause_menu().factions_text.text == PAGE,
+			"the factions page: %s" % _pause_menu().factions_text.text)
+	_escape()
+
+
+func _back_from_factions() -> void:
+	_check(paused and not _pause_menu().showing_factions(), "Escape goes back from factions")
+	_check(_pause_menu().factions_button.has_focus(), "to the Factions button")
 	_escape()
 
 

@@ -1,15 +1,16 @@
 # One character's conversation, read from a JSON file and checked when loaded.
 #
 # {
-#   "id": "...", "name": "...",
+#   "id": "...",
 #   "greetings": [ { "when": [condition, ...], "node": node }, ..., { "node": node } ],
 #   "nodes": { node: { "text": "...", "replies": [
 #       { "text": "...", "next": node, "when": [condition, ...], "do": [effect, ...],
 #         "join": true, "full": node, "leave": true } ] } }
 # }
 #
-# The conversation opens on the first greeting whose conditions all hold; the
-# last has none, so one always does, and only the last. A reply is offered only while all its
+# "id" is the character's (cast.gd), and the file's name. The conversation
+# opens on the first greeting whose conditions all hold; the last has none, so
+# one always does, and only the last. A reply is offered only while all its
 # conditions hold, and choosing it applies its effects in order. A reply without
 # "next" ends the conversation.
 #
@@ -17,6 +18,10 @@
 #   "fact NAME"       the fact has been recorded (facts.gd)
 #   "opinion OP N"    the character's opinion of the player compares so to N,
 #                     OP being one of < <= > >=
+#   "standing OP N"   so does the player's standing with their faction
+#   "attitude OP N"   so does their attitude: both added (relations.gd)
+#   "trait NAME"      the character has the trait (Character.TRAITS)
+#   "faction NAME"    the character belongs to the faction
 #   "crew"            the character is in the player's crew
 # An effect is text:
 #   "set NAME"            records the fact
@@ -24,6 +29,10 @@
 #                         given in the character's words: "you asked about my
 #                         past". Each reply counts once, so a reply has at most
 #                         one.
+#   "standing N REASON"   changes the player's standing with the character's
+#                         faction, and so with those tied to it (relations.gd).
+#                         The reason is about the player: "you carried Tam's
+#                         message". At most one, too.
 #
 # "join" takes the character into the player's crew, offered only to one who
 # could join and is not in it; with no room it leads to "full" instead of
@@ -37,14 +46,16 @@
 extends RefCounted
 
 const Dialogue := preload("res://core/dialogue.gd")
+const Character := preload("res://core/character.gd")
 const REPLY_PARTS: Array[String] = ["text", "next", "when", "do", "join", "full", "leave"]
 # Those that mean a reply is offered only now and then.
 const CONDITIONS: Array[String] = ["when", "join", "leave"]
 const COMPARISONS: Array[String] = ["<", "<=", ">", ">="]
+const MEASURES: Array[String] = ["opinion", "standing", "attitude"]  # compared to a number
+const CHANGES: Array[String] = ["opinion", "standing"]  # effects by a number, with a reason
 const LIMIT := 100  # the largest opinion a condition or an effect may name
 
 var id := ""
-var name := ""
 var greetings: Array[Dictionary] = []  # { "when": conditions, "node": node }
 var nodes: Dictionary = {}
 
@@ -58,7 +69,6 @@ static func load_file(path: String) -> Dialogue:
 		return null
 	var dialogue := Dialogue.new()
 	dialogue.id = data["id"]
-	dialogue.name = data["name"]
 	for greeting: Dictionary in data["greetings"]:
 		dialogue.greetings.append({"when": _conditions(greeting.get("when", [])), "node": greeting["node"]})
 	dialogue.nodes = data["nodes"]
@@ -78,10 +88,12 @@ static func read_condition(text: String) -> Dictionary:
 	var negated := not words.is_empty() and words[0] == "not"
 	if negated:
 		words.remove_at(0)
-	if words.size() == 2 and words[0] == "fact":
-		return {"not": negated, "kind": "fact", "name": words[1]}
-	if words.size() == 3 and words[0] == "opinion" and words[1] in COMPARISONS and _is_whole(words[2], false):
-		return {"not": negated, "kind": "opinion", "op": words[1], "value": words[2].to_int()}
+	if words.size() == 2 and words[0] in ["fact", "faction"]:
+		return {"not": negated, "kind": words[0], "name": words[1]}
+	if words.size() == 2 and words[0] == "trait" and words[1] in Character.TRAITS:
+		return {"not": negated, "kind": "trait", "name": words[1]}
+	if words.size() == 3 and words[0] in MEASURES and words[1] in COMPARISONS and _is_whole(words[2], false):
+		return {"not": negated, "kind": words[0], "op": words[1], "value": words[2].to_int()}
 	if words.size() == 1 and words[0] == "crew":
 		return {"not": negated, "kind": "crew"}
 	return {}
@@ -92,8 +104,8 @@ static func read_effect(text: String) -> Dictionary:
 	var words := text.split(" ", false)
 	if words.size() == 2 and words[0] == "set":
 		return {"kind": "set", "name": words[1]}
-	if words.size() >= 3 and words[0] == "opinion" and _is_whole(words[1], true) and words[1].to_int() != 0:
-		return {"kind": "opinion", "value": words[1].to_int(),
+	if words.size() >= 3 and words[0] in CHANGES and _is_whole(words[1], true) and words[1].to_int() != 0:
+		return {"kind": words[0], "value": words[1].to_int(),
 				"reason": " ".join(words.slice(2))}
 	return {}
 
@@ -144,8 +156,11 @@ static func _is_whole(text: String, signed: bool) -> bool:
 static func _problem(data: Variant) -> String:
 	if not data is Dictionary:
 		return "expected a JSON object"
-	if not data.get("id") is String or not data.get("name") is String:
-		return "id and name must be text"
+	if not data.get("id") is String or data["id"] == "":
+		return "the id must be text"
+	for part: String in data:
+		if not part in ["id", "greetings", "nodes"]:
+			return "unknown part, %s" % part
 	var all: Variant = data.get("nodes")
 	var starts: Variant = data.get("greetings")
 	if not all is Dictionary or not starts is Array or starts.is_empty():
@@ -198,9 +213,10 @@ static func _reply_problem(reply: Variant, all: Dictionary) -> String:
 	var problem := _list_problem(reply, "when", read_condition, "condition")
 	if problem == "":
 		problem = _list_problem(reply, "do", read_effect, "effect")
-	if problem == "" and reply.get("do", []).filter(func(text: String) -> bool:
-			return read_effect(text)["kind"] == "opinion").size() > 1:
-		problem = "a reply changes the opinion twice; each reply counts once, so give it one change"
+	for kind: String in CHANGES:
+		if problem == "" and reply.get("do", []).filter(func(text: String) -> bool:
+				return read_effect(text)["kind"] == kind).size() > 1:
+			problem = "a reply changes the %s twice; each reply counts once, so give it one change" % kind
 	return problem
 
 

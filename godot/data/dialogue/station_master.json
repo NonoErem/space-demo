@@ -1,9 +1,8 @@
 {
 	"id": "station_master",
-	"name": "Ilse Marr, station master",
 	"greetings": [
-		{"when": ["opinion < 0"], "node": "cold"},
-		{"when": ["opinion > 0"], "node": "welcome_back"},
+		{"when": ["attitude < 0"], "node": "cold"},
+		{"when": ["attitude > 0"], "node": "welcome_back"},
 		{"node": "hello"}
 	],
 	"nodes": {

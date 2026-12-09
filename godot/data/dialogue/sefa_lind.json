@@ -1,6 +1,5 @@
 {
 	"id": "sefa_lind",
-	"name": "Sefa Lind",
 	"greetings": [
 		{"node": "hello"}
 	],
@@ -10,7 +9,7 @@
 			"replies": [
 				{"text": "Never?", "next": "story", "do": ["opinion +1 you asked about my life"]},
 				{"text": "Are you looking for work?", "next": "work"},
-				{"text": "A ship's cannon is a bigger gun. Will you join my crew?", "next": "joined", "when": ["opinion >= 1"], "join": true, "full": "no_room"},
+				{"text": "A ship's cannon is a bigger gun. Will you join my crew?", "next": "joined", "when": ["attitude >= 1"], "join": true, "full": "no_room"},
 				{"text": "You can go home now, Sefa. Thank you.", "next": "farewell", "leave": true},
 				{"text": "Goodbye."}
 			]
