@@ -87,6 +87,19 @@ func find(id: String) -> Character:
 	return _made[id]
 
 
+# Everyone they are tied to: id -> one of Character.TIES. For one from the
+# formula, worked out from it (Population.ties_of).
+func ties_of(id: String) -> Dictionary[String, String]:
+	var people: Population = populations.get(id.get_slice("/", 0))
+	if people != null and not characters.has(id) and id.contains("/"):
+		return people.ties_of(people.number_of(id))
+	var someone := find(id)
+	var ties: Dictionary[String, String] = {}
+	if someone != null:
+		ties.assign(someone.ties)
+	return ties
+
+
 # How the two are tied, one of Character.TIES, or "". For two people of the
 # same place, from its formula, friends and rivals included.
 func tie(id: String, other: String) -> String:
@@ -104,6 +117,8 @@ static func _problem(data: Variant, factions: Factions) -> String:
 		var entry: Variant = data["characters"][id]
 		if id == "" or id.contains(" ") or id.contains("/") or id.contains(".") or id.contains(":"):
 			return "a character's id must be one word"
+		if id in Character.TIES:
+			return "no character may be called %s: conditions read it as a tie" % id
 		if not entry is Dictionary or not entry.get("name") is String or entry["name"] == "":
 			return "character %s needs a name" % id
 		for part: String in entry:

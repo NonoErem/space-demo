@@ -4,6 +4,7 @@
 	"greetings": [
 		{"when": ["weapon drawn"], "node": "gunpoint"},
 		{"when": ["crew", "attitude <= -3"], "node": "unhappy"},
+		{"when": ["heard rival good", "not fact self.rival_noted"], "node": "rival_praised"},
 		{"node": "hello"}
 	],
 	"nodes": {
@@ -12,6 +13,7 @@
 			"replies": [
 				{"text": "Where did you learn to fly?", "next": "story", "do": ["opinion +1 you asked how I learned to fly"]},
 				{"text": "Are you looking for work?", "next": "work"},
+				{"text": "What do you make of {rival}?", "next": "about_rival", "when": ["met rival"]},
 				{"text": "I need a pilot. Will you join my crew?", "next": "joined", "when": ["attitude >= 1"], "join": true, "full": "no_room"},
 				{"text": "You can go home now, {first_name}. Thank you.", "next": "farewell", "leave": true},
 				{"text": "Goodbye."}
@@ -76,6 +78,20 @@
 			"replies": [
 				{"text": "Tell me what I did wrong.", "next": "hello", "do": ["opinion +1 you asked what was wrong"]},
 				{"text": "Then walk.", "do": ["opinion -1 you told me to walk"]}
+			]
+		},
+		"rival_praised": {
+			"text": "I hear you have been good to {rival}. Then I suppose you want them on your crew, and me nowhere near your helm.",
+			"replies": [
+				{"text": "I could use you both.", "next": "hello", "do": ["set self.rival_noted", "opinion +1 you said you could use us both"]},
+				{"text": "Maybe I do.", "next": "hello", "do": ["set self.rival_noted", "opinion -1 you said you would rather have my rival"]}
+			]
+		},
+		"about_rival": {
+			"text": "{rival}? Good with a rifle, and does not let anyone forget it. We do not get on.",
+			"replies": [
+				{"text": "I see.", "next": "hello"},
+				{"text": "Goodbye."}
 			]
 		}
 	}

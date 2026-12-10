@@ -1,0 +1,45 @@
+{
+	"id": "elder",
+	"for": ["age >= 65", "job none"],
+	"greetings": [
+		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["opinion < 0"], "node": "cold"},
+		{"node": "hello"}
+	],
+	"nodes": {
+		"hello": {
+			"text": "I am {first_name}, and I have lived in {place} longer than the trees. What brings you down?",
+			"replies": [
+				{"text": "What was {place} like before?", "next": "before", "do": ["opinion +1 you asked about the old days"]},
+				{"text": "Just passing through.", "next": "bye"},
+				{"text": "Out of my way, old one.", "do": ["opinion -2 you called me old and pushed past"]}
+			]
+		},
+		"before": {
+			"text": "Smaller. Quieter. {faction} kept to itself, and nobody landed but the supply ship.",
+			"replies": [
+				{"text": "Thank you, {first_name}.", "next": "bye"}
+			]
+		},
+		"cold": {
+			"text": "Hmph. You.",
+			"replies": [
+				{"text": "I was rude. Sorry.", "next": "bye", "do": ["opinion +1 you apologised"]},
+				{"text": "Goodbye."}
+			]
+		},
+		"bye": {
+			"text": "Go carefully.",
+			"replies": [
+				{"text": "(End the conversation)"}
+			]
+		},
+		"gunpoint": {
+			"text": "At my age? Shoot, then, or put it away. I have seen worse.",
+			"replies": [
+				{"text": "(Holster the gun) Sorry.", "next": "bye", "do": ["holster", "opinion +1 you put the gun away"]},
+				{"text": "(Leave)"}
+			]
+		}
+	}
+}

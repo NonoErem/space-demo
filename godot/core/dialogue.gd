@@ -32,7 +32,15 @@
 #   "weapon STATE"    the player's gun is "none", "holstered" or "drawn" (looks.gd)
 #   "wearing TAG"     the player's clothes say TAG (looks.gd)
 #   "crew"            the character is in the player's crew
-#   "job NAME"        the character has that job (population.gd)
+#   "job NAME"        the character has that job (population.gd); "job none":
+#                     they have none
+#   "age OP N"        the character's age compares so to N; 0 for a notable
+#   "met ID"          the player has talked to that character
+#   "met TIE"         ... to someone the speaker has that tie with, TIE being
+#                     family, friend or rival (Character.TIES)
+#   "heard ID good|bad"   the character has heard of something the player did
+#                     to that character, good or bad (news.gd)
+#   "heard TIE good|bad"  ... to someone they have that tie with
 # An effect is text:
 #   "set NAME"            records the fact. A fact named "self.NAME" is the
 #                         speaker's own: "hamlet/17.NAME"; others are shared
@@ -52,8 +60,13 @@
 # in the crew. Every node must be able to reach the end by replies that are
 # always offered.
 #
-# Texts may say {name}, {first_name} and {place} (where the speaker lives):
-# conversation.gd fills them in.
+# Texts may say {name}, {first_name}, {place} (where the speaker lives),
+# {faction} (the name of their place's faction, else their own), and {family},
+# {friend} or {rival}: the first name of the one a "met TIE" or "heard TIE"
+# condition found, else of the nearest with that tie, else "someone". A node's
+# text uses what its greeting, or the replies chosen to reach it, found; a
+# reply's text adds what its own conditions found. Only lists of conditions
+# that all held count. conversation.gd fills them in.
 #
 # Once loaded, "when" and "do" hold the conditions and effects read, as
 # dictionaries: { "not": bool, "kind": ..., "name" or "op" and "value" } and
@@ -66,14 +79,14 @@ const Looks := preload("res://core/looks.gd")
 const Seeded := preload("res://core/seeded.gd")
 const Population := preload("res://core/population.gd")
 const FOLDER := "res://data/dialogue"
-const PLACEHOLDERS: Array[String] = ["name", "first_name", "place"]
-const ABOUT_THE_PERSON: Array[String] = ["job", "trait", "faction"]  # what "for" may ask
+const PLACEHOLDERS: Array[String] = ["name", "first_name", "place", "faction", "family", "friend", "rival"]
+const ABOUT_THE_PERSON: Array[String] = ["job", "trait", "faction", "age"]  # what "for" may ask
 const SELF := "self."  # before a fact that is the speaker's own
 const REPLY_PARTS: Array[String] = ["text", "next", "when", "do", "join", "full", "leave"]
 # Those that mean a reply is offered only now and then.
 const CONDITIONS: Array[String] = ["when", "join", "leave"]
 const COMPARISONS: Array[String] = ["<", "<=", ">", ">="]
-const MEASURES: Array[String] = ["opinion", "standing", "attitude"]  # compared to a number
+const MEASURES: Array[String] = ["opinion", "standing", "attitude", "age"]  # compared to a number
 const CHANGES: Array[String] = ["opinion", "standing"]  # effects by a number, with a reason
 const LIMIT := 100  # the largest opinion a condition or an effect may name
 
@@ -143,14 +156,30 @@ func fits(who: Character) -> bool:
 		var found := false
 		match condition["kind"]:
 			"job":
-				found = who.job == condition["name"]
+				found = who.job == job_named(condition["name"])
 			"trait":
 				found = condition["name"] in who.traits
 			"faction":
 				found = who.faction == condition["name"]
+			"age":
+				found = compare(who.age, condition["op"], condition["value"])
 		if found == condition["not"]:
 			return false
 	return true
+
+
+# The job a "job" condition names: "" for "none".
+static func job_named(named: String) -> String:
+	return "" if named == Population.NO_JOB else named
+
+
+# Whether value OP limit holds, OP being one of COMPARISONS.
+static func compare(value: int, op: String, limit: int) -> bool:
+	match op:
+		"<": return value < limit
+		"<=": return value <= limit
+		">": return value > limit
+	return value >= limit
 
 
 static var _templates: Array[Dialogue] = []

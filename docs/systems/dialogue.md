@@ -52,8 +52,19 @@ easy to write:
 | `weapon STATE` | the player's gun is `none`, `holstered` or `drawn` |
 | `wearing TAG` | the player's clothes say TAG (`characters.md`, Looks) |
 | `crew` | the character is in the player's crew |
+| `job NAME` | the character has the job; `job none`: they have none (`population.md`) |
+| `age OP N` | the character's age compares so to N; 0 for a notable |
 | `heard ID good` or `bad` | the character has heard of something the player did to character ID that raised, or lowered, ID's opinion (`characters.md`, News) |
+| `heard TIE good` or `bad` | the same, about anyone the character is tied to so: TIE is `family`, `friend` or `rival` |
 | `met ID` | the player has talked to character ID |
+| `met TIE` | the player has talked to someone the character is tied to so |
+
+A tie condition looks only at the deeds the character has heard of, or at the
+few people the player has talked to (`memory.gd`), never at everyone: only at
+those the character is tied to. The one it finds is named by `{family}`,
+`{friend}` or `{rival}` in the text that follows (`population.md`,
+Conversations from templates). A character may not be called family, friend
+or rival.
 
 Any condition can start with `not`. A reply is offered only while all its
 conditions hold.

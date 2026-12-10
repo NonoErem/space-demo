@@ -22,6 +22,7 @@ const Character := preload("res://core/character.gd")
 const Factions := preload("res://core/factions.gd")
 const NAMES_FILE := "res://data/names.json"
 
+const NO_JOB := "none"  # in "job none", for those without a job
 const GAME_SEED := 20261209  # fixed until games are saved, and a new game chooses one
 const MOST_PEOPLE := 1000000000  # in one place
 const LARGEST_HOUSEHOLD := 12
@@ -102,6 +103,8 @@ static func problem(data: Variant, factions: Factions) -> String:
 			return "a job is [name, how many], the name one word"
 		if job[0] in names:
 			return "job %s is listed twice" % job[0]
+		if job[0] == NO_JOB:
+			return "no job may be called %s: it means having none" % NO_JOB
 		names.append(job[0])
 		given += int(job[1])
 	if given > many:

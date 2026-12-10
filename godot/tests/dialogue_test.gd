@@ -29,7 +29,8 @@ func _initialize() -> void:
 	OS.add_logger(_errors)
 	for test: Callable in [_test_conditions, _test_opinion_conditions, _test_moved_reply, _test_greetings,
 			_test_reasons, _test_reading, _test_bad_data, _test_files, _test_errand, _test_templates,
-			_test_cast, _test_placeholders, _test_own_facts, _test_memory, _test_template_standing]:
+			_test_cast, _test_placeholders, _test_own_facts, _test_memory, _test_template_standing,
+			_test_tie_conditions, _test_age_and_jobless, _test_tie_finds]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -291,15 +292,19 @@ func _someone(job: String, traits: Array[String], number := 3) -> Character:
 # a notable speaks from their own file.
 func _test_templates() -> bool:
 	var ids := Dialogue.templates().map(func(d: Dialogue) -> String: return d.id)
-	_check(ids == ["gunner", "pad_warden", "pilot", "proud_gunner", "villager"], "the templates: %s" % [ids])
+	_check(ids == ["elder", "gunner", "pad_warden", "pilot", "proud_gunner", "villager"], "the templates: %s" % [ids])
 	_check(Dialogue.load_file(MARR).is_template == false, "Marr's is her own")
 	var cases: Array = [["gunner", ["blunt", "warm"], "gunner"], ["gunner", ["proud", "warm"], "proud_gunner"],
 			["pilot", ["proud", "warm"], "pilot"], ["pad_warden", ["curious", "warm"], "pad_warden"],
-			["", ["proud", "warm"], "villager"], ["baker", ["warm", "loyal"], "villager"]]
+			["", ["proud", "warm"], "villager"], ["baker", ["warm", "loyal"], "villager"],
+			["", ["warm", "loyal"], "elder", 70], ["baker", ["warm", "loyal"], "villager", 70],
+			["gunner", ["blunt", "warm"], "gunner", 70], ["", ["warm", "loyal"], "villager", 64]]
 	for case: Array in cases:
 		var traits: Array[String] = []
 		traits.assign(case[1])
-		var says := Dialogue.for_character(_someone(case[0], traits))
+		var who := _someone(case[0], traits)
+		who.age = case[3] if case.size() > 3 else 30
+		var says := Dialogue.for_character(who)
 		_check(says != null and says.id == case[2], "%s %s: %s" % [case[0], case[1], null if says == null else says.id])
 	var marr := Cast.shared().find("station_master")
 	_check(Dialogue.for_character(marr).id == "station_master", "a notable, from her file")
@@ -442,3 +447,172 @@ func _test_template_standing() -> bool:
 	_check(relations.standing("hamlet") == 2, "once, for the place's faction: %d" % relations.standing("hamlet"))
 	return true
 
+
+# "heard TIE" and "met TIE" look at what the speaker heard and whom the player
+# met, and {family}, {friend}, {rival} name whom they found.
+func _test_tie_conditions() -> bool:
+	for text: String in ["heard family bad", "met rival", "not heard friend good"]:
+		_check(not Dialogue.read_condition(text).is_empty(), "reads " + text)
+	var file := FileAccess.open(PATH, FileAccess.WRITE)
+	file.store_string('{"id": "t", "for": [], "greetings": [{"when": ["heard family bad"], "node": "hurt"},'
+			+ ' {"when": ["met rival"], "node": "rival"}, {"node": "n"}], "nodes": {'
+			+ '"hurt": {"text": "You hurt {family}.", "replies": [{"text": "end"}]},'
+			+ '"rival": {"text": "You met {rival}.", "replies": [{"text": "end"}]},'
+			+ '"n": {"text": "{family}, {faction}.", "replies": [{"text": "end"}]}}}')
+	file.close()
+	var template := Dialogue.load_file(PATH)
+	_check(template != null, "tie conditions and placeholders load")
+	var cast := Cast.new()
+	var people := Population.from_data("testby", {"count": 60, "faction": "hamlet", "names": "cradle",
+			"household": [2, 4]}, Factions.shared())
+	cast.add_people(people)
+	# One with family farther than the nearest, and a rival.
+	var me := -1
+	var rival := -1
+	for n in people.count:
+		var house := people.household_of(n)
+		if house[1] < 3 or house[0] != n:
+			continue
+		for b in range(maxi(0, n - Population.TIE_REACH), mini(people.count, n + Population.TIE_REACH + 1)):
+			if people.tie(n, b) == "rival":
+				me = n
+				rival = b
+				break
+		if me >= 0:
+			break
+	_check(me >= 0, "someone with a household of three and a rival")
+	if me < 0:
+		return false
+	var far := me + 2  # family, not the nearest
+	var relations := Relations.new(cast, Factions.shared())
+	var speaker := Resident.new()
+	speaker.character = people.id_of(me)
+	var nearest := cast.find(people.id_of(me + 1)).short_name()
+	var talk := Conversation.new(template, relations, Facts.new(), null, speaker)
+	_check(talk.line() == "%s, Hamlet." % nearest, "the nearest of the family, and the faction: " + talk.line())
+	# The player hurts the farther one, in front of the speaker.
+	relations.earshot.assign([speaker.character])
+	relations.apply(people.id_of(far), "insult", -1, "you insulted me")
+	relations.earshot.clear()
+	talk = Conversation.new(template, relations, Facts.new(), null, speaker)
+	_check(talk.line() == "You hurt %s." % cast.find(people.id_of(far)).short_name(), "the one found: " + talk.line())
+	# Elsewhere, someone the speaker has heard nothing of; they met the rival.
+	var other := Relations.new(cast, Factions.shared())
+	var met := Resident.new()
+	met.character = people.id_of(rival)
+	Conversation.new(template, other, Facts.new(), null, met)
+	talk = Conversation.new(template, other, Facts.new(), null, speaker)
+	_check(talk.line() == "You met %s." % cast.find(met.character).short_name(), "the rival met: " + talk.line())
+	# One with no family: "someone".
+	var alone := Relations.new()
+	var nobody := Resident.new()
+	nobody.character = "loner"
+	_check(Conversation.new(template, alone, Facts.new(), null, nobody).line() == "someone, .", "nobody: someone")
+	return true
+
+
+# Age in "for" and in conditions; "job none" for one without a job.
+func _test_age_and_jobless() -> bool:
+	var file := FileAccess.open(PATH, FileAccess.WRITE)
+	file.store_string('{"id": "t", "for": ["age >= 65", "job none"], "greetings": [{"when": ["age > 70"], '
+			+ '"node": "old"}, {"node": "n"}], "nodes": {"old": {"text": "Very old.", "replies": [{"text": "end"}]},'
+			+ ' "n": {"text": "Old.", "replies": [{"text": "end"}]}}}')
+	file.close()
+	var template := Dialogue.load_file(PATH)
+	_check(template != null and template.for_whom.size() == 2, "age and job none in for")
+	var who := _someone("", ["warm", "loyal"])
+	who.age = 66
+	_check(template.fits(who), "66, no job")
+	who.job = "baker"
+	_check(not template.fits(who), "not with a job")
+	who.job = ""
+	who.age = 40
+	_check(not template.fits(who), "not at 40")
+	var relations := Relations.new()
+	relations.cast.characters["test/3"] = who
+	var speaker := Resident.new()
+	speaker.character = "test/3"
+	who.age = 75
+	_check(Conversation.new(template, relations, Facts.new(), null, speaker).line() == "Very old.", "age > 70")
+	who.age = 66
+	_check(Conversation.new(template, relations, Facts.new(), null, speaker).line() == "Old.", "not at 66")
+	var before := _errors.count
+	var bad := {"count": 3, "faction": "hamlet", "names": "cradle", "jobs": [["none", 1]], "household": [1, 2]}
+	_check(Population.problem(bad, Factions.shared()) != "", "no job called none")
+	_errors.count = before
+	return true
+
+
+# Testby's people, and one of them with a household of three (they are its
+# first) and a friend: [people, cast, number, friend's number]; [] if none.
+func _testby() -> Array:
+	var cast := Cast.new()
+	var people := Population.from_data("testby", {"count": 80, "faction": "hamlet", "names": "cradle",
+			"household": [3, 3]}, Factions.shared())
+	cast.add_people(people)
+	for n in range(0, people.count, 3):
+		for b in range(maxi(0, n - Population.TIE_REACH), mini(people.count, n + Population.TIE_REACH + 1)):
+			if people.tie(n, b) == "friend":
+				return [people, cast, n, b]
+	return []
+
+
+func _speaker(id: String) -> Resident:
+	var speaker := Resident.new()
+	speaker.character = id
+	return speaker
+
+
+# Whom tie conditions find: only from lists that held, never the speaker,
+# kept for the node's text while replies find others; negated ones find
+# nobody. And the pad warden speaks for a friend even when hurt by it.
+func _test_tie_finds() -> bool:
+	var found := _testby()
+	_check(not found.is_empty(), "someone in Testby with a friend")
+	if found.is_empty():
+		return false
+	var people: Population = found[0]
+	var cast: Cast = found[1]
+	var me := people.id_of(found[2])
+	var older := people.id_of(found[2] + 1)
+	var younger := people.id_of(found[2] + 2)
+	var friend := people.id_of(found[3])
+	var first := func(id: String) -> String: return cast.find(id).short_name()
+	var file := FileAccess.open(PATH, FileAccess.WRITE)
+	file.store_string('{"id": "t", "for": [], "greetings": [{"when": ["heard family bad"], "node": "hurt"},'
+			+ ' {"when": ["not met family"], "node": "n"}, {"node": "n"}], "nodes": {'
+			+ '"hurt": {"text": "You hurt {family}.", "replies": [{"text": "Met {family}?", "next": "met",'
+			+ ' "when": ["met family"]}, {"text": "end"}]},'
+			+ '"met": {"text": "So you met {family}.", "replies": [{"text": "end"}]},'
+			+ '"n": {"text": "Hello.", "replies": [{"text": "end"}]}}}')
+	file.close()
+	var template := Dialogue.load_file(PATH)
+	var relations := Relations.new(cast, Factions.shared())
+	# Talking to them does not count as meeting their family.
+	var talk := Conversation.new(template, relations, Facts.new(), null, _speaker(me))
+	talk = Conversation.new(template, relations, Facts.new(), null, _speaker(me))
+	_check(talk.line() == "Hello.", "their own talk is not their family's: " + talk.line())
+	# The player hurt one of the family before them, and met the other.
+	relations.earshot.assign([me])
+	relations.apply(younger, "insult", -1, "you insulted me")
+	relations.earshot.clear()
+	Conversation.new(template, relations, Facts.new(), null, _speaker(older))
+	talk = Conversation.new(template, relations, Facts.new(), null, _speaker(me))
+	_check(talk.line() == "You hurt %s." % first.call(younger), "the one hurt: " + talk.line())
+	_check(talk.replies() == ["Met %s?" % first.call(older), "end"], "the one met: %s" % [talk.replies()])
+	_check(talk.line() == "You hurt %s." % first.call(younger), "the text keeps its own: " + talk.line())
+	talk.choose(0)
+	_check(talk.line() == "So you met %s." % first.call(older), "and the reply's leads on: " + talk.line())
+	# The pad warden, hurt by what was done to a friend, speaks for them still.
+	var warden := Relations.new(cast, Factions.shared())
+	warden.earshot.assign([me])
+	warden.apply(friend, "threat", -2, "you threatened me")
+	_check(warden.opinion(me) < 0, "the warden minds it: %d" % warden.opinion(me))
+	var says := Dialogue.load_file(TAM)
+	var known := Facts.new()
+	talk = Conversation.new(says, warden, known, null, _speaker(me))
+	_check(talk.line().begins_with("I heard how you treated %s." % first.call(friend)), talk.line())
+	talk.choose(1)  # none of your business
+	var cold := Conversation.new(says, warden, known, null, _speaker(me)).line()
+	_check(cold.begins_with("Busy"), "then cold, once said: " + cold)
+	return true

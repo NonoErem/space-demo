@@ -1,7 +1,7 @@
 # Population: people from a formula
 
-Status: steps 2 and 3 built (the formula, generated villages); the rest is
-design. Hamlet's people, the pad warden, gunners and pilot among them, come
+Status: steps 2 to 4 built (the formula, generated villages, conversation
+templates); the rest is design. Hamlet's people, the pad warden, gunners and pilot among them, come
 from the formula; Marr stays a notable.
 
 ## The idea
@@ -154,15 +154,24 @@ character:
 }
 ```
 
-- `for` takes conditions about the person only: `job NAME`, `trait NAME`,
-  `faction NAME`, each maybe with `not`. An empty list is for anyone
-  (`villager.json`).
+- `for` takes conditions about the person only: `job NAME` (`job none` for
+  no job), `trait NAME`, `faction NAME`, `age OP N`, each maybe with `not`.
+  An empty list is for anyone (`villager.json`); `elder.json` is for those of
+  65 or more without a job.
 - When the player talks to someone from the formula, the templates that fit
   are the candidates (`Dialogue.for_character`). The one with the most
   conditions wins; between equals, the formula picks one from the person's
   id, so the same person always says the same.
-- Text has placeholders: `{name}`, `{first_name}`, `{place}`. A file that
-  names another is refused.
+- Conditions about others name a tie instead of an id: `heard family bad`,
+  `met friend`. They hold if anyone with that tie fits, looking only at the
+  deeds the speaker has heard of, or the people the player has talked to.
+- Text has placeholders: `{name}`, `{first_name}`, `{place}`, `{faction}`
+  (the name of their place's faction: some come from allies), and
+  `{family}`, `{friend}`, `{rival}`: the first name of the one a tie
+  condition found, else the nearest by number with that tie, else "someone".
+  A node's text uses what its greeting, or the replies that led to it, found;
+  a reply's text adds what its own conditions found; only lists that all held
+  count. A file that names another placeholder is refused.
 - Facts are shared unless they start with `self.`: `set self.praised_fighting`
   is stored as `hamlet/0.praised_fighting`, so one pad warden's praise does
   not silence the others. Shared facts are what quests follow (the pad
@@ -182,12 +191,8 @@ Today's files:
 | `station_master.json` (Marr) | stays hers, as a notable |
 
 Their lines mostly stay, names made placeholders. The lines that named other
-characters (`heard ana_velko`, "Who is Sefa to you?") are gone until
-conditions can name ties (step 4).
-
-Still to come: conditions about others by tie (`heard family bad`,
-`met friend`), holding if anyone with that tie fits; `age` conditions; and
-the placeholders `{faction}`, `{family}`, `{friend}`, `{rival}`.
+characters (`heard ana_velko`, "Who is Sefa to you?") now name ties instead
+(`characters.md`, News).
 
 ## Quests from templates
 
@@ -241,8 +246,9 @@ millions. It becomes:
    again on landing; `memory.gd`; relations and the crew work with person
    ids; Marr as a notable. Also the start of templates: `for`, placeholders,
    `self.` facts; today's files converted.
-4. **Conversation templates, the rest:** ties in conditions, `age`, more
-   placeholders.
+4. [x] **Conversation templates, the rest:** ties in conditions, `age`,
+   `job none`, more placeholders; the lines about others restored by tie;
+   `elder.json`.
 5. **News by place,** and ties looked at on meeting.
 6. **Quest templates,** with roles; today's two quests converted.
 

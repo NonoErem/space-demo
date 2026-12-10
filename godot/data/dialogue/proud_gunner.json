@@ -4,6 +4,7 @@
 	"greetings": [
 		{"when": ["weapon drawn"], "node": "gunpoint"},
 		{"when": ["crew", "attitude <= -3"], "node": "unhappy"},
+		{"when": ["heard family bad"], "node": "cold_family"},
 		{"node": "hello"}
 	],
 	"nodes": {
@@ -12,6 +13,7 @@
 			"replies": [
 				{"text": "Never?", "next": "story", "do": ["opinion +1 you asked about my life"]},
 				{"text": "Are you looking for work?", "next": "work"},
+				{"text": "I have met {family}.", "next": "look_after", "when": ["met family", "not fact self.asked_to_look_after"]},
 				{"text": "A ship's cannon is a bigger gun. Will you join my crew?", "next": "joined", "when": ["attitude >= 1"], "join": true, "full": "no_room"},
 				{"text": "You can go home now, {first_name}. Thank you.", "next": "farewell", "leave": true},
 				{"text": "Goodbye."}
@@ -76,6 +78,20 @@
 			"replies": [
 				{"text": "Tell me what I did wrong.", "next": "hello", "do": ["opinion +1 you asked what was wrong"]},
 				{"text": "Then walk.", "do": ["opinion -1 you told me to walk"]}
+			]
+		},
+		"look_after": {
+			"text": "So I heard. If {family} ever flies with you, look after them. They take risks they should not.",
+			"replies": [
+				{"text": "I will.", "next": "hello", "do": ["set self.asked_to_look_after", "opinion +1 you promised to look after my family"]},
+				{"text": "No promises.", "next": "hello", "do": ["set self.asked_to_look_after"]}
+			]
+		},
+		"cold_family": {
+			"text": "You. I know what you did to {family}. I do not forget.",
+			"replies": [
+				{"text": "I am sorry for it.", "next": "hello", "do": ["opinion +1 you said sorry for what you did to my family"]},
+				{"text": "(Leave)"}
 			]
 		}
 	}

@@ -111,7 +111,7 @@ func _test_bad_cast() -> bool:
 	for change: Array in [['"town", "traits"', '"nobody", "traits"'], ['"faction": "gang", ', ''],
 			['"pilot"', '"cook"'], ['"nervous"', '"grumpy"'], ['["kind", "nervous"]', '["kind", "kind"]'],
 			['["kind", "nervous"]', '"kind"'], ['"name": "Bo"', '"name": ""'], ['"role": "pilot"', '"job": "pilot"'],
-			['"b": {', '"b/c": {'], ['"b": {', '"b.c": {'], ['"b": {', '"faction:b": {'], [PEOPLE, '{}']]:
+			['"b": {', '"b/c": {'], ['"b": {', '"b.c": {'], ['"b": {', '"faction:b": {'], ['"b": {', '"friend": {'], [PEOPLE, '{}']]:
 		_write(PEOPLE.replace(change[0], change[1]))
 		var before := _errors.count
 		_check(Cast.load_file(PATH, sides) == null and _errors.count > before, "refuses %s" % change[1])

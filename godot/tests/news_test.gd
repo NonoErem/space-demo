@@ -12,6 +12,8 @@ const Conversation := preload("res://core/conversation.gd")
 const Facts := preload("res://core/facts.gd")
 const SystemList := preload("res://core/system_list.gd")
 const Population := preload("res://core/population.gd")
+const Resident := preload("res://core/resident.gd")
+const Character := preload("res://core/character.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const PATH := "user://news_test.json"
@@ -232,7 +234,8 @@ func _test_names() -> bool:
 		var text := FileAccess.get_file_as_string("res://data/dialogue/" + file)
 		var regex := RegEx.create_from_string('"(not )?(heard|met) ([a-z_]+)')
 		for found in regex.search_all(text):
-			_check(cast.find(found.get_string(3)) != null, "%s: %s" % [file, found.get_string()])
+			var named := found.get_string(3)
+			_check(named in Character.TIES or cast.find(named) != null, "%s: %s" % [file, found.get_string()])
 	return true
 
 
@@ -296,4 +299,33 @@ func _test_game_data() -> bool:
 	_check(relations.opinion(family) == -2 and relations.opinion(rival) == 0, "family saw it")
 	relations.update_news(News.SPREAD_TIME, hamlet)
 	_check(relations.opinion(rival) == 2, "the rival heard: %d" % relations.opinion(rival))
+	# A gunner hears, from a witness, of family hurt, and says so by name.
+	var gunner := ""
+	var kin := ""
+	for n: int in [1, 2]:
+		for other: String in cast.ties_of(people.id_of(n)):
+			if cast.tie(people.id_of(n), other) == "family":
+				gunner = people.id_of(n)
+				kin = other
+				break
+		if gunner != "":
+			break
+	_check(gunner != "", "a gunner with family")
+	var witness := people.id_of(people.count - 1)
+	var told := Relations.new(cast, Factions.shared())
+	var place := _all_in("Hamlet", [gunner, kin, witness])
+	told.update_news(0.0, place)
+	told.earshot.assign([witness])
+	told.apply(kin, "threat", -2, "you threatened me")
+	told.earshot.clear()
+	var speaker := Resident.new()
+	speaker.character = gunner
+	var says := Dialogue.for_character(cast.find(gunner))
+	var name := cast.find(kin).short_name()
+	var before := Conversation.new(says, told, Facts.new(), null, speaker).line()
+	_check(not before.contains("hard on %s." % name) and not before.contains("did to %s." % name), "not yet heard")
+	told.update_news(News.SPREAD_TIME, place)
+	var line := Conversation.new(says, told, Facts.new(), null, speaker).line()
+	_check(line.contains("you were hard on %s." % name) or line.contains("what you did to %s." % name),
+			"now the gunner speaks for them (%s): %s" % [says.id, line])
 	return true

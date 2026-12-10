@@ -4,6 +4,7 @@
 	"greetings": [
 		{"when": ["weapon drawn"], "node": "gunpoint"},
 		{"when": ["crew", "attitude <= -3"], "node": "unhappy"},
+		{"when": ["heard family bad", "not fact self.spoke_for_family"], "node": "for_family"},
 		{"node": "hello"}
 	],
 	"nodes": {
@@ -12,6 +13,7 @@
 			"replies": [
 				{"text": "What was that like?", "next": "story", "do": ["opinion +1 you asked about my years on the hauler"]},
 				{"text": "Are you looking for work?", "next": "work"},
+				{"text": "I met {family}.", "next": "family", "when": ["met family"]},
 				{"text": "I need a gunner. Will you join my crew?", "next": "joined", "when": ["attitude >= 1"], "join": true, "full": "no_room"},
 				{"text": "You can go home now, {first_name}. Thank you.", "next": "farewell", "leave": true},
 				{"text": "Goodbye."}
@@ -69,6 +71,20 @@
 			"replies": [
 				{"text": "Tell me what I did wrong.", "next": "hello", "do": ["opinion +1 you asked what was wrong"]},
 				{"text": "Then walk.", "do": ["opinion -1 you told me to walk"]}
+			]
+		},
+		"for_family": {
+			"text": "I hear you were hard on {family}. That is my family. Mind how you talk to them.",
+			"replies": [
+				{"text": "You are right. I will apologise.", "next": "hello", "do": ["set self.spoke_for_family"]},
+				{"text": "They had it coming.", "do": ["set self.spoke_for_family", "opinion -1 you said my family had it coming"]}
+			]
+		},
+		"family": {
+			"text": "{family}? We share a roof and most of our arguments. If they like you, you have done something right.",
+			"replies": [
+				{"text": "Good to know.", "next": "hello"},
+				{"text": "Goodbye."}
 			]
 		}
 	}

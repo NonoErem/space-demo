@@ -3,6 +3,7 @@
 	"for": ["job pad_warden"],
 	"greetings": [
 		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["heard friend bad", "not fact self.spoke_for_friend"], "node": "for_friend"},
 		{"when": ["opinion < 0"], "node": "cold"},
 		{"when": ["fact shot_down:raiders", "standing >= 2", "not fact self.praised_fighting"], "node": "raiders_gone"},
 		{"when": ["opinion > 0"], "node": "welcome_back"},
@@ -132,6 +133,13 @@
 			"text": "Nobody! We grow beans. Take your gun and go, and I will not tell the others you asked.",
 			"replies": [
 				{"text": "(Leave)"}
+			]
+		},
+		"for_friend": {
+			"text": "I heard how you treated {friend}. {friend} is a friend of mine, and we look after our own in {place}.",
+			"replies": [
+				{"text": "I was wrong. I will make it right.", "next": "bye", "do": ["set self.spoke_for_friend", "opinion +1 you owned up to how you treated my friend"]},
+				{"text": "None of your business.", "do": ["set self.spoke_for_friend", "opinion -1 you shrugged off how you treated my friend"]}
 			]
 		}
 	}

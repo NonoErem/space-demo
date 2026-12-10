@@ -93,13 +93,19 @@ change someone's opinion, that is a deed, and:
   opinion by half of what it changed, rounded towards nothing: the same way for family and
   friends, the other way for a rival. The reason reads "how you treated my
   friend Yani". An echo is not a deed, so it goes no further.
-- Conversations ask what the character has heard (`heard ID good|bad`) and
-  whom the player has met (`met ID`, recorded by talking to them).
+- Conversations ask what the character has heard (`heard ID good|bad`, or
+  `heard TIE good|bad` about anyone tied to them) and whom the player has
+  met (`met ID`, `met TIE`, recorded by talking to them).
 
-What characters said of each other (Tam sending the player to Ana, Bram put
-out by Sefa's praise...) named them by id. Those lines are gone now that they
-come from the formula; they come back once conversations can ask about ties
-(`population.md`, step 4).
+What characters say of each other, by tie, naming whom they mean:
+
+- The pad warden speaks for a friend the player treated badly.
+- A gunner warns the player off being hard on their family, and talks about
+  the family member the player has met.
+- A proud gunner asks the player to look after the family member they met,
+  and does not forget them being treated badly.
+- A pilot is put out to hear the player was good to their rival, and says
+  what they think of a rival the player has met.
 
 Still instant, to move onto news later: the standing with a faction and its
 ripple to allies and enemies, and shooting down a faction's ship.
