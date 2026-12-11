@@ -4,6 +4,13 @@
 # working (set_thrust), and a plume of particles behind each engine that is on.
 # In the ship's frame, like the interior.
 #
+# Where the models are there (models, made in art/blender/ship/), all the plain
+# skin at least (ShipHull.skin_models()), the hull is drawn with them instead of
+# blocks: the hull's pieces, each model placed and
+# turned as it says. A special face with no model of its own is drawn plain,
+# with today's panel on it; a core with none is left out. In the exhausts' and
+# vents' models, only the material named GLOW_MATERIAL glows.
+#
 # The particles are worked out on the CPU (CPUParticles3D): they run in the
 # headless tests and need no shader. All their settings are in _plume() and
 # _drive_plume(), so that moving them to the GPU one day changes only those.
@@ -14,6 +21,10 @@ const ShipHull := preload("res://core/ship_hull.gd")
 const CellColors := preload("res://cell_colors.gd")
 
 const SEAM := 0.03  # m between blocks, to see the cells
+const GLOWING: Array[String] = ["exhaust", "vent"]
+const GLOW_MATERIAL := "glow"
+
+var models := "res://assets/models/ship/%s.glb"  # where the models are; a test may point elsewhere
 const LEG_COLOR := Color(0.3, 0.3, 0.32)
 const WINDOW_COLOR := Color(0.05, 0.08, 0.15)
 const DOOR_COLOR := Color(0.25, 0.2, 0.15)
@@ -34,26 +45,89 @@ var _materials: Dictionary[String, StandardMaterial3D] = {}  # by colour, and wh
 var _exhaust_material: StandardMaterial3D
 var _thruster_material: StandardMaterial3D
 var _plumes: Array[CPUParticles3D] = []  # one per exhaust
+var _models: Dictionary[String, PackedScene] = {}  # by name, those there
 
 
 # Builds it, once.
 func build(design: ShipDesign, hull: ShipHull) -> void:
-	for cell: Vector3i in hull.blocks:
-		_box(hull.blocks[cell].grow(-SEAM / 2.0), CellColors.of(design.cells[cell]))
+	_exhaust_material = _material(EXHAUST_COLOR, true)
+	_thruster_material = _material(THRUSTER_COLOR, true)
+	var covered: Dictionary[Vector3i, bool] = {}  # walls a model of their own covers: no panel there
+	if _load_models():
+		covered = _place_pieces(hull)
+	else:
+		for cell: Vector3i in hull.blocks:
+			_box(hull.blocks[cell].grow(-SEAM / 2.0), CellColors.of(design.cells[cell]))
 	for box: AABB in hull.legs + hull.feet:
 		_box(box, LEG_COLOR)
-	for box: AABB in hull.windows:
-		_box(box, WINDOW_COLOR)
-	if hull.door.has_volume():
+	for i: int in hull.windows.size():
+		if not covered.has(hull.window_walls[i]):
+			_box(hull.windows[i], WINDOW_COLOR)
+	if hull.door.has_volume() and not covered.has(hull.door_wall):
 		_box(hull.door, DOOR_COLOR)
-	_exhaust_material = _material(EXHAUST_COLOR, true)
 	for i: int in hull.exhausts.size():
-		_box(hull.exhausts[i], EXHAUST_COLOR, true)
+		if not covered.has(hull.exhaust_walls[i]):
+			_box(hull.exhausts[i], EXHAUST_COLOR, true)
 		_plumes.append(_plume(hull.exhausts[i], hull.exhaust_out[i]))
-	_thruster_material = _material(THRUSTER_COLOR, true)
-	for box: AABB in hull.thrusters:
-		_box(box, THRUSTER_COLOR, true)
+	for i: int in hull.thrusters.size():
+		if not covered.has(hull.thruster_walls[i]):
+			_box(hull.thrusters[i], THRUSTER_COLOR, true)
 	set_thrust(0.0, 0.0)
+
+
+# Whether the hull can be drawn with models: all of the plain skin is there.
+func drawn_with_models() -> bool:
+	return ShipHull.skin_models().all(func(piece: String) -> bool: return _models.has(piece))
+
+
+# Loads the models there; returns whether all of the skin is.
+func _load_models() -> bool:
+	for piece: String in ShipHull.skin_models() + ShipHull.other_models():
+		var path := models % piece
+		if ResourceLoader.exists(path):
+			var scene := load(path) as PackedScene
+			if scene != null:
+				_models[piece] = scene
+	return drawn_with_models()
+
+
+# Returns the walls covered by a special face's own model.
+func _place_pieces(hull: ShipHull) -> Dictionary[Vector3i, bool]:
+	# A face open onto a core, and the core, are drawn together or not at all
+	# (the face plain then): no hole into an empty cell, no barrel behind a wall.
+	var missing: Dictionary[Vector3i, bool] = {}  # cells whose open face or core has no model
+	for piece: Dictionary in hull.pieces:
+		if (piece["kind"] in ShipHull.CORES or piece["kind"] in ShipHull.OPEN.values()) \
+				and not _models.has(piece["model"]):
+			missing[piece["cell"]] = true
+	var covered: Dictionary[Vector3i, bool] = {}
+	for piece: Dictionary in hull.pieces:
+		var model: String = piece["model"]
+		var kind: String = piece["kind"]
+		var paired: bool = kind in ShipHull.CORES or kind in ShipHull.OPEN.values()
+		if not _models.has(model) or (paired and missing.has(piece["cell"])):
+			if kind in ShipHull.CORES:
+				continue
+			model = piece["plain"]  # a special face with no model of its own
+			kind = ""
+		elif kind in ShipHull.SPECIAL:
+			covered[piece["wall"]] = true
+		var node: Node3D = _models[model].instantiate()
+		node.transform = piece["transform"]
+		add_child(node)
+		if kind in GLOWING:
+			_make_glow(node, _exhaust_material if kind == "exhaust" else _thruster_material)
+	return covered
+
+
+# Gives the surfaces whose material is called GLOW_MATERIAL this one.
+func _make_glow(node: Node, glow: StandardMaterial3D) -> void:
+	for found: Node in node.find_children("*", "MeshInstance3D", true, false):
+		var mesh := found as MeshInstance3D
+		for i in mesh.get_surface_override_material_count():
+			var material := mesh.mesh.surface_get_material(i)
+			if material != null and material.resource_name == GLOW_MATERIAL:
+				mesh.set_surface_override_material(i, glow)
 
 
 # How hard the engines and the thrusters are working, 0 to 1 each: how bright

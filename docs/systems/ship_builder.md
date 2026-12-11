@@ -247,6 +247,158 @@ inside:
   faces (`weapons.md`), and the solid boxes
   are what shells hit (`combat.md`).
 
+## The outside from pieces
+
+The game lists the pieces, with their variants, and draws them when their
+models are there; the models are not made yet, so the game still draws
+coloured blocks. The look is in `docs/art.md`; this is how the game puts it
+together.
+
+Instead of a coloured block per cell, the hull is made of pieces, placed and
+turned by the game from the design's grid, the way 2D tile sets choose a tile
+from its neighbours (auto-tiling). Joined cells then read as one hull with
+rounded edges, whatever the player builds. Every model is made by a script
+(`art/blender/ship/`), so a piece may have many variants: they cost a loop in
+the script, not more work.
+
+### The pieces
+
+A cell's block has 6 faces, 12 edges and 8 corners. Only the outer ones (with
+no cell beyond them) get a piece:
+
+| Piece | Where | Variants |
+|---|---|---|
+| Face | each outer face | by its kind and its 4 borders: 16 each |
+| Edge | where two outer faces of the cell meet | by its length and its 2 ends: 9 each |
+| Corner | where three outer faces of the cell meet | one |
+| Core | inside a cell of some kinds, seen through its faces | one each: `engine`, `cannon` |
+
+- **Faces against a cell** have no piece: two cells side by side show no wall
+  between them, and decks share their floors and ceilings.
+- **Edges and corners are rounded** within the block, never beyond it, so the
+  outline of the whole ship is smooth.
+
+### Faces: kind and borders
+
+A face's **kind** says what it shows:
+
+| Kind | Where |
+|---|---|
+| `side`, `cap` | plain hull: on the sides (2 m by 2.6 m), on top and below (2 m by 2 m) |
+| `window`, `door` | where the design has them |
+| `windscreen` | the cockpit's front face, in place of the window every cockpit has there (inside, it is still that window) |
+| `exhaust` | the face an engine blows from: an open nozzle, the engine's core seen inside |
+| `vent` | each outer side face of a thruster |
+| `port` | the face a cannon fires from: an opening the barrel comes through, in place of a window there |
+| `shell`, `shell_cap` | each outer face of a tank: the curve of the tank inside, on the sides and on top or below |
+
+A face's **borders** say how it meets what is around it. Each of its four
+borders is either:
+
+- **rounded** (1): the cell's face beyond that border is outer too, so an edge
+  piece is there and the face stops short of it, by the edge's radius;
+- **flat** (0): the face carries on into a neighbour's face (or meets a cell
+  standing out of the hull, at an inside corner), so it goes right to the
+  block's border.
+
+The model's name is its kind, then its borders as four digits, in this order
+in its own frame: towards +Y, +X, -Y and -X. `side_1010` is a side face rounded
+above and below, carrying on left and right, as in the middle of a row.
+
+### Edges: length and ends
+
+An edge is `edge_upright` (2.6 m) or `edge_flat` (2 m), then its two ends, at
+-Y and then +Y in its own frame, each:
+
+- **c**, a corner: no cell beyond the end; a corner piece meets it;
+- **n**, carrying on: the next cell along has the same edge, so the edge goes
+  on into it;
+- **i**, at an inside corner: the next cell along is there but stands out of
+  one of the edge's faces, so the edge ends against that cell's face. The end
+  is closed: the rounding turns square over the last few centimetres, so it
+  meets the flat face beside it without a notch.
+
+`edge_flat_cn` is a 2 m edge with a corner at -Y and carrying on at +Y.
+
+Where two cells touch along an edge only, each has its own rounded edge, back
+to back: a groove, which is fine.
+
+### Cores
+
+A cell of some kinds shows what it is through its faces:
+
+- **Engine:** the `engine` core (the nozzle and what drives it) is seen
+  through its open `exhaust` face.
+- **Cannon:** the `cannon` core (the barrel and its mount) comes out
+  through the `port` face, turned the way the cannon fires.
+- **Tank:** no core; its `shell` faces are the curve of the tank.
+
+Cells of other kinds are skin only.
+
+### Rules
+
+- **Models are looks only.** The blocks, legs and feet stay what collides and
+  what shells hit; every piece stays within its cell's block (and a face
+  within 0.05 m out of it, as today's panels), so nothing shows where it is
+  not solid. A cannon's barrel may stand out of its block, as far as the
+  muzzle (`cannons`).
+- **Each piece's own frame,** for whoever makes the models; the game turns
+  it into place (`pieces` in `core/ship_hull.gd`):
+  - a face: its middle at the origin, out along -Z, up along +Y (for a top or
+    bottom face, +Y is towards the ship's front). Its look, borders aside,
+    must be the same left and right: the same model serves both sides of the
+    ship, turned, not mirrored;
+  - an edge: its middle at the origin, along Y, the two faces it joins out
+    along +X and +Z. It must look the same with X and Z swapped;
+  - a corner: at the origin, its three faces out along +X, +Y and +Z, the same
+    with X and Z swapped;
+  - a core: the cell's middle at the origin, facing the way the cell faces
+    along -Z (an engine pushes that way, a cannon fires that way).
+- **Rounding:** every edge and the borders it meets use the same radius (a
+  value in the scripts, about 0.15 m), so pieces made apart meet exactly.
+- **Glow:** in `exhaust` and `vent` faces, only surfaces whose material is
+  called `glow` light up with the throttle; the rest keeps its colours.
+- **Colour:** the skin is the hull's colours from `art.md`, not the build
+  screen's colours, which stay on the build screen.
+- **Without models** (a fresh clone, the headless tests), the game draws
+  today's blocks and panels. With all the plain skin there (`side` and `cap`
+  in all their borders, every edge, the corner) it draws pieces; a special
+  face with no model of its own is a plain face with today's panel on it, and
+  a core with no model is left out. An open face and its core (`exhaust` and
+  `engine`, `port` and `cannon`) are drawn together or not at all, the face
+  plain then: no hole into an empty cell, no barrel behind a wall. Each
+  panel knows its wall (`window_walls`, `door_wall`, `exhaust_walls`,
+  `thruster_walls`), so only those a model covers are left out.
+
+### In code
+
+- `core/ship_hull.gd` lists the pieces (`pieces`): each one's kind, model
+  (with its borders or ends), cell, `Transform3D` in ship axes, wall, and for
+  a face the plain model with the same borders. `skin_models()` names the 51
+  plain skin models, `other_models()` the special faces' and the cores'.
+  `tests/ship_hull_test.gd`: one cell has 6
+  faces, 12 edges and 8 corners; two in a row 10, 16 and 8; no floor between
+  decks; nothing at an L's inside corner; every piece on its block, facing
+  out; windows, the door, exhausts and vents as many as today's panels;
+  borders rounded exactly where there is no cell that way; edge ends at
+  corners, carrying on and at inside corners; a port per cannon, shells on
+  tanks.
+- `godot/exterior.gd` places `godot/assets/models/ship/<name>.glb` for each
+  piece when all the plain skin is there (`models`; `tests/exterior_test.gd` points it
+  at stand-ins), the exhausts and vents glowing as before.
+- The models will be made by Blender scripts in `art/blender/ship/`, with
+  previews in `art/previews/`. A `.glb` must be imported by Godot (opening
+  the editor, or `--import`) before the game finds it.
+
+### Later
+
+- More variants chosen by neighbours: a nose on a hull cell with outer faces on
+  three sides, a fairing where an engine meets the hull, rounded inside
+  corners.
+- Fewer models: a cap face is square, so some of its borders' variants are
+  others turned; the game could turn them instead.
+- Levels of detail, for a ship far away.
+
 ## In code
 
 - `core/cell_kind.gd`, `core/cell_kind_list.gd`: the kinds of cell.

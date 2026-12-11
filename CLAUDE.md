@@ -21,8 +21,11 @@ earlier C++ core and bridge are in Git history (commit `473620a`).
   - `core/`: game rules, in plain classes (`RefCounted` or `Resource`)
   - `data/`: ships, planets, items
   - `tests/`: headless tests
+  - `assets/`: models made outside Godot (`assets/models/`)
   - everything else: scenes, rendering, input, UI
-- `docs/`: roadmap, and one design file per system in `docs/systems/`
+- `docs/`: roadmap, art direction (`docs/art.md`), and one design file per
+  system in `docs/systems/`
+- `art/`: what models are made from: Blender scripts and files, previews
 
 ## Rules
 
@@ -236,6 +239,10 @@ Godot is installed in `D:\SDK\Godot`.
 
 ```powershell
 & "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --script res://tests/ship_hull_test.gd
+```
+
+```powershell
+& "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --script res://tests/exterior_test.gd
 ```
 
 ```powershell
