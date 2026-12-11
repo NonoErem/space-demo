@@ -10,6 +10,7 @@ const Relations := preload("res://core/relations.gd")
 const Facts := preload("res://core/facts.gd")
 const Crew := preload("res://core/crew.gd")
 const Resident := preload("res://core/resident.gd")
+const QuestLog := preload("res://core/quest_log.gd")
 
 var _dialogue: Dialogue  # null if there is nobody to talk to
 var _leave_text := ""
@@ -17,6 +18,7 @@ var _relations: Relations
 var _facts: Facts
 var _crew: Crew
 var _talker: Resident  # who may join or leave the crew
+var quests: QuestLog  # the game's, which conversations start and move on
 var _conversation: Conversation
 var _title := Label.new()
 var _speaker := Label.new()
@@ -76,7 +78,8 @@ func press(index: int) -> void:
 
 
 func _talk() -> void:
-	_conversation = null if _dialogue == null else Conversation.new(_dialogue, _relations, _facts, _crew, _talker)
+	_conversation = null if _dialogue == null else Conversation.new(_dialogue, _relations, _facts, _crew, _talker,
+			quests)
 	_show()
 
 
@@ -107,7 +110,7 @@ func _show() -> void:
 
 
 func _mood_text() -> String:
-	return "%s (%s)" % [_conversation.speaker_name, _relations.mood(_dialogue.id)]
+	return "%s (%s)" % [_conversation.speaker_name, _relations.mood(_conversation.speaker_id)]
 
 
 func _add_choice(text: String, action: Callable) -> void:

@@ -14,7 +14,7 @@
 				{"text": "Looking for honest work.", "next": "work", "do": ["opinion +1 you came looking for honest work"]},
 				{"text": "What is this place?", "next": "place"},
 				{"text": "None of your business.", "next": "rude", "do": ["opinion -1 you were rude to me"]},
-				{"text": "I have a message from the pad warden in Hamlet.", "next": "message", "when": ["fact tam_message", "not fact marr_answered"], "do": ["opinion +1 you brought Tam's message", "set marr_answered"]}
+				{"text": "I have a message from the pad warden in Hamlet.", "next": "message", "when": ["quest lamps_errand contact"], "do": ["opinion +1 you brought the pad warden's message", "advance lamps_errand contact"]}
 			]
 		},
 		"welcome_back": {
@@ -23,7 +23,7 @@
 				{"text": "Any work going?", "next": "work"},
 				{"text": "Tell me about the station.", "next": "place"},
 				{"text": "Just passing through.", "next": "bye"},
-				{"text": "I have a message from the pad warden in Hamlet.", "next": "message", "when": ["fact tam_message", "not fact marr_answered"], "do": ["opinion +1 you brought Tam's message", "set marr_answered"]}
+				{"text": "I have a message from the pad warden in Hamlet.", "next": "message", "when": ["quest lamps_errand contact"], "do": ["opinion +1 you brought the pad warden's message", "advance lamps_errand contact"]}
 			]
 		},
 		"cold": {
@@ -31,7 +31,7 @@
 			"replies": [
 				{"text": "I was out of line last time. Sorry.", "next": "forgiven", "do": ["opinion +2 you apologised"]},
 				{"text": "Nothing. Leaving."},
-				{"text": "I have a message from the pad warden in Hamlet.", "next": "message", "when": ["fact tam_message", "not fact marr_answered"], "do": ["set marr_answered"]}
+				{"text": "I have a message from the pad warden in Hamlet.", "next": "message", "when": ["quest lamps_errand contact"], "do": ["advance lamps_errand contact"]}
 			]
 		},
 		"work": {
@@ -62,7 +62,7 @@
 			]
 		},
 		"message": {
-			"text": "From Orrel? Let me guess: the lamps. Say the right ones go down with the next supply run.",
+			"text": "From Hamlet's pad? Let me guess: the lamps. Say the right ones go down with the next supply run.",
 			"replies": [
 				{"text": "I will pass it on."},
 				{"text": "Any work going?", "next": "work"}

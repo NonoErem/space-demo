@@ -24,6 +24,10 @@ var id := ""
 var name := ""
 var faction := ""  # one of the factions' ids (factions.gd)
 var role := ""     # what they would do as crew, one of Crew.ROLES; "" for those who would not
+var job := ""      # what they do where they live, such as "pad_warden"; "" for none
+var age := 0       # years; 0 for one not from the formula (population.gd)
+var number := -1   # their number in their place, for one from the formula
+var home := ""     # the name of the place they live in, for one from the formula
 var traits: Array[String] = []
 var ties: Dictionary[String, String] = {}  # character id -> one of TIES
 

@@ -1,21 +1,31 @@
 # Everyone the player can meet, read from a JSON file and checked when loaded:
 #
 # { "characters": { id: { "name": "...", "faction": faction id,
-#     "role": "gunner", "traits": ["blunt", ...], "ties": { id: "friend" } } } }
+#     "role": "gunner", "job": "station_master", "traits": ["blunt", ...],
+#     "ties": { id: "friend" } } } }
 #
-# "role" (one of Crew.ROLES) is for those who would join a crew, "traits"
+# "role" (one of Crew.ROLES) is for those who would join a crew, "job" is what
+# they do, one word, for conversations and quest roles to ask, "traits"
 # come from Character.TRAITS, and "ties" name others in the cast with one of
 # Character.TIES, the same both ways; all are optional. Each has a conversation, in
 # dialogue/<id>.json. Places and stations name who is there by id.
+#
+# These are the notables, written by hand. The people of places, made from a
+# formula (population.gd), are found here too once their place is added
+# (add_people()), by ids such as "hamlet/17".
 extends RefCounted
 
 const Cast := preload("res://core/cast.gd")
 const Character := preload("res://core/character.gd")
 const Factions := preload("res://core/factions.gd")
+const Population := preload("res://core/population.gd")
+const KEPT := 256  # people from the formula kept made, so as not to make them every frame
 const FILE := "res://data/characters.json"
 const ROLES: Array[String] = ["gunner", "pilot"]  # as Crew.ROLES, which needs residents
 
 var characters: Dictionary[String, Character] = {}  # id -> who, in the file's order
+var populations: Dictionary[String, Population] = {}  # place id -> its people
+var _made: Dictionary[String, Character] = {}  # people from the formula made lately, by id
 
 static var _shared: Cast
 
@@ -45,19 +55,60 @@ static func load_file(path: String, factions: Factions) -> Cast:
 		someone.name = entry["name"]
 		someone.faction = entry["faction"]
 		someone.role = entry.get("role", "")
+		someone.job = entry.get("job", "")
 		someone.traits.assign(entry.get("traits", []))
 		someone.ties.assign(entry.get("ties", {}))
 		cast.characters[id] = someone
 	return cast
 
 
-# null for one not in the cast.
+# Lets the people of a place be found by their ids. A place added again (read
+# again) takes the place of the first.
+func add_people(people: Population) -> void:
+	var before: Population = populations.get(people.place)
+	if before != null and before != people and before.place_name != people.place_name:
+		push_error("two places have the id %s: %s and %s" % [people.place, before.place_name, people.place_name])
+	populations[people.place] = people
+	_made.clear()
+
+
+# A notable, or one of the people of a place added; null for nobody.
 func find(id: String) -> Character:
-	return characters.get(id)
+	if characters.has(id):
+		return characters[id]
+	if _made.has(id):
+		return _made[id]
+	var people: Population = populations.get(id.get_slice("/", 0))
+	if people == null or not id.contains("/"):
+		return null
+	var n := people.number_of(id)
+	if n < 0:
+		return null
+	if _made.size() >= KEPT:
+		_made.clear()
+	_made[id] = people.person(n)
+	return _made[id]
 
 
-# How the two are tied, one of Character.TIES, or "".
+# Everyone they are tied to: id -> one of Character.TIES. For one from the
+# formula, worked out from it (Population.ties_of).
+func ties_of(id: String) -> Dictionary[String, String]:
+	var people: Population = populations.get(id.get_slice("/", 0))
+	if people != null and not characters.has(id) and id.contains("/"):
+		return people.ties_of(people.number_of(id))
+	var someone := find(id)
+	var ties: Dictionary[String, String] = {}
+	if someone != null:
+		ties.assign(someone.ties)
+	return ties
+
+
+# How the two are tied, one of Character.TIES, or "". For two people of the
+# same place, from its formula, friends and rivals included.
 func tie(id: String, other: String) -> String:
+	var people: Population = populations.get(id.get_slice("/", 0))
+	if people != null and not characters.has(id) and other.get_slice("/", 0) == people.place:
+		return people.tie(people.number_of(id), people.number_of(other))
 	var someone := find(id)
 	return "" if someone == null else someone.ties.get(other, "")
 
@@ -69,13 +120,18 @@ static func _problem(data: Variant, factions: Factions) -> String:
 		var entry: Variant = data["characters"][id]
 		if id == "" or id.contains(" ") or id.contains("/") or id.contains(".") or id.contains(":"):
 			return "a character's id must be one word"
+		if id in Character.TIES:
+			return "no character may be called %s: conditions read it as a tie" % id
 		if not entry is Dictionary or not entry.get("name") is String or entry["name"] == "":
 			return "character %s needs a name" % id
 		for part: String in entry:
-			if not part in ["name", "faction", "role", "traits", "ties"]:
+			if not part in ["name", "faction", "role", "job", "traits", "ties"]:
 				return "character %s has an unknown part, %s" % [id, part]
 		if not entry.get("faction") is String or not factions.has(entry["faction"]):
 			return "character %s needs one of the factions" % id
+		var job: Variant = entry.get("job", "")
+		if not job is String or job.contains(" ") or job == Population.NO_JOB:
+			return "character %s: a job is one word" % id
 		var role: Variant = entry.get("role", "")
 		if not role is String or (role != "" and not role in ROLES):
 			return "character %s has an unknown role" % id

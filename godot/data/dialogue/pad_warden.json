@@ -1,20 +1,20 @@
 {
 	"id": "pad_warden",
+	"for": ["job pad_warden"],
 	"greetings": [
 		{"when": ["weapon drawn"], "node": "gunpoint"},
-		{"when": ["heard ana_velko bad", "not fact tam_spoke_for_ana"], "node": "for_ana"},
+		{"when": ["heard friend bad", "not fact self.spoke_for_friend"], "node": "for_friend"},
 		{"when": ["opinion < 0"], "node": "cold"},
-		{"when": ["fact shot_down:raiders", "standing >= 2", "not fact tam_praised_fighting"], "node": "raiders_gone"},
+		{"when": ["fact shot_down:raiders", "standing >= 2", "not fact self.praised_fighting"], "node": "raiders_gone"},
 		{"when": ["opinion > 0"], "node": "welcome_back"},
 		{"node": "hello"}
 	],
 	"nodes": {
 		"hello": {
-			"text": "That was you coming down? Nobody uses the pad much. Welcome to Hamlet.",
+			"text": "That was you coming down? Nobody uses the pad much. Welcome to {place}.",
 			"replies": [
 				{"text": "Glad to be here.", "next": "village", "do": ["opinion +1 you were glad to be here"]},
 				{"text": "What is this place?", "next": "village"},
-				{"text": "Who should I meet here?", "next": "meet_ana", "when": ["not met ana_velko"]},
 				{"text": "Move along. I am busy.", "next": "rude", "do": ["opinion -1 you brushed me off"]}
 			]
 		},
@@ -24,10 +24,10 @@
 				{"text": "How is the village?", "next": "village"},
 				{"text": "What do you do here?", "next": "job"},
 				{"text": "Just stretching my legs.", "next": "bye"},
-				{"text": "Anything I can do for you?", "next": "favour", "when": ["not fact tam_message"]},
-				{"text": "I passed your message to Marr.", "next": "heard", "when": ["fact marr_answered", "not fact tam_heard_back"], "do": ["opinion +2 you passed on my message", "standing +2 you ran Hamlet's errand to Lantern", "set tam_heard_back"]},
-				{"text": "About that message...", "next": "reminder", "when": ["fact tam_message", "not fact marr_answered"]},
-				{"text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "when": ["not fact tam_crew_hint"]}
+				{"text": "Anything I can do for you?", "next": "favour", "when": ["offers lamps_errand"]},
+				{"text": "I passed your message to Marr.", "next": "heard", "when": ["quest lamps_errand giver"], "do": ["opinion +2 you passed on my message", "standing +2 you ran Hamlet's errand to Lantern", "advance lamps_errand giver"]},
+				{"text": "About that message...", "next": "reminder", "when": ["quest lamps_errand", "not quest lamps_errand giver"]},
+				{"text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "when": ["offers find_gunner"]}
 			]
 		},
 		"cold": {
@@ -42,8 +42,8 @@
 			"replies": [
 				{"text": "What do you do here?", "next": "job"},
 				{"text": "Goodbye.", "next": "bye"},
-				{"text": "Anything I can do for you?", "next": "favour", "when": ["not fact tam_message"]},
-				{"text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "when": ["not fact tam_crew_hint"]}
+				{"text": "Anything I can do for you?", "next": "favour", "when": ["offers lamps_errand"]},
+				{"text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "when": ["offers find_gunner"]}
 			]
 		},
 		"job": {
@@ -51,8 +51,8 @@
 			"replies": [
 				{"text": "Tell me about the village.", "next": "village"},
 				{"text": "Goodbye.", "next": "bye"},
-				{"text": "Anything I can do for you?", "next": "favour", "when": ["not fact tam_message"]},
-				{"text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "when": ["not fact tam_crew_hint"]}
+				{"text": "Anything I can do for you?", "next": "favour", "when": ["offers lamps_errand"]},
+				{"text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "when": ["offers find_gunner"]}
 			]
 		},
 		"rude": {
@@ -71,7 +71,7 @@
 		"favour": {
 			"text": "Now you mention it, you have a ship. Tell Ilse Marr, up at Lantern station above Ember, that the pad lamps they sent are the wrong size.",
 			"replies": [
-				{"text": "I will tell Marr.", "next": "thanks", "do": ["opinion +1 you agreed to carry my message", "set tam_message"]},
+				{"text": "I will tell Marr.", "next": "thanks", "do": ["opinion +1 you agreed to carry my message", "start lamps_errand"]},
 				{"text": "Not now.", "next": "bye"}
 			]
 		},
@@ -94,17 +94,17 @@
 			]
 		},
 		"crew_hint": {
-			"text": "Ana Velko worked the turret on an ore hauler for years. She is by the houses. Get her talking about it and she might sign on.",
+			"text": "There are gunners by the houses who have seen real fighting. Get one talking about it and they might sign on.",
 			"replies": [
-				{"text": "I will ask her.", "next": "bye", "do": ["set tam_crew_hint"]},
+				{"text": "I will ask around.", "next": "bye", "do": ["start find_gunner"]},
 				{"text": "Maybe later.", "next": "bye"}
 			]
 		},
 		"raiders_gone": {
-			"text": "Word gets down to the pad: you have been knocking raiders out of the sky. Hamlet sleeps easier for it.",
+			"text": "Word gets down to the pad: you have been knocking raiders out of the sky. {place} sleeps easier for it.",
 			"replies": [
-				{"text": "Just doing my part.", "next": "village", "do": ["opinion +1 you were modest about the raiders", "set tam_praised_fighting"]},
-				{"text": "They had it coming.", "next": "bye", "do": ["set tam_praised_fighting"]}
+				{"text": "Just doing my part.", "next": "village", "do": ["opinion +1 you were modest about the raiders", "set self.praised_fighting"]},
+				{"text": "They had it coming.", "next": "bye", "do": ["set self.praised_fighting"]}
 			]
 		},
 		"bye": {
@@ -135,18 +135,11 @@
 				{"text": "(Leave)"}
 			]
 		},
-		"meet_ana": {
-			"text": "Ana Velko, by the houses. Best shot in the hamlet, and my oldest friend. Tell her Tam sent you.",
+		"for_friend": {
+			"text": "I heard how you treated {friend}. {friend} is a friend of mine, and we look after our own in {place}.",
 			"replies": [
-				{"text": "I will.", "next": "hello"},
-				{"text": "Goodbye."}
-			]
-		},
-		"for_ana": {
-			"text": "I heard how you treated Ana. She is my friend, pilot. I thought better of you.",
-			"replies": [
-				{"text": "I will make it right with her.", "do": ["set tam_spoke_for_ana"]},
-				{"text": "That is between her and me.", "do": ["set tam_spoke_for_ana", "opinion -1 you brushed me off about Ana"]}
+				{"text": "I was wrong. I will make it right.", "next": "bye", "do": ["set self.spoke_for_friend", "opinion +1 you owned up to how you treated my friend"]},
+				{"text": "None of your business.", "do": ["set self.spoke_for_friend", "opinion -1 you shrugged off how you treated my friend"]}
 			]
 		}
 	}

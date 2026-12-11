@@ -7,6 +7,8 @@ const Looks := preload("res://core/looks.gd")
 const Character := preload("res://core/character.gd")
 const Factions := preload("res://core/factions.gd")
 const Wardrobe := preload("res://core/wardrobe.gd")
+const SystemList := preload("res://core/system_list.gd")
+const Population := preload("res://core/population.gd")
 const Cast := preload("res://core/cast.gd")
 const Relations := preload("res://core/relations.gd")
 const Dialogue := preload("res://core/dialogue.gd")
@@ -108,14 +110,14 @@ func _test_wardrobe() -> bool:
 	_check(game.first() == "flight_suit" and game.names.size() == 4, "the game's: %s" % [game.names.keys()])
 	var relations := Relations.new(Cast.shared(), Factions.shared())
 	game.dress(relations.looks, "armoured_vest")
-	_check(relations.looks_reaction("ana_velko") == -1 and relations.looks_reaction("station_master") == -1,
-			"Hamlet is wary of armour, and stern Marr minds it: %d %d" % [relations.looks_reaction("ana_velko"),
+	_check(relations.looks_reaction(_plain_hamlet()) == -1 and relations.looks_reaction("station_master") == -1,
+			"Hamlet is wary of armour, and stern Marr minds it: %d %d" % [relations.looks_reaction(_plain_hamlet()),
 			relations.looks_reaction("station_master")])
 	game.dress(relations.looks, "good_coat")
 	_check(relations.looks_reaction("station_master") == 1, "Lantern likes a good coat")
 	game.dress(relations.looks, "work_clothes")
-	_check(relations.looks_reaction("pad_warden") == 1 and relations.looks_reaction("bram_okafor") == 0,
-			"Hamlet likes plain clothes; proud Bram does not")
+	_check(relations.looks_reaction(_plain_hamlet()) == 1 and relations.looks_reaction(_proud_hamlet()) == 0,
+			"Hamlet likes plain clothes; the proud do not")
 	var talk := Conversation.new(Dialogue.load_file("res://data/dialogue/station_master.json"), relations, Facts.new())
 	_check(not talk.line().contains("armour"), "Marr says nothing of work clothes")
 	game.dress(relations.looks, "armoured_vest")
@@ -262,6 +264,37 @@ func _test_game_data() -> bool:
 	_check(relations.mood("station_master") == "hostile", "she is hostile")
 	# Holstered, Marr, who is stern, still minds the gun.
 	relations.looks.weapon = Looks.Weapon.HOLSTERED
-	_check(relations.looks_reaction("station_master") == -1 and relations.looks_reaction("ana_velko") == 0,
-			"stern Marr minds a holstered gun; Ana does not")
+	_check(relations.looks_reaction("station_master") == -1 and relations.looks_reaction(_plain_hamlet()) == 0,
+			"stern Marr minds a holstered gun; others do not")
 	return true
+
+
+# One of Hamlet's people, from the game's data, of Hamlet and with no trait that
+# reacts to the looks tested; or a proud one.
+func _plain_hamlet() -> String:
+	return _hamlet_with(_is_plain)
+
+
+func _proud_hamlet() -> String:
+	return _hamlet_with(_is_proud)
+
+
+func _is_plain(who: Character) -> bool:
+	return who.faction == "hamlet" and who.traits.all(_reacts_to_nothing)
+
+
+func _reacts_to_nothing(trait_name: String) -> bool:
+	return not Character.REACTIONS.has(trait_name)
+
+
+func _is_proud(who: Character) -> bool:
+	return who.faction == "hamlet" and "proud" in who.traits and _reacts_to_nothing(who.traits[1 - who.traits.find("proud")])
+
+
+func _hamlet_with(wanted: Callable) -> String:
+	var people: Population = SystemList.load_file("res://data/systems_full.json")[0].places[0].people
+	for n in people.count:
+		if wanted.call(people.person(n)):
+			return people.id_of(n)
+	_check(false, "nobody in Hamlet like that")
+	return ""

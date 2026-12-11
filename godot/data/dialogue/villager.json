@@ -1,0 +1,46 @@
+{
+	"id": "villager",
+	"for": [],
+	"greetings": [
+		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["opinion < 0"], "node": "cold"},
+		{"node": "hello"}
+	],
+	"nodes": {
+		"hello": {
+			"text": "{first_name}. I live here in {place}. Not much happens, and we like it that way.",
+			"replies": [
+				{"text": "What do you do here?", "next": "work"},
+				{"text": "Nice to meet you, {first_name}.", "next": "bye", "do": ["opinion +1 you were friendly"]},
+				{"text": "Out of my way.", "do": ["opinion -1 you pushed past me"]},
+				{"text": "Goodbye."}
+			]
+		},
+		"work": {
+			"text": "A bit of everything. Beans, mostly. Ask at the pad if you want news.",
+			"replies": [
+				{"text": "Thanks.", "next": "bye"}
+			]
+		},
+		"cold": {
+			"text": "Oh. You again.",
+			"replies": [
+				{"text": "I was rude before. Sorry.", "next": "bye", "do": ["opinion +1 you apologised"]},
+				{"text": "Goodbye."}
+			]
+		},
+		"bye": {
+			"text": "Safe flying.",
+			"replies": [
+				{"text": "(End the conversation)"}
+			]
+		},
+		"gunpoint": {
+			"text": "Please, I have nothing! Put that away.",
+			"replies": [
+				{"text": "(Holster the gun) Sorry.", "next": "bye", "do": ["holster", "opinion +1 you put the gun away"]},
+				{"text": "(Leave)"}
+			]
+		}
+	}
+}

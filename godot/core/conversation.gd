@@ -14,6 +14,9 @@ const Crew := preload("res://core/crew.gd")
 const Resident := preload("res://core/resident.gd")
 const Character := preload("res://core/character.gd")
 const Looks := preload("res://core/looks.gd")
+const Memory := preload("res://core/memory.gd")
+const Population := preload("res://core/population.gd")
+const QuestLog := preload("res://core/quest_log.gd")
 
 const GUNPOINT := -3  # opinion, the first time someone is talked to at gunpoint
 const GUNPOINT_REASON := "you drew a gun on me"
@@ -22,31 +25,54 @@ var dialogue: Dialogue
 var _relations: Relations
 var _facts: Facts
 var _crew: Crew          # null where nobody can join
+var _quests: QuestLog    # null where there are no quests
 var _speaker: Resident   # the one talking, if they could join a crew
 var _node := ""  # "" once the conversation is over
 var _who: Character  # from the cast; null for one not in it
+var _id := ""  # who is talking: the speaker's id, or the dialogue's for a notable's own
+# For {family}, {friend}, {rival}: tie -> whom a tie condition found. Kept
+# only from lists of conditions that held: the node's from its greeting and the
+# replies chosen to reach it; each reply's own from its conditions.
+var _node_found: Dictionary[String, String] = {}
+var _reply_found: Dictionary[int, Dictionary] = {}  # reply's place in the node -> its finds
+var _finding: Dictionary[String, String] = {}  # while a list of conditions is checked
 
 
-# The name to show: the cast's, or the id of one not in it.
+# The name to show: the cast's, with the job of one from the formula, or the
+# id of one not in it.
 var speaker_name: String:
 	get:
-		return dialogue.id if _who == null else _who.name
+		if _who == null:
+			return _id
+		if _who.number >= 0 and _who.job != "":
+			return "%s, %s" % [_who.name, _who.job.replace("_", " ")]
+		return _who.name
+
+
+# Who is talking, as relations know them.
+var speaker_id: String:
+	get:
+		return _id
 
 
 func _init(spoken: Dialogue, relations: Relations, facts: Facts, crew: Crew = null,
-		speaker: Resident = null) -> void:
+		speaker: Resident = null, quests: QuestLog = null) -> void:
+	_quests = quests
 	dialogue = spoken
 	_relations = relations
 	_facts = facts
 	_crew = crew
 	_speaker = speaker
-	_who = relations.cast.find(dialogue.id)
-	facts.record(Facts.MET + dialogue.id)
+	_id = speaker.character if speaker != null and speaker.character != "" else dialogue.id
+	_who = relations.cast.find(_id)
+	facts.record(Facts.MET + _id)
+	relations.memory.remember(_id, Memory.TALKED)
 	if relations.looks.weapon == Looks.Weapon.DRAWN:
-		relations.apply(dialogue.id, "gunpoint", GUNPOINT, GUNPOINT_REASON)
+		relations.apply(_id, "gunpoint", GUNPOINT, GUNPOINT_REASON)
 	for greeting: Dictionary in dialogue.greetings:
 		if _all_hold(greeting["when"]):
 			_node = greeting["node"]
+			_node_found = _finding.duplicate()
 			break
 
 
@@ -55,14 +81,14 @@ func is_over() -> bool:
 
 
 func line() -> String:
-	return "" if is_over() else dialogue.nodes[_node]["text"]
+	return "" if is_over() else _filled(dialogue.nodes[_node]["text"], _node_found)
 
 
 # The replies offered now.
 func replies() -> Array[String]:
 	var texts: Array[String] = []
 	for i in _offered():
-		texts.append(dialogue.nodes[_node]["replies"][i]["text"])
+		texts.append(_filled(dialogue.nodes[_node]["replies"][i]["text"], _found_for(i)))
 	return texts
 
 
@@ -76,10 +102,11 @@ func choose(index: int) -> bool:
 	var written := offered[index]
 	var reply: Dictionary = dialogue.nodes[_node]["replies"][written]
 	# Without room, a reply to join does nothing but lead to "full".
-	if reply.has("join") and not _crew.join(_speaker, speaker_name):
+	if reply.has("join") and not _crew.join(_speaker, _plain_name()):
 		_node = reply["full"]
 		return true
 	if reply.has("join"):
+		_relations.memory.remember(_id, Memory.CREW)
 		_facts.record(Facts.CREW_JOINED)
 		_facts.record(Facts.joined_fact(_speaker.role))
 	if reply.has("leave"):
@@ -87,14 +114,24 @@ func choose(index: int) -> bool:
 	for effect: Dictionary in reply["do"]:
 		match effect["kind"]:
 			"set":
-				_facts.record(effect["name"])
+				_facts.record(_fact(effect["name"]))
 			"holster":
 				_relations.looks.holster()
+			"start":
+				if _quests != null:
+					_quests.start(effect["name"], _who, _relations.cast, _relations.memory)
+			"advance":
+				if _quests != null:
+					_quests.advance(effect["name"], _id, effect["role"], _facts)
 			"opinion":
-				_relations.apply(dialogue.id, "%s/%d" % [_node, written], effect["value"], effect["reason"])
+				_relations.apply(_id, "%s/%s/%d" % [dialogue.id, _node, written], effect["value"], effect["reason"])
 			"standing":
-				_relations.change_standing(_relations.faction_of(dialogue.id),
+				# Once per reply of the file, however many speak it, and for
+				# the faction of the place they speak for.
+				_relations.change_standing(_standing_faction(),
 						"%s/%s/%d" % [dialogue.id, _node, written], effect["value"], effect["reason"])
+	_node_found = _found_for(written)
+	_reply_found.clear()
 	var next: Variant = reply.get("next")
 	_node = "" if next == null else next
 	return true
@@ -110,6 +147,7 @@ func _offered() -> PackedInt32Array:
 		var reply: Dictionary = all[i]
 		if not _all_hold(reply["when"]):
 			continue
+		_reply_found[i] = _finding.duplicate()
 		var could_join := _crew != null and _speaker != null and _speaker.role != ""
 		if reply.has("join") and not (could_join and not _in_crew()):
 			continue
@@ -119,27 +157,30 @@ func _offered() -> PackedInt32Array:
 	return offered
 
 
+# Whether all hold; what tie conditions found is left in _finding.
 func _all_hold(conditions: Array[Dictionary]) -> bool:
+	_finding.clear()
 	return conditions.all(_holds)
+
+
+# What reply i found, over what the node found.
+func _found_for(i: int) -> Dictionary[String, String]:
+	var found := _node_found.duplicate()
+	found.merge(_reply_found.get(i, {}), true)
+	return found
 
 
 func _holds(condition: Dictionary) -> bool:
 	var found := false
 	match condition["kind"]:
 		"fact":
-			found = _facts.knows(condition["name"])
-		"opinion", "standing", "attitude":
-			var value := _measure(condition["kind"])
-			var limit: int = condition["value"]
-			match condition["op"]:
-				"<": found = value < limit
-				"<=": found = value <= limit
-				">": found = value > limit
-				">=": found = value >= limit
+			found = _facts.knows(_fact(condition["name"]))
+		"opinion", "standing", "attitude", "age":
+			found = Dialogue.compare(_measure(condition["kind"]), condition["op"], condition["value"])
 		"trait":
 			found = _who != null and _who.traits.has(condition["name"])
 		"faction":
-			found = _relations.faction_of(dialogue.id) == condition["name"]
+			found = _relations.faction_of(_id) == condition["name"]
 		"weapon":
 			found = _relations.looks.weapon_name() == condition["name"]
 		"wearing":
@@ -147,20 +188,109 @@ func _holds(condition: Dictionary) -> bool:
 		"crew":
 			found = _in_crew()
 		"met":
+			if condition["name"] in Character.TIES:
+				return _tied_one(condition)
 			found = _facts.knows(Facts.MET + condition["name"])
 		"heard":
-			found = _relations.news.has_heard(dialogue.id, condition["name"], condition["good"])
+			if condition["name"] in Character.TIES:
+				return _tied_one(condition)
+			found = _relations.news.has_heard(_id, condition["name"], condition["good"])
+		"job":
+			found = _who != null and _who.job == Dialogue.job_named(condition["name"])
+		"offers":
+			found = _quests != null and _quests.offers(condition["name"], _who, _relations.cast, _relations.memory)
+		"quest":
+			if _quests != null and condition["role"] == "":
+				found = _quests.takes_part(condition["name"], _id, _facts)
+			elif _quests != null:
+				found = _quests.has_turn(condition["name"], _id, condition["role"], _facts)
 	return found != condition["not"]
 
 
 func _measure(kind: String) -> int:
 	match kind:
+		"age":
+			return 0 if _who == null else _who.age
 		"opinion":
-			return _relations.opinion(dialogue.id)
+			return _relations.opinion(_id)
 		"standing":
-			return _relations.standing(_relations.faction_of(dialogue.id))
-	return _relations.attitude(dialogue.id)
+			return _relations.standing(_relations.faction_of(_id))
+	return _relations.attitude(_id)
+
+
+# "met TIE" or "heard TIE ...", maybe negated. Looks only at those the speaker
+# is tied to (a household and a few dozen around), never through everyone.
+# The one found is kept in _finding when the condition holds.
+func _tied_one(condition: Dictionary) -> bool:
+	var tie: String = condition["name"]
+	var ties := _relations.cast.ties_of(_id)
+	var whom := ""
+	for other: String in ties:
+		if ties[other] != tie or other == _id:
+			continue
+		var fits := _relations.memory.reasons(other).has(Memory.TALKED) if condition["kind"] == "met" \
+				else _relations.news.has_heard(_id, other, condition["good"])
+		if fits:
+			whom = other
+			break
+	if whom != "" and not condition["not"]:
+		_finding[tie] = whom
+	return (whom != "") != condition["not"]
+
+
+# The first name of the one with this tie: the one a condition found, else,
+# for one from the formula, the nearest by number (for a notable, the first in
+# their ties), else "someone".
+func _tied_name(tie: String, found: Dictionary[String, String]) -> String:
+	var whom: String = found.get(tie, "")
+	if whom == "":
+		var mine := _id.get_slice("/", 1).to_int()
+		var best := -1
+		var ties := _relations.cast.ties_of(_id)
+		for other: String in ties:
+			if ties[other] != tie:
+				continue
+			var away := absi(other.get_slice("/", 1).to_int() - mine)
+			if best < 0 or away < best:
+				best = away
+				whom = other
+	var someone := _relations.cast.find(whom)
+	return "someone" if someone == null else someone.short_name()
 
 
 func _in_crew() -> bool:
 	return _crew != null and _speaker != null and _crew.has(_speaker)
+
+
+# A fact as stored: "self.NAME" is the speaker's own.
+func _fact(name: String) -> String:
+	return _id + "." + name.trim_prefix(Dialogue.SELF) if name.begins_with(Dialogue.SELF) else name
+
+
+# The faction a standing effect and {faction} are for: that of the place of
+# one from the formula (some there come from allies), else the speaker's own.
+func _standing_faction() -> String:
+	var people: Population = _relations.cast.populations.get(_id.get_slice("/", 0))
+	if people != null and _id.contains("/"):
+		return people.faction
+	return _relations.faction_of(_id)
+
+
+# Their name alone, without a job.
+func _plain_name() -> String:
+	return _id if _who == null else _who.name
+
+
+# The text with its placeholders filled in (Dialogue.PLACEHOLDERS), ties from
+# what was found.
+func _filled(text: String, found: Dictionary[String, String]) -> String:
+	if not text.contains("{"):
+		return text
+	var first := speaker_name.get_slice(",", 0).get_slice(" ", 0) if _who == null else _who.short_name()
+	var faction := _standing_faction()  # the place's, for one from the formula
+	var values := {"name": _plain_name(), "first_name": first, "place": "" if _who == null else _who.home,
+			"faction": _relations.factions.names.get(faction, faction)}
+	for tie in Character.TIES:
+		if text.contains("{%s}" % tie):
+			values[tie] = _tied_name(tie, found)
+	return text.format(values)

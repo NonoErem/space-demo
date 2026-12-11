@@ -34,10 +34,15 @@ serves. Things stand on the curving ground.
 Each has `name`, `body`, `direction` (from the planet's centre, as the planet is
 before it has turned), `radius` (at most a tenth of the planet's), optionally `pad_radius`, `houses` as
 `[east, north, width, depth, height, turn in degrees]`, `trees` as
-`[east, north, height]` and `residents` as `{"at": [east, north], "character":
-an id in data/characters.json}`. The character brings their name, faction and
-role (`characters.md`, `crew.md`). Everything is centred within the radius. The pad is not
-a rule: only the data keeps it clear.
+`[east, north, height]`, optionally `residents` as `{"at": [east, north],
+"character": an id in data/characters.json}` for notables, optionally `id`
+(by default the name in lower case, `_` for spaces; unique in the file) and
+`people`, its people from the formula (`population.md`). The character brings
+their name, faction and role (`characters.md`, `crew.md`). Everything is
+centred within the radius. The pad is not a rule: only the data keeps it clear.
+
+A place with people shows a few of them at once, chosen by the hour of game
+time when the ship lands (`Place.show_people`, `population.md`, Who is shown).
 
 ## In code
 

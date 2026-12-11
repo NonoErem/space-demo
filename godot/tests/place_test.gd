@@ -17,7 +17,7 @@ var _errors := ErrorCounter.new()
 
 func _initialize() -> void:
 	OS.add_logger(_errors)
-	for test: Callable in [_test_data, _test_reach, _test_turning, _test_poles, _test_bad_data]:
+	for test: Callable in [_test_data, _test_reach, _test_turning, _test_poles, _test_bad_data, _test_shown]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -40,12 +40,14 @@ func _test_data() -> bool:
 	var village := systems[0].places[0]
 	_check(village.name == "Hamlet" and village.body == systems[0].planets[1], "on Cradle")
 	_check(village.houses.size() == 20 and village.trees.size() == 300, "houses and trees")
-	_check(village.residents.size() == 4, "people live there")
+	_check(village.id == "hamlet" and village.people != null and village.people.count == 40, "people live there")
+	_check(village.residents.size() == Place.SHOWN, "a few are shown: %d" % village.residents.size())
 	_check(village.residents.filter(func(r: Resident) -> bool: return r.role != "").size() == 3,
 			"three would join a crew")
 	var warden := village.residents[0]
-	_check(warden.character == "pad_warden", "Tam, on the pad")
-	_check(Dialogue.load_file(Cast.shared().find(warden.character).dialogue_path()) != null, "with something to say")
+	_check(warden.character == "hamlet/0" and Cast.shared().find("hamlet/0").job == "pad_warden", "the pad warden")
+	var says := Dialogue.for_character(Cast.shared().find(warden.character))
+	_check(says != null and says.id == "pad_warden", "with something to say")
 	var from_centre := Vector2(warden.east, warden.north).length()
 	_check(from_centre > Surface.SOLID_CLEAR + 1.0 and from_centre < village.pad_radius,
 			"on the pad, clear of a ship at its centre")
@@ -118,31 +120,31 @@ func _test_bad_data() -> bool:
 	var planets := SystemList.load_file("res://data/systems_full.json")[0].planets
 	var good := '[{"name": "A", "body": "Cradle", "direction": [0, 1, 0], "radius": 50, "pad_radius": 10,' \
 			+ ' "houses": [[20, 0, 5, 5, 3, 90]], "trees": [[-20, 0, 4]],' \
-			+ ' "residents": [{"at": [0, 5], "character": "pad_warden"}]}]'
+			+ ' "residents": [{"at": [0, 5], "character": "station_master"}]}]'
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	file.store_string(good)
 	file.close()
 	var places := PlaceList.load_file(path, planets)
 	_check(places.size() == 1 and absf(places[0].houses[0][5] - PI / 2.0) < 1e-9, "a good one")
 	_check(places[0].residents.size() == 1 and places[0].residents[0].north == 5.0, "and its resident")
-	_check(places[0].residents[0].role == "" and places[0].residents[0].character == "pad_warden",
-			"who would not join a crew")
-	file = FileAccess.open(path, FileAccess.WRITE)
-	file.store_string(good.replace('"pad_warden"', '"bram_okafor"'))
-	file.close()
-	_check(PlaceList.load_file(path, planets)[0].residents[0].role == "pilot", "one who would fly, from the cast")
-	for change: Array in [['[0, 5]', '[0, 60]'], ['[0, 5]', '[0]'], ['"pad_warden"', '7'],
-			['"pad_warden"', '"nobody"'], ['"character"', '"dialogue"'],
-			['"pad_warden"}', '"pad_warden", "role": "pilot"}'],
-			['[{"at": [0, 5], "character": "pad_warden"}]', '[3]'],
-			['[{"at": [0, 5], "character": "pad_warden"}]', '3'],
+	_check(places[0].residents[0].role == "" and places[0].residents[0].character == "station_master",
+			"a notable, who would not join a crew")
+	_check(places[0].id == "a" and places[0].people == null, "its id from its name, and no people")
+	for change: Array in [['[0, 5]', '[0, 60]'], ['[0, 5]', '[0]'], ['"station_master"', '7'],
+			['"station_master"', '"nobody"'], ['"character"', '"dialogue"'],
+			['"station_master"}', '"station_master", "role": "pilot"}'],
+			['[{"at": [0, 5], "character": "station_master"}]', '[3]'],
+			['[{"at": [0, 5], "character": "station_master"}]', '3'],
 			['"Cradle"', '"Nowhere"'], ['"Cradle"', '5'], ['[0, 1, 0]', '[0, 0, 0]'],
 			['"radius": 50', '"radius": 0'], ['"pad_radius": 10', '"pad_radius": 60'],
 			['[20, 0, 5, 5, 3, 90]', '[20, 0, 5, 5, 3]'], ['[20, 0, 5, 5, 3, 90]', '[20, 0, 5, 5, 0, 90]'],
 			['[-20, 0, 4]', '[-60, 0, 4]'], ['[-20, 0, 4]', '"oak"'], ['"name": "A"', '"title": "A"'],
 			['"pad_radius": 10', '"pad_radius": -1'], ['[-20, 0, 4]', '[-20, 0, 0]'],
 			['[20, 0, 5, 5, 3, 90]', '[60, 0, 5, 5, 3, 90]'], ['"houses": [[20, 0, 5, 5, 3, 90]]', '"houses": 3'],
-			['"radius": 50', '"radius": 700000'], ['[{', '{'], ['}]', '}']]:
+			['"radius": 50', '"radius": 700000'], ['[{', '{'], ['}]', '}'],
+			['"name": "A"', '"name": "A", "id": "a b"'], ['"name": "A"', '"name": "A", "id": 3'],
+			['"name": "A"', '"name": "A", "people": {"count": 0}'],
+			['"name": "A"', '"name": "A", "people": 3']]:
 		file = FileAccess.open(path, FileAccess.WRITE)
 		file.store_string(good.replace(change[0], change[1]))
 		file.close()
@@ -151,3 +153,39 @@ func _test_bad_data() -> bool:
 		_errors.count = count
 	DirAccess.remove_absolute(path)
 	return true
+
+
+# Who is shown: those with a job first, then others; the same for the same
+# hour; never those away; two places may not share an id.
+func _test_shown() -> bool:
+	var village := SystemList.load_file("res://data/systems_full.json")[0].places[0]
+	var first := village.residents.map(func(r: Resident) -> String: return r.character)
+	_check(first.slice(0, 4) == ["hamlet/0", "hamlet/1", "hamlet/2", "hamlet/3"], "jobs first: %s" % [first])
+	var numbers := {}
+	for someone in village.residents:
+		numbers[someone.number] = true
+		_check(Vector2(someone.east, someone.north).length() <= village.radius, "inside the place")
+		_check(Cast.shared().find(someone.character) != null, "found in the cast: " + someone.character)
+	_check(numbers.size() == village.residents.size(), "each once")
+	village.show_people(0)
+	_check(village.residents.map(func(r: Resident) -> String: return r.character) == first, "the same hour, the same")
+	village.show_people(5)
+	var later := village.residents.map(func(r: Resident) -> String: return r.character)
+	_check(later != first and later.slice(0, 4) == first.slice(0, 4), "another hour, others: %s" % [later])
+	_check(village.shown_hour == 5, "the hour kept")
+	var away: Array[String] = ["hamlet/1", later[6]]
+	village.show_people(5, away)
+	for someone in village.residents:
+		_check(not someone.character in away, "not those away: " + someone.character)
+	var path := "user://twin_places.json"
+	var one := '{"name": "A", "body": "Cradle", "direction": [0, 1, 0], "radius": 50}'
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string("[%s, %s]" % [one, one.replace('"name": "A"', '"name": "a"')])
+	file.close()
+	var count := _errors.count
+	var twins := PlaceList.load_file(path, SystemList.load_file("res://data/systems_full.json")[0].planets)
+	_check(twins.size() == 1 and _errors.count > count, "two places called a")
+	_errors.count = count
+	DirAccess.remove_absolute(path)
+	return true
+

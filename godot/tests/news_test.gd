@@ -10,6 +10,10 @@ const Relations := preload("res://core/relations.gd")
 const Dialogue := preload("res://core/dialogue.gd")
 const Conversation := preload("res://core/conversation.gd")
 const Facts := preload("res://core/facts.gd")
+const SystemList := preload("res://core/system_list.gd")
+const Population := preload("res://core/population.gd")
+const Resident := preload("res://core/resident.gd")
+const Character := preload("res://core/character.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const PATH := "user://news_test.json"
@@ -230,7 +234,8 @@ func _test_names() -> bool:
 		var text := FileAccess.get_file_as_string("res://data/dialogue/" + file)
 		var regex := RegEx.create_from_string('"(not )?(heard|met) ([a-z_]+)')
 		for found in regex.search_all(text):
-			_check(cast.find(found.get_string(3)) != null, "%s: %s" % [file, found.get_string()])
+			var named := found.get_string(3)
+			_check(named in Character.TIES or cast.find(named) != null, "%s: %s" % [file, found.get_string()])
 	return true
 
 
@@ -263,25 +268,64 @@ func _test_conditions() -> bool:
 
 
 func _test_game_data() -> bool:
+	# Hamlet's people come from the formula: find one with family and a rival.
+	var people: Population = SystemList.load_file("res://data/systems_full.json")[0].places[0].people
 	var cast := Cast.shared()
-	_check(cast.tie("pad_warden", "ana_velko") == "friend" and cast.tie("ana_velko", "sefa_lind") == "family"
-			and cast.tie("bram_okafor", "sefa_lind") == "rival", "the game's ties")
-	# Threatening Sefa in front of Ana: her cousin minds it at once; Bram, her
-	# rival, only once he has heard, and the other way.
+	var target := ""
+	var family := ""
+	var rival := ""
+	for n in people.count:
+		var house := people.household_of(n)
+		var other := -1
+		for b in range(maxi(0, n - Population.TIE_REACH), mini(people.count, n + Population.TIE_REACH + 1)):
+			if people.tie(n, b) == "rival":
+				other = b
+				break
+		if house[1] >= 2 and other >= 0:
+			target = people.id_of(n)
+			family = people.id_of(house[0] if house[0] != n else house[0] + 1)
+			rival = people.id_of(other)
+			break
+	_check(target != "", "someone in Hamlet with family and a rival")
+	_check(cast.tie(target, family) == "family" and cast.tie(family, target) == "family"
+			and cast.tie(target, rival) == "rival", "the game's ties, from the formula")
+	# Threatening them in front of family: family minds it at once; the rival
+	# only once they have heard, and the other way.
 	var relations := Relations.new(cast, Factions.shared())
-	var hamlet := _all_in("Hamlet", ["pad_warden", "ana_velko", "bram_okafor", "sefa_lind"])
+	var hamlet := _all_in("Hamlet", [target, family, rival])
 	relations.update_news(0.0, hamlet)
-	relations.earshot.assign(["ana_velko"])
-	relations.apply("sefa_lind", "threat", -4, "you threatened me")
-	_check(relations.opinion("ana_velko") == -2 and relations.opinion("bram_okafor") == 0, "Ana saw it")
+	relations.earshot.assign([family])
+	relations.apply(target, "threat", -4, "you threatened me")
+	_check(relations.opinion(family) == -2 and relations.opinion(rival) == 0, "family saw it")
 	relations.update_news(News.SPREAD_TIME, hamlet)
-	_check(relations.opinion("bram_okafor") == 2, "Bram heard: %d" % relations.opinion("bram_okafor"))
-	var facts := Facts.new()
-	var talk := Conversation.new(Dialogue.load_file("res://data/dialogue/pad_warden.json"), relations, facts)
-	_check(not talk.line().contains("how you treated Ana"), "Tam has heard nothing of Ana")
-	_check("Who should I meet here?" in talk.replies(), "and sends the player to her")
-	relations.apply("ana_velko", "insult", -2, "you insulted me")
-	relations.update_news(2.0 * News.SPREAD_TIME, hamlet)
-	talk = Conversation.new(Dialogue.load_file("res://data/dialogue/pad_warden.json"), relations, facts)
-	_check(talk.line().contains("how you treated Ana"), "now Tam speaks for her: " + talk.line())
+	_check(relations.opinion(rival) == 2, "the rival heard: %d" % relations.opinion(rival))
+	# A gunner hears, from a witness, of family hurt, and says so by name.
+	var gunner := ""
+	var kin := ""
+	for n: int in [1, 2]:
+		for other: String in cast.ties_of(people.id_of(n)):
+			if cast.tie(people.id_of(n), other) == "family":
+				gunner = people.id_of(n)
+				kin = other
+				break
+		if gunner != "":
+			break
+	_check(gunner != "", "a gunner with family")
+	var witness := people.id_of(people.count - 1)
+	var told := Relations.new(cast, Factions.shared())
+	var place := _all_in("Hamlet", [gunner, kin, witness])
+	told.update_news(0.0, place)
+	told.earshot.assign([witness])
+	told.apply(kin, "threat", -2, "you threatened me")
+	told.earshot.clear()
+	var speaker := Resident.new()
+	speaker.character = gunner
+	var says := Dialogue.for_character(cast.find(gunner))
+	var name := cast.find(kin).short_name()
+	var before := Conversation.new(says, told, Facts.new(), null, speaker).line()
+	_check(not before.contains("hard on %s." % name) and not before.contains("did to %s." % name), "not yet heard")
+	told.update_news(News.SPREAD_TIME, place)
+	var line := Conversation.new(says, told, Facts.new(), null, speaker).line()
+	_check(line.contains("you were hard on %s." % name) or line.contains("what you did to %s." % name),
+			"now the gunner speaks for them (%s): %s" % [says.id, line])
 	return true

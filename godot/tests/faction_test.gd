@@ -11,6 +11,9 @@ const Dialogue := preload("res://core/dialogue.gd")
 const Conversation := preload("res://core/conversation.gd")
 const Facts := preload("res://core/facts.gd")
 const Crew := preload("res://core/crew.gd")
+const QuestLog := preload("res://core/quest_log.gd")
+const SystemList := preload("res://core/system_list.gd")
+const Resident := preload("res://core/resident.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const PATH := "user://faction_test.json"
@@ -108,8 +111,8 @@ func _test_bad_cast() -> bool:
 	var sides := _sides()
 	for change: Array in [['"town", "traits"', '"nobody", "traits"'], ['"faction": "gang", ', ''],
 			['"pilot"', '"cook"'], ['"nervous"', '"grumpy"'], ['["kind", "nervous"]', '["kind", "kind"]'],
-			['["kind", "nervous"]', '"kind"'], ['"name": "Bo"', '"name": ""'], ['"role": "pilot"', '"job": "pilot"'],
-			['"b": {', '"b/c": {'], ['"b": {', '"b.c": {'], ['"b": {', '"faction:b": {'], [PEOPLE, '{}']]:
+			['["kind", "nervous"]', '"kind"'], ['"name": "Bo"', '"name": ""'], ['"role": "pilot"', '"job": "none"'], ['"role": "pilot"', '"job": "a b"'],
+			['"b": {', '"b/c": {'], ['"b": {', '"b.c": {'], ['"b": {', '"faction:b": {'], ['"b": {', '"friend": {'], [PEOPLE, '{}']]:
 		_write(PEOPLE.replace(change[0], change[1]))
 		var before := _errors.count
 		_check(Cast.load_file(PATH, sides) == null and _errors.count > before, "refuses %s" % change[1])
@@ -260,12 +263,15 @@ func _test_game_data() -> bool:
 	var factions := Factions.shared()
 	_check(factions.names.keys() == ["hamlet", "lantern", "raiders"], "the factions: %s" % [factions.names.keys()])
 	_check(factions.tie("raiders", "hamlet") == "enemy" and factions.tie("lantern", "hamlet") == "ally", "their ties")
-	_check(cast.characters.size() == 5, "the cast")
+	_check(cast.characters.keys() == ["station_master"], "the notables: %s" % [cast.characters.keys()])
 	for id: String in cast.characters:
 		var dialogue := Dialogue.load_file(cast.find(id).dialogue_path())
 		_check(dialogue != null and dialogue.id == id, "%s has a conversation" % id)
 	for file in DirAccess.get_files_at("res://data/dialogue"):
-		_check(cast.find(file.get_basename()) != null, "%s is someone in the cast" % file)
+		if file.ends_with(".json"):
+			var dialogue := Dialogue.load_file("res://data/dialogue/" + file)
+			_check(dialogue != null and (dialogue.is_template or cast.find(dialogue.id) != null),
+					"%s is a template or someone's own" % file)
 		var dialogue := Dialogue.load_file("res://data/dialogue/" + file)
 		if dialogue == null:
 			continue
@@ -285,25 +291,35 @@ func _test_game_data() -> bool:
 func _test_errand_standing() -> bool:
 	var relations := Relations.new(Cast.shared(), Factions.shared())
 	var facts := Facts.new()
-	facts.record("tam_message")
-	facts.record("marr_answered")
 	var tam := Dialogue.load_file("res://data/dialogue/pad_warden.json")
-	relations.apply("pad_warden", "x", 1, "test")
-	var talk := Conversation.new(tam, relations, facts)
+	var warden := _warden()
+	# The message carried: the warden's turn to hear back.
+	var quests := QuestLog.load_file("res://data/quests.json")
+	quests.start("lamps_errand", Cast.shared().find(warden.character), Cast.shared(), relations.memory)
+	quests.advance("lamps_errand", "station_master", "contact", facts)
+	relations.apply(warden.character, "x", 1, "test")
+	var talk := Conversation.new(tam, relations, facts, null, warden, quests)
 	talk.choose(talk.replies().find("I passed your message to Marr."))
 	_check(relations.standing("hamlet") == 2 and relations.standing("lantern") == 1, "the errand: %d %d"
 			% [relations.standing("hamlet"), relations.standing("lantern")])
-	_check(not Conversation.new(tam, relations, facts).line().contains("raiders"), "no praise for the errand")
+	_check(not Conversation.new(tam, relations, facts, null, warden).line().contains("raiders"), "no praise for the errand")
 	var other := Relations.new(Cast.shared(), Factions.shared())
 	var fought := Facts.new()
 	other.shot_down("raiders")
 	fought.record(Facts.shot_down_fact("raiders"))
-	_check(not Conversation.new(tam, other, fought).line().contains("raiders"), "one is not enough")
+	_check(not Conversation.new(tam, other, fought, null, warden).line().contains("raiders"), "one is not enough")
 	other.shot_down("raiders")
 	_check(other.standing("hamlet") == 2 and other.standing("lantern") == 2, "two: %d" % other.standing("hamlet"))
-	var praise := Conversation.new(tam, other, fought)
+	var praise := Conversation.new(tam, other, fought, null, warden)
 	_check(praise.line().contains("raiders"), "Tam has heard: " + praise.line())
 	praise.choose(0)
-	_check(not Conversation.new(tam, other, fought).line().contains("raiders"), "and says so once")
+	_check(not Conversation.new(tam, other, fought, null, warden).line().contains("raiders"), "and says so once")
 	_check(Facts.shot_down_fact("raiders") == "shot_down:raiders", "the fact")
 	return true
+
+
+# Hamlet's pad warden, from the game's data: reading the systems makes its
+# people known to the cast.
+func _warden() -> Resident:
+	var hamlet := SystemList.load_file("res://data/systems_full.json")[0].places[0]
+	return hamlet.residents[0]

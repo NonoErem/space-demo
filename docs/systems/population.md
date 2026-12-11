@@ -1,7 +1,8 @@
 # Population: people from a formula
 
-Status: design agreed, not built yet. Tam, Ana, Bram and Sefa become
-generated people like everyone else; Marr stays a notable.
+Status: steps 2 to 4 and 6 built (the formula, generated villages,
+conversation and quest templates); step 5, news by place, is design. Hamlet's people, the pad warden, gunners and pilot among them, come
+from the formula; Marr stays a notable.
 
 ## The idea
 
@@ -33,13 +34,14 @@ only on those present, those remembered, or those found directly by number.
 
 ### Reproducible numbers
 
-`Seeded.value(seed, place, number, field)` mixes its inputs into a number, the
-same every time. It is a hash, not a random generator that must be stepped in
+`Seeded.value(seed, [place, number, field, ...])` mixes its inputs into a
+number, the same every time. It is a hash, not a random generator that must be stepped in
 order: person 900 000 costs the same as person 1, and nothing before them is
 computed.
 
-- Each field has its own name in the mix ("name", "traits", "job"...), so
-  adding a field later changes no other.
+- Each field has its own name in the mix ("first", "family", "age",
+  "trait", "faction", "household"...), so adding a field later changes no
+  other. Jobs are not mixed: they come from the place's list, by number.
 - The mix works on 32-bit parts kept inside GDScript's 64-bit integers, so it
   never overflows and gives the same result on every machine.
 
@@ -52,7 +54,7 @@ Each place gains a `"people"` part:
 	"count": 40,
 	"faction": "hamlet",
 	"names": "cradle",
-	"jobs": [ ["pad_warden", 1], ["gunner", 3], ["pilot", 2] ],
+	"jobs": [ ["pad_warden", 1], ["gunner", 2], ["pilot", 1] ],
 	"household": [1, 5]
 }
 ```
@@ -60,10 +62,12 @@ Each place gains a `"people"` part:
 - `count`: how many live there. A village has tens, a city could have
   millions: nothing grows with it but the numbers allowed.
 - `jobs`: jobs given in order, from number 0. In Hamlet, person 0 is the pad
-  warden and persons 1 to 3 are gunners. So whoever has a job is found by
+  warden, persons 1 and 2 are gunners and person 3 the pilot. So whoever has a job is found by
   number, without searching.
 - `household`: the smallest and largest household. Households follow each
-  other in order (persons 0–3, then 4–5...), their sizes from the formula.
+  other in order (persons 0–3, then 4–5...), their sizes from the formula,
+  in blocks of twice the largest, so that finding one looks at a block only.
+  Only the last, at the end of the place, may be smaller than the smallest.
 
 ### What the formula gives
 
@@ -79,33 +83,43 @@ Each place gains a `"people"` part:
 | where they stand | for the few shown (below) |
 
 Ties come from the formula too, so "is X tied to Y?" is answered for any two
-people without listing anyone.
+people without listing anyone (`Population.tie`). A person as made
+(`person()`) knows their family; all their ties (`ties_of()`), friends and
+rivals included, look at 60 others and are worked out only when needed.
 
 ### Who is shown
 
-A place shows at most `SHOWN` people at once (about 12 for a village), so a
-city costs no more than a village:
+A place shows at most `Place.SHOWN` people at once (12), so a city costs no
+more than a village (`Place.show_people`):
 
-- those with a job at the pad, then
-- a number of others from the formula, changing with the hour of game time,
-- standing where the formula puts them, by the houses, clear of the pad.
+- residents written in the place's file (notables) always;
+- then those with a job, on the pad, clear of a ship at its centre;
+- then others picked by the formula from the place's id and the hour of game
+  time, each by a house the formula picks;
+- never those away: the crew stay aboard.
 
-Those shown are made as residents when the player arrives, and dropped when
-they leave. Only the remembered keep anything.
+The same hour shows the same people. The game chooses again when the ship
+lands (`main._update_shown_people`), while the player is still aboard, so
+nobody vanishes in front of them. Only the remembered keep anything.
 
 ### Cost
 
 Making one person must take well under 0.1 ms, and a shown village under 2 ms.
-Tests measure it.
+Tests measure it: about 40 µs for a person, 160 µs for all their ties, in a
+place of 50 million.
+
+The game's seed is `Population.GAME_SEED` for now. Each place keeps the value
+of the seed and its own id, and adds to it the person's number and the
+field's name (`Seeded.step`), so a person costs a few dozen mixes.
 
 ## Notables
 
-A notable is written in `data/characters.json` as today, with `"at"`: the
-person id they take (`"lantern_station/0"`). What they say replaces the
-formula's fields (name, traits, ties...); the rest still comes from it.
+A notable is written in `data/characters.json`, with their own id, and speaks
+from their own conversation file. Marr, the station master, is the only one
+today. Future story characters would be notables too.
 
-Marr, the station master, stays a notable, as an example. Future story
-characters would be notables too.
+Later, a notable could take a person id (`"at": "lantern_station/0"`), their
+fields replacing the formula's. For now they keep their own ids.
 
 ## Remembered people (`core/memory.gd`)
 
@@ -136,35 +150,49 @@ character:
 {
 	"id": "proud_gunner",
 	"for": ["job gunner", "trait proud"],
-	"priority": 2,
 	...
 }
 ```
 
-- When the player talks to someone, the templates whose `for` holds are the
-  candidates. The highest priority wins; between equals, the formula picks
-  one from the person's id, so the same person always says the same.
-- New conditions about the person: `job NAME`, `age < N`, `age >= N`. The
-  others stay (`trait`, `faction`, `crew`, `weapon`...).
+- `for` takes conditions about the person only: `job NAME` (`job none` for
+  no job), `trait NAME`, `faction NAME`, `age OP N`, each maybe with `not`.
+  An empty list is for anyone (`villager.json`); `elder.json` is for those of
+  65 or more without a job.
+- When the player talks to someone from the formula, the templates that fit
+  are the candidates (`Dialogue.for_character`). The one with the most
+  conditions wins; between equals, the formula picks one from the person's
+  id, so the same person always says the same.
 - Conditions about others name a tie instead of an id: `heard family bad`,
-  `met friend`. They hold if any person with that tie fits.
-- Text has placeholders: `{name}`, `{first_name}`, `{place}`, `{faction}`,
-  and `{family}`, `{friend}`, `{rival}` (the first person with that tie).
-- Facts set in a conversation are about that person unless said otherwise:
-  `set asked_story` is stored as `hamlet/17.asked_story`. One that starts with
-  `world.` is shared by everyone (`set world.raiders_warned`). Otherwise one
-  pad warden's answer would change every pad warden.
+  `met friend`. They hold if anyone with that tie fits, looking only at the
+  deeds the speaker has heard of, or the people the player has talked to.
+- Text has placeholders: `{name}`, `{first_name}`, `{place}`, `{faction}`
+  (the name of their place's faction: some come from allies), and
+  `{family}`, `{friend}`, `{rival}`: the first name of the one a tie
+  condition found, else the nearest by number with that tie, else "someone".
+  A node's text uses what its greeting, or the replies that led to it, found;
+  a reply's text adds what its own conditions found; only lists that all held
+  count. A file that names another placeholder is refused.
+- Facts are shared unless they start with `self.`: `set self.praised_fighting`
+  is stored as `hamlet/0.praised_fighting`, so one pad warden's praise does
+  not silence the others. Shared facts are what quests follow (the pad
+  warden's errand to Marr), so they are the usual kind.
+- The talk panel shows the person's job after their name ("Yani Varrel,
+  gunner").
 
-What becomes of today's files:
+Today's files:
 
-| Today | Becomes |
+| Before | Now |
 |---|---|
 | `pad_warden.json` (Tam) | a template for `job pad_warden` |
-| `ana_velko.json`, `sefa_lind.json` | templates for `job gunner`, one blunt and loyal, one proud |
-| `bram_okafor.json` | a template for `job pilot` |
+| `ana_velko.json` | `gunner.json`, for `job gunner` |
+| `sefa_lind.json` | `proud_gunner.json`, for `job gunner`, `trait proud` |
+| `bram_okafor.json` | `pilot.json`, for `job pilot` |
+| (new) | `villager.json`, for anyone else |
 | `station_master.json` (Marr) | stays hers, as a notable |
 
-Their lines mostly stay. Names in them ("Ana", "Tam") become placeholders.
+Their lines mostly stay, names made placeholders. The lines that named other
+characters (`heard ana_velko`, "Who is Sefa to you?") now name ties instead
+(`characters.md`, News).
 
 ## Quests from templates
 
@@ -186,11 +214,16 @@ another role:
 }
 ```
 
-- A quest is offered when someone who fits the first role is talked to. The
-  other roles are filled from people found without searching: the
-  remembered, notables, and job holders of nearby places, by number.
-- Each quest taken is an instance with its own id; the people in it become
-  remembered.
+- A quest is offered when someone who fits the first role is talked to
+  (`offers QUEST`). The other roles are filled from people found without
+  searching: job holders of the giver's place, by number, the notables and
+  the remembered.
+- Each quest taken is a copy with its own id (`lamps_errand/hamlet/0`); the
+  people in it become remembered. Stages are done by talking to a role
+  (`"by"`) or by a fact (`"done"`). See `quests.md`.
+- Places are not yet near or far from each other, so job holders of other
+  places are not looked at; a notable has no place, so "at Lantern station"
+  stays written in the text.
 
 ## News, at scale
 
@@ -211,15 +244,18 @@ millions. It becomes:
 ## Steps
 
 1. This file, agreed.
-2. **The formula:** `seeded.gd`, `population.gd`, `data/names.json`. Tests:
+2. [x] **The formula:** `seeded.gd`, `population.gd`, `data/names.json`. Tests:
    the same id gives the same person, ties read the same both ways, jobs by
    number, and the cost.
-3. **Generated villages:** places show people from the formula; `memory.gd`;
-   relations and the crew work with person ids; Marr as a notable.
-4. **Conversation templates:** `for`, priority, placeholders, ties in
-   conditions, per-person facts; today's files converted.
+3. [x] **Generated villages:** places show people from the formula, chosen
+   again on landing; `memory.gd`; relations and the crew work with person
+   ids; Marr as a notable. Also the start of templates: `for`, placeholders,
+   `self.` facts; today's files converted.
+4. [x] **Conversation templates, the rest:** ties in conditions, `age`,
+   `job none`, more placeholders; the lines about others restored by tie;
+   `elder.json`.
 5. **News by place,** and ties looked at on meeting.
-6. **Quest templates,** with roles; today's two quests converted.
+6. [x] **Quest templates,** with roles; today's two quests converted.
 
 Characters step 5 (reactions outside conversations) waits until after this.
 

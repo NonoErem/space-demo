@@ -46,17 +46,19 @@ everywhere at once.
 
 ## Characters (`data/characters.json`, `core/cast.gd`)
 
+Most people come from a formula (`population.md`): Hamlet's pad warden, its
+gunners, its pilot and everyone else there. Their conversations are templates
+chosen by job and traits. The file lists only the notables:
+
 | Character | Faction | Role | Traits |
 |---|---|---|---|
-| Tam Orrel, pad warden | Hamlet | | warm, curious |
-| Ana Velko | Hamlet | gunner | blunt, loyal |
-| Bram Okafor | Hamlet | pilot | proud, warm |
-| Sefa Lind | Hamlet | gunner | proud, cautious |
 | Ilse Marr, station master | Lantern Authority | | stern, cautious |
 
-- Each has a conversation, `data/dialogue/<id>.json`. Places and stations
-  name who is there by id, so where someone lives is the places' data, not
-  theirs.
+- A notable has a conversation of their own, `data/dialogue/<id>.json`, and
+  may have a `job`, one word, that conversations and quest roles ask about:
+  Marr's is `station_master` (`quests.md`).
+  Places and stations name who is there by id, so where someone lives is the
+  places' data, not theirs.
 - Traits come from a fixed list (`Character.TRAITS`): blunt, cautious,
   curious, greedy, kind, loyal, nervous, proud, stern, warm. For now only
   conversations ask about them (`trait NAME`).
@@ -65,12 +67,8 @@ everywhere at once.
 
 ### Ties
 
-| Who | Tie |
-|---|---|
-| Tam and Ana | friends |
-| Ana and Sefa | family (cousins) |
-| Bram and Sefa | rivals |
-
+- People from the formula are tied by it: a household is family, and a few
+  of those close in number are friends or rivals (`population.md`).
 - `"ties"` in `data/characters.json` names others in the cast with one of
   `Character.TIES`: family, friend, rival. A tie must be written the same on
   both sides, or the file is refused.
@@ -96,19 +94,20 @@ change someone's opinion, that is a deed, and:
 - Hearing of a deed done to someone they are tied to changes the listener's
   opinion by half of what it changed, rounded towards nothing: the same way for family and
   friends, the other way for a rival. The reason reads "how you treated my
-  friend Tam". An echo is not a deed, so it goes no further.
-- Conversations ask what the character has heard (`heard ID good|bad`) and
-  whom the player has met (`met ID`, recorded by talking to them).
+  friend Yani". An echo is not a deed, so it goes no further.
+- Conversations ask what the character has heard (`heard ID good|bad`, or
+  `heard TIE good|bad` about anyone tied to them) and whom the player has
+  met (`met ID`, `met TIE`, recorded by talking to them).
 
-What characters say of each other:
+What characters say of each other, by tie, naming whom they mean:
 
-- Tam sends the player to Ana until they have met, and speaks for her once he
-  hears she was treated badly.
-- Ana warns the player off being hard on Tam, and says who Sefa is.
-- Bram is put out once he hears Sefa speaks well of the player, and says what
-  he thinks of her.
-- Sefa asks the player to look after Ana, and does not forget her being
-  treated badly.
+- The pad warden speaks for a friend the player treated badly.
+- A gunner warns the player off being hard on their family, and talks about
+  the family member the player has met.
+- A proud gunner asks the player to look after the family member they met,
+  and does not forget them being treated badly.
+- A pilot is put out to hear the player was good to their rival, and says
+  what they think of a rival the player has met.
 
 Still instant, to move onto news later: the standing with a faction and its
 ripple to allies and enemies, and shooting down a faction's ship.
@@ -215,9 +214,9 @@ Raiders.
 - Each can be answered by holstering the gun and apologising (+1, then the
   conversation carries on), or by leaving.
 - Threats, which backfire:
-  - Tam, asked who is worth robbing: -2, and -1 with Hamlet.
-  - Bram, told to fly the player off at gunpoint: -2, he refuses.
-  - Sefa, told to hand over her rifle: -3.
+  - The pad warden, asked who is worth robbing: -2, and -1 with Hamlet.
+  - A pilot, told to fly the player off at gunpoint: -2, they refuse.
+  - A proud gunner, told to hand over their rifle: -3.
   - Marr, told to open the station stores: -3, and -3 with Lantern (so -1
     with Hamlet), and she sounds the alarm.
 - Marr's is written but cannot happen yet: the ship docks only from the

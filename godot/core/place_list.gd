@@ -5,17 +5,21 @@ const Place := preload("res://core/place.gd")
 const Planet := preload("res://core/planet.gd")
 const Resident := preload("res://core/resident.gd")
 const Cast := preload("res://core/cast.gd")
+const Population := preload("res://core/population.gd")
+const Factions := preload("res://core/factions.gd")
 
 # A place is small beside its planet: its ground is measured flat from its centre.
 const LARGEST := 0.1  # of the planet's radius
 
 
-# Invalid entries are reported and left out. A place has "name", "body" (one of
+# Invalid entries are reported and left out. A place has "id" (one word,
+# unique; by default its name in lower case, spaces as _), "name", "body" (one of
 # the planets given), "direction" from its centre before any spin, "radius" (at
 # most a tenth of the planet's), optionally "pad_radius", and lists of "houses"
 # [east, north, width, depth, height, turn in degrees] and "trees" [east, north,
-# height], and "residents": {"at": [east, north], "character": an id in the cast
-# (cast.gd)}.
+# height], "residents": {"at": [east, north], "character": an id in the cast
+# (cast.gd)}, and "people" (population.gd). Each place's people join the cast
+# (Cast.shared()), so that their ids can be found, and the first are shown.
 static func load_file(path: String, planets: Array[Planet]) -> Array[Place]:
 	var places: Array[Place] = []
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -24,11 +28,17 @@ static func load_file(path: String, planets: Array[Planet]) -> Array[Place]:
 		return places
 	for entry: Variant in data:
 		var place := _place(entry, planets)
+		if place != null and places.any(func(other: Place) -> bool: return other.id == place.id):
+			push_error("%s: two places are called %s" % [path, place.id])
+			continue
 		if place == null:
 			var named: Variant = entry.get("name") if entry is Dictionary else entry
 			push_error("%s: invalid place %s" % [path, named])
 		else:
 			places.append(place)
+			if place.people != null:
+				Cast.shared().add_people(place.people)
+				place.show_people(0)
 	return places
 
 
@@ -38,7 +48,13 @@ static func _place(entry: Variant, planets: Array[Planet]) -> Place:
 			or not _are_numbers(entry.get("direction"), 3) or not _is_number(entry.get("radius")) \
 			or not _is_number(entry.get("pad_radius", 0.0)) \
 			or not entry.get("houses", []) is Array or not entry.get("trees", []) is Array \
-			or not entry.get("residents", []) is Array:
+			or not entry.get("residents", []) is Array or not entry.get("id", "") is String:
+		return null
+	var id: String = entry.get("id", String(entry["name"]).to_lower().replace(" ", "_"))
+	if id == "" or id.contains(" ") or id.contains("/") or id.contains(".") or id.contains(":"):
+		return null
+	if entry.has("people") and Population.problem(entry["people"], Factions.shared()) != "":
+		push_error("%s: %s" % [entry["name"], Population.problem(entry["people"], Factions.shared())])
 		return null
 	var radius: float = entry["radius"]
 	var pad: float = entry.get("pad_radius", 0.0)
@@ -58,6 +74,10 @@ static func _place(entry: Variant, planets: Array[Planet]) -> Place:
 			return null
 		var place := Place.new(body, a / length, b / length, c / length)
 		place.name = entry["name"]
+		place.id = id
+		if entry.has("people"):
+			place.people = Population.from_data(id, entry["people"], Factions.shared())
+			place.people.place_name = place.name
 		place.radius = radius
 		place.pad_radius = pad
 		for house: Variant in entry.get("houses", []):
