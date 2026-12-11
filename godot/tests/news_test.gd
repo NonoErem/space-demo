@@ -1,5 +1,5 @@
 # Ties between characters, and news of what the player does spreading from
-# witnesses as people meet. Run headless:
+# witnesses to their place, taken to heart on meeting. Run headless:
 # godot --headless --path godot --script res://tests/news_test.gd
 extends SceneTree
 
@@ -32,8 +32,8 @@ var _errors := ErrorCounter.new()
 
 func _initialize() -> void:
 	OS.add_logger(_errors)
-	for test: Callable in [_test_ties, _test_bad_ties, _test_witnesses, _test_spreading, _test_moving,
-			_test_earliest, _test_echoes, _test_limit, _test_conditions, _test_game_data, _test_names]:
+	for test: Callable in [_test_ties, _test_bad_ties, _test_witnesses, _test_place_hears, _test_placed,
+			_test_away_from_home, _test_long_step, _test_meet_once, _test_echoes, _test_limit, _test_conditions, _test_game_data, _test_names]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -111,103 +111,169 @@ func _test_witnesses() -> bool:
 	return true
 
 
-func _test_spreading() -> bool:
+# A place hears from a witness who has been there SPREAD_TIME; then all of
+# that place know it, never placed or met.
+func _test_place_hears() -> bool:
 	var news := News.new()
-	var town := _all_in("town", ["a", "b"])
-	town["c"] = "farm"
-	news.update(0.0, town)
-	news.tell("a", -2, [])
-	var heard := news.update(News.SPREAD_TIME - 1.0, town)
-	_check(heard.is_empty() and not news.knows("b", 0), "not before they have been together long enough")
-	heard = news.update(News.SPREAD_TIME, town)
-	_check(heard == [["b", 0]], "then b hears it: %s" % [heard])
-	_check(not news.knows("c", 0), "c, elsewhere, does not")
-	# Time warp: a long step lets it go on from b to c, once together.
-	town["c"] = "town"
-	news.update(News.SPREAD_TIME + HOUR, town)
-	_check(not news.knows("c", 0), "c has only just come")
-	heard = news.update(10.0 * HOUR, town)
-	_check(heard.size() == 1 and news.knows("c", 0), "then hears it too")
-	# Chains within one step: d hears from e, then f from d, in a single update.
-	news = News.new()
-	var row := _all_in("town", ["e", "d", "f"])
-	news.update(0.0, row)
-	news.tell("e", 1, [])
-	heard = news.update(10.0 * HOUR, row)
-	_check(heard.size() == 2 and news.knows("d", 0) and news.knows("f", 0), "both hear it: %s" % [heard])
+	news.tell("town/0", -2, ["town/1"])
+	news.update(News.SPREAD_TIME - 1.0, {})
+	_check(not news.place_knows("town", 0) and not news.knows("town/5", 0), "not before SPREAD_TIME")
+	news.update(News.SPREAD_TIME, {})
+	_check(news.place_knows("town", 0), "then the town hears it")
+	_check(news.knows("town/5", 0) and news.heard_at("town/5", 0) == News.SPREAD_TIME, "one never shown knows")
+	_check(news.has_heard("town/99999", "town/0", false), "anyone of the town")
+	_check(not news.knows("farm/0", 0) and not news.knows("d", 0), "not those of elsewhere")
+	_check(news.known_by("town/7") == [0], "what they know: %s" % [news.known_by("town/7")])
+	# Only those who know for themselves are looked at, however many update.
+	for hour in range(3, 50):
+		news.update(hour * HOUR, {})
+	_check(news._known.size() == 2 and news._at.size() == 2, "nobody else is followed: %s" % [news._known.keys()])
 	# Time does not go back.
-	news.update(5.0 * HOUR, row)
-	_check(news.update(HOUR, row).is_empty() and news.now == 10.0 * HOUR, "time does not go back")
+	news.update(HOUR, {})
+	_check(news.now == 49.0 * HOUR, "time does not go back")
 	return true
 
 
-# In one long step, the earliest teller counts: i, with both, hears from g, who
-# knew from 0, at 2 h, though h, who knew from 3 h, comes first in the list.
-func _test_earliest() -> bool:
+# One placed away from home hears from the place after SPREAD_TIME there, and
+# carries it on to the next place.
+func _test_placed() -> bool:
 	var news := News.new()
-	var town := _all_in("town", ["h", "i", "g"])
-	news.update(0.0, town)
-	news.now = 3.0 * HOUR
-	news.tell("h", -1, [])
-	news._learn("g", 0, 0.0)
-	news.update(10.0 * HOUR, town)
-	_check(news.heard_at("i", 0) == News.SPREAD_TIME and news.heard_at("h", 0) == News.SPREAD_TIME,
-			"at 2 h: %s %s" % [news.heard_at("i", 0), news.heard_at("h", 0)])
-	_check(news.heard_at("x", 0) < 0.0, "not heard")
-	return true
-
-
-func _test_moving() -> bool:
-	var news := News.new()
-	var where := _all_in("town", ["a", "b"])
+	var where: Dictionary[String, String] = {"early": "town"}
 	news.update(0.0, where)
-	news.tell("a", -1, [])
-	where["b"] = "ship"
-	news.update(HOUR, where)
-	where["b"] = "town"
-	news.update(1.5 * HOUR, where)
-	news.update(2.5 * HOUR, where)
-	_check(not news.knows("b", 0), "the time together starts again on coming back")
-	news.update(1.5 * HOUR + News.SPREAD_TIME, where)
-	_check(news.knows("b", 0), "then it passes")
-	# Those named nowhere, or "", meet nobody.
+	news.tell("town/0", -1, [])
+	news.update(3.0 * HOUR, where)
+	_check(news.heard_at("early", 0) == News.SPREAD_TIME, "there from the start: as the town")
+	where["late"] = "town"
+	news.update(3.0 * HOUR, where)
+	news.update(5.0 * HOUR - 1.0, where)
+	_check(not news.knows("late", 0), "one who has just come waits")
+	news.update(5.0 * HOUR, where)
+	_check(news.heard_at("late", 0) == 5.0 * HOUR, "then hears it")
+	where["late"] = "farm"
+	news.update(6.0 * HOUR, where)
+	news.update(8.0 * HOUR - 1.0, where)
+	_check(not news.knows("farm/3", 0), "the farm does not know at once")
+	news.update(8.0 * HOUR, where)
+	_check(news.knows("farm/3", 0), "then it does, from them")
+	# Going away and back starts again; those nowhere meet nobody.
 	news = News.new()
-	where = _all_in("", ["a", "b"])
+	where = {"x": "ship"}
 	news.update(0.0, where)
-	news.tell("a", -1, [])
-	news.update(10.0 * HOUR, where)
-	news.update(20.0 * HOUR, {})
-	_check(not news.knows("b", 0), "nowhere, nobody hears")
+	news.tell("x", 2, [])
+	news.update(HOUR, {"x": ""})
+	news.update(HOUR + News.SPREAD_TIME - 1.0, {"x": "ship"})
+	_check(not news.place_knows("ship", 0), "the time there starts again on coming back")
+	news.update(10.0 * HOUR, {"x": ""})
+	news.update(20.0 * HOUR, {"x": ""})
+	news.tell("nobody", 1, [])
+	news.update(40.0 * HOUR, {})
+	_check(news._places.keys() == ["ship"], "nowhere, no place hears: %s" % [news._places.keys()])
 	return true
 
 
+# One of a place placed away (crew from the formula) knows only for
+# themselves: what home knew when they left, and what they hear where they are.
+func _test_away_from_home() -> bool:
+	var news := News.new()
+	news.tell("town/0", -1, [])
+	news.update(News.SPREAD_TIME, {})
+	_check(news.knows("town/3", 0), "the town knows, town/3 too")
+	news.update(3.0 * HOUR, {"town/3": "ship"})
+	_check(news.knows("town/3", 0), "they keep what they knew on leaving")
+	news.tell("town/1", -2, [])
+	news.update(6.0 * HOUR, {"town/3": "ship"})
+	_check(news.place_knows("town", 1) and news.knows("town/4", 1), "home hears of a new deed")
+	_check(not news.knows("town/3", 1), "but not one away")
+	news.update(7.0 * HOUR, {"town/3": "town"})
+	news.update(9.0 * HOUR - 1.0, {"town/3": "town"})
+	_check(not news.knows("town/3", 1), "back home, they wait as anyone who comes")
+	news.update(9.0 * HOUR, {"town/3": "town"})
+	_check(news.heard_at("town/3", 1) == 9.0 * HOUR, "then hear it")
+	# They carry what home knew when they left to the next place.
+	news.update(9.0 * HOUR, {"town/3": "farm"})
+	news.update(11.0 * HOUR, {"town/3": "farm"})
+	_check(news.place_knows("farm", 0) and news.place_knows("farm", 1), "and tell the farm")
+	# Not placed any more: nowhere, not home at once.
+	news.tell("town/3", 1, [])
+	news.update(12.0 * HOUR, {})
+	news.update(30.0 * HOUR, {})
+	_check(not news.place_knows("town", 2) and not news.place_knows("farm", 2), "dropped: nowhere")
+	return true
+
+
+# A long step (time warp) counts where they were: told at 0 in town, the
+# next update at 10 h with them in the farm.
+func _test_long_step() -> bool:
+	var news := News.new()
+	news.update(0.0, {"x": "town"})
+	news.tell("x", -1, [])
+	news.update(10.0 * HOUR, {"x": "farm"})
+	_check(news.place_knows("town", 0) and news.heard_at("town/1", 0) == News.SPREAD_TIME, "the town, at 2 h")
+	_check(not news.place_knows("farm", 0), "not the farm, just come")
+	news.update(12.0 * HOUR, {"x": "farm"})
+	_check(news.place_knows("farm", 0), "then the farm")
+	# Nothing left to look at once told, however many steps.
+	_check(news._to_tell.is_empty() and news._unheard.is_empty(), "nothing waits: %s %s" % [news._to_tell,
+			news._unheard])
+	return true
+
+
+# Meeting looks at each deed once, tie or not, and not at all when nothing new
+# was learnt.
+func _test_meet_once() -> bool:
+	var relations := _relations()
+	relations.update_news(0.0, _all_in("town", ["a", "d"]))
+	relations.apply("a", "x", -2, "you were rude")
+	relations.update_news(News.SPREAD_TIME, _all_in("town", ["a", "d"]))
+	relations.meet("d")
+	_check(relations._taken.get("d", {}).has(0), "looked at, though no tie")
+	var changes := relations.news.changes
+	relations.meet("d")
+	_check(relations._met["d"] == changes, "nothing new: not looked at again")
+	return true
+
+
+# Ties count when the player meets someone, each deed once.
 func _test_echoes() -> bool:
 	var relations := _relations()
-	relations.update_news(0.0, _all_in("town", ["a", "b", "c", "d"]))
+	var town := _all_in("town", ["a", "b", "c", "d"])
+	relations.update_news(0.0, town)
 	relations.earshot.assign(["d"])
 	relations.apply("a", "insult", -4, "you insulted me")
 	_check(relations.opinion("a") == -4, "Ada minds it")
-	_check(relations.opinion("b") == 0 and relations.opinion("c") == 0, "her friend and family have not heard yet")
 	_check(relations.opinion("d") == 0, "Di heard it, but has no tie to her")
-	relations.update_news(News.SPREAD_TIME, _all_in("town", ["a", "b", "c", "d"]))
-	_check(relations.opinion("b") == -2 and relations.opinion("c") == -2, "half, once heard: %d %d" % [
+	relations.meet("b")
+	_check(relations.opinion("b") == 0, "her friend has not heard yet")
+	relations.update_news(News.SPREAD_TIME, town)
+	_check(relations.opinion("b") == 0 and relations.opinion("c") == 0, "heard, but not met")
+	relations.meet("b")
+	relations.meet("c")
+	_check(relations.opinion("b") == -2 and relations.opinion("c") == -2, "half, once met: %d %d" % [
 			relations.opinion("b"), relations.opinion("c")])
+	relations.meet("b")
+	_check(relations.opinion("b") == -2, "once")
 	_check(relations.reasons("b") == PackedStringArray(["how you treated my friend Ada -2"]), str(relations.reasons("b")))
 	_check(relations.reasons("c") == PackedStringArray(["how you treated Ada, family of mine -2"]),
 			str(relations.reasons("c")))
 	# A rival takes it the other way; an echo does not echo on.
 	relations.earshot.clear()
 	relations.apply("b", "praise", 3, "you praised me")
-	relations.update_news(3.0 * News.SPREAD_TIME, _all_in("town", ["a", "b", "c", "d"]))
+	relations.update_news(3.0 * News.SPREAD_TIME, town)
+	relations.meet("c")
+	relations.meet("a")
 	_check(relations.opinion("c") == -3, "Cy, Bo's rival, is put out: %d" % relations.opinion("c"))
 	_check(relations.opinion("a") == -3, "Ada, Bo's friend, is pleased: %d" % relations.opinion("a"))
 	_check(relations.news.deeds.size() == 2, "echoes are not deeds")
-	# A witness who is tied takes it to heart at once; a change of 1 has no half.
+	# A witness who is tied takes it to heart at once, and not again on meeting;
+	# a change of 1 has no half.
 	relations = _relations()
 	relations.update_news(0.0, _all_in("town", ["a", "b"]))
 	relations.earshot.assign(["b"])
 	relations.apply("a", "gift", 2, "you gave me a gift")
 	_check(relations.opinion("b") == 1, "the friend saw it")
+	relations.update_news(News.SPREAD_TIME, _all_in("town", ["a", "b"]))
+	relations.meet("b")
+	_check(relations.opinion("b") == 1, "not twice")
 	relations.apply("a", "nod", 1, "you nodded")
 	_check(relations.opinion("b") == 1, "too small to echo")
 	relations.apply("a", "gift", 2, "you gave me a gift")
@@ -292,13 +358,14 @@ func _test_game_data() -> bool:
 	# Threatening them in front of family: family minds it at once; the rival
 	# only once they have heard, and the other way.
 	var relations := Relations.new(cast, Factions.shared())
-	var hamlet := _all_in("Hamlet", [target, family, rival])
-	relations.update_news(0.0, hamlet)
+	var nobody: Dictionary[String, String] = {}
+	relations.update_news(0.0, nobody)
 	relations.earshot.assign([family])
 	relations.apply(target, "threat", -4, "you threatened me")
 	_check(relations.opinion(family) == -2 and relations.opinion(rival) == 0, "family saw it")
-	relations.update_news(News.SPREAD_TIME, hamlet)
-	_check(relations.opinion(rival) == 2, "the rival heard: %d" % relations.opinion(rival))
+	relations.update_news(News.SPREAD_TIME, nobody)
+	relations.meet(rival)
+	_check(relations.opinion(rival) == 2, "the rival heard, at home: %d" % relations.opinion(rival))
 	# A gunner hears, from a witness, of family hurt, and says so by name.
 	var gunner := ""
 	var kin := ""
@@ -313,7 +380,7 @@ func _test_game_data() -> bool:
 	_check(gunner != "", "a gunner with family")
 	var witness := people.id_of(people.count - 1)
 	var told := Relations.new(cast, Factions.shared())
-	var place := _all_in("Hamlet", [gunner, kin, witness])
+	var place: Dictionary[String, String] = {}
 	told.update_news(0.0, place)
 	told.earshot.assign([witness])
 	told.apply(kin, "threat", -2, "you threatened me")

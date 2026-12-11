@@ -81,20 +81,31 @@ change someone's opinion, that is a deed, and:
 - The one it was done to knows at once, and so do the witnesses: villagers
   within 25 m of the player (`HEARING` in `main.gd`), or the crew when the
   player is aboard.
-- Others hear of it from someone who knows, once the two have been in the
-  same place, with the news, for 2 hours of game time (`SPREAD_TIME`). Those
-  who arrive start counting from their arrival. One who has heard passes it on
-  in turn.
+- **A place hears,** not each person in it: once one who knows has been there,
+  with the news, for 2 hours of game time (`SPREAD_TIME`), counting from when
+  they came. Then everyone of that place knows it, shown or not, met or not.
+- One the game has ever placed away from home (the crew, a station's
+  character) knows only for themselves from then on: what their home knew
+  when they left, and what a place knows once they have been there 2 hours,
+  home included on coming back. They tell the places they stay in, so the
+  crew carry news; a gunner on the ship does not know what Hamlet heard since.
+  One no longer placed (a crew member left behind) is nowhere, for now.
 - Where people are, in every star system, not only the one the player is in:
-  villagers in their place, a station's character at their station, the crew
-  with the ship (at the place it has landed in, or the
-  station it is docked at, otherwise on their own aboard).
+  people from the formula at home, a station's character at their station,
+  the crew with the ship (at the place it has landed in, or the station it is
+  docked at, otherwise on their own aboard).
+- Looked at as time goes: only what those who know have not yet told the
+  place they are in, and what those placed away have not yet heard there.
+  Never everyone of a place, nor all that is known again each step.
 - The game's clock is the time warp's (`TimeWarp.elapsed`), so faster time
   aboard, landed, lets news travel.
-- Hearing of a deed done to someone they are tied to changes the listener's
-  opinion by half of what it changed, rounded towards nothing: the same way for family and
-  friends, the other way for a rival. The reason reads "how you treated my
-  friend Yani". An echo is not a deed, so it goes no further.
+- Having heard of a deed done to someone they are tied to changes their
+  opinion by half of what it changed, rounded towards nothing: the same way
+  for family and friends, the other way for a rival. The reason reads "how you
+  treated my friend Yani". It counts when the player meets them (talks to
+  them; the crew are met all the time), once a deed, or at once for a
+  witness. Nothing runs for those not met. An echo is not a deed, so it goes
+  no further.
 - Conversations ask what the character has heard (`heard ID good|bad`, or
   `heard TIE good|bad` about anyone tied to them) and whom the player has
   met (`met ID`, `met TIE`, recorded by talking to them).

@@ -67,6 +67,7 @@ func _init(spoken: Dialogue, relations: Relations, facts: Facts, crew: Crew = nu
 	_who = relations.cast.find(_id)
 	facts.record(Facts.MET + _id)
 	relations.memory.remember(_id, Memory.TALKED)
+	relations.meet(_id)  # what they have heard of those tied to them counts now
 	if relations.looks.weapon == Looks.Weapon.DRAWN:
 		relations.apply(_id, "gunpoint", GUNPOINT, GUNPOINT_REASON)
 	for greeting: Dictionary in dialogue.greetings:

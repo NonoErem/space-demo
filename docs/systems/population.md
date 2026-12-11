@@ -1,8 +1,8 @@
 # Population: people from a formula
 
-Status: steps 2 to 4 and 6 built (the formula, generated villages,
-conversation and quest templates); step 5, news by place, is design. Hamlet's people, the pad warden, gunners and pilot among them, come
-from the formula; Marr stays a notable.
+Status: built (the formula, generated villages, conversation and quest
+templates, news by place). Hamlet's people, the pad warden, gunners and pilot
+among them, come from the formula; Marr stays a notable.
 
 ## The idea
 
@@ -227,8 +227,8 @@ another role:
 
 ## News, at scale
 
-Step 4's news goes through every pair of people, which cannot work for
-millions. It becomes:
+News went through every pair of people placed, which cannot work for
+millions. Now (`characters.md`, News):
 
 - **A place hears.** A deed is known by its place once a witness who knows it
   has been there `SPREAD_TIME`. Anyone of that place, remembered or not,
@@ -238,8 +238,11 @@ millions. It becomes:
   X, the game works out X's ties from the formula, checks what X knows about
   those people, and lets X take it to heart once. Nothing runs for those not
   met.
-- News from place to place (travellers, the crew) comes later. The rule stays:
-  only from witnesses, over time.
+- **The crew carry it:** one placed away from home (the crew, a station's
+  character) hears what a place knows after `SPREAD_TIME` there, and tells
+  the next place they stay in as a witness would.
+- Travellers among the people of the formula come later. The rule stays: only
+  from witnesses, over time.
 
 ## Steps
 
@@ -254,7 +257,7 @@ millions. It becomes:
 4. [x] **Conversation templates, the rest:** ties in conditions, `age`,
    `job none`, more placeholders; the lines about others restored by tie;
    `elder.json`.
-5. **News by place,** and ties looked at on meeting.
+5. [x] **News by place,** and ties looked at on meeting.
 6. [x] **Quest templates,** with roles; today's two quests converted.
 
 Characters step 5 (reactions outside conversations) waits until after this.

@@ -827,13 +827,15 @@ func _update_standings() -> void:
 	_destroyed_seen = destroyed.size()
 
 
-# Says where everyone is and who hears the player now, so that news of what the
-# player does spreads as people meet (Relations, News). The crew are with the
-# ship: at a place it has landed in, or a station it is docked at.
+# Says where those not at home are and who hears the player now, so that news
+# of what the player does spreads from place to place (Relations, News). The
+# crew are with the ship: at a place it has landed in, or a station it is
+# docked at. People from the formula need no saying: they are at home. The
+# crew are always with the player, so always met.
 func _update_news() -> void:
 	var state := _ship.get_state()
 	var where: Dictionary[String, String] = {}
-	var ship_at := "the ship"
+	var ship_at := "ship"
 	# Every system's people, not only those of the one shown: news goes on there.
 	var systems: Array[StarSystem] = []
 	if _travel != null:
@@ -845,15 +847,18 @@ func _update_news() -> void:
 		systems.append(only)
 	for system in systems:
 		for place in system.places:
+			var here := place.id if place.id != "" else "%s/%s" % [system.name, place.name]
 			for resident in place.residents:
-				where[resident.character] = "%s/%s" % [system.name, place.name]
+				if resident.number < 0:
+					where[resident.character] = here  # written in, not from the formula
 			if state.landed_on == place.body and place.distance(state.x, state.y, state.z) <= place.radius:
-				ship_at = "%s/%s" % [system.name, place.name]
+				ship_at = here
 		for station in system.stations:
+			var here := "station:%s/%s" % [system.name, station.name]
 			if station.character != "":
-				where[station.character] = "%s/%s" % [system.name, station.name]
+				where[station.character] = here
 			if _ship.docked_at == station:
-				ship_at = "%s/%s" % [system.name, station.name]
+				ship_at = here
 	var earshot: Array[String] = []
 	for member in _crew.members:
 		where[member.character] = ship_at
@@ -863,6 +868,8 @@ func _update_news() -> void:
 		earshot = _solid.within(_character.position, HEARING)
 	_relations.earshot = earshot
 	_relations.update_news(_ship.time_warp().elapsed, where)
+	for member in _crew.members:
+		_relations.meet(member.character)
 
 
 # On landing, chooses again who is shown in the places of that planet, for this
