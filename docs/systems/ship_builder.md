@@ -250,10 +250,10 @@ inside:
 ## The outside from pieces
 
 The game lists the pieces, with their variants, and draws them when their
-models are there. The plain skin is made (plain off-white, no detail yet), so
-ships are drawn from pieces; the special faces and the cores are not, so
-those are plain faces with today's panels, and no cores. The look is in `docs/art.md`; this is how the game puts it
-together.
+models are there. All of them are made: the plain skin (plain off-white, no
+detail yet), the special faces and the cores (below, "What is made"), so
+the hull is drawn from pieces only. The look is in `docs/art.md`; this is how
+the game puts it together.
 
 Instead of a coloured block per cell, the hull is made of pieces, placed and
 turned by the game from the design's grid, the way 2D tile sets choose a tile
@@ -290,7 +290,7 @@ A face's **kind** says what it shows:
 | `windscreen` | the cockpit's front face, in place of the window every cockpit has there (inside, it is still that window) |
 | `exhaust` | the face an engine blows from: an open nozzle, the engine's core seen inside |
 | `vent` | each outer side face of a thruster |
-| `port` | the face a cannon fires from: an opening the barrel comes through, in place of a window there |
+| `port` | the face a cannon fires from: an opening with the barrel seen in it, in place of a window there |
 | `shell`, `shell_cap` | each outer face of a tank: the curve of the tank inside, on the sides and on top or below |
 
 A face's **borders** say how it meets what is around it. Each of its four
@@ -330,8 +330,9 @@ A cell of some kinds shows what it is through its faces:
 
 - **Engine:** the `engine` core (the nozzle and what drives it) is seen
   through its open `exhaust` face.
-- **Cannon:** the `cannon` core (the barrel and its mount) comes out
-  through the `port` face, turned the way the cannon fires.
+- **Cannon:** the `cannon` core (the barrel and its mount) is seen in the
+  `port` face, turned the way the cannon fires, the barrel's mouth at the
+  muzzle.
 - **Tank:** no core; its `shell` faces are the curve of the tank.
 
 Cells of other kinds are skin only.
@@ -371,6 +372,39 @@ Cells of other kinds are skin only.
   panel knows its wall (`window_walls`, `door_wall`, `exhaust_walls`,
   `thruster_walls`), so only those a model covers are left out.
 
+### What is made
+
+Each special face is the plain face of its borders with an opening set in
+it, in off-white, light grey (`trim`), dark metal (`machinery`) and dark
+glass (`glass`). The window, the windscreen and the door line up with the
+inside's openings (`core/ship_layout.gd`).
+
+| Model | What it shows |
+|---|---|
+| `window` | dark glass 8 cm in, in a grey frame, as the inside's window: 1.6 m wide, from 0.5 m below the cell's middle height to 1.0 m above |
+| `windscreen` | the same opening in a dark frame, its glass leaning back: 6 cm in at the bottom, 30 cm at the top |
+| `door` | a grey door split down the middle, 5 cm in, in a dark frame, 1.2 m wide, its top 0.9 m above the cell's middle height |
+| `exhaust` | a round opening 1.6 m across, a dark collar, and the `glow` disc at the nozzle's throat, 1 m in, where the `engine` core narrows to |
+| `engine` | the nozzle, a bell of dull dark metal (`nozzle`), from 1.52 m across at its mouth, just inside the exhaust, to 0.6 m at its throat, in the cell's middle |
+| `port` | a dark ring 4 cm out round an opening 1 m across, and a well 0.6 m deep |
+| `cannon` | a grey ball mount at the back of the port's well, and a dark barrel with a wider tip, its mouth at the muzzle, in the port's face |
+| `vent` | as today's panel, 1.0 m by 0.78 m: three dark slats 0.1 m high, the `glow` behind them |
+| `shell`, `shell_cap` | the tank's curve in a dark well within a flat rim: upright on the sides, a dome on top and below, light grey with dark bands |
+
+- **The door's bottom** is a sill 6 cm above the face's lower border, not at
+  the floor as inside: where nothing is below, the hull's rounded edge is there.
+- **The barrel** reaches only the muzzle, the middle of the port's face, as
+  the rules say; it shows in the port's well, but does not stand out of the
+  hull. A barrel standing out would need the muzzle (`cannons` in
+  `ship_hull.gd`) to move out with it.
+- **The barrel is fixed**, straight ahead: it does not follow the turret's
+  aim, up to 45 degrees off (`core/turret.gd`), so shells may leave at an
+  angle to it. Following it needs a barrel of its own that the game turns,
+  and a wider well or a shorter barrel: turned 45 degrees, today's would cut
+  the well's side.
+- Every special model stays within its block (a face 0.05 m out at most);
+  `sheet.py` checks it.
+
 ### In code
 
 - `core/ship_hull.gd` lists the pieces (`pieces`): each one's kind, model
@@ -391,6 +425,11 @@ Cells of other kinds are skin only.
   Blender (`blender --background --factory-startup --python
   art/blender/ship/skin.py`), into `godot/assets/models/ship/`. The radius,
   sizes and colour are numbers at its top.
+- `art/blender/ship/special.py` makes the 128 special faces and the 2 cores
+  the same way, with `skin.py`'s sizes, borders and radius, so that they meet
+  the plain skin exactly; the openings' main sizes and the colours are
+  named numbers in it, the small ones written where they are used. `art/blender/ship/sheet.py` checks that each keeps within its
+  block, and renders one of each kind with the cores (`art/previews/special_*`).
 - `art/blender/ship/preview.py` puts a design's hull together from them as
   the game does and renders it (`art/previews/`); the places come from the
   game, written by `godot/tools/hull_pieces.gd`. Both commands are at the

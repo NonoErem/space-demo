@@ -62,14 +62,9 @@ def _look(camera, target):
     camera.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
 
 
-def render(out):
+def lights_and_camera():
+    """A sun, a fill light, a grey sky and a camera, set to render; returns the camera."""
     scene = bpy.context.scene
-    points = [obj.matrix_world @ Vector(c) for obj in scene.objects for c in obj.bound_box]
-    if not points:
-        raise RuntimeError("no models found in %s: run skin.py first" % MODELS)
-    low = Vector((min(p.x for p in points), min(p.y for p in points), min(p.z for p in points)))
-    high = Vector((max(p.x for p in points), max(p.y for p in points), max(p.z for p in points)))
-    middle, size = (low + high) / 2, (high - low).length
     for name, energy, angles in (("sun", 3.0, (40, 10, -30)), ("fill", 1.0, (60, 0, 150))):
         light = bpy.data.objects.new(name, bpy.data.lights.new(name, "SUN"))
         light.data.energy = energy
@@ -92,6 +87,18 @@ def render(out):
         except TypeError:
             continue
     scene.render.resolution_x, scene.render.resolution_y = 1280, 720
+    return camera
+
+
+def render(out):
+    scene = bpy.context.scene
+    points = [obj.matrix_world @ Vector(c) for obj in scene.objects for c in obj.bound_box]
+    if not points:
+        raise RuntimeError("no models found in %s: run skin.py first" % MODELS)
+    low = Vector((min(p.x for p in points), min(p.y for p in points), min(p.z for p in points)))
+    high = Vector((max(p.x for p in points), max(p.y for p in points), max(p.z for p in points)))
+    middle, size = (low + high) / 2, (high - low).length
+    camera = lights_and_camera()
     # Front is Blender's +Y (Godot's -Z): from ahead and to the left, then from behind and to the right.
     # The close view: a third of the way out, at the front left, nearer.
     near = Vector((low.x + (high.x - low.x) * 0.3, high.y - (high.y - low.y) * 0.3, high.z))

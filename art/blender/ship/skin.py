@@ -97,15 +97,25 @@ def corner():
 
 # --- Blender
 
-def _material():
-    material = bpy.data.materials.get("hull") or bpy.data.materials.new("hull")
+def material(name, colour, roughness, metallic, glow=0.0):
+    """A one-sided material of a flat colour (sRGB, 0 to 1), made or reset;
+    glow: how bright it shines by itself in Blender (the game sets its own)."""
+    material = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     material.use_nodes = True
     material.use_backface_culling = True  # one-sided: only the outside is ever seen
     shader = material.node_tree.nodes.get("Principled BSDF")
-    shader.inputs["Base Color"].default_value = (*[c ** 2.2 for c in HULL], 1.0)  # sRGB to linear
-    shader.inputs["Roughness"].default_value = ROUGHNESS
-    shader.inputs["Metallic"].default_value = 0.1
+    linear = (*[c ** 2.2 for c in colour], 1.0)  # sRGB to linear
+    shader.inputs["Base Color"].default_value = linear
+    shader.inputs["Roughness"].default_value = roughness
+    shader.inputs["Metallic"].default_value = metallic
+    if glow > 0.0:
+        shader.inputs["Emission Color"].default_value = linear
+        shader.inputs["Emission Strength"].default_value = glow
     return material
+
+
+def _material():
+    return material("hull", HULL, ROUGHNESS, 0.1)
 
 
 def _normal(polygon):
