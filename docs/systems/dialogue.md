@@ -37,8 +37,8 @@ easy to write:
 
 ```json
 { "text": "I passed your message to Marr.", "next": "heard",
-  "when": ["fact marr_answered", "not fact lamps_reported"],
-  "do": ["opinion +2 you passed on my message", "set lamps_reported"] }
+  "when": ["quest lamps_errand giver"],
+  "do": ["opinion +2 you passed on my message", "advance lamps_errand"] }
 ```
 
 | Condition | Holds when |
@@ -58,6 +58,9 @@ easy to write:
 | `heard TIE good` or `bad` | the same, about anyone the character is tied to so: TIE is `family`, `friend` or `rival` |
 | `met ID` | the player has talked to character ID |
 | `met TIE` | the player has talked to someone the character is tied to so |
+| `offers QUEST` | the character could start the quest now (`quests.md`) |
+| `quest QUEST` | the character has a part in a copy of the quest still going |
+| `quest QUEST ROLE` | ... and it is their turn, in that role: the stage now is to talk to them |
 
 A tie condition looks only at the deeds the character has heard of, or at the
 few people the player has talked to (`memory.gd`), never at everyone: only at
@@ -75,6 +78,8 @@ conditions hold.
 | `opinion N REASON` | changes the opinion by N (written `+1`, `-2`), for a reason in the character's words |
 | `standing N REASON` | changes the player's standing with the character's faction, and so with those tied to it |
 | `holster` | the player puts a drawn gun away |
+| `start QUEST` | starts a copy of the quest, the character its giver |
+| `advance QUEST ROLE` | the stage now of the copy where it is the character's turn, in that role, is done |
 
 - `greetings` is a list. The conversation opens on the first greeting whose
   conditions all hold. The last one, and only the last, has no conditions, so
@@ -110,7 +115,7 @@ conditions hold.
 
 ## Facts
 
-A fact is a named note that something has happened, such as `lamps_message`.
+A fact is a named note that something has happened, such as `shot_down:raiders`.
 
 - A reply can record one (`set NAME`), or be offered only once one is recorded
   (`fact NAME`), or only until then (`not fact NAME`).
@@ -129,7 +134,7 @@ A fact is a named note that something has happened, such as `lamps_message`.
 2. Dock at Lantern and give Ilse Marr the message.
 3. Go back and tell the pad warden.
 
-It is a quest (`quests.md`): the readouts and the pause menu's Quests page say
+It is a quest (`quests.md`), one copy per pad warden: the readouts and the pause menu's Quests page say
 what to do next, and asking again repeats it. Telling the pad warden it is done raises
 the standing with Hamlet by 2, and so with Lantern by 1.
 

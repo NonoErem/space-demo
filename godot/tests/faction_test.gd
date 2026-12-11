@@ -11,6 +11,7 @@ const Dialogue := preload("res://core/dialogue.gd")
 const Conversation := preload("res://core/conversation.gd")
 const Facts := preload("res://core/facts.gd")
 const Crew := preload("res://core/crew.gd")
+const QuestLog := preload("res://core/quest_log.gd")
 const SystemList := preload("res://core/system_list.gd")
 const Resident := preload("res://core/resident.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
@@ -110,7 +111,7 @@ func _test_bad_cast() -> bool:
 	var sides := _sides()
 	for change: Array in [['"town", "traits"', '"nobody", "traits"'], ['"faction": "gang", ', ''],
 			['"pilot"', '"cook"'], ['"nervous"', '"grumpy"'], ['["kind", "nervous"]', '["kind", "kind"]'],
-			['["kind", "nervous"]', '"kind"'], ['"name": "Bo"', '"name": ""'], ['"role": "pilot"', '"job": "pilot"'],
+			['["kind", "nervous"]', '"kind"'], ['"name": "Bo"', '"name": ""'], ['"role": "pilot"', '"job": "none"'], ['"role": "pilot"', '"job": "a b"'],
 			['"b": {', '"b/c": {'], ['"b": {', '"b.c": {'], ['"b": {', '"faction:b": {'], ['"b": {', '"friend": {'], [PEOPLE, '{}']]:
 		_write(PEOPLE.replace(change[0], change[1]))
 		var before := _errors.count
@@ -290,12 +291,14 @@ func _test_game_data() -> bool:
 func _test_errand_standing() -> bool:
 	var relations := Relations.new(Cast.shared(), Factions.shared())
 	var facts := Facts.new()
-	facts.record("lamps_message")
-	facts.record("marr_answered")
 	var tam := Dialogue.load_file("res://data/dialogue/pad_warden.json")
 	var warden := _warden()
+	# The message carried: the warden's turn to hear back.
+	var quests := QuestLog.load_file("res://data/quests.json")
+	quests.start("lamps_errand", Cast.shared().find(warden.character), Cast.shared(), relations.memory)
+	quests.advance("lamps_errand", "station_master", "contact", facts)
 	relations.apply(warden.character, "x", 1, "test")
-	var talk := Conversation.new(tam, relations, facts, null, warden)
+	var talk := Conversation.new(tam, relations, facts, null, warden, quests)
 	talk.choose(talk.replies().find("I passed your message to Marr."))
 	_check(relations.standing("hamlet") == 2 and relations.standing("lantern") == 1, "the errand: %d %d"
 			% [relations.standing("hamlet"), relations.standing("lantern")])

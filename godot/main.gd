@@ -218,6 +218,7 @@ func _ready() -> void:
 	_world.add_child(_ground)
 	_world.add_child(_stars)
 	add_child(_talk_screen)
+	_talk_screen.quests = _quests
 	_pause_menu.game = self
 	_pause_menu.resumed.connect(_resumed)
 	add_child(_pause_menu)

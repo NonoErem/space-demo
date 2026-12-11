@@ -1,5 +1,5 @@
 {
 	"characters": {
-		"station_master": { "name": "Ilse Marr, station master", "faction": "lantern", "traits": ["stern", "cautious"] }
+		"station_master": { "name": "Ilse Marr, station master", "job": "station_master", "faction": "lantern", "traits": ["stern", "cautious"] }
 	}
 }

@@ -1,7 +1,7 @@
 # Population: people from a formula
 
-Status: steps 2 to 4 built (the formula, generated villages, conversation
-templates); the rest is design. Hamlet's people, the pad warden, gunners and pilot among them, come
+Status: steps 2 to 4 and 6 built (the formula, generated villages,
+conversation and quest templates); step 5, news by place, is design. Hamlet's people, the pad warden, gunners and pilot among them, come
 from the formula; Marr stays a notable.
 
 ## The idea
@@ -214,11 +214,16 @@ another role:
 }
 ```
 
-- A quest is offered when someone who fits the first role is talked to. The
-  other roles are filled from people found without searching: the
-  remembered, notables, and job holders of nearby places, by number.
-- Each quest taken is an instance with its own id; the people in it become
-  remembered.
+- A quest is offered when someone who fits the first role is talked to
+  (`offers QUEST`). The other roles are filled from people found without
+  searching: job holders of the giver's place, by number, the notables and
+  the remembered.
+- Each quest taken is a copy with its own id (`lamps_errand/hamlet/0`); the
+  people in it become remembered. Stages are done by talking to a role
+  (`"by"`) or by a fact (`"done"`). See `quests.md`.
+- Places are not yet near or far from each other, so job holders of other
+  places are not looked at; a notable has no place, so "at Lantern station"
+  stays written in the text.
 
 ## News, at scale
 
@@ -250,7 +255,7 @@ millions. It becomes:
    `job none`, more placeholders; the lines about others restored by tie;
    `elder.json`.
 5. **News by place,** and ties looked at on meeting.
-6. **Quest templates,** with roles; today's two quests converted.
+6. [x] **Quest templates,** with roles; today's two quests converted.
 
 Characters step 5 (reactions outside conversations) waits until after this.
 

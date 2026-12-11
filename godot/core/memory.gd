@@ -10,7 +10,8 @@ const DEED := "deed"        # the player did something to them
 const WITNESS := "witness"  # they saw the player do something
 const HEARD := "heard"      # they heard of something, and took it to heart
 const CREW := "crew"        # they joined the crew
-const WHY: Array[String] = [TALKED, DEED, WITNESS, HEARD, CREW]
+const QUEST := "quest"      # they have a part in a quest (quest_log.gd)
+const WHY: Array[String] = [TALKED, DEED, WITNESS, HEARD, CREW, QUEST]
 
 var _why: Dictionary[String, Array] = {}  # id -> reasons, in the order first given
 
@@ -33,6 +34,15 @@ func reasons(id: String) -> Array[String]:
 	var given: Array[String] = []
 	given.assign(_why.get(id, []))
 	return given
+
+
+# The first remembered, in the order first remembered, for whom wanted(id)
+# holds; "" for none. Stops at the first: nothing is copied.
+func first(wanted: Callable) -> String:
+	for id: String in _why:
+		if wanted.call(id):
+			return id
+	return ""
 
 
 # How many are remembered.

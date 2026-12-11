@@ -13,6 +13,7 @@ const Population := preload("res://core/population.gd")
 const Character := preload("res://core/character.gd")
 const Resident := preload("res://core/resident.gd")
 const Memory := preload("res://core/memory.gd")
+const QuestLog := preload("res://core/quest_log.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const PATH := "user://dialogue_test.json"
@@ -213,60 +214,80 @@ func _test_files() -> bool:
 func _test_errand() -> bool:
 	var tam := Dialogue.load_file(TAM)
 	var marr := Dialogue.load_file(MARR)
-	var relations := Relations.new()
+	var cast := _errand_cast()
+	var relations := Relations.new(cast, Factions.shared())
 	var facts := Facts.new()
+	var quests := QuestLog.load_file("res://data/quests.json")
+	var warden := _speaker("hamlet/0")
 	const CARRY := "I have a message from the pad warden in Hamlet."
 	const REPORT := "I passed your message to Marr."
 	const REMIND := "About that message..."
 	const ASK := "Anything I can do for you?"
 
-	_check(not CARRY in Conversation.new(marr, relations, facts).replies(), "nothing to tell Marr yet")
-	var talk := Conversation.new(tam, relations, facts)
+	_check(not CARRY in Conversation.new(marr, relations, facts, null, null, quests).replies(), "nothing to tell Marr yet")
+	var talk := Conversation.new(tam, relations, facts, null, warden, quests)
 	_pick(talk, "What is this place?")
 	_pick(talk, ASK)
 	_pick(talk, "I will tell Marr.")
-	var again := Conversation.new(tam, relations, facts)
+	_check(quests.copies.size() == 1, "the errand started")
+	var again := Conversation.new(tam, relations, facts, null, warden, quests)
 	_check(REMIND in again.replies() and not ASK in again.replies() and not REPORT in again.replies(),
 			"on the way: %s" % [again.replies()])
 
-	talk = Conversation.new(marr, relations, facts)
+	talk = Conversation.new(marr, relations, facts, null, null, quests)
 	_pick(talk, CARRY)
 	_check(talk.line().contains("supply run"), "Marr answers: " + talk.line())
-	_check(not CARRY in Conversation.new(marr, relations, facts).replies(), "told only once")
+	_check(not CARRY in Conversation.new(marr, relations, facts, null, null, quests).replies(), "told only once")
 
-	talk = Conversation.new(tam, relations, facts)
+	talk = Conversation.new(tam, relations, facts, null, warden, quests)
 	_check(not REMIND in talk.replies(), "no reminder once delivered")
-	var before := relations.opinion(tam.id)
+	var before := relations.opinion("hamlet/0")
 	_pick(talk, REPORT)
-	_check(relations.opinion(tam.id) == before + 2, "thanked for it")
-	again = Conversation.new(tam, relations, facts)
+	_check(relations.opinion("hamlet/0") == before + 2, "thanked for it")
+	again = Conversation.new(tam, relations, facts, null, warden, quests)
 	_check(not REPORT in again.replies() and not ASK in again.replies(), "done: %s" % [again.replies()])
+	_check(quests.is_done(quests.copies[0], facts), "the quest done")
 
 	# Whatever Marr thinks of the player, the message can be given.
 	for case: Array in [["Looking for honest work.", "friendly"], ["None of your business.", "hostile"]]:
-		var other := Relations.new()
-		_pick(Conversation.new(marr, other, Facts.new()), case[0])
-		_check(other.mood(marr.id) == case[1], "%s Marr" % case[1])
+		var other := Relations.new(cast, Factions.shared())
 		var carrying := Facts.new()
-		carrying.record("lamps_message")
-		_pick(Conversation.new(marr, other, carrying), CARRY)
-		_check(carrying.knows("marr_answered"), "answered when %s" % case[1])
+		var quest_log := QuestLog.load_file("res://data/quests.json")
+		_pick(Conversation.new(marr, other, carrying, null, null, quest_log), case[0])
+		_check(other.mood(marr.id) == case[1], "%s Marr" % case[1])
+		quest_log.start("lamps_errand", cast.find("hamlet/0"), cast, other.memory)
+		_pick(Conversation.new(marr, other, carrying, null, null, quest_log), CARRY)
+		_check(quest_log.stage_of(quest_log.copies[0], carrying) == 1, "answered when %s" % case[1])
 		if case[1] == "hostile":
 			_check(other.mood(marr.id) == "hostile", "and has not forgotten")
 
-	# Rude to Tam first: after an apology it can still be taken on.
-	var sorry := Relations.new()
+	# Rude to the warden first: after an apology it can still be taken on.
+	var sorry := Relations.new(cast, Factions.shared())
 	var taken := Facts.new()
-	talk = Conversation.new(tam, sorry, taken)
+	var later := QuestLog.load_file("res://data/quests.json")
+	talk = Conversation.new(tam, sorry, taken, null, warden, later)
 	_pick(talk, "Move along. I am busy.")
 	_pick(talk, "Sorry. Rough landing.")
-	talk = Conversation.new(tam, sorry, taken)
-	if sorry.mood(tam.id) == "neutral":
+	talk = Conversation.new(tam, sorry, taken, null, warden, later)
+	if sorry.mood("hamlet/0") == "neutral":
 		_pick(talk, "What is this place?")
 	_pick(talk, ASK)
 	_pick(talk, "I will tell Marr.")
-	_check(taken.knows("lamps_message") and sorry.mood(tam.id) == "friendly", "taken on after all")
+	_check(later.copies.size() == 1 and sorry.mood("hamlet/0") == "friendly", "taken on after all")
+	# With no quests at all, nothing is offered and nothing breaks.
+	_check(not ASK in Conversation.new(tam, Relations.new(cast, Factions.shared()), Facts.new(), null, warden).replies(),
+			"no quests, no errand")
 	return true
+
+
+# Marr, and Hamlet's people with its pad warden.
+func _errand_cast() -> Cast:
+	var cast := Cast.load_file("res://data/characters.json", Factions.shared())
+	var people := Population.from_data("hamlet", {"count": 40, "faction": "hamlet", "names": "cradle",
+			"jobs": [["pad_warden", 1]], "household": [1, 5]}, Factions.shared())
+	people.place_name = "Hamlet"
+	cast.add_people(people)
+	return cast
 
 
 func _pick(talk: Conversation, text: String) -> void:

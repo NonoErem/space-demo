@@ -54,7 +54,9 @@ chosen by job and traits. The file lists only the notables:
 |---|---|---|---|
 | Ilse Marr, station master | Lantern Authority | | stern, cautious |
 
-- A notable has a conversation of their own, `data/dialogue/<id>.json`.
+- A notable has a conversation of their own, `data/dialogue/<id>.json`, and
+  may have a `job`, one word, that conversations and quest roles ask about:
+  Marr's is `station_master` (`quests.md`).
   Places and stations name who is there by id, so where someone lives is the
   places' data, not theirs.
 - Traits come from a fixed list (`Character.TRAITS`): blunt, cautious,

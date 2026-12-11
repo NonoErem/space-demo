@@ -16,6 +16,7 @@ const Character := preload("res://core/character.gd")
 const Looks := preload("res://core/looks.gd")
 const Memory := preload("res://core/memory.gd")
 const Population := preload("res://core/population.gd")
+const QuestLog := preload("res://core/quest_log.gd")
 
 const GUNPOINT := -3  # opinion, the first time someone is talked to at gunpoint
 const GUNPOINT_REASON := "you drew a gun on me"
@@ -24,6 +25,7 @@ var dialogue: Dialogue
 var _relations: Relations
 var _facts: Facts
 var _crew: Crew          # null where nobody can join
+var _quests: QuestLog    # null where there are no quests
 var _speaker: Resident   # the one talking, if they could join a crew
 var _node := ""  # "" once the conversation is over
 var _who: Character  # from the cast; null for one not in it
@@ -54,7 +56,8 @@ var speaker_id: String:
 
 
 func _init(spoken: Dialogue, relations: Relations, facts: Facts, crew: Crew = null,
-		speaker: Resident = null) -> void:
+		speaker: Resident = null, quests: QuestLog = null) -> void:
+	_quests = quests
 	dialogue = spoken
 	_relations = relations
 	_facts = facts
@@ -114,6 +117,12 @@ func choose(index: int) -> bool:
 				_facts.record(_fact(effect["name"]))
 			"holster":
 				_relations.looks.holster()
+			"start":
+				if _quests != null:
+					_quests.start(effect["name"], _who, _relations.cast, _relations.memory)
+			"advance":
+				if _quests != null:
+					_quests.advance(effect["name"], _id, effect["role"], _facts)
 			"opinion":
 				_relations.apply(_id, "%s/%s/%d" % [dialogue.id, _node, written], effect["value"], effect["reason"])
 			"standing":
@@ -188,6 +197,13 @@ func _holds(condition: Dictionary) -> bool:
 			found = _relations.news.has_heard(_id, condition["name"], condition["good"])
 		"job":
 			found = _who != null and _who.job == Dialogue.job_named(condition["name"])
+		"offers":
+			found = _quests != null and _quests.offers(condition["name"], _who, _relations.cast, _relations.memory)
+		"quest":
+			if _quests != null and condition["role"] == "":
+				found = _quests.takes_part(condition["name"], _id, _facts)
+			elif _quests != null:
+				found = _quests.has_turn(condition["name"], _id, condition["role"], _facts)
 	return found != condition["not"]
 
 

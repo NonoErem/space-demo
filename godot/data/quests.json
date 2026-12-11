@@ -2,19 +2,19 @@
 	"quests": [
 		{
 			"id": "lamps_errand",
-			"title": "An errand for the pad warden",
-			"start": "lamps_message",
+			"title": "An errand for {giver.first_name}",
+			"roles": { "giver": ["job pad_warden"], "contact": ["job station_master"] },
 			"stages": [
-				{ "text": "Tell Ilse Marr, at Lantern station above Ember, that the pad lamps are the wrong size", "done": "marr_answered" },
-				{ "text": "Go back to the pad warden, at Hamlet's landing pad", "done": "lamps_reported" }
+				{ "text": "Tell {contact.name}, at Lantern station above Ember, that the pad lamps are the wrong size", "by": "contact" },
+				{ "text": "Go back to {giver.first_name}, at {giver.place}'s landing pad", "by": "giver" }
 			]
 		},
 		{
 			"id": "find_gunner",
 			"title": "Find a gunner",
-			"start": "crew_hint",
+			"roles": { "giver": ["job pad_warden"] },
 			"stages": [
-				{ "text": "Find someone in Hamlet who will work your cannon. The pad warden says some of the gunners have seen real fighting", "done": "crew_joined:gunner" }
+				{ "text": "Find someone in {giver.place} who will work your cannon. {giver.first_name} says some of the gunners have seen real fighting", "done": "crew_joined:gunner" }
 			]
 		}
 	]

@@ -1,9 +1,11 @@
 # Everyone the player can meet, read from a JSON file and checked when loaded:
 #
 # { "characters": { id: { "name": "...", "faction": faction id,
-#     "role": "gunner", "traits": ["blunt", ...], "ties": { id: "friend" } } } }
+#     "role": "gunner", "job": "station_master", "traits": ["blunt", ...],
+#     "ties": { id: "friend" } } } }
 #
-# "role" (one of Crew.ROLES) is for those who would join a crew, "traits"
+# "role" (one of Crew.ROLES) is for those who would join a crew, "job" is what
+# they do, one word, for conversations and quest roles to ask, "traits"
 # come from Character.TRAITS, and "ties" name others in the cast with one of
 # Character.TIES, the same both ways; all are optional. Each has a conversation, in
 # dialogue/<id>.json. Places and stations name who is there by id.
@@ -53,6 +55,7 @@ static func load_file(path: String, factions: Factions) -> Cast:
 		someone.name = entry["name"]
 		someone.faction = entry["faction"]
 		someone.role = entry.get("role", "")
+		someone.job = entry.get("job", "")
 		someone.traits.assign(entry.get("traits", []))
 		someone.ties.assign(entry.get("ties", {}))
 		cast.characters[id] = someone
@@ -122,10 +125,13 @@ static func _problem(data: Variant, factions: Factions) -> String:
 		if not entry is Dictionary or not entry.get("name") is String or entry["name"] == "":
 			return "character %s needs a name" % id
 		for part: String in entry:
-			if not part in ["name", "faction", "role", "traits", "ties"]:
+			if not part in ["name", "faction", "role", "job", "traits", "ties"]:
 				return "character %s has an unknown part, %s" % [id, part]
 		if not entry.get("faction") is String or not factions.has(entry["faction"]):
 			return "character %s needs one of the factions" % id
+		var job: Variant = entry.get("job", "")
+		if not job is String or job.contains(" ") or job == Population.NO_JOB:
+			return "character %s: a job is one word" % id
 		var role: Variant = entry.get("role", "")
 		if not role is String or (role != "" and not role in ROLES):
 			return "character %s has an unknown role" % id

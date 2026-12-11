@@ -1,4 +1,5 @@
-# Quests: the data, and how the facts move them on. Run headless:
+# Quests: templates with roles, the copies started, and how the facts move
+# them on. Run headless:
 # godot --headless --path godot --script res://tests/quest_test.gd
 extends SceneTree
 
@@ -6,12 +7,16 @@ const QuestLog := preload("res://core/quest_log.gd")
 const Dialogue := preload("res://core/dialogue.gd")
 const Facts := preload("res://core/facts.gd")
 const Crew := preload("res://core/crew.gd")
+const Cast := preload("res://core/cast.gd")
+const Factions := preload("res://core/factions.gd")
+const Population := preload("res://core/population.gd")
+const Memory := preload("res://core/memory.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const QUESTS := "res://data/quests.json"
 const PATH := "user://quest_test.json"
-const ERRAND_FIRST := "Tell Ilse Marr, at Lantern station above Ember, that the pad lamps are the wrong size"
-const ERRAND_SECOND := "Go back to the pad warden, at Hamlet's landing pad"
+const HAMLET := {"count": 40, "faction": "hamlet", "names": "cradle", "jobs": [["pad_warden", 1], ["gunner", 2]],
+		"household": [1, 5]}
 
 var _failures := 0
 var _errors := ErrorCounter.new()
@@ -20,8 +25,8 @@ var _expected_errors := 0
 
 func _initialize() -> void:
 	OS.add_logger(_errors)
-	for test: Callable in [_test_data, _test_all_can_happen, _test_errand, _test_tracked, _test_at_once,
-			_test_bad_data]:
+	for test: Callable in [_test_data, _test_all_can_happen, _test_errand, _test_two_wardens, _test_not_offered,
+			_test_from_the_place, _test_tracked, _test_at_once, _test_bad_data]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -40,16 +45,27 @@ func _check(passed: bool, what: String) -> void:
 		print("FAIL ", what)
 
 
+# The game's notables (Marr, the station master) and the people of a place.
+func _cast(places: Array[String] = ["hamlet"]) -> Cast:
+	var cast := Cast.load_file("res://data/characters.json", Factions.shared())
+	for place in places:
+		var people := Population.from_data(place, HAMLET, Factions.shared())
+		people.place_name = place.capitalize()
+		cast.add_people(people)
+	return cast
+
+
 func _test_data() -> bool:
 	var quests := QuestLog.load_file(QUESTS)
-	_check(quests != null and quests.quests.size() == 2, "the quests load")
+	_check(quests != null and quests.quests.size() == 2 and quests.copies.is_empty(), "the quests load")
+	_check(quests.quest_named("lamps_errand")["giver"] == "giver", "the first role gives it")
 	_check(quests.page(Facts.new()) == PackedStringArray(["No quests yet"]), "none yet")
 	_check(quests.news(Facts.new()).is_empty() and quests.tracked(Facts.new()) == "", "nothing to say")
 	return true
 
 
-# Every fact a quest waits for is set by a reply in some conversation, or by the
-# game: so every quest can start and end.
+# Every fact a quest waits for is recorded by the game; every quest is started
+# by some conversation, and a conversation names only quests there are.
 func _test_all_can_happen() -> bool:
 	var recordable: Array[String] = [Facts.CREW_JOINED]
 	for role in Crew.ROLES:
@@ -57,84 +73,190 @@ func _test_all_can_happen() -> bool:
 	for file: String in ["res://data/stations.json", "res://data/stations_full.json"]:
 		for station: Dictionary in JSON.parse_string(FileAccess.get_file_as_string(file)):
 			recordable.append(Facts.station_fact(station["name"]))
-	_check(Facts.station_fact("Lantern Station") == "docked_at:lantern_station", "a station's fact")
-	for file: String in DirAccess.get_files_at("res://data/dialogue"):
-		recordable.append_array(Dialogue.load_file("res://data/dialogue".path_join(file)).recorded_facts())
 	var quests := QuestLog.load_file(QUESTS)
+	var named: Array[String] = []
+	var started: Array[String] = []
+	for file: String in DirAccess.get_files_at("res://data/dialogue"):
+		var dialogue := Dialogue.load_file("res://data/dialogue".path_join(file))
+		recordable.append_array(dialogue.recorded_facts())
+		named.append_array(dialogue.named_quests())
+		for node: Dictionary in dialogue.nodes.values():
+			for reply: Dictionary in node["replies"]:
+				for effect: Dictionary in reply["do"]:
+					if effect["kind"] == "start":
+						started.append(effect["name"])
 	_check(quests.unrecordable(recordable).is_empty(), "facts nothing records: %s" % [quests.unrecordable(recordable)])
-	_check(quests.unrecordable([]).has("lamps_message"), "and it would see one")
+	_check(quests.unrecordable([]) == ["crew_joined:gunner"], "and it would see one")
+	for named_text in named:
+		var quest := quests.quest_named(named_text.get_slice(" ", 0))
+		_check(not quest.is_empty(), "a quest called %s" % named_text)
+		if not quest.is_empty() and named_text.contains(" "):
+			_check(quest["roles"].has(named_text.get_slice(" ", 1)), "%s has that role" % named_text)
+	for quest in quests.quests:
+		_check(quest["id"] in started, "something starts %s" % quest["id"])
 	return true
 
 
-# Tam's errand, step by step.
+# The pad warden's errand to Marr, step by step.
 func _test_errand() -> bool:
 	var quests := QuestLog.load_file(QUESTS)
+	var cast := _cast()
+	var memory := Memory.new()
 	var facts := Facts.new()
-	facts.record("lamps_message")
-	_check(quests.news(facts) == PackedStringArray(["New quest: An errand for the pad warden: " + ERRAND_FIRST]),
-			"started: %s" % quests.news(facts))
+	var warden := cast.find("hamlet/0")
+	var name := warden.short_name()
+	var first := "Tell Ilse Marr, at Lantern station above Ember, that the pad lamps are the wrong size"
+	var second := "Go back to %s, at Hamlet's landing pad" % name
+	var title := "An errand for " + name
+	_check(quests.offers("lamps_errand", warden, cast, memory), "the warden offers it")
+	_check(quests.start("lamps_errand", warden, cast, memory) == "lamps_errand/hamlet/0", "a copy, by giver")
+	_check(not quests.offers("lamps_errand", warden, cast, memory), "once")
+	_check(quests.start("lamps_errand", warden, cast, memory) == "", "not twice")
+	_check(memory.reasons("hamlet/0") == [Memory.QUEST] and memory.reasons("station_master") == [Memory.QUEST],
+			"those in it remembered")
+	_check(quests.news(facts) == PackedStringArray(["New quest: %s: %s" % [title, first]]), str(quests.news(facts)))
 	_check(quests.news(facts).is_empty(), "said once")
-	_check(quests.tracked(facts) == "Quest: " + ERRAND_FIRST, "tracked: %s" % quests.tracked(facts))
-	_check(quests.page(facts) == PackedStringArray(["An errand for the pad warden: " + ERRAND_FIRST]), "on the page")
-	facts.record("marr_answered")
-	_check(quests.news(facts) == PackedStringArray(["Quest updated: An errand for the pad warden: " + ERRAND_SECOND]),
-			"moved on")
-	_check(quests.tracked(facts) == "Quest: " + ERRAND_SECOND, "what to do next")
-	facts.record("lamps_reported")
-	_check(quests.news(facts) == PackedStringArray(["Quest done: An errand for the pad warden"]), "done")
-	_check(quests.tracked(facts) == "" and quests.page(facts) == PackedStringArray(["Done: An errand for the pad warden"]),
-			"done, on the page: %s" % quests.page(facts))
-	# A stage's fact known before the one before it does not skip ahead.
-	var early := Facts.new()
-	early.record("lamps_message")
-	early.record("lamps_reported")
-	_check(quests.stage_of(quests.quests[0], early) == 0, "stages in order")
+	_check(quests.tracked(facts) == "Quest: " + first and quests.page(facts) == PackedStringArray(["%s: %s" % [title, first]]),
+			"tracked, on the page")
+	_check(quests.has_turn("lamps_errand", "station_master", "contact", facts), "Marr's turn")
+	_check(not quests.has_turn("lamps_errand", "station_master", "giver", facts), "as the contact only")
+	_check(not quests.has_turn("lamps_errand", "hamlet/0", "giver", facts), "not the warden's yet")
+	_check(quests.takes_part("lamps_errand", "hamlet/0", facts) and not quests.takes_part("lamps_errand", "hamlet/5", facts),
+			"who takes part")
+	_check(not quests.advance("lamps_errand", "hamlet/0", "giver", facts), "the warden cannot skip ahead")
+	_check(not quests.advance("lamps_errand", "station_master", "giver", facts), "nor Marr in another role")
+	_check(quests.advance("lamps_errand", "station_master", "contact", facts), "Marr answers")
+	_check(facts.knows("quest:lamps_errand/hamlet/0:0"), "a fact")
+	_check(quests.news(facts) == PackedStringArray(["Quest updated: %s: %s" % [title, second]]), str(quests.news(facts)))
+	_check(quests.has_turn("lamps_errand", "hamlet/0", "giver", facts), "now the warden's")
+	_check(quests.advance("lamps_errand", "hamlet/0", "giver", facts), "told")
+	_check(quests.news(facts) == PackedStringArray(["Quest done: " + title]), "done")
+	_check(quests.tracked(facts) == "" and quests.page(facts) == PackedStringArray(["Done: " + title]), "done, on the page")
+	_check(not quests.takes_part("lamps_errand", "hamlet/0", facts) and not quests.offers("lamps_errand", warden, cast, memory),
+			"over, and not again")
+	return true
+
+
+# Each pad warden gives their own errand, and each goes its own way.
+func _test_two_wardens() -> bool:
+	var quests := QuestLog.load_file(QUESTS)
+	var cast := _cast(["hamlet", "dale"])
+	var memory := Memory.new()
+	var facts := Facts.new()
+	quests.start("lamps_errand", cast.find("hamlet/0"), cast, memory)
+	quests.start("lamps_errand", cast.find("dale/0"), cast, memory)
+	_check(quests.copies.size() == 2 and quests.copies[1]["id"] == "lamps_errand/dale/0", "two copies")
+	_check(quests.copies[1]["texts"][1].contains("Dale's landing pad"), quests.copies[1]["texts"][1])
+	quests.advance("lamps_errand", "station_master", "contact", facts)
+	_check(quests.stage_of(quests.copies[0], facts) == 1 and quests.stage_of(quests.copies[1], facts) == 0,
+			"one message at a time")
+	_check(quests.has_turn("lamps_errand", "station_master", "contact", facts), "Marr still has the other")
+	return true
+
+
+# Not offered by one who does not fit, nor when a role cannot be filled.
+func _test_not_offered() -> bool:
+	var quests := QuestLog.load_file(QUESTS)
+	var cast := _cast()
+	var memory := Memory.new()
+	_check(not quests.offers("lamps_errand", cast.find("hamlet/5"), cast, memory), "not by a villager")
+	_check(not quests.offers("nothing", cast.find("hamlet/0"), cast, memory), "nor a quest there is not")
+	var no_marr := Cast.new()
+	var people := Population.from_data("hamlet", HAMLET, Factions.shared())
+	no_marr.add_people(people)
+	_check(not quests.offers("lamps_errand", no_marr.find("hamlet/0"), no_marr, memory), "nobody to take it to")
+	_check(quests.offers("find_gunner", no_marr.find("hamlet/0"), no_marr, memory), "but one with no other role")
+	# One remembered, of another place, can fill a role; not before.
+	var far := Population.from_data("far", {"count": 10, "faction": "lantern", "names": "cradle",
+			"jobs": [["station_master", 1]], "household": [1, 2]}, Factions.shared())
+	no_marr.add_people(far)
+	_check(not quests.offers("lamps_errand", no_marr.find("hamlet/0"), no_marr, memory), "not someone unknown")
+	memory.remember("far/0", Memory.TALKED)
+	_check(quests.offers("lamps_errand", no_marr.find("hamlet/0"), no_marr, memory), "found among those known")
+	quests.start("lamps_errand", no_marr.find("hamlet/0"), no_marr, memory)
+	_check(quests.copies[0]["roles"]["contact"] == "far/0", "and so the contact")
+	return true
+
+
+# Roles filled from the giver's place by job number; nobody in two roles, the
+# giver included.
+func _test_from_the_place() -> bool:
+	var file := FileAccess.open(PATH, FileAccess.WRITE)
+	file.store_string('{"quests": [{"id": "help", "title": "Help", "roles": {"giver": ["job pad_warden"],'
+			+ ' "helper": ["job gunner"], "other": ["job gunner"]}, "stages": [{"text": "t", "by": "helper"}]},'
+			+ ' {"id": "twice", "title": "Twice", "roles": {"giver": ["job pad_warden"], "again": ["job pad_warden"]},'
+			+ ' "stages": [{"text": "t", "by": "again"}]}]}')
+	file.close()
+	var quests := QuestLog.load_file(PATH)
+	var cast := _cast()
+	var memory := Memory.new()
+	var warden := cast.find("hamlet/0")
+	quests.start("help", warden, cast, memory)
+	_check(quests.copies.size() == 1 and quests.copies[0]["roles"] == {"giver": "hamlet/0", "helper": "hamlet/1",
+			"other": "hamlet/2"}, "the gunners, by number: %s" % [quests.copies[0]["roles"] if quests.copies.size() else {}])
+	_check(not quests.offers("twice", warden, cast, memory), "the giver fills no other role")
 	return true
 
 
 # The readouts follow the quest last moved on.
 func _test_tracked() -> bool:
 	var quests := QuestLog.load_file(QUESTS)
+	var cast := _cast()
+	var memory := Memory.new()
 	var facts := Facts.new()
-	facts.record("lamps_message")
+	var warden := cast.find("hamlet/0")
+	quests.start("lamps_errand", warden, cast, memory)
 	quests.news(facts)
-	facts.record("crew_hint")
+	quests.start("find_gunner", warden, cast, memory)
 	quests.news(facts)
 	_check(quests.tracked(facts).begins_with("Quest: Find someone in Hamlet"), "the newest: %s" % quests.tracked(facts))
 	_check(quests.page(facts).size() == 2, "both on the page")
-	facts.record("marr_answered")
+	quests.advance("lamps_errand", "station_master", "contact", facts)
 	quests.news(facts)
-	_check(quests.tracked(facts) == "Quest: " + ERRAND_SECOND, "the one moved on")
-	facts.record("lamps_reported")
+	_check(quests.tracked(facts).begins_with("Quest: Go back to"), "the one moved on")
+	quests.advance("lamps_errand", "hamlet/0", "giver", facts)
 	quests.news(facts)
 	_check(quests.tracked(facts).begins_with("Quest: Find someone"), "then the one still going")
-	_check(quests.page(facts)[1] == "Done: An errand for the pad warden", "those done last: %s" % quests.page(facts))
+	_check(quests.page(facts)[1].begins_with("Done: An errand"), "those done last: %s" % quests.page(facts))
 	return true
 
 
-# A gunner who joined before Tam mentioned it: the quest is done as it starts.
+# A gunner who joined before the warden mentioned it: the quest is done as it starts.
 func _test_at_once() -> bool:
 	var quests := QuestLog.load_file(QUESTS)
+	var cast := _cast()
 	var facts := Facts.new()
 	facts.record(Facts.joined_fact("gunner"))
-	_check(quests.news(facts).is_empty(), "not started")
-	facts.record("crew_hint")
+	quests.start("find_gunner", cast.find("hamlet/0"), cast, Memory.new())
 	_check(quests.news(facts) == PackedStringArray(["Quest done: Find a gunner"]), "done at once: %s" % quests.news(facts))
 	return true
 
 
 func _test_bad_data() -> bool:
+	var good := '{"id": "a", "title": "A {g.name}", "roles": {"g": ["job x"]}, "stages": [{"text": "t", "by": "g"}]}'
 	for text: String in ['[]', '{"quests": 3}', '{"quests": [3]}',
-			'{"quests": [{"id": "a", "title": "A", "start": "s"}]}',
-			'{"quests": [{"id": "a", "title": "A", "start": "s", "stages": []}]}',
-			'{"quests": [{"id": "a", "title": "", "start": "s", "stages": [{"text": "t", "done": "d"}]}]}',
-			'{"quests": [{"id": "a", "title": "A", "start": "s", "stages": [{"text": "t"}]}]}',
-			'{"quests": [{"id": "a", "title": "A", "start": "s", "stages": [{"text": "t", "done": "d"}]},'
-					+ ' {"id": "a", "title": "B", "start": "s", "stages": [{"text": "t", "done": "d"}]}]}',
+			'{"quests": [%s, %s]}' % [good, good],
+			'{"quests": [%s]}' % good.replace('"title": "A {g.name}"', '"title": ""'),
+			'{"quests": [%s]}' % good.replace('"id": "a"', '"id": "a/b"'),
+			'{"quests": [%s]}' % good.replace('"roles": {"g": ["job x"]}', '"roles": {}'),
+			'{"quests": [%s]}' % good.replace('["job x"]', '[]'),
+			'{"quests": [%s]}' % good.replace('["job x"]', '["fact x"]'),
+			'{"quests": [%s]}' % good.replace('"stages": [{"text": "t", "by": "g"}]', '"stages": []'),
+			'{"quests": [%s]}' % good.replace('"by": "g"', '"by": "h"'),
+			'{"quests": [%s]}' % good.replace(', "by": "g"', ''),
+			'{"quests": [%s]}' % good.replace('"by": "g"', '"by": "g", "done": "d"'),
+			'{"quests": [%s]}' % good.replace('{g.name}', '{h.name}'),
+			'{"quests": [%s]}' % good.replace('{g.name}', '{g.age}'),
+			'{"quests": [%s]}' % good.replace('{g.name}', '{name}'),
+			'{"quests": [%s]}' % good.replace('"title"', '"start": "s", "title"'),
 			'not json']:
 		var file := FileAccess.open(PATH, FileAccess.WRITE)
 		file.store_string(text)
 		file.close()
 		_expected_errors += 2 if text == 'not json' else 1  # the JSON parser reports too
 		_check(QuestLog.load_file(PATH) == null, "refused: %s" % text)
+	var file := FileAccess.open(PATH, FileAccess.WRITE)
+	file.store_string('{"quests": [%s]}' % good)
+	file.close()
+	_check(QuestLog.load_file(PATH) != null, "the good one loads")
 	return true

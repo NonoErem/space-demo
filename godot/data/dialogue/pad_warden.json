@@ -24,10 +24,10 @@
 				{"text": "How is the village?", "next": "village"},
 				{"text": "What do you do here?", "next": "job"},
 				{"text": "Just stretching my legs.", "next": "bye"},
-				{"text": "Anything I can do for you?", "next": "favour", "when": ["not fact lamps_message"]},
-				{"text": "I passed your message to Marr.", "next": "heard", "when": ["fact marr_answered", "not fact lamps_reported"], "do": ["opinion +2 you passed on my message", "standing +2 you ran Hamlet's errand to Lantern", "set lamps_reported"]},
-				{"text": "About that message...", "next": "reminder", "when": ["fact lamps_message", "not fact marr_answered"]},
-				{"text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "when": ["not fact crew_hint"]}
+				{"text": "Anything I can do for you?", "next": "favour", "when": ["offers lamps_errand"]},
+				{"text": "I passed your message to Marr.", "next": "heard", "when": ["quest lamps_errand giver"], "do": ["opinion +2 you passed on my message", "standing +2 you ran Hamlet's errand to Lantern", "advance lamps_errand giver"]},
+				{"text": "About that message...", "next": "reminder", "when": ["quest lamps_errand", "not quest lamps_errand giver"]},
+				{"text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "when": ["offers find_gunner"]}
 			]
 		},
 		"cold": {
@@ -42,8 +42,8 @@
 			"replies": [
 				{"text": "What do you do here?", "next": "job"},
 				{"text": "Goodbye.", "next": "bye"},
-				{"text": "Anything I can do for you?", "next": "favour", "when": ["not fact lamps_message"]},
-				{"text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "when": ["not fact crew_hint"]}
+				{"text": "Anything I can do for you?", "next": "favour", "when": ["offers lamps_errand"]},
+				{"text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "when": ["offers find_gunner"]}
 			]
 		},
 		"job": {
@@ -51,8 +51,8 @@
 			"replies": [
 				{"text": "Tell me about the village.", "next": "village"},
 				{"text": "Goodbye.", "next": "bye"},
-				{"text": "Anything I can do for you?", "next": "favour", "when": ["not fact lamps_message"]},
-				{"text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "when": ["not fact crew_hint"]}
+				{"text": "Anything I can do for you?", "next": "favour", "when": ["offers lamps_errand"]},
+				{"text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "when": ["offers find_gunner"]}
 			]
 		},
 		"rude": {
@@ -71,7 +71,7 @@
 		"favour": {
 			"text": "Now you mention it, you have a ship. Tell Ilse Marr, up at Lantern station above Ember, that the pad lamps they sent are the wrong size.",
 			"replies": [
-				{"text": "I will tell Marr.", "next": "thanks", "do": ["opinion +1 you agreed to carry my message", "set lamps_message"]},
+				{"text": "I will tell Marr.", "next": "thanks", "do": ["opinion +1 you agreed to carry my message", "start lamps_errand"]},
 				{"text": "Not now.", "next": "bye"}
 			]
 		},
@@ -96,7 +96,7 @@
 		"crew_hint": {
 			"text": "There are gunners by the houses who have seen real fighting. Get one talking about it and they might sign on.",
 			"replies": [
-				{"text": "I will ask around.", "next": "bye", "do": ["set crew_hint"]},
+				{"text": "I will ask around.", "next": "bye", "do": ["start find_gunner"]},
 				{"text": "Maybe later.", "next": "bye"}
 			]
 		},

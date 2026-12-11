@@ -41,6 +41,10 @@
 #   "heard ID good|bad"   the character has heard of something the player did
 #                     to that character, good or bad (news.gd)
 #   "heard TIE good|bad"  ... to someone they have that tie with
+#   "offers QUEST"    the character could start the quest now (quest_log.gd)
+#   "quest QUEST"     the character has a part in a copy of the quest still going
+#   "quest QUEST ROLE"    ... and it is their turn, in that role: the stage now
+#                     is to talk to them
 # An effect is text:
 #   "set NAME"            records the fact. A fact named "self.NAME" is the
 #                         speaker's own: "hamlet/17.NAME"; others are shared
@@ -53,6 +57,9 @@
 #                         The reason is about the player: "you carried Tam's
 #                         message". At most one, too.
 #   "holster"             the player puts a drawn gun away
+#   "start QUEST"         starts a copy of the quest, the character its giver
+#   "advance QUEST ROLE"  the stage now, the character's turn in that role, is
+#                         talked through
 #
 # "join" takes the character into the player's crew, offered only to one who
 # could join and is not in it; with no room it leads to "full" instead of
@@ -145,14 +152,21 @@ static func read_condition(text: String) -> Dictionary:
 		return {"not": negated, "kind": "crew"}
 	if words.size() == 2 and words[0] == "job":
 		return {"not": negated, "kind": "job", "name": words[1]}
+	if words.size() == 2 and words[0] == "offers":
+		return {"not": negated, "kind": "offers", "name": words[1]}
+	if words.size() in [2, 3] and words[0] == "quest":
+		return {"not": negated, "kind": "quest", "name": words[1], "role": "" if words.size() == 2 else words[2]}
 	return {}
 
 
 # Whether the person is one this template is for.
 func fits(who: Character) -> bool:
-	if not is_template:
-		return false
-	for condition in for_whom:
+	return is_template and fits_all(for_whom, who)
+
+
+# Whether all these conditions about the person (ABOUT_THE_PERSON) hold.
+static func fits_all(conditions: Array, who: Character) -> bool:
+	for condition: Dictionary in conditions:
 		var found := false
 		match condition["kind"]:
 			"job":
@@ -228,6 +242,10 @@ static func read_effect(text: String) -> Dictionary:
 		return {"kind": "set", "name": words[1]}
 	if words.size() == 1 and words[0] == "holster":
 		return {"kind": "holster"}
+	if words.size() == 2 and words[0] == "start":
+		return {"kind": "start", "name": words[1], "role": ""}
+	if words.size() == 3 and words[0] == "advance":
+		return {"kind": "advance", "name": words[1], "role": words[2]}
 	if words.size() >= 3 and words[0] in CHANGES and _is_whole(words[1], true) and words[1].to_int() != 0:
 		return {"kind": words[0], "value": words[1].to_int(),
 				"reason": " ".join(words.slice(2))}
@@ -242,6 +260,25 @@ func recorded_facts() -> Array[String]:
 			for effect: Dictionary in reply["do"]:
 				if effect["kind"] == "set":
 					found.append(effect["name"])
+	return found
+
+
+# The quests replies start or advance, and conditions ask about, each as
+# "QUEST" or "QUEST ROLE" when a role is named.
+func named_quests() -> Array[String]:
+	var found: Array[String] = []
+	var lists: Array = greetings.map(func(greeting: Dictionary) -> Array: return greeting["when"])
+	for node: Dictionary in nodes.values():
+		for reply: Dictionary in node["replies"]:
+			lists.append(reply["when"])
+			lists.append(reply["do"])
+	for parts: Array in lists:
+		for part: Dictionary in parts:
+			if part["kind"] in ["offers", "quest", "start", "advance"]:
+				var named: String = part["name"] if part.get("role", "") == "" \
+						else "%s %s" % [part["name"], part["role"]]
+				if not named in found:
+					found.append(named)
 	return found
 
 
