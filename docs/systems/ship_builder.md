@@ -250,8 +250,9 @@ inside:
 ## The outside from pieces
 
 The game lists the pieces, with their variants, and draws them when their
-models are there; the models are not made yet, so the game still draws
-coloured blocks. The look is in `docs/art.md`; this is how the game puts it
+models are there. The plain skin is made (plain off-white, no detail yet), so
+ships are drawn from pieces; the special faces and the cores are not, so
+those are plain faces with today's panels, and no cores. The look is in `docs/art.md`; this is how the game puts it
 together.
 
 Instead of a coloured block per cell, the hull is made of pieces, placed and
@@ -315,8 +316,8 @@ An edge is `edge_upright` (2.6 m) or `edge_flat` (2 m), then its two ends, at
   on into it;
 - **i**, at an inside corner: the next cell along is there but stands out of
   one of the edge's faces, so the edge ends against that cell's face. The end
-  is closed: the rounding turns square over the last few centimetres, so it
-  meets the flat face beside it without a notch.
+  is closed: what the rounding left out, between its curve and the block's
+  square corner, is filled flat at the end, facing back along the edge.
 
 `edge_flat_cn` is a 2 m edge with a corner at -Y and carrying on at +Y.
 
@@ -360,7 +361,7 @@ Cells of other kinds are skin only.
   called `glow` light up with the throttle; the rest keeps its colours.
 - **Colour:** the skin is the hull's colours from `art.md`, not the build
   screen's colours, which stay on the build screen.
-- **Without models** (a fresh clone, the headless tests), the game draws
+- **Without models** (none made, or not imported yet), the game draws
   today's blocks and panels. With all the plain skin there (`side` and `cap`
   in all their borders, every edge, the corner) it draws pieces; a special
   face with no model of its own is a plain face with today's panel on it, and
@@ -386,9 +387,18 @@ Cells of other kinds are skin only.
 - `godot/exterior.gd` places `godot/assets/models/ship/<name>.glb` for each
   piece when all the plain skin is there (`models`; `tests/exterior_test.gd` points it
   at stand-ins), the exhausts and vents glowing as before.
-- The models will be made by Blender scripts in `art/blender/ship/`, with
-  previews in `art/previews/`. A `.glb` must be imported by Godot (opening
-  the editor, or `--import`) before the game finds it.
+- `art/blender/ship/skin.py` makes the 51 plain skin models in a background
+  Blender (`blender --background --factory-startup --python
+  art/blender/ship/skin.py`), into `godot/assets/models/ship/`. The radius,
+  sizes and colour are numbers at its top.
+- `art/blender/ship/preview.py` puts a design's hull together from them as
+  the game does and renders it (`art/previews/`); the places come from the
+  game, written by `godot/tools/hull_pieces.gd`. Both commands are at the
+  top of `preview.py`.
+- A `.glb` must be imported by Godot (opening the editor, or `--import`)
+  before the game finds it: after making models, and once after cloning.
+- Known: at an inside corner, the two closed edge ends leave a small notch
+  where they meet; a filling piece there is for later.
 
 ### Later
 

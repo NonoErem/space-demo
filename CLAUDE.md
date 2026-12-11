@@ -22,6 +22,7 @@ earlier C++ core and bridge are in Git history (commit `473620a`).
   - `data/`: ships, planets, items
   - `tests/`: headless tests
   - `assets/`: models made outside Godot (`assets/models/`)
+  - `tools/`: scripts run by hand, not by the game
   - everything else: scenes, rendering, input, UI
 - `docs/`: roadmap, art direction (`docs/art.md`), and one design file per
   system in `docs/systems/`
@@ -43,7 +44,12 @@ earlier C++ core and bridge are in Git history (commit `473620a`).
 
 ## Run the tests
 
-Godot is installed in `D:\SDK\Godot`.
+Godot is installed in `D:\SDK\Godot`. Once after cloning, and after making
+models, let Godot import them, or the tests fail on loading them:
+
+```powershell
+& "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --import
+```
 
 ```powershell
 & "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --script res://tests/flight_test.gd
