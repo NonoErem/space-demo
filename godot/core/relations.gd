@@ -7,7 +7,8 @@
 # (looks.gd), by their faction and their traits.
 #
 # What the player does to someone, those tied to them take to heart, half as
-# much (the other way for a rival), once they hear of it (news.gd).
+# much (the other way for a rival), once they have heard of it (news.gd): the
+# witnesses at once, others when the player meets them (meet()), each deed once.
 extends RefCounted
 
 const Cast := preload("res://core/cast.gd")
@@ -37,6 +38,8 @@ var _standings: Dictionary[String, int] = {}  # faction id -> standing
 # Character id, or FACTION and faction id -> reason -> what it changed, in the order first given.
 var _reasons: Dictionary[String, Dictionary] = {}
 var _counted: Dictionary[String, bool] = {}  # choices that have already had their effect
+var _taken: Dictionary[String, Dictionary] = {}  # character id -> deed index -> true: looked at, taken or not
+var _met: Dictionary[String, int] = {}  # character id -> news.changes when last met
 
 
 func _init(people: Cast = null, sides: Factions = null) -> void:
@@ -92,11 +95,20 @@ func apply(character: String, choice: String, change: int, reason: String) -> vo
 		_take_to_heart(learnt, news.deeds.size() - 1)
 
 
-# Moves the news on to this time, with everyone where the game says they are
-# (news.gd), and lets those who heard something take it to heart.
+# Moves the news on to this time, with those the game places where it says
+# (news.gd). Nobody takes anything to heart here: see meet().
 func update_news(time: float, where: Dictionary[String, String]) -> void:
-	for heard: Array in news.update(time, where):
-		_take_to_heart(heard[0], heard[1])
+	news.update(time, where)
+
+
+# The player meets them: they take to heart what they have heard of deeds done
+# to those tied to them, each deed once. Only those met are looked at.
+func meet(id: String) -> void:
+	if _met.get(id, -1) == news.changes:
+		return  # nothing learnt by anyone since
+	_met[id] = news.changes
+	for deed: int in news.known_by(id):
+		_take_to_heart(id, deed)
 
 
 # Changes the standing with a faction. Half as much spreads to its allies, and
@@ -235,6 +247,11 @@ func _change_opinion(character: String, change: int, reason: String) -> int:
 # Someone heard of a deed: if they are tied to the one it was done to, half of
 # it (rounded towards nothing) changes their own opinion.
 func _take_to_heart(listener: String, deed: int) -> void:
+	if _taken.get(listener, {}).has(deed):
+		return
+	if not _taken.has(listener):
+		_taken[listener] = {}
+	_taken[listener][deed] = true
 	var about: String = news.deeds[deed]["about"]
 	var tie := cast.tie(listener, about)
 	var half := int(news.deeds[deed]["change"] / 2.0)
