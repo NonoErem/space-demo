@@ -70,7 +70,11 @@ static func make(rules: BiomeRules, world_id: String, planet_radius: float, axis
 # surface in this direction from the centre, in the planet's own turning
 # coordinates. Any length but 0: it is made a unit. 0 is reported, and gives
 # 0 m, 0 degrees and dry.
-func sample(ux: float, uy: float, uz: float) -> PackedFloat64Array:
+#
+# `detail` (m) leaves out the layers of noise finer than it, as if they were
+# their average, 0: cheaper, for points that far apart or seen from that far.
+# 0 keeps every layer.
+func sample(ux: float, uy: float, uz: float, detail := 0.0) -> PackedFloat64Array:
 	var length := sqrt(ux * ux + uy * uy + uz * uz)
 	if length == 0.0 or not is_finite(length):
 		push_error("biome map: no direction")
@@ -80,9 +84,11 @@ func sample(ux: float, uy: float, uz: float) -> PackedFloat64Array:
 	uz /= length
 	var land: float = radius / float(_world["land"])
 	var weather: float = radius / float(_world["weather"])
+	var height_octaves := _octaves(float(_world["land"]), detail, HEIGHT_OCTAVES)
+	var weather_octaves := _octaves(float(_world["weather"]), detail, WEATHER_OCTAVES)
 	var lowest: float = _world["height"][0]
 	var highest: float = _world["height"][1]
-	var raised := clampf(CONTRAST * _layers(ux * land, uy * land, uz * land, HEIGHT_OCTAVES, HEIGHT_FIELD)
+	var raised := clampf(CONTRAST * _layers(ux * land, uy * land, uz * land, HEIGHT_OCTAVES, height_octaves, HEIGHT_FIELD)
 			+ float(_world["sea"]), -1.0, 1.0)
 	var height := raised * (highest if raised >= 0.0 else -lowest)
 	var across := ux * _axis.x + uy * _axis.y + uz * _axis.z  # sin of the latitude
@@ -93,13 +99,15 @@ func sample(ux: float, uy: float, uz: float) -> PackedFloat64Array:
 	var c2 := maxf(1.0 - across * across, 0.0)
 	var belt := float(_world["belts"]) * (((32.0 * c2 - 48.0) * c2 + 18.0) * c2 - 1.0)
 	var moisture := clampf(float(_world["wet"]) + belt
-			+ SPREAD * CONTRAST * _layers(ux * weather, uy * weather, uz * weather, WEATHER_OCTAVES, WEATHER_FIELD),
+			+ SPREAD * CONTRAST * _layers(ux * weather, uy * weather, uz * weather, WEATHER_OCTAVES, weather_octaves,
+			WEATHER_FIELD),
 			0.0, 1.0)
 	var equator: float = _world["equator"]
 	var poles: float = _world["poles"]
 	# Warmest at the equator, by the cosine of the latitude, as the sun's height.
 	var temperature := poles + (equator - poles) * sqrt(c2) - LAPSE * maxf(height, 0.0) / 1000.0 \
-			+ COLD * _layers(ux * weather, uy * weather, uz * weather, COLD_OCTAVES, COLD_FIELD)
+			+ COLD * _layers(ux * weather, uy * weather, uz * weather, COLD_OCTAVES,
+			mini(weather_octaves, COLD_OCTAVES), COLD_FIELD)
 	return PackedFloat64Array([height, temperature, moisture])
 
 
@@ -125,16 +133,29 @@ static func _meets(rule: Dictionary, condition: String, value: float) -> bool:
 	return (limits[0] == null or value >= limits[0]) and (limits[1] == null or value <= limits[1])
 
 
-# Octaves of noise, each twice as fine and half as strong, together from -1 to 1.
-func _layers(px: float, py: float, pz: float, octaves: int, field: int) -> float:
+# How many of `octaves` layers, the first `size` m across, are as coarse as
+# `detail` or more. Always the first.
+static func _octaves(size: float, detail: float, octaves: int) -> int:
+	var kept := 1
+	while kept < octaves and size / pow(2.0, kept) >= detail:
+		kept += 1
+	return kept
+
+
+# Octaves of noise, each twice as fine and half as strong, together from -1 to
+# 1. Only the first `used` are added: the others count as 0.
+func _layers(px: float, py: float, pz: float, octaves: int, used: int, field: int) -> float:
 	var total := 0.0
 	var strength := 1.0
 	var all := 0.0
 	var salts: PackedInt64Array = _salts[field]
 	for octave in octaves:
+		all += strength
+		strength *= 0.5
+	strength = 1.0
+	for octave in used:
 		# Each octave shifted, so that their grids do not line up.
 		total += strength * _noise(px + octave * 31.7, py - octave * 17.3, pz + octave * 11.1, salts[octave])
-		all += strength
 		strength *= 0.5
 		px *= 2.0
 		py *= 2.0
@@ -160,13 +181,68 @@ func _noise(px: float, py: float, pz: float, salt: int) -> float:
 	var y1 := y0 + PRIME_Y
 	var z0 := iz * PRIME_Z
 	var z1 := z0 + PRIME_Z
-	var a := lerpf(_corner(x0, y0, z0, salt), _corner(x1, y0, z0, salt), sx)
-	var b := lerpf(_corner(x0, y1, z0, salt), _corner(x1, y1, z0, salt), sx)
-	var c := lerpf(_corner(x0, y0, z1, salt), _corner(x1, y0, z1, salt), sx)
-	var d := lerpf(_corner(x0, y1, z1, salt), _corner(x1, y1, z1, salt), sx)
+	# Each corner's number, from -1 to 1: lowbias32 (as Seeded._mix) written
+	# out eight times, as calls would cost more than the sums.
+	var h := 0
+	h = (salt ^ x0 ^ y0 ^ z0) & 0xFFFFFFFF
+	h ^= h >> 16
+	h = (h * 0x352D + (((h * 0x7FEB) & 0xFFFF) << 16)) & 0xFFFFFFFF
+	h ^= h >> 15
+	h = (h * 0xA68B + (((h * 0x846C) & 0xFFFF) << 16)) & 0xFFFFFFFF
+	h ^= h >> 16
+	var c0 := h / 2147483648.0 - 1.0
+	h = (salt ^ x1 ^ y0 ^ z0) & 0xFFFFFFFF
+	h ^= h >> 16
+	h = (h * 0x352D + (((h * 0x7FEB) & 0xFFFF) << 16)) & 0xFFFFFFFF
+	h ^= h >> 15
+	h = (h * 0xA68B + (((h * 0x846C) & 0xFFFF) << 16)) & 0xFFFFFFFF
+	h ^= h >> 16
+	var c1 := h / 2147483648.0 - 1.0
+	h = (salt ^ x0 ^ y1 ^ z0) & 0xFFFFFFFF
+	h ^= h >> 16
+	h = (h * 0x352D + (((h * 0x7FEB) & 0xFFFF) << 16)) & 0xFFFFFFFF
+	h ^= h >> 15
+	h = (h * 0xA68B + (((h * 0x846C) & 0xFFFF) << 16)) & 0xFFFFFFFF
+	h ^= h >> 16
+	var c2 := h / 2147483648.0 - 1.0
+	h = (salt ^ x1 ^ y1 ^ z0) & 0xFFFFFFFF
+	h ^= h >> 16
+	h = (h * 0x352D + (((h * 0x7FEB) & 0xFFFF) << 16)) & 0xFFFFFFFF
+	h ^= h >> 15
+	h = (h * 0xA68B + (((h * 0x846C) & 0xFFFF) << 16)) & 0xFFFFFFFF
+	h ^= h >> 16
+	var c3 := h / 2147483648.0 - 1.0
+	h = (salt ^ x0 ^ y0 ^ z1) & 0xFFFFFFFF
+	h ^= h >> 16
+	h = (h * 0x352D + (((h * 0x7FEB) & 0xFFFF) << 16)) & 0xFFFFFFFF
+	h ^= h >> 15
+	h = (h * 0xA68B + (((h * 0x846C) & 0xFFFF) << 16)) & 0xFFFFFFFF
+	h ^= h >> 16
+	var c4 := h / 2147483648.0 - 1.0
+	h = (salt ^ x1 ^ y0 ^ z1) & 0xFFFFFFFF
+	h ^= h >> 16
+	h = (h * 0x352D + (((h * 0x7FEB) & 0xFFFF) << 16)) & 0xFFFFFFFF
+	h ^= h >> 15
+	h = (h * 0xA68B + (((h * 0x846C) & 0xFFFF) << 16)) & 0xFFFFFFFF
+	h ^= h >> 16
+	var c5 := h / 2147483648.0 - 1.0
+	h = (salt ^ x0 ^ y1 ^ z1) & 0xFFFFFFFF
+	h ^= h >> 16
+	h = (h * 0x352D + (((h * 0x7FEB) & 0xFFFF) << 16)) & 0xFFFFFFFF
+	h ^= h >> 15
+	h = (h * 0xA68B + (((h * 0x846C) & 0xFFFF) << 16)) & 0xFFFFFFFF
+	h ^= h >> 16
+	var c6 := h / 2147483648.0 - 1.0
+	h = (salt ^ x1 ^ y1 ^ z1) & 0xFFFFFFFF
+	h ^= h >> 16
+	h = (h * 0x352D + (((h * 0x7FEB) & 0xFFFF) << 16)) & 0xFFFFFFFF
+	h ^= h >> 15
+	h = (h * 0xA68B + (((h * 0x846C) & 0xFFFF) << 16)) & 0xFFFFFFFF
+	h ^= h >> 16
+	var c7 := h / 2147483648.0 - 1.0
+	var a := lerpf(c0, c1, sx)
+	var b := lerpf(c2, c3, sx)
+	var c := lerpf(c4, c5, sx)
+	var d := lerpf(c6, c7, sx)
 	return lerpf(lerpf(a, b, sy), lerpf(c, d, sy), sz)
 
-
-# A corner's number, from -1 to 1.
-static func _corner(x: int, y: int, z: int, salt: int) -> float:
-	return Seeded.mix(salt ^ x ^ y ^ z) / 2147483648.0 - 1.0

@@ -5,6 +5,7 @@ extends SceneTree
 const BiomeMap := preload("res://core/biome_map.gd")
 const BiomeRules := preload("res://core/biome_rules.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
+const PlanetList := preload("res://core/planet_list.gd")
 
 const CRADLE := 6371000.0
 const AXIS := Vector3(-1, 0, 0)  # Cradle's, as in data/planets_full.json
@@ -17,7 +18,7 @@ var _expected_errors := 0
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	for test: Callable in [_test_rules, _test_same, _test_smooth, _test_climate, _test_shares, _test_cost,
-			_test_bad_rules]:
+			_test_bad_rules, _test_detail, _test_planets]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -207,6 +208,47 @@ func _test_shares() -> bool:
 	_check(shares["ember"].keys().all(func(b: String) -> bool: return b in ["red_sand", "red_rock", "frost"])
 			and shares["thimble"].keys().all(func(b: String) -> bool: return b in ["dust", "dark_rock"]),
 			"each world its own biomes")
+	return true
+
+
+# Less detail leaves out the finest layers: close to the full sample, and the
+# same biome at most points.
+func _test_detail() -> bool:
+	var map := _cradle()
+	var largest := 0.0
+	var differ := 0
+	for p in _points(500):
+		var full := map.sample(p.x, p.y, p.z)
+		_check(map.sample(p.x, p.y, p.z, 0.0) == full, "0 keeps every layer")
+		var coarse := map.sample(p.x, p.y, p.z, 100000.0)
+		largest = maxf(largest, absf(coarse[BiomeMap.HEIGHT] - full[BiomeMap.HEIGHT]))
+		if map.biome_of(coarse) != map.biome_of(full):
+			differ += 1
+	# The layers finer than 100 km (those of 94 km and less) are 7% of the height.
+	_check(largest > 0.0 and largest < 1000.0, "100 km of detail: heights within %.0f m" % largest)
+	_check(differ < 50, "and %d of 500 biomes differ" % differ)
+	_check(BiomeMap._octaves(3000000.0, 0.0, 7) == 7 and BiomeMap._octaves(3000000.0, 400000.0, 7) == 3
+			and BiomeMap._octaves(3000000.0, 1e9, 7) == 1, "layers kept by detail")
+	return true
+
+
+# Planets name their world; an unknown one is refused.
+func _test_planets() -> bool:
+	var planets := PlanetList.load_file("res://data/planets_full.json")
+	var worlds: Dictionary[String, String] = {}
+	for planet in planets:
+		worlds[planet.name] = planet.biomes
+	_check(worlds == {"Sun": "", "Cradle": "cradle", "Ember": "ember", "Thimble": "thimble"},
+			"each planet its world: %s" % worlds)
+	var path := "user://bad_biomes.json"
+	for bad: String in ['"elves"', '3']:
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		file.store_string('[{ "name": "Sun", "position": [0.0, 0.0, 0.0], "radius": 1000.0, "biomes": %s }]' % bad)
+		file.close()
+		var errors := _errors.count
+		_check(PlanetList.load_file(path).is_empty() and _errors.count == errors + 1, "refused: biomes %s" % bad)
+		_expected_errors += 1
+	DirAccess.remove_absolute(path)
 	return true
 
 

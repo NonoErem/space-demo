@@ -1,7 +1,7 @@
 # Biomes
 
-Status: step 1 of 4 built: the formula and its test. Nothing in the game uses it
-yet: planets are still drawn in one colour each.
+Status: steps 1 and 2 of 4 built: the formula, and planets coloured by it, near
+the ship and from afar.
 
 ## The idea
 
@@ -15,8 +15,9 @@ worlds are data, in `data/biomes.json`, with no code.
 
 1. [x] **The formula** (`core/biome_map.gd`, `core/biome_rules.gd`,
    `data/biomes.json`) and its test (`tests/biome_test.gd`).
-2. [ ] **Colours**: the ground near the ship coloured by biome, with soft edges;
-   each planet seen from orbit drawn with a map from the same formula.
+2. [x] **Colours**: the ground near the ship coloured by biome, with soft edges;
+   each planet seen from afar coloured by the same formula (`ground.gd`,
+   `biome_globe.gd`, tested by `tests/biome_scene_test.gd`).
 3. [ ] **Plants and rocks by biome** near the ship.
 4. [ ] **Hamlet**: the town must stand on fitting ground. Today it falls in
    desert (on the equator, 440 m, 26 degrees C, dry): either a place may ask
@@ -33,7 +34,8 @@ Height, moisture and a little of the temperature come from **noise**: a smooth
 field that looks random, the same every time for the same inputs.
 
 - **Value noise.** Space is cut into a grid of cubes. Each corner gets a number
-  from -1 to 1 from a hash of its place and the world's seed (`Seeded.mix`).
+  from -1 to 1 from a hash of its place and the world's seed (lowbias32, as
+  in `Seeded`, written out in the noise for speed).
   A point blends the eight corners of its cube, with a curve whose slope is
   zero at the corners (6t^5 - 15t^4 + 10t^3), so the field has no creases.
 - **Octaves.** Layers of noise are added, each twice as fine and half as
@@ -42,6 +44,9 @@ field that looks random, the same every time for the same inputs.
   seed, so that none repeats another.
 - **Contrast.** Added layers mostly stay near the middle, so the sum is
   stretched by 1.7 and cut at -1 and 1: deep seas, peaks and deserts are seen.
+- **Detail.** `sample()` may be given a `detail` in metres: the layers finer
+  than it are left out, as if they were their average, 0. Points far apart, or
+  seen from far away, need no finer shapes, and cost less.
 - **Doubles.** The point is the direction from the planet's centre times the
   radius over the size of a feature. It is computed in double precision, so a
   metre stays exact on a planet thousands of kilometres across. Godot's own
@@ -106,9 +111,29 @@ Each biome also says how many trees and rocks stand on a hectare, for step 3.
 
 ### Cost
 
-About 85 microseconds a point. A map of a whole planet of 360 by 180 points
-takes about 5 s, so step 2 must sample a coarse grid, keep what it made, or work
-in the background.
+About 36 microseconds a point on the developer's PC, all layers; about 26 with
+100 km of detail. A sphere of 132,000 vertices takes about 5 s.
+
+## Drawing (step 2)
+
+- **Planets name their world**: `"biomes": "cradle"` in the planets' data
+  (`orbits.md`). A planet without one is drawn in its one colour, as before.
+- **From afar** (`godot/biome_globe.gd`): each vertex of the planet's sphere
+  takes its biome's colour, sampled with twice the gap between vertices as
+  detail (156 km on Cradle), so shapes blend over a few vertices. It takes
+  about 5 s, on another thread: the sphere stays its plain colour until then,
+  and quitting stops the work. Lighter and darker patches stay, weaker.
+  - The sphere's vertices crowd into thin wedges round its poles, which drew
+    spokes over Hamlet. The sphere is now turned so that its poles are on the
+    spin axis, on the polar ice.
+  - Biome edges still show steps the size of the vertices, 78 km apart on
+    Cradle, seen from a few hundred km up. A texture would be finer; later.
+- **Near the ship** (`godot/ground.gd`): biomes are sampled at the centre, on
+  every 4th ring and every 8th segment (257 points), with about a third of the
+  gap between samples as detail; the points between blend them, which softens
+  the edges between biomes. Patches stay. The file's colours are sRGB, as on
+  the sphere; the ground's material takes vertex colours as linear, so they
+  are converted. A rebuild takes about 25 ms, against 15 ms for plain ground.
 
 ## Data (`data/biomes.json`, checked by `core/biome_rules.gd`)
 
@@ -121,4 +146,4 @@ in the background.
 Each world's seed is 0 to 4294967295. A biome named twice is read once (JSON
 keeps the last). The rules keep their own copy of the data.
 
-A planet does not name its world yet: step 2 adds that to the planets' data.
+A planet names its world with `"biomes"` in the planets' data.

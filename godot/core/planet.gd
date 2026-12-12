@@ -16,6 +16,7 @@ var y := 0.0
 var z := 0.0
 var radius := 0.0
 var surface_gravity := 0.0  # m/s^2 at the surface
+var biomes := ""  # its world in data/biomes.json, or "" for plain ground
 # Air, which slows unassisted ships. A height of 0 means there is none.
 var atmosphere_height := 0.0  # m above the surface
 var drag := 0.0  # 1/m: air at ground density slows by drag x speed^2

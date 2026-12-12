@@ -37,7 +37,7 @@
 33. [ ] Characters who react to who you are and what you do (`systems/characters.md`)
 34. [x] People from a formula: millions possible, few remembered, content by conditions (`systems/population.md`)
 35. [x] Towns from a formula: streets, districts, buildings with homes and jobs, places to visit; Hamlet becomes a town (`systems/towns.md`)
-36. [ ] Biomes from a formula: climate and biomes, then colours, plants and rocks (`systems/biomes.md`)
+36. [ ] Biomes from a formula: climate and biomes, colours, then plants and rocks (`systems/biomes.md`)
 
 Later, not in scope yet: organisation management, politics, planet exploration
 (beyond the village of step 19), commanding ships in combat, RPG progression.

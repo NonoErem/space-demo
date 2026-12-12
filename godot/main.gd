@@ -10,6 +10,9 @@ const Exterior := preload("res://exterior.gd")
 const Ship := preload("res://core/ship.gd")
 const Planet := preload("res://core/planet.gd")
 const PlanetList := preload("res://core/planet_list.gd")
+const BiomeGlobe := preload("res://biome_globe.gd")
+const BiomeMap := preload("res://core/biome_map.gd")
+const BiomeRules := preload("res://core/biome_rules.gd")
 const ViewMath := preload("res://view_math.gd")
 const Station := preload("res://core/station.gd")
 const StationList := preload("res://core/station_list.gd")
@@ -1190,8 +1193,12 @@ func _add_planets(built: SystemMeshes, planets: Array[Planet]) -> void:
 		var mesh := MeshInstance3D.new()
 		mesh.mesh = own
 		if planets[i].parent != null:
-			# Patches, so that its spin can be seen.
-			mesh.mesh = _patched(own, color)
+			# Biomes, or patches, so that its spin can be seen.
+			var map: BiomeMap = null
+			if planets[i].biomes != "":
+				map = BiomeMap.make(BiomeRules.shared(), planets[i].biomes, planets[i].radius,
+						Vector3(planets[i].axis_x, planets[i].axis_y, planets[i].axis_z))
+			mesh.add_child(BiomeGlobe.new(mesh, own, color, map, _pole_turn(planets[i])))
 			material.vertex_color_use_as_albedo = true
 			material.vertex_color_is_srgb = true  # the same shade as a plain colour
 			material.albedo_color = Color.WHITE
@@ -1218,7 +1225,7 @@ func _draw_planets() -> void:
 			continue
 		var ratio := ViewMath.drawn_distance(distance) / distance
 		_planet_meshes[i].position = offset * ratio
-		_planet_meshes[i].basis = _spin_basis(_planets[i]) \
+		_planet_meshes[i].basis = _spin_basis(_planets[i]) * _pole_turn(_planets[i]) \
 				* Basis.from_scale(Vector3.ONE * (_planets[i].radius * ratio))
 		if _haze_meshes.has(i):
 			var shell := _haze_meshes[i]
@@ -1233,23 +1240,13 @@ func _draw_planets() -> void:
 			shell.visible = strength > 0.0
 
 
+# The sphere's poles on the spin axis (see biome_globe.gd).
+func _pole_turn(planet: Planet) -> Basis:
+	return BiomeGlobe.pole_turn(Vector3(planet.axis_x, planet.axis_y, planet.axis_z))
+
+
 func _spin_basis(planet: Planet) -> Basis:
 	return Basis(Vector3(planet.axis_x, planet.axis_y, planet.axis_z).normalized(), planet.spin_angle)
-
-
-# A copy of the unit sphere with lighter and darker patches.
-func _patched(sphere: SphereMesh, color: Color) -> ArrayMesh:
-	var noise := FastNoiseLite.new()
-	noise.frequency = 1.0
-	var arrays := sphere.get_mesh_arrays()
-	var colors := PackedColorArray()
-	for point: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
-		var light := 1.0 + 0.6 * noise.get_noise_3dv(point * 2.5) + 0.25 * noise.get_noise_3dv(point * 9.0)
-		colors.append(Color(color.r * light, color.g * light, color.b * light))
-	arrays[Mesh.ARRAY_COLOR] = colors
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
 
 
 # The light comes from where the sun is: the body that orbits nothing.

@@ -64,8 +64,9 @@ Cruise still stops 1 km above a planet. Lower than that, it cannot descend. The 
   radius if more: 64 km on full-size Cradle), replacing the planet's sphere,
   whose flat faces are up to 30 m off in the small system. Rings of vertices are
   computed around the point under the ship, metres apart there and kilometres
-  apart far away, and rebuilt after 40 m of travel (about 13 ms on the
-  developer's PC). Colour patches and rocks help judge height and speed. Rocks
+  apart far away, and rebuilt after 40 m of travel (about 15 ms on the
+  developer's PC; about 25 ms where biomes colour it, `biomes.md`). Colour
+  patches and rocks help judge height and speed. Rocks
   are only decoration: the ship does not collide with them.
 - `ground_clearance` comes from the design's hull: the legs reach 2.7 m below
   its bottom (`ship_builder.md`).
