@@ -25,7 +25,7 @@ const Portal := preload("res://core/portal.gd")
 # What was wrong with the last contact with the ground.
 enum Fault { NONE, TOO_FAST, SLIDING, TILTED }
 
-const MASS := 20000.0  # kg, for what pushes the ship by momentum
+const MASS := 20000.0  # kg, the mass of a ship with no design (the starter is close)
 const GROUND_TOLERANCE := 0.05  # m, this close counts as on the ground
 # Limits on what a step reports as felt aboard: contacts with the ground change
 # speed or turning at once, which would otherwise be enormous for one step.
@@ -41,6 +41,9 @@ var vx := 0.0
 var vy := 0.0
 var vz := 0.0
 var orientation := Quaternion.IDENTITY  # ship space to world space
+# In kg, for what pushes the ship by momentum: recoil and shells. Its design's
+# (ShipDesign.mass()), set by whoever gives the ship a design.
+var mass := MASS
 # Angular velocity in rad/s, about the ship's own axes: +X pitches the nose up,
 # +Y turns it left, +Z raises the right wing.
 var turn_x := 0.0

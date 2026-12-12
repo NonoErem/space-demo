@@ -175,11 +175,20 @@ func _test_approach_drops() -> bool:
 	ship.vx *= 0.8  # the low side of the orbit is underground
 	var warp := _warping(ship, planets, 3)
 	var frames := 0
+	var before := 0.0
 	while warp.factor() > 1 and frames < 600:
+		before = warp.elapsed
 		_run(warp, ship, planets, 1)
 		frames += 1
 	var height := planets[0].altitude(ship.x, ship.y, ship.z)
 	_check(warp.factor() == 1 and warp.take_dropped() and warp.block == TimeWarp.Block.TOO_CLOSE, "dropped")
+	# The clock counts only the time simulated, which stopped part way through the
+	# frame: it agrees with how far the planet has turned.
+	var last := warp.elapsed - before
+	_check(last > 0.0 and last < DT * 1000.0 - 1e-6, "the last frame counts what was flown: %f s" % last)
+	var turned := fposmod(warp.elapsed * planets[0].spin_rate, TAU)
+	_check(absf(angle_difference(turned, planets[0].spin_angle)) < 1e-6,
+			"the clock agrees with the planet: %f, %f" % [turned, planets[0].spin_angle])
 	_check(height > 12000.0 + TimeWarp.MARGIN - 500.0, "clear of the air: %f" % height)
 	_check(warp.block_planet == planets[0], "and says by what")
 	return true

@@ -102,7 +102,7 @@ static func impact(shell: Shell, struck: Ship) -> float:
 	var a := shell.vx - struck.vx
 	var b := shell.vy - struck.vy
 	var c := shell.vz - struck.vz
-	var share := shell.mass / (shell.mass + Ship.MASS)
+	var share := shell.mass / (shell.mass + struck.mass)
 	struck.kick(a * share, b * share, c * share)
 	return 0.5 * shell.mass * (a * a + b * b + c * c)
 

@@ -4,6 +4,7 @@
 extends SceneTree
 
 const ErrorCounter := preload("res://tests/error_counter.gd")
+const Ship := preload("res://core/ship.gd")
 const ShipDesign := preload("res://core/ship_design.gd")
 const ShipLayout := preload("res://core/ship_layout.gd")
 const ShipLimits := preload("res://core/ship_limits.gd")
@@ -40,6 +41,9 @@ func _initialize() -> void:
 			and is_equal_approx(limits.max_roll_rate, figures.max_roll_rate)
 			and is_equal_approx(limits.lift_acceleration, figures.lift_acceleration),
 			"the design's figures: %.2f m/s2" % limits.acceleration)
+	var state: Ship = ship.call("get_state")
+	_check(is_equal_approx(state.mass, _l_shape().mass()) and state.mass != Ship.MASS,
+			"masses as its cells: %.0f kg" % state.mass)
 	root.add_child(_main)
 
 

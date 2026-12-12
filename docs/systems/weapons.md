@@ -66,8 +66,10 @@ when shot from inside.
 ## Ship's cannon
 
 `godot/data/ship_weapons.json`: 1 kg shells at 1,000 m/s ahead, 5 a
-second. The ship masses 20 t, so each shot changes its speed by 0.05 m/s
-backwards.
+second. The ship masses what its design's cells do (`ShipDesign.mass()`; the
+starter about 20 t), so each shot changes a 20 t ship's speed by 0.05 m/s
+backwards, and a heavier one's by less. Enemies are built like the ship, so
+they mass as much.
 
 ### Rules (`core/gunnery.gd`, `core/shell.gd`)
 

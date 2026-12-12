@@ -185,8 +185,11 @@ Opened from the main menu ("Ship builder", `menu.md`), or run on its own:
   outside it leaves it, shut, and `problems()` says so.
 - Save writes the design under its name to `user://ships/<name>.json`, problems
   and all, in the format of `data/ships/starter.json` (`to_data()`). Names that
-  differ only in capitals or spaces give the same file, which is replaced: the
-  screen says so. Load reads one back: first those that come with the game
+  differ only in capitals, spaces or symbols give the same file. Saving again
+  the design of the same name replaces it, and the screen says so; if the file
+  holds a design of another name, a dialog asks before replacing it (Fly this
+  too). A unique file name was not chosen instead, as the list shows file
+  names. Load reads one back: first those that come with the game
   (`data/ships/`: the starter, and "Two decks", the starter with a second deck
   over its middle and a ladder up to it), then those saved.
 - Fly this saves the design, then copies it to `user://flown_ship.json`

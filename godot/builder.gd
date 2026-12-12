@@ -41,6 +41,9 @@ var _paths: Array[String] = []  # of the designs in _saved
 var _status := Label.new()
 var _play_now := Button.new()  # shown once a design is chosen to fly
 var _deck := Label.new()
+# Asks before a save replaces another design (see save()), and what to do on yes.
+var _replace := ConfirmationDialog.new()
+var _on_replace := Callable()
 
 
 func _ready() -> void:
@@ -58,6 +61,11 @@ func _ready() -> void:
 	view.wall_pressed.connect(_on_wall)
 	columns.add_child(view)
 	columns.add_child(_info_panel())
+	_replace.title = "Replace?"
+	_replace.ok_button_text = "Replace"
+	_replace.confirmed.connect(_replace_confirmed)
+	_replace.canceled.connect(_replace_canceled)
+	add_child(_replace)
 	_list_saved()
 	show_design(starter)
 	choose_tool(kinds.keys()[0])
@@ -152,15 +160,23 @@ func _changed() -> void:
 
 
 # Saves under the name in the box, even with problems left: it can be finished later.
-func save() -> bool:
+# Names that differ only by case, spaces or symbols share a file (save_path()): if
+# the file holds a design of another name, it asks first and returns false; on yes
+# it calls on_yes, or saves again with replace set.
+func save(replace := false, on_yes := Callable()) -> bool:
 	var named := _name.text.strip_edges()
 	if named.is_empty():
 		_status.text = "Give it a name first"
 		return false
-	design.name = named
-	DirAccess.make_dir_recursive_absolute(save_dir)
 	var path := save_path(named)
 	var replacing := FileAccess.file_exists(path)
+	if replacing and not replace:
+		var held := _name_in(path)
+		if held != named:
+			_ask_replace(path, held, on_yes if on_yes.is_valid() else save.bind(true))
+			return false
+	design.name = named
+	DirAccess.make_dir_recursive_absolute(save_dir)
 	if not _write_design(path):
 		_status.text = "Could not save to %s" % path
 		return false
@@ -170,12 +186,12 @@ func save() -> bool:
 
 
 # Saves it, and makes it the ship the game flies from its next start. Only a design
-# that can be built.
-func fly() -> bool:
+# that can be built. Like save(), it may ask first, and then carries on on yes.
+func fly(replace := false) -> bool:
 	if not design.problems().is_empty():
 		_status.text = "It cannot be built yet, so it cannot be flown"
 		return false
-	if not save():
+	if not save(replace, fly.bind(true)):
 		return false
 	if not _write_design(flown_file):
 		_status.text = "Saved, but could not write %s" % flown_file
@@ -210,6 +226,34 @@ func _write_design(path: String) -> bool:
 
 func save_path(named: String) -> String:
 	return save_dir.path_join(named.to_lower().replace(" ", "_").validate_filename() + ".json")
+
+
+# The name of the design saved in path; "" if it cannot be read.
+func _name_in(path: String) -> String:
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if data is Dictionary and data.get("name") is String:
+		return data["name"]
+	return ""
+
+
+func _ask_replace(path: String, held: String, on_yes: Callable) -> void:
+	_on_replace = on_yes
+	var what := "\"%s\"" % held if held != "" else "another design"
+	_replace.dialog_text = "%s already holds %s. Replace it?" % [path.get_file(), what]
+	_status.text = "%s already holds %s" % [path.get_file(), what]
+	_replace.popup_centered()
+
+
+func _replace_canceled() -> void:
+	_on_replace = Callable()
+	_status.text = "Not saved"
+
+
+func _replace_confirmed() -> void:
+	var then := _on_replace
+	_on_replace = Callable()
+	if then.is_valid():
+		then.call()
 
 
 # The design chosen in the list: those built in, the starter first, then those saved.
