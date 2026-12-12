@@ -6,7 +6,7 @@ gravity.
 ## Going out and back
 
 - F by the door steps out 1.5 m outside it, once the ship has landed and
-  settled level (within 0.0002 rad). The starter's door is on its left, at the
+  settled level (within 0.0002 rad). The starter's door is on its right, at the
   back.
 - F within 3 m of that place gets back in, by the door.
 - While the player is out, the ship cannot take off, time stays normal, and the

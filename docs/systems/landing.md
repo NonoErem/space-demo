@@ -9,7 +9,7 @@ They push along the ship's own up, and are ignored in cruise.
 
 | | Assist on | Assist off |
 |---|---|---|
-| Effect | Target vertical speed, 20 m/s, reached with what the thrusters have left after holding the ship up (about 5.8 m/s^2 for the starter on Cradle); none if they are weaker than gravity | Thrust, from the design (15.6 m/s^2 for the starter) |
+| Effect | Target vertical speed, 20 m/s, reached with what the thrusters have left after holding the ship up (about 5.5 m/s^2 for the starter on Cradle); none if they are weaker than gravity | Thrust, from the design (15.3 m/s^2 for the starter) |
 | Released | Vertical drift is removed | Gravity acts |
 
 With assist on, a descent on the thrusters slows near the ground: at most
@@ -22,7 +22,7 @@ nose first is not slowed.
 On a spinning body, speeds here are relative to the turning ground (`orbits.md`).
 
 Height is measured from the bottom of the gear, `ground_clearance` below the ship's
-centre (5.2 m for the starter). A
+centre (5.3 m for the starter). A
 contact is good if all three hold:
 
 - at most 5 m/s downwards;

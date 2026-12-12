@@ -71,7 +71,7 @@
 				0,
 				4
 			],
-			"kind": "airlock"
+			"kind": "room"
 		},
 		{
 			"at": [
@@ -79,7 +79,7 @@
 				0,
 				4
 			],
-			"kind": "room"
+			"kind": "airlock"
 		},
 		{
 			"at": [
@@ -272,15 +272,23 @@
 				1
 			],
 			"kind": "thruster"
+		},
+		{
+			"at": [
+				1,
+				2,
+				4
+			],
+			"kind": "hull"
 		}
 	],
 	"door": {
 		"at": [
-			0,
+			1,
 			0,
 			4
 		],
-		"side": "left"
+		"side": "right"
 	},
 	"windows": [
 		{
@@ -293,11 +301,11 @@
 		},
 		{
 			"at": [
-				1,
+				0,
 				0,
 				4
 			],
-			"side": "right"
+			"side": "left"
 		},
 		{
 			"at": [

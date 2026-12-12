@@ -68,7 +68,7 @@ when shot from inside.
 `godot/data/ship_weapons.json`: 1 kg shells at 1,000 m/s ahead, 5 a
 second. The ship masses what its design's cells do (`ShipDesign.mass()`; the
 starter about 29 t), so each shot changes its speed backwards by 1 kg x 1,000
-m/s over its mass: 0.035 m/s for the 29 t starter, 0.05 m/s for a 20 t ship. Enemies are built like the ship, so
+m/s over its mass: 0.034 m/s for the 29 t starter, 0.05 m/s for a 20 t ship. Enemies are built like the ship, so
 they mass as much.
 
 ### Rules (`core/gunnery.gd`, `core/shell.gd`)

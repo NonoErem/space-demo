@@ -28,7 +28,7 @@ The ship has a real velocity. A **flight assist** (G) chooses how it is flown.
 
 Thrusters change the turn rate at a limited angular acceleration, up to a
 highest rate, both from the ship's design (`ship_builder.md`): for the starter,
-pitch 2.19, yaw 3.38, roll 9.95 rad/s^2, up to 1.09, 1.69 and 4.97 rad/s. An
+pitch 2.19, yaw 3.36, roll 9.47 rad/s^2, up to 1.09, 1.68 and 4.73 rad/s. An
 acceleration of 0 means that axis starts and stops instantly.
 
 | | Assist on, or cruise | Assist off |

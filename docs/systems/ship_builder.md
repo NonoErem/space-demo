@@ -79,13 +79,19 @@ A design can be built only if:
 
 The starter design (`data/ships/starter.json`) is Fork: two decks with four
 engines at the back, and two booms reaching forward beside the cockpit, their
-front ends noses and six thrusters under them. 34 cells, 28.9 t, 8 m by 14 m by
-5.2 m; 34.6 m/s^2 (top speed 138 m/s), 15.6 m/s^2 upwards, turning 2.19, 3.38
-and 9.95 rad/s^2 (pitch, yaw, roll). The booms' plain cells are on the upper
-deck and its thrusters on the lower, so that the centre of mass is level with
-the middle of the four engines: they pitch it at 0.15 rad/s^2 and yaw it at
-0.06, a fifteenth of what the thrusters hold or less. With two engines on the
-lower deck only, they pitched it at 0.94 rad/s^2, nearly what its thrusters had.
+front ends noses and six thrusters under them, and one plain cell on the roof
+at the back. 35 cells, 29.4 t, 8 m by 14 m by 7.8 m; 34.0 m/s^2 (top speed
+136 m/s), 15.3 m/s^2 upwards, turning 2.19, 3.36 and 9.47 rad/s^2 (pitch, yaw,
+roll). It is balanced: the centre of mass is level with the middle of the four
+engines and halfway between them sideways, so they do not turn it at all
+(`engine_turn` is 0), and it flies straight without assist. For that, the
+booms' plain cells are on the upper deck and their thrusters on the lower, the
+airlock is on the right, and the roof cell is on the right too. The right side
+is light (a cannon against the cockpit, ladders against rooms), so the airlock
+and the roof cell make it up, 13.8 t a side; the roof cell also gives the upper
+deck the mass the lower one has more of. Without the roof cell and with the airlock on the left, the engines
+pitched it at 0.15 rad/s^2 and yawed it at 0.06; with two engines on the lower
+deck only, they pitched it at 0.94 rad/s^2, nearly what its thrusters had.
 
 The starter before Fork, a one-deck cross of 20.4 t, is kept as Cross
 (`data/ships/cross.json`). Tests whose figures or places are its own fly it
@@ -152,7 +158,7 @@ scene to build:
   deck if another is as near.
 - There is no lamp in a ladder with another above it.
 
-In the starter the door is on the left at the back, as the engines are behind
+In the starter the door is on the right at the back, as the engines are behind
 the airlock: one now steps out beside the ship rather than behind it.
 
 ## The build screen (`godot/builder.tscn`)
@@ -228,7 +234,7 @@ inside:
   one farthest front or back of the centre of mass gets it, then the one nearest
   it sideways, so the legs do not depend on where the design sits on the grid.
   The starter stands on its cockpit, its cannon and its two lower engines. They reach 2.7 m below
-  the hull's flat bottom, which gives `ground_clearance`: 4 m for one deck, 5.2 m for the starter.
+  the hull's flat bottom, which gives `ground_clearance`: 4 m for one deck, 5.3 m for the starter.
   With several decks, the bottom is the lowest deck's, and the legs go under its
   cells only: not under a deck above that reaches out further. A bottom deck of
   one cell, or of cells in a line, stands on one leg or two.

@@ -137,6 +137,10 @@ func _test_engines() -> bool:
 	var limits := ShipLimits.new()
 	starter.fill(limits)
 	_check(limits.engine_turn == starter.engine_turn(), "filled in")
+	# Fork, the game's starter, is balanced exactly: it needs no assist to fly straight.
+	var fork: ShipDesign = ShipDesign.load_file("res://data/ships/starter.json", _kinds)
+	_check(fork != null and fork.engine_turn().length() < 1e-6,
+			"Fork goes straight: %s" % (fork.engine_turn() if fork != null else Vector3.INF))
 	# A third engine on the left: worked out by hand, each engine's thrust times
 	# how far it is across from the middle. It pushes the left side forwards, so
 	# the nose turns right (negative about +Y); all on one deck, so no pitch.
