@@ -1,0 +1,172 @@
+# The ground of one planet from a formula: for any point, its height,
+# temperature, moisture and biome, the same every time from the world's seed.
+# Nothing is stored. See docs/systems/biomes.md.
+#
+# Each of height, moisture and a little of the temperature comes from noise: a
+# smooth field that looks random. Value noise gives each corner of a grid of
+# cubes a number from a hash, and blends the eight corners around a point
+# smoothly. Layers of it, each twice as fine and half as strong ("octaves"),
+# add detail to the large shapes. It works on doubles, so that metres stay
+# exact on a planet thousands of kilometres across.
+extends RefCounted
+
+const BiomeMap := preload("res://core/biome_map.gd")
+const BiomeRules := preload("res://core/biome_rules.gd")
+const Seeded := preload("res://core/seeded.gd")
+
+const HEIGHT_OCTAVES := 7    # from continents down to about a hundredth of their size
+const WEATHER_OCTAVES := 4
+const COLD_OCTAVES := 3
+const COLD := 4.0            # degrees C either way, so that cold edges are not exact circles
+const LAPSE := 6.5           # degrees C colder for each km above 0 m
+const SPREAD := 0.55         # how far moisture strays from the usual, either way
+# Layers of noise added together mostly stay near the middle: this stretches
+# them, so that the extremes (deep seas, peaks, deserts) are seen.
+const CONTRAST := 1.7
+# Multipliers that spread grid corners over the hash, and the parts mixed in
+# for each field, apart from every other.
+const PRIME_X := 73856093
+const PRIME_Y := 19349663
+const PRIME_Z := 83492791
+const HEIGHT_FIELD := 0x6865
+const WEATHER_FIELD := 0x7765
+const COLD_FIELD := 0x636f
+
+const HEIGHT := 0
+const TEMPERATURE := 1
+const MOISTURE := 2
+
+var world := ""
+var radius := 0.0
+var _axis := Vector3.UP  # the spin axis: latitude is measured from it
+var _world: Dictionary
+var _rules: Array = []
+var _salts: Dictionary[int, PackedInt64Array] = {}  # field -> each octave's value of the seed with it
+
+
+# The map of `world` (one of rules.worlds) on a planet of this radius, turning
+# about this axis.
+static func make(rules: BiomeRules, world_id: String, planet_radius: float, axis: Vector3) -> BiomeMap:
+	if not rules.worlds.has(world_id) or not is_finite(planet_radius) or planet_radius <= 0.0 \
+			or axis.length() == 0.0 or not axis.is_finite():
+		push_error("no biome map for %s" % world_id)
+		return null
+	var map := BiomeMap.new()
+	map.world = world_id
+	map.radius = planet_radius
+	map._axis = axis.normalized()
+	map._world = rules.worlds[world_id]
+	map._rules = map._world["rules"]
+	var base := Seeded.value(int(map._world["seed"]), [world_id, "biomes"])
+	for field: int in [HEIGHT_FIELD, WEATHER_FIELD, COLD_FIELD]:
+		var salts := PackedInt64Array()
+		for octave in HEIGHT_OCTAVES:
+			salts.append(Seeded.step(Seeded.step(base, field), octave))
+		map._salts[field] = salts
+	return map
+
+
+# Height (m), temperature (degrees C) and moisture (0 to 1) at the point of the
+# surface in this direction from the centre, in the planet's own turning
+# coordinates. Any length but 0: it is made a unit. 0 is reported, and gives
+# 0 m, 0 degrees and dry.
+func sample(ux: float, uy: float, uz: float) -> PackedFloat64Array:
+	var length := sqrt(ux * ux + uy * uy + uz * uz)
+	if length == 0.0 or not is_finite(length):
+		push_error("biome map: no direction")
+		return PackedFloat64Array([0.0, 0.0, 0.0])
+	ux /= length
+	uy /= length
+	uz /= length
+	var land: float = radius / float(_world["land"])
+	var weather: float = radius / float(_world["weather"])
+	var lowest: float = _world["height"][0]
+	var highest: float = _world["height"][1]
+	var raised := clampf(CONTRAST * _layers(ux * land, uy * land, uz * land, HEIGHT_OCTAVES, HEIGHT_FIELD)
+			+ float(_world["sea"]), -1.0, 1.0)
+	var height := raised * (highest if raised >= 0.0 else -lowest)
+	var across := ux * _axis.x + uy * _axis.y + uz * _axis.z  # sin of the latitude
+	# Belts of wet and dry, as winds make them: wet at the equator, dry about 30
+	# degrees from it, wet again about 60. cos(6 x latitude), from the cosine c
+	# of the latitude without asin or cos, so that it is the same on every
+	# machine: 32c^6 - 48c^4 + 18c^2 - 1.
+	var c2 := maxf(1.0 - across * across, 0.0)
+	var belt := float(_world["belts"]) * (((32.0 * c2 - 48.0) * c2 + 18.0) * c2 - 1.0)
+	var moisture := clampf(float(_world["wet"]) + belt
+			+ SPREAD * CONTRAST * _layers(ux * weather, uy * weather, uz * weather, WEATHER_OCTAVES, WEATHER_FIELD),
+			0.0, 1.0)
+	var equator: float = _world["equator"]
+	var poles: float = _world["poles"]
+	# Warmest at the equator, by the cosine of the latitude, as the sun's height.
+	var temperature := poles + (equator - poles) * sqrt(c2) - LAPSE * maxf(height, 0.0) / 1000.0 \
+			+ COLD * _layers(ux * weather, uy * weather, uz * weather, COLD_OCTAVES, COLD_FIELD)
+	return PackedFloat64Array([height, temperature, moisture])
+
+
+# The biome there: the first rule the sample meets, its ranges taken with both
+# ends.
+func biome_of(sample: PackedFloat64Array) -> String:
+	for rule: Dictionary in _rules:
+		# Not a number (only from bad input) meets no rule but the last.
+		if _meets(rule, "height", sample[HEIGHT]) and _meets(rule, "temperature", sample[TEMPERATURE]) \
+				and _meets(rule, "moisture", sample[MOISTURE]):
+			return rule["biome"]
+	return _rules[-1]["biome"]  # not reached: the last rule has no conditions
+
+
+func biome_at(ux: float, uy: float, uz: float) -> String:
+	return biome_of(sample(ux, uy, uz))
+
+
+static func _meets(rule: Dictionary, condition: String, value: float) -> bool:
+	if not rule.has(condition):
+		return true
+	var limits: Array = rule[condition]
+	return (limits[0] == null or value >= limits[0]) and (limits[1] == null or value <= limits[1])
+
+
+# Octaves of noise, each twice as fine and half as strong, together from -1 to 1.
+func _layers(px: float, py: float, pz: float, octaves: int, field: int) -> float:
+	var total := 0.0
+	var strength := 1.0
+	var all := 0.0
+	var salts: PackedInt64Array = _salts[field]
+	for octave in octaves:
+		# Each octave shifted, so that their grids do not line up.
+		total += strength * _noise(px + octave * 31.7, py - octave * 17.3, pz + octave * 11.1, salts[octave])
+		all += strength
+		strength *= 0.5
+		px *= 2.0
+		py *= 2.0
+		pz *= 2.0
+	return total / all
+
+
+# Value noise, from -1 to 1: the eight corners of the cube around the point,
+# blended with a curve whose slope is zero at the corners, so that it is smooth.
+func _noise(px: float, py: float, pz: float, salt: int) -> float:
+	var ix := floori(px)
+	var iy := floori(py)
+	var iz := floori(pz)
+	var fx := px - ix
+	var fy := py - iy
+	var fz := pz - iz
+	var sx := fx * fx * fx * (fx * (fx * 6.0 - 15.0) + 10.0)
+	var sy := fy * fy * fy * (fy * (fy * 6.0 - 15.0) + 10.0)
+	var sz := fz * fz * fz * (fz * (fz * 6.0 - 15.0) + 10.0)
+	var x0 := ix * PRIME_X
+	var x1 := x0 + PRIME_X
+	var y0 := iy * PRIME_Y
+	var y1 := y0 + PRIME_Y
+	var z0 := iz * PRIME_Z
+	var z1 := z0 + PRIME_Z
+	var a := lerpf(_corner(x0, y0, z0, salt), _corner(x1, y0, z0, salt), sx)
+	var b := lerpf(_corner(x0, y1, z0, salt), _corner(x1, y1, z0, salt), sx)
+	var c := lerpf(_corner(x0, y0, z1, salt), _corner(x1, y0, z1, salt), sx)
+	var d := lerpf(_corner(x0, y1, z1, salt), _corner(x1, y1, z1, salt), sx)
+	return lerpf(lerpf(a, b, sy), lerpf(c, d, sy), sz)
+
+
+# A corner's number, from -1 to 1.
+static func _corner(x: int, y: int, z: int, salt: int) -> float:
+	return Seeded.mix(salt ^ x ^ y ^ z) / 2147483648.0 - 1.0

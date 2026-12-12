@@ -1,0 +1,262 @@
+# Biomes from a formula (core/biome_map.gd, core/biome_rules.gd). Run headless:
+# godot --headless --path godot --script res://tests/biome_test.gd
+extends SceneTree
+
+const BiomeMap := preload("res://core/biome_map.gd")
+const BiomeRules := preload("res://core/biome_rules.gd")
+const ErrorCounter := preload("res://tests/error_counter.gd")
+
+const CRADLE := 6371000.0
+const AXIS := Vector3(-1, 0, 0)  # Cradle's, as in data/planets_full.json
+
+var _failures := 0
+var _errors := ErrorCounter.new()
+var _expected_errors := 0
+
+
+func _initialize() -> void:
+	OS.add_logger(_errors)
+	for test: Callable in [_test_rules, _test_same, _test_smooth, _test_climate, _test_shares, _test_cost,
+			_test_bad_rules]:
+		if not test.call():
+			_check(false, "%s did not finish" % test.get_method())
+		if _errors.script_count > 0:
+			break
+	_check(_errors.count == _expected_errors and _errors.script_count == 0,
+			"%d engine error(s), %d expected, %d script error(s)" % [_errors.count, _expected_errors,
+			_errors.script_count])
+	print("OK" if _failures == 0 else "FAIL: %d check(s)" % _failures)
+	quit(0 if _failures == 0 else 1)
+
+
+func _check(passed: bool, what: String) -> void:
+	if not passed:
+		_failures += 1
+		print("FAIL ", what)
+
+
+func _cradle() -> BiomeMap:
+	return BiomeMap.make(BiomeRules.shared(), "cradle", CRADLE, AXIS)
+
+
+# Points spread over the sphere, the same every run.
+func _points(many: int) -> Array[Vector3]:
+	var points: Array[Vector3] = []
+	var golden := PI * (3.0 - sqrt(5.0))
+	for i in many:
+		var y := 1.0 - 2.0 * (i + 0.5) / many
+		var ring := sqrt(1.0 - y * y)
+		points.append(Vector3(cos(golden * i) * ring, y, sin(golden * i) * ring))
+	return points
+
+
+func _test_rules() -> bool:
+	var rules := BiomeRules.shared()
+	_check(rules.worlds.has("cradle") and rules.worlds.has("ember") and rules.worlds.has("thimble"), "three worlds")
+	_check(rules.biomes["ocean"]["colour"] is Color and rules.biomes["forest"]["trees"] > rules.biomes["grassland"]["trees"],
+			"biomes with colours, and trees")
+	var errors := _errors.count
+	_check(BiomeMap.make(rules, "elves", CRADLE, AXIS) == null and _errors.count == errors + 1, "no such world")
+	_expected_errors += 1
+	return true
+
+
+# The same seed gives the same ground; another seed, another.
+func _test_same() -> bool:
+	var a := _cradle()
+	var b := _cradle()
+	var same := true
+	for p in _points(200):
+		same = same and a.sample(p.x, p.y, p.z) == b.sample(p.x, p.y, p.z)
+	_check(same, "the same every time")
+	var rules := BiomeRules.shared()
+	var other := BiomeRules.from_data(JSON.parse_string(FileAccess.get_file_as_string(BiomeRules.FILE)))
+	other.worlds["cradle"] = other.worlds["cradle"].duplicate(true)
+	other.worlds["cradle"]["seed"] = 99
+	var c := BiomeMap.make(other, "cradle", CRADLE, AXIS)
+	var differ := 0
+	for p in _points(200):
+		if a.biome_at(p.x, p.y, p.z) != c.biome_at(p.x, p.y, p.z):
+			differ += 1
+	_check(differ > 50, "another seed, another world: %d of 200 differ" % differ)
+	_check(a.sample(0, 2, 0) == a.sample(0, 1, 0), "any length of direction")
+	var errors := _errors.count
+	_check(a.sample(0, 0, 0) == PackedFloat64Array([0.0, 0.0, 0.0]) and _errors.count == errors + 1,
+			"no direction: reported")
+	_expected_errors += 1
+	_check(BiomeMap.make(rules, "cradle", INF, AXIS) == null and BiomeMap.make(rules, "cradle", CRADLE, Vector3.ZERO) == null,
+			"no map without a radius or an axis")
+	_expected_errors += 2
+	# The rules keep their own copy of the data.
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(BiomeRules.FILE))
+	var copied := BiomeRules.from_data(data)
+	data["worlds"]["cradle"]["seed"] = 99
+	_check(copied.worlds["cradle"]["seed"] == 1, "the data copied")
+	return true
+
+
+# The noise has no jump where one grid cube meets the next, nor anywhere; so
+# nearby points have nearby heights.
+func _test_smooth() -> bool:
+	var map := _cradle()
+	var jump := 0.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i in 300:
+		# Either side of a face of the grid, in each of the three directions.
+		var edge := float(rng.randi_range(-50, 50))
+		var a := rng.randf_range(-50.0, 50.0)
+		var b := rng.randf_range(-50.0, 50.0)
+		var salt := rng.randi()
+		jump = maxf(jump, absf(map._noise(edge - 1e-9, a, b, salt) - map._noise(edge + 1e-9, a, b, salt)))
+		jump = maxf(jump, absf(map._noise(a, edge - 1e-9, b, salt) - map._noise(a, edge + 1e-9, b, salt)))
+		jump = maxf(jump, absf(map._noise(a, b, edge - 1e-9, salt) - map._noise(a, b, edge + 1e-9, salt)))
+	_check(jump < 1e-6, "no jump at the grid's faces: %s" % jump)
+	# 1 m apart on the ground, in doubles: the heights differ by a few cm at most.
+	var largest := 0.0
+	for p in _points(300):
+		var side := p.cross(Vector3(0.3, 0.9, 0.1)).normalized()
+		var ux: float = p.x
+		var uy: float = p.y
+		var uz: float = p.z
+		var here := map.sample(ux, uy, uz)
+		var there := map.sample(ux + side.x / CRADLE, uy + side.y / CRADLE, uz + side.z / CRADLE)
+		largest = maxf(largest, absf(there[BiomeMap.HEIGHT] - here[BiomeMap.HEIGHT]))
+	_check(largest < 0.1, "smooth: at most %.3f m of height per metre" % largest)
+	return true
+
+
+# Cold at the poles and high up, warm at the equator; each biome where its
+# rule says.
+func _test_climate() -> bool:
+	var map := _cradle()
+	var pole := map.sample(-1, 0, 0)
+	var other_pole := map.sample(1, 0, 0)
+	_check(pole[BiomeMap.TEMPERATURE] < -10.0 and other_pole[BiomeMap.TEMPERATURE] < -10.0, "cold poles: %.1f, %.1f"
+			% [pole[BiomeMap.TEMPERATURE], other_pole[BiomeMap.TEMPERATURE]])
+	var warm := 0
+	var cold_jungles := 0
+	var wet_deserts := 0
+	var dry_oceans := 0
+	var lapse_ok := true
+	for p in _points(2000):
+		var s := map.sample(p.x, p.y, p.z)
+		var biome := map.biome_of(s)
+		var latitude := rad_to_deg(asin(absf(p.dot(AXIS))))
+		if latitude < 10.0 and s[BiomeMap.HEIGHT] < 500.0 and s[BiomeMap.TEMPERATURE] > 20.0:
+			warm += 1
+		if biome == "jungle" and (s[BiomeMap.TEMPERATURE] < 22.0 or latitude > 45.0):
+			cold_jungles += 1
+		if biome == "desert" and s[BiomeMap.MOISTURE] > 0.28:
+			wet_deserts += 1
+		if biome == "ocean" and s[BiomeMap.HEIGHT] > 0.0:
+			dry_oceans += 1
+		lapse_ok = lapse_ok and s[BiomeMap.MOISTURE] >= 0.0 and s[BiomeMap.MOISTURE] <= 1.0 \
+				and s[BiomeMap.HEIGHT] >= -5000.0 and s[BiomeMap.HEIGHT] <= 4500.0
+	_check(warm > 50, "warm by the equator: %d" % warm)
+	_check(cold_jungles == 0 and wet_deserts == 0 and dry_oceans == 0, "each biome by its rule: %d %d %d"
+			% [cold_jungles, wet_deserts, dry_oceans])
+	_check(lapse_ok, "height and moisture in range")
+	# The same place, but 1 km higher, is 6.5 degrees colder: worked out from the
+	# formula with the height alone changed.
+	var rules := BiomeRules.from_data(JSON.parse_string(FileAccess.get_file_as_string(BiomeRules.FILE)))
+	rules.worlds["cradle"]["sea"] = 1.0  # all land, as high as it goes
+	var raised := BiomeMap.make(rules, "cradle", CRADLE, AXIS)
+	var p := Vector3(0.0, 1.0, 0.0)
+	var low := map.sample(p.x, p.y, p.z)
+	var high := raised.sample(p.x, p.y, p.z)
+	_check(high[BiomeMap.HEIGHT] > low[BiomeMap.HEIGHT] + 1000.0 and low[BiomeMap.HEIGHT] > 0.0,
+			"higher: %.0f m, %.0f m" % [low[BiomeMap.HEIGHT], high[BiomeMap.HEIGHT]])
+	var expected := -6.5 * (high[BiomeMap.HEIGHT] - low[BiomeMap.HEIGHT]) / 1000.0
+	_check(is_equal_approx(high[BiomeMap.TEMPERATURE] - low[BiomeMap.TEMPERATURE], expected),
+			"6.5 degrees colder each km higher")
+	# The coldest ground of Ember, high at its poles, is frost however cold.
+	var ember := BiomeMap.make(rules, "ember", 3390000.0, AXIS)
+	var frozen := 0
+	var not_frost := 0
+	for q in _points(3000):
+		var s := ember.sample(q.x, q.y, q.z)
+		if s[BiomeMap.TEMPERATURE] <= -65.0:
+			frozen += 1
+			if ember.biome_of(s) != "frost":
+				not_frost += 1
+	_check(frozen > 0 and not_frost == 0, "frost wherever cold: %d of %d not" % [not_frost, frozen])
+	_check(ember.biome_of(PackedFloat64Array([8000.0, -150.0, 0.9])) == "frost", "frost however cold")
+	return true
+
+
+# What share of each world each biome covers.
+func _test_shares() -> bool:
+	var rules := BiomeRules.shared()
+	var shares: Dictionary[String, Dictionary] = {}
+	for world: Array in [["cradle", CRADLE], ["ember", 3390000.0], ["thimble", 1737000.0]]:
+		var map := BiomeMap.make(rules, world[0], world[1], AXIS)
+		var counts: Dictionary = {}
+		for p in _points(3000):
+			var biome := map.biome_at(p.x, p.y, p.z)
+			counts[biome] = counts.get(biome, 0) + 1
+		shares[world[0]] = counts
+		var text := ""
+		for biome: String in counts:
+			text += "%s %d%%, " % [biome, roundi(100.0 * counts[biome] / 3000.0)]
+		print("%s: %s" % [world[0], text.trim_suffix(", ")])
+	var cradle := shares["cradle"]
+	for biome: String in ["ocean", "snow", "forest", "grassland", "desert", "jungle", "tundra", "rock"]:
+		_check(cradle.get(biome, 0) > 15, "Cradle has %s" % biome)
+	_check(cradle.get("ocean", 0) > 600 and cradle.get("ocean", 0) < 2100, "seas, not all sea")
+	_check(shares["ember"].keys().all(func(b: String) -> bool: return b in ["red_sand", "red_rock", "frost"])
+			and shares["thimble"].keys().all(func(b: String) -> bool: return b in ["dust", "dark_rock"]),
+			"each world its own biomes")
+	return true
+
+
+func _test_cost() -> bool:
+	var map := _cradle()
+	var points := _points(2000)
+	var started := Time.get_ticks_usec()
+	for p in points:
+		map.biome_at(p.x, p.y, p.z)
+	var each := (Time.get_ticks_usec() - started) / float(points.size())
+	print("a point in %.0f us" % each)
+	# Generous, for a slow or busy machine: about 85 us is usual.
+	_check(each < 1000.0, "quick enough: %.0f us a point" % each)
+	return true
+
+
+func _test_bad_rules() -> bool:
+	var good: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(BiomeRules.FILE))
+	_check(BiomeRules.from_data(good) != null, "the file")
+	var changes: Array[Callable] = [
+		func(d: Dictionary) -> void: d.erase("worlds"),
+		func(d: Dictionary) -> void: d["biomes"]["ocean"]["colour"] = "blue-ish",
+		func(d: Dictionary) -> void: d["biomes"]["forest"]["trees"] = -1,
+		func(d: Dictionary) -> void: d["biomes"]["forest"]["shade"] = 3,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["seed"] = 1.5,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["land"] = 10,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["height"] = [100, 4000],
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["sea"] = 2,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["wet"] = 1.5,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["belts"] = 0.9,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["rules"] = [],
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["rules"][0]["biome"] = "lava",
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["rules"][0]["height"] = [0, -10],
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["rules"][0]["altitude"] = [0, 10],
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["rules"][-1]["moisture"] = [0, 1],
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["rivers"] = true,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["seed"] = 5000000000,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["seed"] = -1,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["weather"] = 10,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["equator"] = 500,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["poles"] = "cold",
+		func(d: Dictionary) -> void: d["worlds"]["cradle"] = 3,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["rules"][0] = "ocean",
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["rules"][0]["height"] = 5,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["rules"][0]["height"] = ["low", 0],
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["rules"][0]["height"] = [null],
+	]
+	for change in changes:
+		var data: Dictionary = good.duplicate(true)
+		change.call(data)
+		_expected_errors += 1
+		_check(BiomeRules.from_data(data) == null, "refused: change %d" % changes.find(change))
+	return true

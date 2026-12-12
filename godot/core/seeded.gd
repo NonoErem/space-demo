@@ -37,6 +37,12 @@ static func pick(count: int, seed: int, parts: Array) -> int:
 	return value(seed, parts) % maxi(count, 1)
 
 
+# One 32-bit number mixed into another of the same, all bits into all others:
+# for formulas that hash many numbers fast (biome_map.gd's noise).
+static func mix(x: int) -> int:
+	return _mix(x & MASK)
+
+
 # FNV-1a over the text's UTF-8 bytes: the same on every machine.
 static func text_hash(text: String) -> int:
 	var h := 0x811C9DC5

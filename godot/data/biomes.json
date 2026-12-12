@@ -1,0 +1,56 @@
+{
+	"biomes": {
+		"ocean": {"colour": "#2b5079", "trees": 0, "rocks": 0},
+		"beach": {"colour": "#d8c99a", "trees": 0, "rocks": 5},
+		"grassland": {"colour": "#6f9a48", "trees": 8, "rocks": 10},
+		"savanna": {"colour": "#a59a52", "trees": 4, "rocks": 15},
+		"forest": {"colour": "#3f6b33", "trees": 300, "rocks": 10},
+		"jungle": {"colour": "#2d5a25", "trees": 600, "rocks": 5},
+		"desert": {"colour": "#d9b77a", "trees": 0, "rocks": 30},
+		"tundra": {"colour": "#8a8f74", "trees": 2, "rocks": 25},
+		"snow": {"colour": "#eef2f5", "trees": 0, "rocks": 5},
+		"rock": {"colour": "#7c746c", "trees": 0, "rocks": 80},
+		"red_sand": {"colour": "#b8643c", "trees": 0, "rocks": 25},
+		"red_rock": {"colour": "#7d4434", "trees": 0, "rocks": 90},
+		"frost": {"colour": "#d9c7bd", "trees": 0, "rocks": 15},
+		"dust": {"colour": "#9a9792", "trees": 0, "rocks": 20},
+		"dark_rock": {"colour": "#5e5c59", "trees": 0, "rocks": 70}
+	},
+	"worlds": {
+		"cradle": {
+			"seed": 1, "land": 3000000, "weather": 1500000, "height": [-5000, 4500], "sea": 0.1,
+			"equator": 27, "poles": -20, "wet": 0.45, "belts": 0.25,
+			"rules": [
+				{"biome": "ocean", "height": [null, 0]},
+				{"biome": "beach", "height": [0, 30], "temperature": [2, null]},
+				{"biome": "snow", "temperature": [null, -6]},
+				{"biome": "rock", "height": [2600, null]},
+				{"biome": "tundra", "temperature": [null, 1]},
+				{"biome": "desert", "moisture": [null, 0.28], "temperature": [16, null]},
+				{"biome": "savanna", "moisture": [null, 0.42], "temperature": [21, null]},
+				{"biome": "jungle", "moisture": [0.62, null], "temperature": [22, null]},
+				{"biome": "forest", "moisture": [0.52, null]},
+				{"biome": "grassland"}
+			]
+		},
+		"ember": {
+			"seed": 2, "land": 2000000, "weather": 1000000, "height": [-6000, 8000], "sea": 0.0,
+			"equator": 0, "poles": -90, "wet": 0.2, "belts": 0,
+			"rules": [
+				{"biome": "frost", "temperature": [null, -65]},
+				{"biome": "red_rock", "height": [3500, null]},
+				{"biome": "red_rock", "moisture": [0.55, null]},
+				{"biome": "red_sand"}
+			]
+		},
+		"thimble": {
+			"seed": 3, "land": 600000, "weather": 300000, "height": [-4000, 4000], "sea": 0.0,
+			"equator": 0, "poles": 0, "wet": 0.5, "belts": 0,
+			"rules": [
+				{"biome": "dark_rock", "height": [800, null]},
+				{"biome": "dark_rock", "moisture": [0.7, null]},
+				{"biome": "dust"}
+			]
+		}
+	}
+}
