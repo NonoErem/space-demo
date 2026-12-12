@@ -60,7 +60,8 @@ Each place gains a `"people"` part:
 ```
 
 - `count`: how many live there. A village has tens, a city could have
-  millions: nothing grows with it but the numbers allowed.
+  millions: nothing grows with it but the numbers allowed. A place with a
+  town gives none: it comes from the town's beds (`towns.md`).
 - `jobs`: jobs given in order, from number 0. In Hamlet, person 0 is the pad
   warden, persons 1 and 2 are gunners and person 3 the pilot. So whoever has a job is found by
   number, without searching.

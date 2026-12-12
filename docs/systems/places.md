@@ -1,9 +1,10 @@
 # Places on planets
 
 A place is a spot fixed to a planet's surface, turning with it, with things
-standing on it. The one so far is **Hamlet**, a village on full-size Cradle,
-straight below where the game starts: 20 houses, 300 trees and a landing pad of
-30 m radius, all within 200 m.
+standing on it. The one so far is **Hamlet**, a town of about 2,000 people on
+full-size Cradle, straight below where the game starts: a landing pad of 30 m
+radius with a control tower, and around it some 360 buildings, streets and
+trees, made by a formula (`towns.md`), all within 800 m.
 
 ## In the game
 
@@ -13,8 +14,9 @@ Only `main_full.tscn` has a place.
   press it twice.
 - The village is drawn within 20 km.
 - The ground has no decorative rocks inside it.
-- On foot, houses and tree trunks are solid: for the player, thrown objects and
-  bullets. Crowns are not, and one cannot go into a house.
+- On foot, buildings and tree trunks are solid: for the player, thrown objects
+  and bullets. Crowns and streets are not, and one cannot go into a building.
+- On foot, the help line names the nearest place to visit (`towns.md`).
 - Somebody stands on the pad, and can be talked to: see
   [dialogue.md](dialogue.md).
 - Within 12 m of the ship nothing is solid, in case it landed among them.
@@ -34,7 +36,8 @@ serves. Things stand on the curving ground.
 Each has `name`, `body`, `direction` (from the planet's centre, as the planet is
 before it has turned), `radius` (at most a tenth of the planet's), optionally `pad_radius`, `houses` as
 `[east, north, width, depth, height, turn in degrees]`, `trees` as
-`[east, north, height]`, optionally `residents` as `{"at": [east, north],
+`[east, north, height]`, or instead of both a `town` (`towns.md`), optionally
+`residents` as `{"at": [east, north],
 "character": an id in data/characters.json}` for notables, optionally `id`
 (by default the name in lower case, `_` for spaces; unique in the file) and
 `people`, its people from the formula (`population.md`). The character brings
@@ -42,12 +45,15 @@ their name, faction and role (`characters.md`, `crew.md`). Everything is
 centred within the radius. The pad is not a rule: only the data keeps it clear.
 
 A place with people shows a few of them at once, chosen by the hour of game
-time when the ship lands (`Place.show_people`, `population.md`, Who is shown).
+time when the ship lands (`Place.show_people`, `population.md`, Who is shown;
+in a town, `towns.md`).
 
 ## In code
 
 - `core/place.gd`, `core/place_list.gd`: where a place is and what stands in it.
   Positions are double precision; what is within it is relative to its centre.
+- `core/town_plan.gd`, `core/town_rules.gd`, `data/towns.json`: a town from the
+  formula (`towns.md`).
 - `village_solid.gd`: the collision shapes, made when the player first steps out
   and kept until the ship leaves. They are in the ship's frame, where a landed
   ship's surroundings stand still. It also remembers where residents stand.

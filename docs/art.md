@@ -140,8 +140,9 @@ Everything is built at its real size, in metres, as the game is
   wide from 0.8 to 2.3 m above the floor (`ship_builder.md`).
 - A ship cell is 2 m wide, 2.6 m high and 2 m long; walls, floors and ceilings
   are 0.2 m thick; a deck has 2.4 m of headroom.
-- Hamlet: 20 houses and a landing pad of 30 m radius within 200 m
-  (`places.md`).
+- Hamlet: a town of about 360 buildings and a landing pad of 30 m radius
+  within 800 m (`towns.md`). A house is 7 to 10 m across, a door 1.2 m by
+  2.1 m.
 
 ## Rules for models
 

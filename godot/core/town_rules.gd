@@ -1,0 +1,183 @@
+# What towns are made of, read from a JSON file and checked when loaded
+# (data/towns.json). The formula that uses them is town_plan.gd.
+#
+# { "kinds": { kind: { "width": [least, most], "depth": [..], "height": [..] (m),
+#       "roof": "pitched" or "flat", optionally "beds": [least, most],
+#       "jobs": [[job, how many], ...], "visit": "what a sign says" } },
+#   "purposes": { purpose: { "landmark": a kind, optionally "needs": [kind, ...],
+#       "core", "mixed", "homes", "edge": { kind: weight } } },
+#   "cultures": { culture: { "walls", "roofs", "flat_roofs": ["#rrggbb", ...],
+#       "trim": "#rrggbb", "block": m between ring streets, "gap": [least, most]
+#       m between buildings, "bend": 0 to 1, "trees": 0 to 4 } } }
+#
+# Width runs along the street, depth away from it. A kind with beds is a home;
+# one with jobs is a workplace; it may be both. A kind with "visit" is a place
+# to visit: a sign by its door says it. "needs" are built first in the core,
+# one of each, whatever the weights.
+extends RefCounted
+
+const TownRules := preload("res://core/town_rules.gd")
+const FILE := "res://data/towns.json"
+const DISTRICTS: Array[String] = ["core", "mixed", "homes", "edge"]
+const ROOFS: Array[String] = ["pitched", "flat"]
+const BIGGEST := 60.0   # m, across or high, for any building
+const MOST_BEDS := 200  # in one building
+const MOST_JOBS := 50   # of one kind in one building
+
+var kinds: Dictionary[String, Dictionary] = {}     # kind -> its entry, as in the file
+var purposes: Dictionary[String, Dictionary] = {}  # purpose -> its entry
+var cultures: Dictionary[String, Dictionary] = {}  # culture -> its entry, colours as Color
+
+static var _shared: TownRules
+
+
+# The game's rules, read once. Empty if the file cannot be used.
+static func shared() -> TownRules:
+	if _shared == null:
+		_shared = load_file(FILE)
+		if _shared == null:
+			_shared = TownRules.new()
+	return _shared
+
+
+# Returns null, and reports why, if the file cannot be used.
+static func load_file(path: String) -> TownRules:
+	return from_data(JSON.parse_string(FileAccess.get_file_as_string(path)), path)
+
+
+# Returns null, and reports why, if the data cannot be used.
+static func from_data(data: Variant, where := "towns") -> TownRules:
+	var problem := _problem(data)
+	if problem != "":
+		push_error("%s: %s" % [where, problem])
+		return null
+	var rules := TownRules.new()
+	rules.kinds.assign(data["kinds"])
+	rules.purposes.assign(data["purposes"])
+	for name: String in data["cultures"]:
+		var entry: Dictionary = data["cultures"][name].duplicate()
+		for part: String in ["walls", "roofs", "flat_roofs"]:
+			var colours: Array[Color] = []
+			for text: String in entry[part]:
+				colours.append(Color.html(text))
+			entry[part] = colours
+		entry["trim"] = Color.html(entry["trim"])
+		rules.cultures[name] = entry
+	return rules
+
+
+# Why a town's description, "town" in a place, cannot be used, or "".
+func town_problem(town: Variant) -> String:
+	if not town is Dictionary:
+		return "town must be an object"
+	for part: String in town:
+		if not part in ["people", "purpose", "culture"]:
+			return "town has an unknown part, %s" % part
+	if not _is_count(town.get("people")) or town["people"] < 1 or town["people"] > 100000:
+		return "town needs people, from 1 to 100000"
+	if not town.get("purpose") is String or not purposes.has(town["purpose"]):
+		return "town needs one of the purposes in %s" % FILE
+	if not town.get("culture") is String or not cultures.has(town["culture"]):
+		return "town needs one of the cultures in %s" % FILE
+	return ""
+
+
+static func _problem(data: Variant) -> String:
+	if not data is Dictionary or not data.get("kinds") is Dictionary or not data.get("purposes") is Dictionary \
+			or not data.get("cultures") is Dictionary:
+		return "expected kinds, purposes and cultures"
+	if data["kinds"].is_empty() or data["purposes"].is_empty() or data["cultures"].is_empty():
+		return "kinds, purposes and cultures may not be empty"
+	for name: Variant in data["kinds"]:
+		var problem := _kind_problem(data["kinds"][name])
+		if problem != "":
+			return "kind %s: %s" % [name, problem]
+	for name: Variant in data["purposes"]:
+		var purpose: Variant = data["purposes"][name]
+		if not purpose is Dictionary or not data["kinds"].has(purpose.get("landmark")):
+			return "purpose %s needs a landmark, one of the kinds" % name
+		var needs: Variant = purpose.get("needs", [])
+		if not needs is Array or needs.any(func(kind: Variant) -> bool: return not data["kinds"].has(kind)):
+			return "purpose %s: needs must be a list of kinds" % name
+		for part: String in purpose:
+			if not part in ["landmark", "needs"] and not part in DISTRICTS:
+				return "purpose %s has an unknown part, %s" % [name, part]
+		for district in DISTRICTS:
+			var weights: Variant = purpose.get(district)
+			if not weights is Dictionary or weights.is_empty():
+				return "purpose %s needs some kinds in %s" % [name, district]
+			for kind: Variant in weights:
+				if not data["kinds"].has(kind) or not _is_number(weights[kind]) or weights[kind] <= 0.0:
+					return "purpose %s, %s: %s needs to be a kind, with a weight above 0" % [name, district, kind]
+	for name: Variant in data["cultures"]:
+		var problem := _culture_problem(data["cultures"][name])
+		if problem != "":
+			return "culture %s: %s" % [name, problem]
+	return ""
+
+
+static func _kind_problem(kind: Variant) -> String:
+	if not kind is Dictionary:
+		return "must be an object"
+	for part: String in kind:
+		if not part in ["width", "depth", "height", "roof", "beds", "jobs", "visit"]:
+			return "unknown part, %s" % part
+	for part: String in ["width", "depth", "height"]:
+		if not _is_range(kind.get(part)) or kind[part][0] < 1.0 or kind[part][1] > BIGGEST:
+			return "%s must be [least, most], from 1 to %d m" % [part, BIGGEST]
+	if not kind.get("roof") in ROOFS:
+		return "roof must be pitched or flat"
+	if kind.has("beds") and (not _is_range(kind["beds"]) or not _is_count(kind["beds"][0])
+			or not _is_count(kind["beds"][1]) or kind["beds"][0] < 1 or kind["beds"][1] > MOST_BEDS):
+		return "beds must be [least, most], whole numbers from 1 to %d" % MOST_BEDS
+	var jobs: Variant = kind.get("jobs", [])
+	if not jobs is Array:
+		return "jobs must be a list"
+	for job: Variant in jobs:
+		if not job is Array or job.size() != 2 or not job[0] is String or job[0] == "" or job[0].contains(" ") \
+				or job[0] == "none" or not _is_count(job[1]) or job[1] < 1 or job[1] > MOST_JOBS:
+			return "a job is [name, how many], the name one word, at most %d" % MOST_JOBS
+	if not kind.has("beds") and jobs.is_empty():
+		return "needs beds or jobs"
+	if kind.has("visit") and (not kind["visit"] is String or kind["visit"] == ""):
+		return "visit must be what its sign says"
+	return ""
+
+
+static func _culture_problem(culture: Variant) -> String:
+	if not culture is Dictionary:
+		return "must be an object"
+	for part: String in culture:
+		if not part in ["walls", "roofs", "flat_roofs", "trim", "block", "gap", "bend", "trees"]:
+			return "unknown part, %s" % part
+	for part: String in ["walls", "roofs", "flat_roofs"]:
+		var colours: Variant = culture.get(part)
+		if not colours is Array or colours.is_empty():
+			return "%s must be a list of colours" % part
+		for text: Variant in colours:
+			if not text is String or not Color.html_is_valid(text):
+				return "%s must be a list of colours" % part
+	if not culture.get("trim") is String or not Color.html_is_valid(culture["trim"]):
+		return "trim must be a colour"
+	if not _is_number(culture.get("block")) or culture["block"] < 40.0 or culture["block"] > 200.0:
+		return "block must be from 40 to 200 m"
+	if not _is_range(culture.get("gap")) or culture["gap"][0] < 1.0 or culture["gap"][1] > 30.0:
+		return "gap must be [least, most], from 1 to 30 m"
+	if not _is_number(culture.get("bend")) or culture["bend"] < 0.0 or culture["bend"] > 1.0:
+		return "bend must be from 0 to 1"
+	if not _is_number(culture.get("trees")) or culture["trees"] < 0.0 or culture["trees"] > 4.0:
+		return "trees must be from 0 to 4"
+	return ""
+
+
+static func _is_range(value: Variant) -> bool:
+	return value is Array and value.size() == 2 and _is_number(value[0]) and _is_number(value[1]) \
+			and value[0] <= value[1]
+
+
+static func _is_number(value: Variant) -> bool:
+	return (value is float or value is int) and is_finite(float(value))
+
+
+static func _is_count(value: Variant) -> bool:
+	return _is_number(value) and float(value) == floorf(float(value))

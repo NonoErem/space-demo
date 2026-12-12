@@ -1710,7 +1710,27 @@ Holding the %s: %s kg, weighs %.1f N here" % [kind.name, String.num(kind.mass, 2
 	text += "\nShip %d m away" % roundi(away)
 	if away > Surface.RANGE - 1.0:
 		text += ": as far as you may go"
-	return text
+	return text + _visit_text()
+
+
+# The nearest place to visit in a town, and which way. Starts with a line
+# break; empty where there is none.
+func _visit_text() -> String:
+	var nearest := _solid.nearest_sign(_character.position)
+	if nearest.is_empty():
+		return ""
+	var to: Vector3 = nearest[1] - _character.position
+	to.y = 0.0
+	if to.length() < 3.0:
+		return "\nHere: %s" % nearest[0]
+	var facing := -_character.basis.z  # in the ship's frame, as its position
+	var turn := rad_to_deg(Vector2(facing.x, facing.z).angle_to(Vector2(to.x, to.z)))
+	var way := "ahead"
+	if absf(turn) > 135.0:
+		way = "behind you"
+	elif absf(turn) > 30.0:
+		way = "to your right" if turn > 0.0 else "to your left"
+	return "\nNearest place to visit: %s, %d m %s" % [nearest[0], roundi(to.length()), way]
 
 
 # Warns of a turn that will not stop by itself. Starts with a line break.

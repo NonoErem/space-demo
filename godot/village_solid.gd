@@ -16,6 +16,9 @@ const BEYOND := 150.0  # m past walking range, still solid for thrown things
 # Those who are here, and where their feet are, in the ship's frame.
 var _residents: Array[Resident] = []
 var _feet := PackedVector3Array()
+# Places to visit, what their signs say, and the spots by their doors in the ship's frame.
+var _signs: Array[String] = []
+var _doors := PackedVector3Array()
 
 
 func is_built() -> bool:
@@ -37,7 +40,8 @@ func build(places: Array[Place], ship: Ship) -> void:
 		var houses := _body("a house")
 		var trees := _body("a tree")
 		var people := _body("somebody")
-		for house in place.houses:
+		for i in place.houses.size():
+			var house := place.houses[i]
 			var at := place.local(house[0], house[1])
 			var size := Vector3(house[2], house[4], house[3])  # width, height, depth
 			if _by_ship(from_ship * at, Vector2(size.x, size.z).length() / 2.0):
@@ -46,7 +50,12 @@ func build(places: Array[Place], ship: Ship) -> void:
 			var walls := BoxShape3D.new()
 			walls.size = size
 			_add(houses, walls, Transform3D(turn, at + Vector3.UP * size.y / 2.0))
-			_add(houses, _roof(size.x, size.z), Transform3D(turn, at + Vector3.UP * size.y))
+			if place.town != null and place.town.flat[i] == 1:
+				var roof := BoxShape3D.new()
+				roof.size = Vector3(size.x + 0.3, VillageView.FLAT_ROOF, size.z + 0.3)
+				_add(houses, roof, Transform3D(turn, at + Vector3.UP * (size.y + VillageView.FLAT_ROOF / 2.0)))
+			else:
+				_add(houses, _roof(size.x, size.z), Transform3D(turn, at + Vector3.UP * size.y))
 		for tree in place.trees:
 			var at := place.local(tree[0], tree[1])
 			if _by_ship(from_ship * at, VillageView.TRUNK_RADIUS):
@@ -55,6 +64,11 @@ func build(places: Array[Place], ship: Ship) -> void:
 			trunk.radius = VillageView.TRUNK_RADIUS
 			trunk.height = tree[2] * 0.3
 			_add(trees, trunk, Transform3D(Basis.IDENTITY, at + Vector3.UP * trunk.height / 2.0))
+		if place.town != null:
+			for i: int in place.town.signs:
+				var door := place.town.by_door(i)
+				_signs.append(place.town.signs[i])
+				_doors.append(from_ship * place.local(door.x, door.y))
 		for resident in place.residents:
 			var at := place.local(resident.east, resident.north)
 			# By the ship they are still seen, so they can still be talked to.
@@ -90,9 +104,21 @@ func within(from: Vector3, distance: float) -> Array[String]:
 	return near
 
 
+# The nearest place to visit from a point in the ship's frame: [what its sign
+# says, the spot by its door], or [] for none.
+func nearest_sign(from: Vector3) -> Array:
+	var best := -1
+	for i in _doors.size():
+		if best < 0 or from.distance_squared_to(_doors[i]) < from.distance_squared_to(_doors[best]):
+			best = i
+	return [] if best < 0 else [_signs[best], _doors[best]]
+
+
 func clear() -> void:
 	_residents.clear()
 	_feet.clear()
+	_signs.clear()
+	_doors.clear()
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()

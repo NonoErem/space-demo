@@ -45,8 +45,10 @@ func _physics_process(_delta: float) -> bool:
 			_check(_village.visible, "drawn from near")
 			var away := _village.global_position.length()
 			_check(absf(away - 300.0) < 2.0, "300 m below: %f" % away)
-			_check(_village.get_child_count() == 6, "walls, roofs, trunks, crowns, pad and people")
-			_check((_village.get_child(2) as MultiMeshInstance3D).multimesh.instance_count == 300, "the trees")
+			_check(_village.get_child_count() == 10,
+					"walls, roofs, trunks, crowns, flat roofs, streets, doors, signs, pad and people")
+			var trees := (_main.get("_places")[0] as Place).trees.size()
+			_check((_village.get_child(2) as MultiMeshInstance3D).multimesh.instance_count == trees, "the trees")
 			# Slopes are only lit rightly if not stretched across themselves.
 			var roof := _instance_scale(1)
 			var crown := _instance_scale(3)
@@ -72,12 +74,14 @@ func _physics_process(_delta: float) -> bool:
 			_main.get("_character").position = _main.get_node("Ship").layout.entry + Vector3(0.0, 0.01, 0.0)
 			_main.call("_go_out")
 			_check(_main.get("_on_planet") != null and _main.get("_solid").is_built(), "outside")
+			var visit: String = _main.call("_visit_text")
+			_check(visit.contains("Nearest place to visit: Control tower"), "the tower by the pad: %s" % visit)
 		210:
 			# A ray at each house and trunk, from above and beside.
 			var place: Place = _main.get("_places")[0]
 			var house := place.houses[0]
 			var middle := _from_ship(place, house[0], house[1], 1.0)
-			_check(_met(middle + Vector3.UP * 30.0, middle) == "a house", "a house is there")
+			_check(_met(middle + Vector3.UP * 60.0, middle) == "a house", "a house is there")
 			var on_ground := _from_ship(place, house[0], house[1], 0.0)
 			_check(absf(on_ground.y + 4.0) < 0.1, "standing on the ground: %s" % on_ground)
 			var tree := place.trees[0]
@@ -107,7 +111,9 @@ func _physics_process(_delta: float) -> bool:
 			_main.call("_get_in")
 			var shapes := _shapes()
 			var shown := (_main.get("_places")[0] as Place).residents.size()
-			_check(_main.get("_on_planet") == null and shapes == 20 * 2 + 300 + shown, "aboard, shapes kept: %d" % shapes)
+			var town := (_main.get("_places")[0] as Place)
+			_check(_main.get("_on_planet") == null and shapes == town.houses.size() * 2 + town.trees.size() + shown,
+					"aboard, shapes kept: %d" % shapes)
 			character.position = _main.get_node("Ship").layout.entry + Vector3(0.0, 0.01, 0.0)
 			_main.call("_go_out")
 			_check(_main.get("_on_planet") != null and _shapes() == shapes, "out again: %d" % _shapes())

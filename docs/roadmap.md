@@ -36,6 +36,7 @@
 32. [x] Quests that the facts move on, with a quest log
 33. [ ] Characters who react to who you are and what you do (`systems/characters.md`)
 34. [x] People from a formula: millions possible, few remembered, content by conditions (`systems/population.md`)
+35. [x] Towns from a formula: streets, districts, buildings with homes and jobs, places to visit; Hamlet becomes a town (`systems/towns.md`)
 
 Later, not in scope yet: organisation management, politics, planet exploration
 (beyond the village of step 19), commanding ships in combat, RPG progression.

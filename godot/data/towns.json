@@ -1,0 +1,56 @@
+{
+	"kinds": {
+		"house": {"width": [7, 10], "depth": [7, 10], "height": [3, 5], "roof": "pitched", "beds": [2, 6]},
+		"flats": {"width": [14, 22], "depth": [10, 14], "height": [9, 16], "roof": "flat", "beds": [16, 36]},
+		"shop": {"width": [8, 12], "depth": [8, 11], "height": [4, 6], "roof": "flat",
+			"jobs": [["shopkeeper", 2]], "visit": "Shop"},
+		"bar": {"width": [10, 14], "depth": [9, 12], "height": [4, 6], "roof": "pitched",
+			"jobs": [["barkeeper", 1], ["cook", 1]], "visit": "Bar"},
+		"market": {"width": [20, 26], "depth": [14, 18], "height": [5, 7], "roof": "flat",
+			"jobs": [["trader", 4]], "visit": "Market"},
+		"clinic": {"width": [12, 16], "depth": [10, 12], "height": [6, 8], "roof": "flat",
+			"jobs": [["doctor", 1], ["nurse", 2]], "visit": "Clinic"},
+		"hall": {"width": [16, 20], "depth": [12, 16], "height": [8, 11], "roof": "pitched",
+			"jobs": [["clerk", 3]], "visit": "Town hall"},
+		"workshop": {"width": [10, 16], "depth": [10, 14], "height": [5, 7], "roof": "flat",
+			"jobs": [["mechanic", 2]]},
+		"warehouse": {"width": [20, 30], "depth": [14, 20], "height": [7, 9], "roof": "flat",
+			"jobs": [["loader", 3]]},
+		"hangar": {"width": [24, 30], "depth": [20, 26], "height": [10, 13], "roof": "pitched",
+			"jobs": [["mechanic", 3]]},
+		"farm": {"width": [9, 13], "depth": [8, 11], "height": [4, 6], "roof": "pitched",
+			"jobs": [["farmer", 2]]},
+		"tower": {"width": [8, 9], "depth": [8, 9], "height": [26, 32], "roof": "flat",
+			"jobs": [["controller", 2]], "visit": "Control tower"}
+	},
+	"purposes": {
+		"spaceport": {
+			"landmark": "tower",
+			"needs": ["hall", "clinic", "market", "bar"],
+			"core": {"shop": 3, "bar": 1, "market": 0.5, "flats": 4},
+			"mixed": {"house": 6, "flats": 3, "shop": 0.6, "workshop": 1, "bar": 0.3},
+			"homes": {"house": 12, "flats": 1, "shop": 0.2},
+			"edge": {"hangar": 2, "warehouse": 3, "workshop": 1, "farm": 1}
+		},
+		"farming": {
+			"landmark": "hall",
+			"needs": ["clinic", "market", "bar"],
+			"core": {"shop": 3, "bar": 1, "market": 1, "house": 2},
+			"mixed": {"house": 8, "shop": 1, "workshop": 1},
+			"homes": {"house": 12},
+			"edge": {"farm": 5, "warehouse": 1}
+		}
+	},
+	"cultures": {
+		"hamlet": {
+			"walls": ["#e4e2dc", "#d9cbb2", "#c7b394", "#b9b1a4"],
+			"roofs": ["#8c3829", "#6b4a3a", "#7a5a44"],
+			"flat_roofs": ["#a9a7a1", "#8e8c86"],
+			"trim": "#e8800d",
+			"block": 60,
+			"gap": [3, 8],
+			"bend": 0.3,
+			"trees": 1.0
+		}
+	}
+}
