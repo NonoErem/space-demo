@@ -358,10 +358,19 @@ Cells of other kinds are skin only.
     along -Z (an engine pushes that way, a cannon fires that way).
 - **Rounding:** every edge and the borders it meets use the same radius (a
   value in the scripts, about 0.15 m), so pieces made apart meet exactly.
-- **Glow:** in `exhaust` and `vent` faces, only surfaces whose material is
-  called `glow` light up with the throttle; the rest keeps its colours.
+- **Materials by name:** the game sets three of the models' materials and
+  keeps the others' colours (`exterior.gd`):
+  - `hull`, the paint: off-white, but light warm grey on the cells that are
+    machines (engine, thruster, cannon jobs, and tanks) and on every piece that faces
+    down (bottom faces, bottom edges and corners), so a ship has a belly;
+  - `glass`: dark glass (`#1c2530`) lit warm from inside, always;
+  - `glow`, only in `exhaust` and `vent` faces: lit by how hard they work.
+    Exhausts keep a tenth of their glow when the engines are off, so a parked
+    ship still shows its back; thrusters go dark.
 - **Colour:** the skin is the hull's colours from `art.md`, not the build
   screen's colours, which stay on the build screen.
+- **If only part of the skin is there**, the game warns once, naming what is
+  missing, and draws blocks.
 - **Without models** (none made, or not imported yet), the game draws
   today's blocks and panels. With all the plain skin there (`side` and `cap`
   in all their borders, every edge, the corner) it draws pieces; a special

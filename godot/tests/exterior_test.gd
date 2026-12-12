@@ -1,6 +1,7 @@
 # The ship's outside drawn from models (godot/exterior.gd): with all of the skin
 # there, one model per piece, placed as the hull says; without, today's blocks.
-# Stand-in models, saved here, take the place of Blender's. Run headless:
+# Stand-in models, saved here, take the place of Blender's; the real ones are
+# checked at the end, so run Godot's --import first. Run headless:
 # godot --headless --path godot --script res://tests/exterior_test.gd
 extends SceneTree
 
@@ -29,10 +30,12 @@ func _initialize() -> void:
 	_check(not plain.drawn_with_models() and _placed(plain).is_empty(), "no models: blocks")
 	var blocks := plain.get_child_count()
 	plain.free()
-	# Only some of the skin: still blocks.
+	# Only some of the skin: still blocks, and one warning.
 	_save("side_0000")
 	var some := _exterior(design, hull)
 	_check(not some.drawn_with_models() and some.get_child_count() == blocks, "part of the skin: blocks")
+	_check(_errors.count == 1, "part of the skin: one warning, not %d" % _errors.count)
+	_errors.count = 0  # expected
 	some.free()
 	# All of the plain skin, exhausts, windscreens and the engine's core, nothing else.
 	for name: String in ShipHull.skin_models() + ShipHull.other_models():
@@ -61,15 +64,19 @@ func _initialize() -> void:
 			plain_ok = plain_ok and node != null and node.scene_file_path == MODELS % piece["plain"]
 	_check(plain_ok, "windows, with no model, drawn plain with their borders")
 	var glowing := 0
-	var plain_lit := 0
+	var painted := 0
+	var lit := 0
+	var other := 0
 	for node: Node3D in placed:
 		var mesh: MeshInstance3D = node.get_child(0)
-		if mesh.get_surface_override_material(0) != null:
-			glowing += 1
-		if mesh.get_surface_override_material(1) != null:
-			plain_lit += 1
-	_check(glowing == hull.exhausts.size() and plain_lit == 0, "the exhausts' glow only: %d %d" % [glowing,
-			plain_lit])
+		glowing += 1 if mesh.get_surface_override_material(0) != null else 0
+		painted += 1 if mesh.get_surface_override_material(1) != null else 0
+		lit += 1 if mesh.get_surface_override_material(2) != null else 0
+		other += 1 if mesh.get_surface_override_material(3) != null else 0
+	_check(glowing == hull.exhausts.size(), "the exhausts' glow only: %d" % glowing)
+	_check(painted == placed.size() and lit == placed.size() and other == 0,
+			"paint and glass set, other materials kept: %d %d %d" % [painted, lit, other])
+	_test_paint(design, hull)
 	var boxes := 0
 	for child in drawn.get_children():
 		if child is MeshInstance3D:
@@ -93,7 +100,63 @@ func _initialize() -> void:
 			boxes_now += 1
 	_check(boxes_now == boxes + hull.exhausts.size(), "the exhausts' panels back: %d" % boxes_now)
 	no_core.free()
+	_test_real_models()
 	_finish()
+
+
+# Light grey on machines' cells and on whatever faces down, off-white
+# elsewhere: every piece, each kind of piece seen at least once.
+func _test_paint(design: ShipDesign, hull: ShipHull) -> void:
+	var right := true
+	var seen: Dictionary[String, bool] = {}
+	for piece: Dictionary in hull.pieces:
+		var basis: Basis = (piece["transform"] as Transform3D).basis
+		var out: Array[Vector3] = [-basis.z]  # the ways out, by ship_builder.md's frames
+		if piece["kind"] == "corner":
+			out = [basis.x, basis.y, basis.z]
+		elif piece["kind"].begins_with("edge_"):
+			out = [basis.x, basis.z]
+		var down := out.any(func(way: Vector3) -> bool: return way.y < -0.5)
+		var machine := Exterior.is_machine(design.cells[piece["cell"]])
+		var expected := Exterior.HULL_LOW if machine or down else Exterior.HULL_COLOR
+		if Exterior.paint_of(design, piece) != expected:
+			right = false
+			print("  %s at %s" % [piece["model"], piece["cell"]])
+		if not machine:
+			seen["%s %s" % [piece["kind"], "down" if down else "up"]] = true
+	_check(right, "paint by cell and facing")
+	for what: String in ["cap down", "cap up", "edge_flat down", "corner down", "corner up", "side up"]:
+		_check(seen.has(what), "paint: seen a %s" % what)
+
+
+# The models made in Blender: every one there loads, and only exhausts and
+# vents have a material called glow, which they all have.
+func _test_real_models() -> void:
+	var models := Exterior.new()  # where the game looks for them
+	var path := models.models
+	models.free()
+	var materials_ok := true
+	var missing: Array[String] = []
+	for name: String in ShipHull.skin_models() + ShipHull.other_models():
+		var scene := load(path % name) as PackedScene
+		if scene == null:
+			missing.append(name)
+			continue
+		var node := scene.instantiate()
+		var names: Array[String] = []
+		for found: Node in node.find_children("*", "MeshInstance3D", true, false):
+			var mesh := (found as MeshInstance3D).mesh
+			for i in mesh.get_surface_count():
+				if mesh.surface_get_material(i) != null:
+					names.append(mesh.surface_get_material(i).resource_name)
+		var should_glow := name.begins_with("exhaust_") or name.begins_with("vent_")
+		if (Exterior.GLOW_MATERIAL in names) != should_glow or not (Exterior.PAINT_MATERIAL in names
+				or name in ShipHull.CORES):
+			materials_ok = false
+			print("  %s: %s" % [name, names])
+		node.free()
+	_check(missing.is_empty(), "every model made: missing %s" % [missing])
+	_check(materials_ok, "glow only in exhausts and vents, paint named on every piece")
 
 
 func _finish() -> void:
@@ -125,17 +188,18 @@ func _clear() -> void:
 	DirAccess.remove_absolute(FOLDER)
 
 
-# A stand-in model: two surfaces, the first's material called "glow".
+# A stand-in model: four surfaces, their materials called glow, hull, glass
+# and trim.
 func _save(name: String) -> void:
 	var root := Node3D.new()
 	root.name = "piece"
 	var mesh := MeshInstance3D.new()
 	var surfaces := ArrayMesh.new()
-	for i in 2:
+	for i in 4:
 		var box := BoxMesh.new().get_mesh_arrays()
 		surfaces.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, box)
 		var material := StandardMaterial3D.new()
-		material.resource_name = "glow" if i == 0 else "paint"
+		material.resource_name = ["glow", "hull", "glass", "trim"][i]
 		surfaces.surface_set_material(i, material)
 	mesh.mesh = surfaces
 	root.add_child(mesh)

@@ -73,7 +73,11 @@ Around them, a clean, light base so the faction colours stand out:
 
 - **Ships and stations:** off-white panels (`#e4e2dc`), light warm grey
   (`#a9a7a1`), dark grey machinery (`#2e3033`), dark glass (`#1c2530`). A
-  faction colour on at most a tenth of the surface.
+  faction colour on at most a tenth of the surface. On a ship: off-white on
+  rooms, cockpit, airlock and plain hull; light warm grey on machines'
+  cells (engines, thrusters, cannons, tanks) and on everything facing down;
+  machinery inside openings (nozzles, barrels, vents, frames). Windows are
+  lit warm from inside, always.
 - **Hamlet:** pale walls (`#e6e0d4`), dark roofs (`#3a3d42`), wood accents
   (`#8a6a4a`), green (`#215a2b`) where planted.
 - **Light:** exhaust orange-white (`#ffb060`), thrusters cold blue
