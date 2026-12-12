@@ -57,8 +57,9 @@ in a town, `towns.md`).
 - `village_solid.gd`: the collision shapes, made when the player first steps out
   and kept until the ship leaves. They are in the ship's frame, where a landed
   ship's surroundings stand still. It also remembers where residents stand.
-- `village_view.gd`: one MultiMesh for each of walls, roofs, trunks and crowns,
-  so that moving the world costs a few nodes however many things there are.
+- `village_view.gd`: one MultiMesh for each of trunks, crowns, streets and each
+  model of the buildings' kit (`towns.md`, "Drawing"), so that moving the
+  world costs a few nodes however many things there are.
   Residents are the exception, with two nodes each.
 
 ## How many things it takes

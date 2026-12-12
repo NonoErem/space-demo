@@ -6,6 +6,9 @@ const OldStarter := preload("res://tests/old_starter.gd")
 const Place := preload("res://core/place.gd")
 const Surface := preload("res://core/surface.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
+const TownLooks := preload("res://town_looks.gd")
+const TownRules := preload("res://core/town_rules.gd")
+const VillageView := preload("res://village_view.gd")
 
 var _failures := 0
 var _errors := ErrorCounter.new()
@@ -45,15 +48,42 @@ func _physics_process(_delta: float) -> bool:
 			_check(_village.visible, "drawn from near")
 			var away := _village.global_position.length()
 			_check(absf(away - 300.0) < 2.0, "300 m below: %f" % away)
-			_check(_village.get_child_count() == 10,
-					"walls, roofs, trunks, crowns, flat roofs, streets, doors, signs, pad and people")
-			var trees := (_main.get("_places")[0] as Place).trees.size()
-			_check((_village.get_child(2) as MultiMeshInstance3D).multimesh.instance_count == trees, "the trees")
+			var place: Place = _main.get("_places")[0]
+			for model in TownLooks.models():
+				_check(_village.has_node(model), "the buildings' %s" % model)
+			_check(_village.has_node("Pad") and _village.has_node("People") and _village.has_node("streets"),
+					"the pad, people and streets")
+			_check(_many("trunks").instance_count == place.trees.size(), "the trees")
+			_check(_many("block").instance_count == place.houses.size(), "walls for every building")
+			_check(_many("sign").instance_count == place.town.signs.size(), "a sign for every place to visit")
+			_check(_many("door").instance_count + _many("door_glass").instance_count + _many("shutter").instance_count
+					+ _many("barn_door").instance_count >= place.houses.size() - place.town.kinds.count("hangar"),
+					"a door on every building but hangars, whose door is big")
 			# Slopes are only lit rightly if not stretched across themselves.
-			var roof := _instance_scale(1)
-			var crown := _instance_scale(3)
+			var roof := _instance_scale("roof_gable")
+			var crown := _instance_scale("crowns")
 			_check(is_equal_approx(roof.x, roof.y), "roofs: %s" % roof)
 			_check(is_equal_approx(crown.x, crown.y) and is_equal_approx(crown.x, crown.z), "crowns: %s" % crown)
+			var outside := _outside_box(place)
+			_check(outside == "", "the buildings' pieces stay in their boxes: %s" % outside)
+			# The kit's materials are the game's: each copy's colour, lit windows.
+			for model in TownLooks.models():
+				var many := _many(model)
+				if many == null:
+					continue
+				for k in many.mesh.get_surface_count():
+					var material := many.mesh.surface_get_material(k) as StandardMaterial3D
+					_check(material != null and material.resource_name == "",
+							"%s's surface %d has the game's material" % [model, k])
+					if material != null and material.vertex_color_use_as_albedo:
+						_check(many.use_colors, "%s takes its buildings' colours" % model)
+			var block := _many("block").mesh.surface_get_material(0) as StandardMaterial3D
+			_check(block != null and block.vertex_color_use_as_albedo, "walls in their buildings' colours")
+			var lit := false
+			for k in _many("window").mesh.get_surface_count():
+				var material := _many("window").mesh.surface_get_material(k) as StandardMaterial3D
+				lit = lit or (material != null and material.emission_enabled)
+			_check(lit, "windows lit")
 			_check(_rocks() == 0, "no rocks in it: %d" % _rocks())
 		50:
 			_above(1000.0, 300.0)
@@ -179,7 +209,8 @@ func _outside_house() -> float:
 	var state: RefCounted = _ship.get_state()
 	var from_place: Vector3 = place.frame().inverse() * (state.orientation * (_main.get("_character").position - middle))
 	var own := Basis(Vector3.UP, house[5]).inverse() * from_place
-	return maxf(absf(own.x) - house[2] / 2.0, absf(own.z) - house[3] / 2.0)
+	var shaft := TownLooks.shaft(place.town.kinds[0])  # the tower's walls are narrower than its box
+	return maxf(absf(own.x) - house[2] * shaft / 2.0, absf(own.z) - house[3] * shaft / 2.0)
 
 
 # A point of the village, in the ship's frame.
@@ -213,9 +244,72 @@ func _marker() -> String:
 	return (_main.get_node("Hud/Marker") as Label).text
 
 
-func _instance_scale(child: int) -> Vector3:
-	var many := (_village.get_child(child) as MultiMeshInstance3D).multimesh
-	return many.get_instance_transform(0).basis.get_scale()
+func _many(model: String) -> MultiMesh:
+	var node := _village.get_node_or_null(model) as MultiMeshInstance3D
+	return null if node == null else node.multimesh
+
+
+func _instance_scale(model: String) -> Vector3:
+	return _many(model).get_instance_transform(0).basis.get_scale()
+
+
+# The first piece of a building that is not inside its solid walls and roof
+# (village_solid.gd), grown by what may stand out (docs/art.md): 0.15 m all
+# round, 1.1 m at the front for awnings and canopies, the tower's mast, and a
+# stair house on a flat roof. A pitched roof's pieces may reach its overhang.
+func _outside_box(place: Place) -> String:
+	for i in place.houses.size():
+		var house := place.houses[i]
+		var outside := _outside(place.town.kinds[i], Vector3(house[2], house[4], house[3]),
+				place.town.flat[i] == 1, place.town.signs.has(i))
+		if outside != "":
+			return "building %d: %s" % [i, outside]
+	# And every kind at its smallest and largest (data/towns.json), with a sign.
+	var rules := TownRules.shared()
+	for kind: String in rules.kinds:
+		var data: Dictionary = rules.kinds[kind]
+		for end in 2:
+			var size := Vector3(data["width"][end], data["height"][end], data["depth"][end])
+			var outside := _outside(kind, size, data["roof"] == "flat", true)
+			if outside != "":
+				return outside
+	return ""
+
+
+func _outside(kind: String, size: Vector3, flat: bool, has_sign: bool) -> String:
+	const ROOFS: Array[String] = ["roof_gable", "gable", "roof_arch", "gable_arch"]
+	# The solid walls: a tower's shaft is narrower, under its cab (village_solid.gd).
+	var shaft := TownLooks.shaft(kind)
+	var top := TownLooks.walls_top(kind, size, flat) if TownLooks.has_cab(kind) else size.y
+	var walls := _grown(size.x * shaft, top, size.z * shaft)
+	var cab := _grown(size.x, size.y + 5.0, size.z)  # the tower's mast above it
+	var rooftop := _grown(size.x, size.y + 2.2, size.z)
+	var half := Vector2(size.x * VillageView.ROOF.x, size.z * VillageView.ROOF.z) / 2.0
+	var roof := AABB(Vector3(-half.x - 0.15, size.y - 0.15 - size.x * 0.05, -half.y - 0.15),
+			Vector3(2.0 * half.x + 0.3, size.x * (VillageView.ROOF.y + 0.05) + 0.3, 2.0 * half.y + 0.3))
+	for piece in TownLooks.pieces(kind, size, flat, has_sign):
+		var model: String = piece["model"]
+		var many := _many(model)
+		if many == null:
+			return "no %s drawn" % model
+		var box: AABB = (piece["transform"] as Transform3D) * many.mesh.get_aabb()
+		var room := walls
+		if model in ROOFS:
+			room = roof
+		elif model == "tower_cab":
+			room = cab
+		elif model == "rooftop":
+			room = rooftop
+		if not room.encloses(box):
+			return "%s of a %s %s, %s in %s" % [model, kind, size, box, room]
+	return ""
+
+
+# A box standing on the ground, grown by 0.15 m all round and 1.1 m more at the
+# front (+Z), for awnings and canopies.
+static func _grown(width: float, height: float, depth: float) -> AABB:
+	return AABB(Vector3(-width / 2.0 - 0.15, -0.15, -depth / 2.0 - 0.15),
+			Vector3(width + 0.3, height + 0.3, depth + 0.3 + 1.1))
 
 
 # Heads down at the village from `height` above it, at 90 m/s as shown.

@@ -10,6 +10,7 @@ const Ship := preload("res://core/ship.gd")
 const Surface := preload("res://core/surface.gd")
 const Outdoors := preload("res://outdoors.gd")
 const VillageView := preload("res://village_view.gd")
+const TownLooks := preload("res://town_looks.gd")
 
 const BEYOND := 150.0  # m past walking range, still solid for thrown things
 
@@ -47,13 +48,26 @@ func build(places: Array[Place], ship: Ship) -> void:
 			if _by_ship(from_ship * at, Vector2(size.x, size.z).length() / 2.0):
 				continue
 			var turn := Basis(Vector3.UP, house[5])
+			# Two shapes each, as drawn (town_looks.gd): the walls, and a pitched
+			# roof, a flat roof's low wall (its roof inside, lower) or the
+			# tower's cab (on a narrower shaft).
+			var kind := "house" if place.town == null else place.town.kinds[i]
+			var flat := place.town != null and place.town.flat[i] == 1
+			var shaft := TownLooks.shaft(kind)
+			var top := size.y
+			if TownLooks.has_cab(kind):
+				top = TownLooks.walls_top(kind, size, flat)
+			elif flat:
+				top = size.y - TownLooks.ROOF_INSET
 			var walls := BoxShape3D.new()
-			walls.size = size
-			_add(houses, walls, Transform3D(turn, at + Vector3.UP * size.y / 2.0))
-			if place.town != null and place.town.flat[i] == 1:
-				var roof := BoxShape3D.new()
-				roof.size = Vector3(size.x + 0.3, VillageView.FLAT_ROOF, size.z + 0.3)
-				_add(houses, roof, Transform3D(turn, at + Vector3.UP * (size.y + VillageView.FLAT_ROOF / 2.0)))
+			walls.size = Vector3(size.x * shaft, top, size.z * shaft)
+			_add(houses, walls, Transform3D(turn, at + Vector3.UP * top / 2.0))
+			if TownLooks.has_cab(kind):
+				var cab := BoxShape3D.new()
+				cab.size = Vector3(size.x, size.y - top, size.z)
+				_add(houses, cab, Transform3D(turn, at + Vector3.UP * (top + size.y) / 2.0))
+			elif flat:
+				_add(houses, _low_wall(size), Transform3D(turn, at))
 			else:
 				_add(houses, _roof(size.x, size.z), Transform3D(turn, at + Vector3.UP * size.y))
 		for tree in place.trees:
@@ -147,6 +161,42 @@ func _roof(width: float, depth: float) -> ConvexPolygonShape3D:
 	var shape := ConvexPolygonShape3D.new()
 	shape.points = points
 	return shape
+
+
+# A flat roof's low wall round the top of a building of that size (width,
+# height, depth), its foot at the origin: a ring of faces, solid from both sides.
+func _low_wall(size: Vector3) -> ConcavePolygonShape3D:
+	var low := size.y - TownLooks.PARAPET
+	var outer := Vector2(size.x, size.z) / 2.0
+	var inner := outer - Vector2.ONE * TownLooks.PARAPET_THICKNESS
+	var faces := PackedVector3Array()
+	for half: Vector2 in [outer, inner]:
+		var corners := [Vector2(-half.x, -half.y), Vector2(half.x, -half.y), Vector2(half.x, half.y),
+				Vector2(-half.x, half.y)]
+		for k in 4:
+			var a: Vector2 = corners[k]
+			var b: Vector2 = corners[(k + 1) % 4]
+			_quad(faces, Vector3(a.x, low, a.y), Vector3(b.x, low, b.y), Vector3(b.x, size.y, b.y),
+					Vector3(a.x, size.y, a.y))
+	for k in 4:  # the top, between the two
+		var o := [Vector2(-outer.x, -outer.y), Vector2(outer.x, -outer.y), Vector2(outer.x, outer.y),
+				Vector2(-outer.x, outer.y)]
+		var n := [Vector2(-inner.x, -inner.y), Vector2(inner.x, -inner.y), Vector2(inner.x, inner.y),
+				Vector2(-inner.x, inner.y)]
+		var a: Vector2 = o[k]
+		var b: Vector2 = o[(k + 1) % 4]
+		var c: Vector2 = n[(k + 1) % 4]
+		var d: Vector2 = n[k]
+		_quad(faces, Vector3(a.x, size.y, a.y), Vector3(b.x, size.y, b.y), Vector3(c.x, size.y, c.y),
+				Vector3(d.x, size.y, d.y))
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(faces)
+	shape.backface_collision = true
+	return shape
+
+
+static func _quad(faces: PackedVector3Array, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+	faces.append_array([a, b, c, a, c, d])
 
 
 func _add(body: StaticBody3D, shape: Shape3D, at: Transform3D) -> void:

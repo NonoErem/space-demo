@@ -135,13 +135,77 @@ hangs over their door. On foot, the help line names the nearest one, how far,
 and which way: "Nearest place to visit: Bar, 40 m to your left". At its door,
 "Here: Bar". Nothing can be done inside yet.
 
-## Drawing (`village_view.gd`, `village_solid.gd`)
+## Drawing (`village_view.gd`, `town_looks.gd`, `village_solid.gd`)
 
-- Walls in each building's colour, pitched or flat roofs, a dark door on each
-  front, signs, and streets as dark strips just above the ground. One
-  MultiMesh each, with a colour per copy where they differ.
-- Solid on foot: walls, roofs (pitched or flat) and tree trunks. Streets are
-  not.
+Buildings are put together from a kit of models (`assets/models/town/`, made
+by `art/blender/town/kit.py`), so that they read by kind from 30 m. A
+building's size varies, so no model is a whole building
+(`town_looks.gd` says which piece goes where):
+
+- **Walls**: one box scaled to the building, in its wall colour.
+- **Kept at their size**: windows (1.6 m wide, 0.8 to 2.3 m above their
+  floor), doors, shutters, balconies and signs. They are spaced along each
+  wall, a bay apart (about 3 m), one row per storey (3 to 4 m by kind), clear
+  of the corners and of the door in the middle of the front. Height left over
+  is plain wall.
+- **Stretched only along their length**: bands between storeys, bands of high
+  windows, shop fronts, awnings, the low walls round flat roofs, corner posts,
+  a hangar door's panels.
+- **Roofs**: pitched ones as before (scaled as much up as across, so their
+  slopes are lit right), with eaves and a light edge; their walls' triangles at
+  both ends in the wall colour. A hangar's roof is a ribbed barrel, as high as
+  a pitched one. A flat roof sits 0.7 m down inside a low wall, its top the
+  building's height.
+
+| Kind | Looks |
+|---|---|
+| house | windows, an orange door under a canopy, pitched roof, corner posts |
+| flats | windows, a small balcony on every other upper bay of the front, bands between storeys, a stair house on the roof |
+| shop, bar, market | glass fronts with orange awnings, glass doors (a bar's roof pitched, a market's sides with high windows) |
+| clinic | a glass front, upper windows, a stair house on the roof |
+| hall | tall windows, bands, pitched roof |
+| workshop, warehouse | roller shutters (several along a warehouse), bands of high windows |
+| hangar | a panelled door across most of its front, high windows, barrel roof |
+| farm | a wooden barn door, windows on its other sides |
+| tower | a shaft 70% as wide as its box under a glass cab as wide as it, a mast and a beacon |
+
+A kind with no look of its own is drawn as a house, and so is every building
+of a place with no town (in its old colours).
+
+- **Materials** are named in the models and set in the game: `wall` and
+  `roof` in each building's own colour, `trim` in the culture's (doors,
+  awnings, signs), dark frames, light grey metal, wood, glass lit warm from
+  inside, and the beacon's glow.
+- **Cost**: one MultiMesh for each model, 23 in all, with a colour per copy
+  where it has walls or a roof. Hamlet takes about 8,800 pieces and 315,000
+  triangles. Windows, doors and other small pieces are not drawn farther than
+  3 km from the camera; walls and roofs are. Making the view takes about
+  85 ms once, when the place is first shown. Measured on the developer's
+  machine at 1280x720: 2.3 to 3.5 ms of GPU a frame over and in the town,
+  with shadows.
+- **Streets** are dark strips just above the ground; trees as before.
+- **Solid on foot**: two shapes a building, as drawn: its walls, and a
+  pitched roof, a flat roof's low wall (the roof inside it as high as drawn,
+  0.7 m under the top) or the tower's cab (on a shaft as narrow as drawn); and
+  tree trunks. Streets are not solid. The models fit these shapes: nothing
+  stands out but what `docs/art.md` allows (awnings, balconies, signs, the
+  tower's mast, a stair house on a flat roof), checked for every building and
+  for each kind at its smallest and largest (`village_scene_test.gd`). A
+  hangar's barrel roof is solid as a pitched one, so on top of it the player
+  stands a little inside the curve.
+- **A sign** hangs over its door, or on the low wall of a flat roof when the
+  building is too low for it there (a low shop).
+- **Small buildings** (a place with no town may have any size): a door
+  wider than the front or taller than the walls is left out, and so are
+  ground-floor windows taller than the walls.
+- **The tower's door spot** (`TownPlan.by_door`, where its people stand and
+  "Here: Control tower" is said) is 2 m in front of its box, so about 3 m in
+  front of the door drawn on its narrower shaft, under the cab.
+- **Previews**: `godot/tools/town_pieces.gd` writes one building of each kind
+  as the game puts it together, and `art/blender/town/preview.py` renders them
+  (`art/previews/building_*.png`, put side by side by hand in
+  `building_kinds.png`). Hamlet in the game: `art/previews/town_buildings_*.png`,
+  screenshots taken by hand.
 
 ## Not yet
 

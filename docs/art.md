@@ -125,6 +125,18 @@ How, and every piece's frame and name, is in `ship_builder.md` ("The outside
 from pieces"). Later: a nose on a hull cell with outer faces on three sides,
 fairings, rounded inside corners.
 
+## Town buildings: a kit, not a model each
+
+A town's buildings vary in size, so they are put together from pieces, as the
+ship is (`towns.md`, "Drawing"): a box for the walls in the building's colour,
+and on it windows, doors, shutters, signs and balconies at their real size,
+spaced a bay apart and a storey up; bands, shop fronts and awnings stretched
+along their length only; roofs scaled so their slopes stay right. Each kind
+has its own pieces, so it reads from 30 m: a house its orange door and pitched
+roof, flats their rows of windows and balconies, a shop its glass front and
+awnings, a hangar its barrel roof and big door, the control tower its glass
+cab over a slimmer shaft. Glass is dark and lit warm from inside, always.
+
 ## People
 
 **Basic for now.** One simple body with a head, a torso, arms and legs,
@@ -150,15 +162,23 @@ Everything is built at its real size, in metres, as the game is
   boxes (`core/`): collisions, what shells hit, where people stand. A model
   must fit its box: no part may stick out where something would pass through
   it, apart from small details allowed for each kind (a ship's face 0.05 m
-  out, a cannon's barrel to its muzzle: `ship_builder.md`).
+  out, a cannon's barrel to its muzzle: `ship_builder.md`). A town's
+  building: 0.15 m all round (sills, frames, corner posts); at its front,
+  awnings and canopies up to 1.1 m out over the door's height, balconies
+  0.34 m, signs 0.34 m; above it, the control tower's mast and a stair house
+  on a flat roof (up to 2.1 m over it).
 - **Format:** glTF binary (`.glb`), in metres, +Y up, facing -Z (Godot's
   forward). The origin is where the game places it: a ship piece's own point
-  (`ship_builder.md`), a house's floor centre, a person's feet.
+  (`ship_builder.md`), a house's floor centre, a person's feet. A town's
+  pieces face +Z, as a building's front does in the town plan: a piece on a
+  wall has its origin on the wall's face at its bottom middle, a piece on a
+  building at the middle of its walls' top (`art/blender/town/kit.py`).
 - **Where:** sources in `art/` (Blender scripts and `.blend` files), exported
   models in `godot/assets/models/<kind>/`, a preview picture of each in
   `art/previews/`.
 - **Budget:** a ship cell's pieces up to 2 000 triangles together, a house
-  3 000, a person 2 000, a station module 10 000.
+  3 000 (about 600 from the town's kit; a large block of flats about 5 500),
+  a person 2 000, a station module 10 000.
 - **Materials:** Godot standard materials, mostly colour, roughness and
   metallic per part. Textures only for decals, at most 1024 px.
 - **Names:** one word per part, lowercase with underscores, as the game's data
@@ -172,8 +192,8 @@ In the order they would change the game's look most:
 
 1. **Ship cells:** the cores, face panels, edges and corners, with the game's
    choice of pieces by neighbours.
-2. **Hamlet:** a house in two or three variants, the landing pad and its
-   lamps, a tree.
+2. **Hamlet:** every kind of building, from a kit (done); the landing pad and
+   its lamps, a tree.
 3. **People:** the basic body, in clothes colours.
 4. **Lantern Station:** a hub and modules.
 5. **A raider ship.**

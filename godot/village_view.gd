@@ -1,5 +1,8 @@
-# The look of a place: houses, trees, a landing pad and who stands there. No game
-# rules here.
+# The look of a place: buildings, streets, trees, a landing pad and who stands
+# there. No game rules here.
+#
+# Buildings are put together from the town's kit of models (town_looks.gd says
+# which pieces go where; art/blender/town/kit.py makes them).
 #
 # A MultiMesh draws many copies of one mesh as a single node. The world is moved
 # around the ship every frame, and Godot updates each node it moves, so this
@@ -10,6 +13,7 @@ const Place := preload("res://core/place.gd")
 const Resident := preload("res://core/resident.gd")
 const Cast := preload("res://core/cast.gd")
 const Factions := preload("res://core/factions.gd")
+const TownLooks := preload("res://town_looks.gd")
 
 const VIEW_RANGE := 20000.0  # m: farther, it is not worth drawing
 const TRUNK_RADIUS := 0.25   # m
@@ -23,13 +27,28 @@ const WALLS := Color(0.78, 0.7, 0.58)
 const ROOFS := Color(0.55, 0.22, 0.16)
 const TRUNKS := Color(0.32, 0.22, 0.14)
 const LEAVES := Color(0.13, 0.35, 0.17)
-const DOORS := Color(0.18, 0.19, 0.21)
 const PAD := Color(0.35, 0.36, 0.38)
 const STREET := Color(0.27, 0.27, 0.28)
 const STREET_HEIGHT := 0.04  # m above the ground, so as not to flicker with it
-const FLAT_ROOF := 0.3       # m, a flat roof's thickness
-const SIGN := Vector3(2.4, 0.7, 0.15)  # m, a sign over a door: width, height, thickness
-const DOOR := Vector3(1.2, 2.1, 0.1)   # m
+# The buildings' models and the colours of their materials (docs/art.md); "wall"
+# and "roof" take each building's own colour, "trim" its town's.
+const MODELS := "res://assets/models/town/%s.glb"
+const TRIM := Color("#e8800d")  # Hamlet's, for a place with no town
+const KIT := {
+	"frame": [Color("#2e3033"), 0.5, 0.3],
+	"glass": [Color("#1c2530"), 0.1, 0.0],
+	"metal": [Color("#a9a7a1"), 0.6, 0.2],
+	"wood": [Color("#8a6a4a"), 0.8, 0.0],
+	"glow": [Color("#ffb060"), 0.5, 0.0],
+}
+const PAINTED: Array[String] = ["wall", "roof"]
+const WINDOW_LIGHT := Color("#ffd9a0")  # windows lit warm from inside, always
+const WINDOW_GLOW := 0.2
+const BEACON_GLOW := 3.0
+# Small pieces are not drawn farther than this from the camera: windows, doors
+# and signs cannot be seen from there. Walls and roofs are drawn to VIEW_RANGE.
+const DETAIL_RANGE := 3000.0  # m
+const BIG: Array[String] = ["block", "slab", "roof_gable", "gable", "roof_arch", "gable_arch", "tower_cab"]
 const COAT := Color(0.95, 0.5, 0.05)  # bright, to be found; for those of no faction with a colour
 const SKIN := Color(0.6, 0.42, 0.32)
 
@@ -47,43 +66,7 @@ var _people := Node3D.new()
 # are only stretched in ways that leave their slopes as they are.
 func _init(place: Place) -> void:
 	_place = place
-	var walls: Array[Transform3D] = []
-	var roofs: Array[Transform3D] = []
-	var flats: Array[Transform3D] = []
-	var wall_colours := PackedColorArray()
-	var roof_colours := PackedColorArray()
-	var flat_colours := PackedColorArray()
-	var signs: Array[Transform3D] = []
-	var doors: Array[Transform3D] = []
 	var town := place.town
-	for i in place.houses.size():
-		var house := place.houses[i]
-		var at := place.local(house[0], house[1])
-		var turn := Basis(Vector3.UP, house[5])
-		var width := house[2]
-		var depth := house[3]
-		var height := house[4]
-		var rise := width * ROOF.y
-		walls.append(Transform3D(turn * Basis.from_scale(Vector3(width, height, depth)),
-				at + Vector3.UP * height / 2.0))
-		wall_colours.append(WALLS if town == null else town.walls[i])
-		if town != null and town.flat[i] == 1:
-			flats.append(Transform3D(turn * Basis.from_scale(Vector3(width + 0.3, FLAT_ROOF, depth + 0.3)),
-					at + Vector3.UP * (height + FLAT_ROOF / 2.0)))
-			flat_colours.append(town.roofs[i])
-		else:
-			# As much up as across: the slopes run that way.
-			roofs.append(Transform3D(turn * Basis.from_scale(Vector3(width, width, depth)),
-					at + Vector3.UP * (height + rise / 2.0)))
-			roof_colours.append(ROOFS if town == null else town.roofs[i])
-		if town != null:
-			# A door in the middle of its front, +z of its turn, and a sign over it
-			# for a place to visit.
-			var front := turn * Vector3(0.0, 0.0, depth / 2.0)
-			doors.append(Transform3D(turn * Basis.from_scale(DOOR), at + front + Vector3.UP * DOOR.y / 2.0))
-			if town.signs.has(i):
-				signs.append(Transform3D(turn * Basis.from_scale(SIGN),
-						at + front + turn * Vector3(0.0, 0.0, SIGN.z) + Vector3.UP * (DOOR.y + 0.3 + SIGN.y / 2.0)))
 	var streets: Array[Transform3D] = []
 	if town != null:
 		for piece in town.streets:
@@ -109,19 +92,13 @@ func _init(place: Place) -> void:
 
 	var box := BoxMesh.new()
 	box.size = Vector3.ONE
-	var prism := PrismMesh.new()
-	prism.size = ROOF
 	var trunk := _round(1.0, 1.0)
 	var crown := _round(0.0, CROWN_RADIUS)
 	crown.height = CROWN_HEIGHT
-	_add_many(box, WALLS, walls, wall_colours)
-	_add_many(prism, ROOFS, roofs, roof_colours)
-	_add_many(trunk, TRUNKS, trunks)
-	_add_many(crown, LEAVES, crowns)
-	_add_many(box, ROOFS, flats, flat_colours)
-	_add_many(box, STREET, streets)
-	_add_many(box, DOORS, doors)
-	_add_many(box, Color.WHITE if town == null else town.trim, signs)
+	_add_many(trunk, TRUNKS, trunks).name = "trunks"
+	_add_many(crown, LEAVES, crowns).name = "crowns"
+	_add_many(box, STREET, streets).name = "streets"
+	_add_buildings(place)
 
 	if place.pad_radius > 0.0:
 		var disc := _round(place.pad_radius, place.pad_radius)
@@ -130,8 +107,10 @@ func _init(place: Place) -> void:
 		var pad := MeshInstance3D.new()
 		pad.mesh = disc
 		pad.material_override = _material(PAD)
+		pad.name = "Pad"
 		add_child(pad)
 
+	_people.name = "People"
 	add_child(_people)
 	update_people()
 
@@ -163,6 +142,103 @@ static func add_person(parent: Node3D, at: Vector3, coat := COAT) -> void:
 	add_mesh(parent, head, SKIN, at + Vector3.UP * (BODY_HEIGHT + HEAD_RADIUS))
 
 
+# Each building from the town's kit (town_looks.gd): one MultiMesh for each
+# model, each copy in its building's wall or roof colour where the model has
+# walls or a roof. A place with no town has houses.
+func _add_buildings(place: Place) -> void:
+	var town := place.town
+	var transforms: Dictionary[String, Array] = {}
+	var colours: Dictionary[String, Array] = {}  # a packed array would be copied when added to
+	var painted: Dictionary[String, bool] = {}
+	for model in TownLooks.models():
+		transforms[model] = [] as Array[Transform3D]
+		colours[model] = []
+	for i in place.houses.size():
+		var house := place.houses[i]
+		var building := Transform3D(Basis(Vector3.UP, house[5]), place.local(house[0], house[1]))
+		var size := Vector3(house[2], house[4], house[3])
+		var kind := "house" if town == null else town.kinds[i]
+		var flat := town != null and town.flat[i] == 1
+		var wall := WALLS if town == null else town.walls[i]
+		var roof := ROOFS if town == null else town.roofs[i]
+		for piece in TownLooks.pieces(kind, size, flat, town != null and town.signs.has(i)):
+			var model: String = piece["model"]
+			transforms[model].append(building * (piece["transform"] as Transform3D))
+			match piece["paint"]:
+				TownLooks.Paint.WALL:
+					colours[model].append(wall)
+					painted[model] = true
+				TownLooks.Paint.ROOF:
+					colours[model].append(roof)
+					painted[model] = true
+				_:
+					colours[model].append(Color.WHITE)
+	var materials := _kit_materials(TRIM if town == null else town.trim)
+	var missing: Array[String] = []
+	for model in TownLooks.models():
+		var list: Array[Transform3D] = []
+		list.assign(transforms[model])
+		if list.is_empty():
+			continue
+		var mesh := _kit_mesh(model, materials)
+		if mesh == null:
+			missing.append(model)
+			continue
+		var node := _add_many(mesh, null, list, PackedColorArray(colours[model]) if painted.has(model) else PackedColorArray())
+		node.name = model
+		if not model in BIG:
+			node.visibility_range_end = DETAIL_RANGE
+	if not missing.is_empty():
+		push_warning("Town models missing (%s): import them (CLAUDE.md)" % ", ".join(missing))
+
+
+# The kit's materials by name, for a town of that trim colour.
+static func _kit_materials(trim: Color) -> Dictionary[String, StandardMaterial3D]:
+	var materials: Dictionary[String, StandardMaterial3D] = {}
+	for name: String in PAINTED:
+		var paint := _material(Color.WHITE)
+		paint.vertex_color_use_as_albedo = true  # each copy's own colour
+		paint.roughness = 0.9
+		materials[name] = paint
+	materials["trim"] = _material(trim)
+	materials["trim"].roughness = 0.6
+	for name: String in KIT:
+		var look: Array = KIT[name]
+		var material := _material(look[0])
+		material.roughness = look[1]
+		material.metallic = look[2]
+		materials[name] = material
+	materials["glass"].emission_enabled = true
+	materials["glass"].emission = WINDOW_LIGHT
+	materials["glass"].emission_energy_multiplier = WINDOW_GLOW
+	materials["glow"].emission_enabled = true
+	materials["glow"].emission = KIT["glow"][0]
+	materials["glow"].emission_energy_multiplier = BEACON_GLOW
+	return materials
+
+
+# A model's mesh with the game's materials in place of its own, by their names;
+# null if it is not there.
+func _kit_mesh(model: String, materials: Dictionary[String, StandardMaterial3D]) -> Mesh:
+	var path := MODELS % model
+	if not ResourceLoader.exists(path):
+		return null
+	var scene := load(path) as PackedScene
+	if scene == null:
+		return null
+	var root := scene.instantiate()
+	var found := root.find_children("*", "MeshInstance3D", true, false)
+	var mesh: Mesh = null if found.is_empty() else (found[0] as MeshInstance3D).mesh.duplicate()
+	root.free()
+	if mesh == null:
+		return null
+	for i in mesh.get_surface_count():
+		var own := mesh.surface_get_material(i)
+		if own != null and materials.has(own.resource_name):
+			mesh.surface_set_material(i, materials[own.resource_name])
+	return mesh
+
+
 # Where it is from the ship, in world axes, and how it is turned.
 func show_at(offset: Vector3, turned: Basis) -> void:
 	visible = offset.length() < VIEW_RANGE
@@ -190,9 +266,9 @@ static func add_mesh(parent: Node3D, shape: Mesh, color: Color, at: Vector3) -> 
 
 
 # Many copies of one mesh, as one node: in one colour, or each in its own.
-func _add_many(shape: Mesh, color: Color, transforms: Array[Transform3D], colours := PackedColorArray()) -> void:
-	if transforms.is_empty():
-		return
+# With no colour (null), the mesh's own materials stay.
+func _add_many(shape: Mesh, color: Variant, transforms: Array[Transform3D], colours := PackedColorArray()
+		) -> MultiMeshInstance3D:
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.use_colors = not colours.is_empty()
@@ -204,10 +280,12 @@ func _add_many(shape: Mesh, color: Color, transforms: Array[Transform3D], colour
 			many.set_instance_color(i, colours[i])
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = many
-	var material := _material(Color.WHITE if many.use_colors else color)
-	material.vertex_color_use_as_albedo = many.use_colors
-	node.material_override = material
+	if color != null:
+		var material := _material(Color.WHITE if many.use_colors else color)
+		material.vertex_color_use_as_albedo = many.use_colors
+		node.material_override = material
 	add_child(node)
+	return node
 
 
 static func _material(color: Color) -> StandardMaterial3D:
