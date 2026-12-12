@@ -199,9 +199,12 @@ func with_job(job: String) -> Array[int]:
 
 # The household of person n: [its first number, its size]. Households fill
 # blocks of twice household_max numbers: while more than household_max are
-# left, a size is picked that leaves at least household_min; then the rest is
-# one household. So each is within [household_min, household_max], but for the
-# last at the end of the place.
+# left, a size is picked from those that leave a rest that can still be split
+# into households within [household_min, household_max]; then the rest is one
+# household. A full block always can be (two of household_max), so each
+# household is within range, but for the last at the end of the place: there,
+# if what is left cannot be split, any size in range is picked, and only the
+# last household falls short.
 func household_of(n: int) -> Array[int]:
 	var block := 2 * household_max
 	var start := n - n % block
@@ -211,12 +214,25 @@ func household_of(n: int) -> Array[int]:
 		var left := end - at
 		var size := left
 		if left > household_max:
-			var largest := mini(household_max, left - household_min)
-			size = household_min + _pick(largest - household_min + 1, [at, "household"])
+			var sizes: Array[int] = []
+			for each in range(household_min, household_max + 1):
+				if _splits(left - each):
+					sizes.append(each)
+			if sizes.is_empty():  # only at the end of the place
+				sizes.assign(range(household_min, household_max + 1))
+			size = sizes[_pick(sizes.size(), [at, "household"])]
 		if n < at + size:
 			return [at, size]
 		at += size
 	return [n, 1]  # not reached
+
+
+# Whether this many people, at least one, make some number k of households
+# within range: k x household_min <= many <= k x household_max.
+func _splits(many: int) -> bool:
+	if many < 1:
+		return false
+	return ceili(float(many) / household_max) <= floori(float(many) / household_min)
 
 
 # How two people of this place are tied apart from family: "friend", "rival"

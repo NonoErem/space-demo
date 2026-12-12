@@ -1534,7 +1534,7 @@ func _cannon_text() -> String:
 		return "
 No cannon. Your hull %d%%" % ceili(gunnery.health() * 100.0)
 	var state := _ship.get_state()
-	var recoil := gunnery.weapon.recoil_speed(Ship.MASS)
+	var recoil := gunnery.weapon.recoil_speed(state.mass)
 	var how := "hold click to fire" if _gunner >= 0 else "sit at one to fire"
 	var text := "\nCannon: %s (%s kg at %d m/s, each shot pushes you back %.2f m/s), %s new target, %s add an enemy" % [
 		how, String.num(gunnery.weapon.projectile_mass, 2).trim_suffix(".0"), roundi(gunnery.weapon.muzzle_speed),

@@ -136,6 +136,26 @@ func _test_households() -> bool:
 			_check(false, "a household of %d at %d" % [house[1], n])
 		n += house[1]
 	_check(n == threes.count, "they cover the place")
+	# The same for every range, even those where a greedy split would leave too
+	# few, such as [6, 7]: 14 cut as 7 + 7 or 6 + 8 can only be the first.
+	for smallest in range(1, Population.LARGEST_HOUSEHOLD + 1):
+		for largest in range(smallest, Population.LARGEST_HOUSEHOLD + 1):
+			for many: int in [1, smallest + 1, 2 * largest + 1, 97, 200]:
+				var data := HAMLET.duplicate(true)
+				data["household"] = [smallest, largest]
+				data["count"] = many
+				data["jobs"] = []
+				var some := _people(data, "range")
+				n = 0
+				while n < many:
+					var house := some.household_of(n)
+					var last := house[0] + house[1] >= many
+					if house[0] != n or house[1] < 1 or house[1] > largest or (house[1] < smallest and not last) \
+							or some.household_of(n + house[1] - 1) != house:
+						_check(false, "[%d, %d] of %d: a household of %d at %d" % [smallest, largest, many, house[1], n])
+						break
+					n += house[1]
+				_check(n == many, "[%d, %d] of %d: they cover the place" % [smallest, largest, many])
 	# In a huge place, a household far down costs no more.
 	var city := HAMLET.duplicate(true)
 	city["count"] = 50000000

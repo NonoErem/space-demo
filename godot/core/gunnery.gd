@@ -140,7 +140,7 @@ func _shot_from(ship: Ship, barrel: Vector3, mouth: Vector3) -> Shell:
 	shell.vx = ship.vx + swing.x + barrel.x * weapon.muzzle_speed
 	shell.vy = ship.vy + swing.y + barrel.y * weapon.muzzle_speed
 	shell.vz = ship.vz + swing.z + barrel.z * weapon.muzzle_speed
-	var recoil := weapon.recoil_speed(Ship.MASS)
+	var recoil := weapon.recoil_speed(ship.mass)
 	ship.kick(-barrel.x * recoil, -barrel.y * recoil, -barrel.z * recoil)
 	return shell
 
@@ -175,10 +175,10 @@ func place_target(ship: Ship) -> void:
 	target.vz = ship.vz
 
 
-# Adds an enemy ahead, moving and headed as the ship is, at the first free place
-# (see enemy_spot). The first starts a fight: the ship's hull is made whole.
-# Returns whether it did: not from a dock, in cruise (it could not keep up), nor
-# with no place clear of the ground.
+# Adds an enemy ahead, moving and headed as the ship is and built like it (limits,
+# mass), at the first free place (see enemy_spot). The first starts a fight: the
+# ship's hull is made whole. Returns whether it did: not from a dock, in cruise
+# (it could not keep up), nor with no place clear of the ground.
 func place_enemy(ship: Ship, limits: ShipLimits, planets: Array[Planet]) -> bool:
 	if ship.docked_at != null:
 		return false
@@ -204,6 +204,7 @@ func place_enemy(ship: Ship, limits: ShipLimits, planets: Array[Planet]) -> bool
 	enemy.ship.vy = ship.vy
 	enemy.ship.vz = ship.vz
 	enemy.ship.orientation = ship.orientation
+	enemy.ship.mass = ship.mass  # it is built like the ship, as its limits say
 	if enemies.is_empty():
 		incoming.clear()
 		hull = Enemy.HULL

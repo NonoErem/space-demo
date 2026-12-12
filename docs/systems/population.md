@@ -67,7 +67,9 @@ Each place gains a `"people"` part:
 - `household`: the smallest and largest household. Households follow each
   other in order (persons 0–3, then 4–5...), their sizes from the formula,
   in blocks of twice the largest, so that finding one looks at a block only.
-  Only the last, at the end of the place, may be smaller than the smallest.
+  Each size is picked from those that leave a rest that can still be split
+  into households in range, so any range works, `[6, 7]` included. Only the
+  last, at the end of the place, may be smaller than the smallest.
 
 ### What the formula gives
 
