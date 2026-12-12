@@ -20,7 +20,8 @@ func _initialize() -> void:
 	OS.add_logger(_errors)
 	_kinds = CellKindList.load_file("res://data/ship_cells.json")
 	for test: Callable in [_test_blocks, _test_legs, _test_panels, _test_cannons, _test_unbuildable, _test_decks,
-			_test_pieces, _test_pieces_turned, _test_special_faces, _test_borders, _test_edge_ends]:
+			_test_pieces, _test_pieces_turned, _test_special_faces, _test_borders, _test_edge_ends,
+			_test_fillers, _test_noses, _test_barrels]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -215,11 +216,11 @@ func _test_decks() -> bool:
 	return true
 
 
-# The pieces of a few hull cells, without the rest of a ship.
-func _pieces_of(cells: Array[Vector3i]) -> ShipHull:
+# The pieces of a few hull cells (or of another kind), without the rest of a ship.
+func _pieces_of(cells: Array[Vector3i], kind := "hull") -> ShipHull:
 	var design := ShipDesign.new()
 	for cell in cells:
-		design.cells[cell] = _kinds["hull"]
+		design.cells[cell] = _kinds[kind]
 	var hull := ShipHull.new()
 	for cell in cells:
 		hull.blocks[cell] = AABB(hull.middle(cell) - ShipDesign.CELL / 2.0, ShipDesign.CELL)
@@ -227,11 +228,90 @@ func _pieces_of(cells: Array[Vector3i]) -> ShipHull:
 	return hull
 
 
+# How many pieces of each kind, but the extras (fillers, noses, barrels).
 func _count(hull: ShipHull) -> Dictionary:
 	var counts := {}
 	for piece: Dictionary in hull.pieces:
-		counts[piece["kind"]] = counts.get(piece["kind"], 0) + 1
+		if not piece["kind"] in ShipHull.EXTRAS:
+			counts[piece["kind"]] = counts.get(piece["kind"], 0) + 1
 	return counts
+
+
+func _extras(hull: ShipHull, kind: String) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for piece: Dictionary in hull.pieces:
+		if piece["kind"] == kind:
+			found.append(piece)
+	return found
+
+
+# A filler at each inside corner, at the corner, +X and +Z towards the two
+# neighbours, +Y out.
+func _test_fillers() -> bool:
+	var a := Vector3i(0, 0, 1)
+	var ell := _pieces_of([Vector3i.ZERO, a, Vector3i(1, 0, 1)], "room")  # rooms: no nose
+	var fillers := _extras(ell, "inside_corner")
+	_check(fillers.size() == 2, "an L: a filler above and one below: %d" % fillers.size())
+	var ok := true
+	for piece: Dictionary in fillers:
+		var at: Transform3D = piece["transform"]
+		var sides := [Vector3i(at.basis.x.round()), Vector3i(at.basis.z.round())]
+		var out := Vector3i(at.basis.y.round())
+		var corner := ell.middle(a) + Vector3(Vector3i.RIGHT + Vector3i.FORWARD + out) * ShipDesign.CELL / 2.0
+		ok = ok and piece["cell"] == a and Vector3i.RIGHT in sides and Vector3i.FORWARD in sides \
+				and out.y != 0 and is_equal_approx(at.basis.determinant(), 1.0) and at.origin.is_equal_approx(corner)
+	_check(ok, "at the corner, towards the neighbours, out above or below")
+	_check(_extras(_pieces_of([Vector3i.ZERO, Vector3i(0, 0, 1)]), "inside_corner").is_empty(), "a row: none")
+	var beside_nose := _pieces_of([Vector3i.ZERO, Vector3i(0, 0, 1), Vector3i(1, 0, 1)])  # the front one is a nose
+	_check(ShipHull.is_nose(beside_nose_design(), Vector3i.ZERO)
+			and _extras(beside_nose, "inside_corner").size() == 0, "none beside a nose")
+	var stepped := _pieces_of([Vector3i.ZERO, a, Vector3i(1, 0, 1), Vector3i(0, 1, 1)], "room")
+	# Not above any more; but the cell on top makes two inside corners of its own,
+	# with the neighbours' tops, at the back and on the left. Where all three
+	# meet, above A's front right corner, three edges end and no filler is made
+	# (ship_builder.md, Later).
+	_check(_extras(stepped, "inside_corner").size() == 3, "a cell on the corner's cell: below, and two by it: %d"
+			% _extras(stepped, "inside_corner").size())
+	_check(_extras(_pieces_of([Vector3i.ZERO, Vector3i(0, 1, 0), Vector3i(1, 0, 0)], "room"), "inside_corner").size() == 2,
+			"an L standing up: a filler on each side")
+	return true
+
+
+func beside_nose_design() -> ShipDesign:
+	var design := ShipDesign.new()
+	for cell: Vector3i in [Vector3i.ZERO, Vector3i(0, 0, 1), Vector3i(1, 0, 1)]:
+		design.cells[cell] = _kinds["hull"]
+	return design
+
+
+# A nose: the front cell of hull with a cell behind, outer all round.
+func _test_noses() -> bool:
+	var row := _pieces_of([Vector3i.ZERO, Vector3i(0, 0, 1)])
+	var noses := _extras(row, "nose")
+	_check(noses.size() == 1 and noses[0]["cell"] == Vector3i.ZERO
+			and (noses[0]["transform"] as Transform3D).is_equal_approx(Transform3D(Basis.IDENTITY, row.middle(Vector3i.ZERO))),
+			"a row: the front cell, facing forward: %s" % [noses])
+	_check(_extras(_pieces_of([Vector3i.ZERO]), "nose").is_empty(), "alone: none")
+	_check(_extras(_pieces_of([Vector3i.ZERO, Vector3i(0, 0, 1), Vector3i(0, 1, 0), Vector3i(0, 1, 1)]),
+			"nose").is_empty(), "a cell above: none")
+	_check(_extras(_pieces_of([Vector3i.ZERO, Vector3i(0, 0, 1)], "room"), "nose").is_empty(), "a room: none")
+	_check(_extras(_pieces_of([Vector3i.ZERO, Vector3i(0, 0, 1)], "tank"), "nose").is_empty(), "a tank: none")
+	return true
+
+
+# A barrel for each cannon, at its pivot, facing the way it fires.
+func _test_barrels() -> bool:
+	var design := _starter()
+	var hull: ShipHull = ShipHull.of(design)
+	var barrels := _extras(hull, "cannon_barrel")
+	var ok := barrels.size() == design.cannons().size()
+	for piece: Dictionary in barrels:
+		var fires := design.facing_of(piece["cell"])
+		var at: Transform3D = piece["transform"]
+		ok = ok and at.origin.is_equal_approx(hull.middle(piece["cell"]) + Vector3(fires) * ShipHull.BARREL_PIVOT) \
+				and at.basis.is_equal_approx(ShipHull.facing_basis(fires))
+	_check(ok, "a barrel per cannon, at its pivot: %d" % barrels.size())
+	return true
 
 
 func _test_pieces() -> bool:
@@ -253,6 +333,8 @@ func _test_pieces_turned() -> bool:
 	var hull := _pieces_of([Vector3i.ZERO, Vector3i(0, 0, 1), Vector3i(1, 0, 1), Vector3i(1, 1, 1)])
 	var ok := true
 	for piece: Dictionary in hull.pieces:
+		if piece["kind"] in ShipHull.EXTRAS:
+			continue  # their own tests
 		var at: Transform3D = piece["transform"]
 		var block: AABB = hull.blocks[piece["cell"]]
 		var outs: Array[Vector3] = []
@@ -380,7 +462,8 @@ func _test_edge_ends() -> bool:
 	var unique := {}
 	for name in others:
 		unique[name] = true
-	_check(others.size() == 2 + ShipHull.SPECIAL.size() * 16 and unique.size() == others.size(),
+	_check(others.size() == 2 + ShipHull.EXTRAS.size() + ShipHull.SPECIAL.size() * 16
+			and unique.size() == others.size(),
 			"16 of each special face, once each: %d" % others.size())
 	return true
 

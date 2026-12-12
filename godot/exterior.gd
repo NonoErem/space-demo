@@ -8,8 +8,10 @@
 # skin at least (ShipHull.skin_models()), the hull is drawn with them instead of
 # blocks: the hull's pieces, each model placed and
 # turned as it says. A special face with no model of its own is drawn plain,
-# with today's panel on it; a core with none is left out. If only part of the
-# skin is there, it warns once and draws blocks.
+# with today's panel on it; a core with none is left out, and so are the extras
+# (ShipHull.EXTRAS): a nose, if there, in place of its cell's skin; fillers at
+# inside corners; each cannon's barrel, turned where the cannon points (aim).
+# If only part of the skin is there, it warns once and draws blocks.
 #
 # The models' materials are named, and some are set here (docs/art.md):
 # - "hull", the paint: off-white, but light grey on the cells that are
@@ -64,6 +66,9 @@ var _exhaust_material: StandardMaterial3D
 var _thruster_material: StandardMaterial3D
 var _plumes: Array[CPUParticles3D] = []  # one per exhaust
 var _models: Dictionary[String, PackedScene] = {}  # by name, those there
+var _barrels: Dictionary[int, Node3D] = {}  # by cannon (ShipDesign.cannons() order), those drawn
+var _barrel_up: Dictionary[int, Vector3] = {}  # each one's up at rest: square to how it faces, so never
+		# within 45 degrees of where it points
 
 
 # Builds it, once.
@@ -123,13 +128,21 @@ func _place_pieces(design: ShipDesign, hull: ShipHull) -> Dictionary[Vector3i, b
 		if (piece["kind"] in ShipHull.CORES or piece["kind"] in ShipHull.OPEN.values()) \
 				and not _models.has(piece["model"]):
 			missing[piece["cell"]] = true
+	var noses: Dictionary[Vector3i, bool] = {}  # cells drawn as a nose instead of their skin
+	if _models.has("nose"):
+		for piece: Dictionary in hull.pieces:
+			if piece["kind"] == "nose":
+				noses[piece["cell"]] = true
+	var cannons := design.cannons()
 	var covered: Dictionary[Vector3i, bool] = {}
 	for piece: Dictionary in hull.pieces:
 		var model: String = piece["model"]
 		var kind: String = piece["kind"]
-		var paired: bool = kind in ShipHull.CORES or kind in ShipHull.OPEN.values()
+		if noses.has(piece["cell"]) and kind != "nose":
+			continue
+		var paired: bool = kind in ShipHull.CORES or kind in ShipHull.OPEN.values() or kind == "cannon_barrel"
 		if not _models.has(model) or (paired and missing.has(piece["cell"])):
-			if kind in ShipHull.CORES:
+			if kind in ShipHull.CORES or kind in ShipHull.EXTRAS:
 				continue
 			model = piece["plain"]  # a special face with no model of its own
 			kind = ""
@@ -138,6 +151,9 @@ func _place_pieces(design: ShipDesign, hull: ShipHull) -> Dictionary[Vector3i, b
 		var node: Node3D = _models[model].instantiate()
 		node.transform = piece["transform"]
 		add_child(node)
+		if kind == "cannon_barrel":
+			_barrels[cannons.find(piece["cell"])] = node
+			_barrel_up[cannons.find(piece["cell"])] = node.basis.y
 		var by_name: Dictionary[String, StandardMaterial3D] = {
 				PAINT_MATERIAL: _paint(paint_of(design, piece)), GLASS_MATERIAL: _window_light()}
 		if kind in GLOWING:
@@ -155,6 +171,8 @@ static func paint_of(design: ShipDesign, piece: Dictionary) -> Color:
 	match piece["kind"]:
 		"corner":
 			out = [basis.x, basis.y, basis.z]
+		"inside_corner":
+			out = [basis.y]
 		"edge_upright", "edge_flat":
 			out = [basis.x, basis.z]
 		_:
@@ -211,6 +229,20 @@ func set_thrust(throttle: float, maneuvering: float) -> void:
 	var speed := lerpf(PLUME_SPEED.x, PLUME_SPEED.y, clampf(throttle, 0.0, 1.0))
 	for plume: CPUParticles3D in _plumes:
 		_drive_plume(plume, throttle > 0.0, speed)
+
+
+# Turns each cannon's barrel the way it points (unit, in the ship's axes, in
+# the order of ShipDesign.cannons(), as Gunnery.turrets), about its pivot.
+func aim(ways: Array[Vector3]) -> void:
+	for cannon: int in _barrels:
+		if cannon < ways.size() and not ways[cannon].is_zero_approx():
+			var barrel := _barrels[cannon]
+			barrel.basis = Basis.looking_at(ways[cannon], _barrel_up[cannon])
+
+
+# The barrels drawn, by cannon, for tests.
+func barrels() -> Dictionary[int, Node3D]:
+	return _barrels
 
 
 # Whether each engine's plume is blowing, in the order of the hull's exhausts.

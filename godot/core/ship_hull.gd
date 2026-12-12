@@ -24,6 +24,10 @@ const SPECIAL: Array[String] = ["window", "door", "windscreen", "exhaust", "port
 const ON_CAPS: Array[String] = ["shell_cap"]  # special faces on top or below; the others are on sides
 # Faces open onto a core, by the core: the one is drawn only with the other.
 const OPEN: Dictionary[String, String] = {"engine": "exhaust", "cannon": "port"}
+# Pieces drawn only when their model is there (a nose in place of its cell's
+# skin, a filler at an inside corner, a cannon's turning barrel).
+const EXTRAS: Array[String] = ["inside_corner", "nose", "cannon_barrel"]
+const BARREL_PIVOT := 0.4  # m ahead of a cannon cell's middle, the way it fires
 
 var origin := Vector3.ZERO  # the middle of cell (0, 0, 0)
 var blocks: Dictionary[Vector3i, AABB] = {}  # each cell's
@@ -175,6 +179,52 @@ func _add_pieces(design: ShipDesign, cell: Vector3i) -> void:
 	var core: String = design.cells[cell].job
 	if core in CORES:
 		_add(core, core, cell, Transform3D(facing_basis(design.facing_of(cell)), at))
+	if core == "cannon":
+		var fires := design.facing_of(cell)
+		_add("cannon_barrel", "cannon_barrel", cell,
+				Transform3D(facing_basis(fires), at + Vector3(fires) * BARREL_PIVOT))
+	if is_nose(design, cell):
+		_add("nose", "nose", cell, Transform3D(Basis.IDENTITY, at))
+	_add_fillers(design, cell)
+
+
+# A filler at each inside corner of this cell: two neighbours B and C at right
+# angles, the cell beyond both empty, and the same third side of all three
+# outer. At the cell's corner there, +X towards B, +Z towards C, +Y that side.
+func _add_fillers(design: ShipDesign, cell: Vector3i) -> void:
+	var half := ShipDesign.CELL / 2.0
+	var sides := ShipDesign.ALL_SIDES
+	for i in sides.size():
+		for j in range(i + 1, sides.size()):
+			var b := sides[i]
+			var c := sides[j]
+			if c == b or c == -b or not design.cells.has(cell + b) or not design.cells.has(cell + c) \
+					or design.cells.has(cell + b + c):
+				continue
+			var across := Vector3i(Vector3(b).cross(Vector3(c)).round())
+			for out: Vector3i in [across, -across]:
+				if design.cells.has(cell + out) or design.cells.has(cell + b + out) \
+						or design.cells.has(cell + c + out) or is_nose(design, cell + b) or is_nose(design, cell + c):
+					continue  # not an inside corner; or beside a nose, whose edges are its own
+				var basis := Basis(Vector3(b), Vector3(out), Vector3(c))
+				if basis.determinant() < 0.0:
+					basis = Basis(basis.z, basis.y, basis.x)  # the same piece, turned
+				_add("inside_corner", "inside_corner", cell,
+						Transform3D(basis, middle(cell) + Vector3(b + c + out) * half))
+
+
+# Whether a cell is drawn as a nose: no inside, no job, not a tank, outer on
+# every side but the back, and a cell behind.
+static func is_nose(design: ShipDesign, cell: Vector3i) -> bool:
+	var kind := design.cells[cell]
+	if kind.walkable or kind.job != "" or kind.name == "tank":
+		return false
+	if not design.cells.has(cell + Vector3i.BACK):
+		return false
+	for side: Vector3i in [Vector3i.FORWARD, Vector3i.LEFT, Vector3i.RIGHT, Vector3i.UP, Vector3i.DOWN]:
+		if design.cells.has(cell + side):
+			return false
+	return true
 
 
 # How an edge of a cell ends, the way it goes: c at a corner (no cell beyond),
@@ -239,6 +289,7 @@ static func skin_models() -> Array[String]:
 static func other_models() -> Array[String]:
 	var names: Array[String] = []
 	names.append_array(CORES)
+	names.append_array(EXTRAS)
 	for kind: String in SPECIAL:
 		var plain := "cap_" if kind in ON_CAPS else "side_"
 		for name: String in skin_models():

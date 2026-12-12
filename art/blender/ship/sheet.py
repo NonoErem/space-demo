@@ -11,7 +11,7 @@ import os
 import sys
 
 import bpy
-from mathutils import Vector
+from mathutils import Quaternion, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -38,9 +38,16 @@ def check():
     for name in special.all_pieces():
         obj = _load(name)
         points = [(v.co.x, v.co.z, -v.co.y) for v in obj.data.vertices]  # Blender's axes to Godot's
-        if name in ("engine", "cannon"):
+        if name in ("engine", "cannon", "cannon_barrel", "nose"):
             low = (-special.HALF, -special.SIDE[1] / 2, -special.HALF)
             high = (special.HALF, special.SIDE[1] / 2, special.HALF)
+            if name == "cannon_barrel":  # its mouth BARREL from the pivot: the face, straight ahead
+                low, high = (-special.BARREL,) * 3, (special.BARREL,) * 3
+        elif name == "inside_corner":  # in the two cells along +X and +Z, below the open side
+            if any(p[1] > 1e-4 or not ((p[0] > -1e-4 and p[2] < 1e-4) or (p[2] > -1e-4 and p[0] < 1e-4))
+                    for p in points):
+                wrong.append(name)
+            low, high = (-2 * special.HALF, -special.SIDE[1], -2 * special.HALF), (2 * special.HALF,) * 3
         else:
             size = special.CAP if name.startswith("shell_cap") else special.SIDE
             low = (-size[0] / 2, -size[1] / 2, -OUT_BY)
@@ -70,6 +77,42 @@ def build(borders):
         else:
             continue
         core.location = (i * APART, -special.HALF, 0.0)
+
+
+def build_new():
+    """The pieces the hull's whole cells and the turning cannon add: the nose,
+    a port with the cannon straight, one with it turned 45 degrees up and to
+    the left, and the inside corner, alone; in place of the row's models,
+    under the same lights and camera."""
+    for obj in [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]:
+        bpy.data.objects.remove(obj)
+    _load("nose")
+    for i, turned in ((1, False), (2, True)):
+        x = i * APART
+        _load("port_1111").location = (x, special.HALF, 0.0)
+        _load("cannon").location = (x, 0.0, 0.0)
+        barrel = _load("cannon_barrel")
+        barrel.location = (x, special.PIVOT, 0.0)  # Godot's -Z is Blender's +Y
+        if turned:
+            barrel.rotation_mode = "QUATERNION"
+            barrel.rotation_quaternion = Quaternion(Vector((1.0, 0.0, 1.0)).normalized(), math.radians(45))
+    _load("inside_corner").location = (3 * APART, 0.0, 0.0)
+
+
+def render_new(out):
+    scene = bpy.context.scene
+    camera = scene.camera
+    scene.render.resolution_x, scene.render.resolution_y = 1000, 700
+    for name, target, way, distance in (
+            ("nose", (0.0, 0.0, 0.0), (-0.8, 1.0, 0.5), 5.5),
+            ("nose_side", (0.0, 0.0, 0.0), (-1.0, 0.0, 0.05), 5.5),
+            ("port", (1.5 * APART, special.HALF, 0.0), (0.3, 1.0, 0.35), 4.0),
+            ("corner", (3 * APART, 0.0, 0.0), (1.0, -1.0, 1.2), 1.4)):
+        target = Vector(target)
+        camera.location = target + Vector(way).normalized() * distance
+        preview._look(camera, target)
+        scene.render.filepath = "%s_%s.png" % (out, name)
+        bpy.ops.render.render(write_still=True)
 
 
 def render(out):
@@ -108,3 +151,5 @@ if __name__ == "__main__":
     out = os.path.abspath(args[0])
     os.makedirs(os.path.dirname(out), exist_ok=True)
     render(out)
+    build_new()
+    render_new(out + "_new")

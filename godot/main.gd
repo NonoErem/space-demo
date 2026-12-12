@@ -549,6 +549,10 @@ func _process(delta: float) -> void:
 	_draw_villages()
 	_cannon_view.show_state(_ship.gunnery(), _ship.get_state())
 	_exterior.set_thrust(_ship.throttle(), _ship.maneuvering())
+	var barrels: Array[Vector3] = []
+	for turret: Turret in _ship.gunnery().turrets:
+		barrels.append(turret.barrel)
+	_exterior.aim(barrels)
 	_draw_dust(delta)
 	_aim_gun_camera()
 	_draw_map()

@@ -9,6 +9,7 @@ const ShipDesign := preload("res://core/ship_design.gd")
 const ShipHull := preload("res://core/ship_hull.gd")
 const CellKindList := preload("res://core/cell_kind_list.gd")
 const Exterior := preload("res://exterior.gd")
+const CellKind := preload("res://core/cell_kind.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const FOLDER := "user://exterior_test"
@@ -47,8 +48,8 @@ func _initialize() -> void:
 	var placed := _placed(drawn)
 	var expected := 0
 	for piece: Dictionary in hull.pieces:
-		if piece["kind"] != "cannon":
-			expected += 1  # those with no model are drawn plain, but cores are left out
+		if piece["kind"] != "cannon" and not piece["kind"] in ShipHull.EXTRAS:
+			expected += 1  # those with no model are drawn plain, but cores and extras are left out
 	_check(placed.size() == expected, "a model per piece: %d of %d" % [placed.size(), expected])
 	if placed.is_empty():
 		_finish()
@@ -100,6 +101,7 @@ func _initialize() -> void:
 			boxes_now += 1
 	_check(boxes_now == boxes + hull.exhausts.size(), "the exhausts' panels back: %d" % boxes_now)
 	no_core.free()
+	_test_extras(design, hull, kinds)
 	_test_real_models()
 	_finish()
 
@@ -114,6 +116,8 @@ func _test_paint(design: ShipDesign, hull: ShipHull) -> void:
 		var out: Array[Vector3] = [-basis.z]  # the ways out, by ship_builder.md's frames
 		if piece["kind"] == "corner":
 			out = [basis.x, basis.y, basis.z]
+		elif piece["kind"] == "inside_corner":
+			out = [basis.y]
 		elif piece["kind"].begins_with("edge_"):
 			out = [basis.x, basis.z]
 		var down := out.any(func(way: Vector3) -> bool: return way.y < -0.5)
@@ -129,7 +133,57 @@ func _test_paint(design: ShipDesign, hull: ShipHull) -> void:
 		_check(seen.has(what), "paint: seen a %s" % what)
 
 
-# The models made in Blender: every one there loads, and only exhausts and
+# Fillers at inside corners, a barrel per cannon turned where it points, and a
+# nose in place of its cell's skin.
+func _test_extras(design: ShipDesign, hull: ShipHull, kinds: Dictionary[String, CellKind]) -> void:
+	for name: String in ShipHull.EXTRAS + ["engine", "cannon"]:
+		_save(name)
+	for name: String in ShipHull.other_models():
+		if name.begins_with("port_"):
+			_save(name)
+	var drawn := _exterior(design, hull)
+	var fillers := 0
+	var wanted := 0
+	for piece: Dictionary in hull.pieces:
+		wanted += 1 if piece["kind"] == "inside_corner" else 0
+	for node: Node in _placed(drawn):
+		fillers += 1 if node.scene_file_path == MODELS % "inside_corner" else 0
+	_check(wanted > 0 and fillers == wanted, "the starter's fillers: %d of %d" % [fillers, wanted])
+	var barrels := drawn.barrels()
+	_check(barrels.size() == design.cannons().size(), "a barrel per cannon: %d" % barrels.size())
+	if barrels.has(0):
+		var way := Vector3(0.5, 0.2, -1.0).normalized()
+		var ways: Array[Vector3] = [way]
+		var pivot := barrels[0].position
+		drawn.aim(ways)
+		_check((-barrels[0].basis.z).is_equal_approx(way) and barrels[0].position == pivot,
+				"the barrel turned where the cannon points, about its pivot")
+		# From 45 degrees down to 45 up at once: no error, still upright.
+		var low: Array[Vector3] = [Vector3(0.0, -1.0, -1.0).normalized()]
+		var high: Array[Vector3] = [Vector3(0.0, 1.0, -1.0).normalized()]
+		drawn.aim(low)
+		drawn.aim(high)
+		_check((-barrels[0].basis.z).is_equal_approx(high[0]) and barrels[0].basis.x.is_equal_approx(Vector3.RIGHT),
+				"a jump from low to high: upright")
+	drawn.free()
+	# Two hull cells in a row: the front one is a nose, its skin not drawn.
+	var row := ShipDesign.new()
+	row.cells[Vector3i.ZERO] = kinds["hull"]
+	row.cells[Vector3i(0, 0, 1)] = kinds["hull"]
+	var row_hull := ShipHull.new()
+	for cell: Vector3i in row.cells:
+		row_hull._add_pieces(row, cell)
+	var nosed := _exterior(row, row_hull)
+	var front := 0  # pieces of the front cell (z < 1, where it meets the cell behind) but the nose
+	var noses := 0
+	for node: Node3D in _placed(nosed):
+		noses += 1 if node.scene_file_path == MODELS % "nose" else 0
+		front += 1 if node.position.z < 0.99 and node.scene_file_path != MODELS % "nose" else 0
+	_check(noses == 1 and front == 0, "a nose in place of the front cell's skin: %d, %d left" % [noses, front])
+	nosed.free()
+
+
+# The models made in Blender: every one there loads (the extras if there), and only exhausts and
 # vents have a material called glow, which they all have.
 func _test_real_models() -> void:
 	var models := Exterior.new()  # where the game looks for them
@@ -138,6 +192,8 @@ func _test_real_models() -> void:
 	var materials_ok := true
 	var missing: Array[String] = []
 	for name: String in ShipHull.skin_models() + ShipHull.other_models():
+		if name in ShipHull.EXTRAS and not ResourceLoader.exists(path % name):
+			continue  # drawn only when there
 		var scene := load(path % name) as PackedScene
 		if scene == null:
 			missing.append(name)
@@ -151,7 +207,7 @@ func _test_real_models() -> void:
 					names.append(mesh.surface_get_material(i).resource_name)
 		var should_glow := name.begins_with("exhaust_") or name.begins_with("vent_")
 		if (Exterior.GLOW_MATERIAL in names) != should_glow or not (Exterior.PAINT_MATERIAL in names
-				or name in ShipHull.CORES):
+				or name in ShipHull.CORES or name == "cannon_barrel"):
 			materials_ok = false
 			print("  %s: %s" % [name, names])
 		node.free()

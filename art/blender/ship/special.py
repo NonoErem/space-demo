@@ -219,15 +219,26 @@ def exhaust(borders):
             Part([_clean(circle(THROAT[0] + 0.02, THROAT[1]))], "glow", flat(OUT))]
 
 
+# The cannon: its barrel turns about a pivot 0.4 m ahead of the cell's middle
+# (core/turret.gd: up to 45 degrees any way), in a ball mount there.
+PIVOT = 0.4     # m ahead of the cell's middle
+BARREL = 0.6    # m from the pivot to the barrel's mouth
+BALL = 0.3      # m, the mount's radius
+PORT = (0.6, HALF - PIVOT - 0.1)  # m: the port's opening radius, and its well's depth
+
+
 def port(borders):
-    """The cannon's opening: a dark ring standing 4 cm out, and a round well
-    60 cm deep, the cannon's mount filling its back."""
-    return [plate(SIDE, borders, circle(0.56), ROUND),
-            Part(band(circle(0.56), circle(0.54, -0.04)), "machinery",
+    """The cannon's opening: a dark ring standing 4 cm out, and a round well,
+    the cannon's mount coming through its back. Wide enough for the barrel
+    turned 45 degrees any way: its mouth is then 0.42 m off the axis, 0.18 m
+    inside the face, the edge of its tip 0.5 m off."""
+    r, depth = PORT
+    return [plate(SIDE, borders, circle(r + 0.06), ROUND),
+            Part(band(circle(r + 0.06), circle(r + 0.04, -0.04)), "machinery",
                  lambda p: unit((*away_from_axis(p)[:2], -0.5))),
-            Part(band(circle(0.54, -0.04), circle(0.5, -0.04)), "machinery", flat(OUT)),
-            Part(band(circle(0.5, -0.04), circle(0.5, 0.6)), "machinery", toward_axis(0, 0, 0)),
-            Part(band(circle(0.5, 0.6), circle(0.28, 0.6)), "machinery", flat(OUT))]
+            Part(band(circle(r + 0.04, -0.04), circle(r, -0.04)), "machinery", flat(OUT)),
+            Part(band(circle(r, -0.04), circle(r, depth)), "machinery", toward_axis(0, 0, 0)),
+            Part(band(circle(r, depth), circle(BALL - 0.04, depth)), "machinery", flat(OUT))]  # under the ball's flat faces, with no gap
 
 
 def vent(borders):
@@ -324,23 +335,149 @@ def engine():
 
 
 def cannon():
-    """A grey ball mount filling the back of the port's well, and a dark barrel
-    to the muzzle, at the face (z = -HALF), with a wider tip and a bore."""
-    centre, radius, rings = -HALF + 0.75, 0.35, 8
+    """The cannon's fixed mount: the front half of a grey ball about the pivot,
+    coming through the back of the port's well. The barrel is a model of its
+    own (cannon_barrel), which the game turns."""
+    centre, rings = -PIVOT, 8
     ball = []  # from its front pole back to its middle
     for k in range(rings + 1):
         t = math.pi / 2 * k / rings
-        ball.append(circle(radius * math.sin(t), centre - radius * math.cos(t), 4))
-    muzzle, tip = -HALF, -HALF + 0.15
-    barrel, wide, bore = 0.075, 0.1, 0.045
+        ball.append(circle(BALL * math.sin(t), centre - BALL * math.cos(t), 4))
     return [Part(sum((band(a, b) for a, b in zip(ball, ball[1:])), []), "trim",
-                lambda p: unit((p[0], p[1], p[2] - centre))),
-            Part(band(circle(barrel, centre - radius + 0.1, 4), circle(barrel, tip, 4)), "machinery", away_from_axis),
+                lambda p: unit((p[0], p[1], p[2] - centre)))]
+
+
+def cannon_barrel():
+    """The barrel, its origin at the pivot, pointing -Z: from inside the ball
+    (its back end hidden there whichever way it turns) to its mouth BARREL
+    ahead, with a collar where it leaves the ball, a wider tip and a bore."""
+    back, mouth = -0.1, -BARREL
+    tip = mouth + 0.15
+    barrel, collar, wide, bore = 0.075, 0.12, 0.1, 0.045
+    near, far = -0.26, -0.34  # the collar, from inside the ball (0.13 m across there) to ahead of it
+    return [Part(band(circle(collar, near, 4), circle(collar, far, 4)), "machinery", away_from_axis),
+            Part(band(circle(collar, far, 4), circle(barrel, far, 4)), "machinery", flat(OUT)),
+            Part(band(circle(barrel, back, 4), circle(barrel, tip, 4)), "machinery", away_from_axis),
             Part(band(circle(barrel, tip, 4), circle(wide, tip, 4)), "machinery", flat((0.0, 0.0, 1.0))),
-            Part(band(circle(wide, tip, 4), circle(wide, muzzle, 4)), "machinery", away_from_axis),
-            Part(band(circle(wide, muzzle, 4), circle(bore, muzzle, 4)), "machinery", flat(OUT)),
-            Part(band(circle(bore, muzzle, 4), circle(bore, muzzle + 0.06, 4)), "machinery", toward_axis(0, 0, 0)),
-            Part([_clean(circle(bore, muzzle + 0.06, 4))], "machinery", flat(OUT))]
+            Part(band(circle(wide, tip, 4), circle(wide, mouth, 4)), "machinery", away_from_axis),
+            Part(band(circle(wide, mouth, 4), circle(bore, mouth, 4)), "machinery", flat(OUT)),
+            Part(band(circle(bore, mouth, 4), circle(bore, mouth + 0.06, 4)), "machinery", toward_axis(0, 0, 0)),
+            Part([_clean(circle(bore, mouth + 0.06, 4))], "machinery", flat(OUT))]
+
+
+# --- whole pieces of the hull
+
+# An inside corner's fillet: how far along each edge it runs, from sharp at the
+# corner to the edge's full rounding.
+FILLET = 4 * skin.RADIUS
+FILLET_STEPS = 8
+
+
+def _fillet_radius(x):
+    """The fillet's rounding at x along the edge: 0 at the corner, RADIUS at
+    FILLET, reaching it level, so that it carries on into the edge smoothly."""
+    return skin.RADIUS * math.sin(math.pi / 2 * min(1.0, x / FILLET))
+
+
+def _fillet_normal(p):
+    """Out of the fillet along +X (its faces out along +Y and +Z): flat on top
+    and on the side, and between, the normal of the circle of radius r(x)
+    about (y, z) = (-r, -r), leaning towards +X as r grows."""
+    x, y, z = p
+    r = max(_fillet_radius(x), 1e-4)
+    slope = skin.RADIUS * math.pi / (2 * FILLET) * math.cos(math.pi / 2 * min(1.0, x / FILLET))
+    if x >= FILLET:
+        slope = 0.0
+    if z < -r - 1e-6:
+        return (0.0, 1.0, 0.0)
+    if y < -r - 1e-6:
+        return (0.0, 0.0, 1.0)
+    # The surface (y + r)^2 + (z + r)^2 = r^2, r a function of x: its gradient.
+    return unit((slope * ((y + r) + (z + r) - r), y + r, z + r))
+
+
+def inside_corner():
+    """Fills the notch where two rounded edges end against a cell, at right
+    angles: the edge along +X (faces out along +Y, +Z) and the one along +Z
+    (out along +Y, +X), from the corner at the origin. Each edge's rounding
+    narrows from RADIUS to nothing on its way to the corner, so that it meets
+    the cell's square corner there; the same both ways (X and Z swapped)."""
+    r = skin.RADIUS
+    arm = []  # along +X: from the top at z = -RADIUS round to the side at y = -RADIUS
+    for k in range(FILLET_STEPS + 1):
+        x = FILLET * k / FILLET_STEPS
+        f = _fillet_radius(x)
+        section = [(x, 0.0, -r)]
+        for i in range(skin.STEPS + 1):
+            a = math.pi / 2 * i / skin.STEPS
+            section.append((x, -f + f * math.cos(a), -f + f * math.sin(a)))
+        arm.append(section + [(x, -r, 0.0)])
+    polygons = sum((band(a, b)[:-1] for a, b in zip(arm, arm[1:])), [])  # the last joins the ends: not a surface
+    swap = lambda p: (p[2], p[1], p[0])
+    return [Part(polygons, "hull", _fillet_normal),
+            Part([[swap(p) for p in polygon] for polygon in polygons], "hull",
+                 lambda p: swap(_fillet_normal(swap(p))))]
+
+
+# The nose: a whole cell, tapering from the cell behind's section, at its back,
+# to a rounded tip low ahead.
+NOSE_TIP = -0.45     # m: the tip's height, from the cell's middle
+NOSE_ROWS = 20       # sections from its back to its tip, closer together towards it
+NOSE_CAP = 0.97      # of the way to the tip: from there on a trim cap
+
+
+def _nose_section(u):
+    """The nose's section u of the way from its back (0) to its tip (1): its
+    half width, top, bottom and corners' radius. Each comes in level from the
+    back (no kink with the cell behind) and closes round at the tip (as a
+    quarter ellipse); the top falls sooner than the sides and the bottom."""
+    def close(power):
+        return math.sqrt(max(0.0, 1.0 - u ** power))
+    half_width = SIDE[0] / 2 * close(1.4)
+    top = NOSE_TIP + (SIDE[1] / 2 - NOSE_TIP) * close(1.4)
+    bottom = NOSE_TIP - (SIDE[1] / 2 + NOSE_TIP) * close(2.6)
+    smallest = min(half_width, (top - bottom) / 2)
+    ease = u * u * (3.0 - 2.0 * u)
+    radius = min(smallest, skin.RADIUS + (smallest - skin.RADIUS) * ease)
+    return half_width, top, bottom, radius
+
+
+def _nose_points(u):
+    """Section u's outline, as outline() (so as many points as the cell
+    behind's rounded section), and the angle of each point round its corner."""
+    half_width, top, bottom, radius = _nose_section(u)
+    z = HALF - 2 * HALF * u
+    points = outline(2 * half_width, top - bottom, radius, z, 0.0, (top + bottom) / 2)
+    angles = [math.pi / 2 * (k + i / skin.STEPS) for k in range(4) for i in range(skin.STEPS + 1)]
+    return points, angles
+
+
+def nose():
+    """A cell's whole outside, as a nose: at its back the cell behind's
+    section exactly (2 m by 2.6 m, its long edges rounded by RADIUS), then
+    tapering forward to a rounded tip, a trim cap on it."""
+    us = [math.sin(math.pi / 2 * k / NOSE_ROWS) for k in range(NOSE_ROWS)]  # it curves most near the tip
+    us.insert(next(i for i, u in enumerate(us) if u > NOSE_CAP), NOSE_CAP)
+    rows = [_nose_points(u)[0] for u in us]
+    tip = (0.0, NOSE_TIP, -HALF)
+    normals = {}
+    for u, points in zip(us, rows):
+        later, earlier = _nose_points(min(1.0, u + 1e-4))[0], _nose_points(max(0.0, u - 1e-4))[0]
+        for p, a, b, angle in zip(points, earlier, later, _nose_points(u)[1]):
+            along = [q - s for q, s in zip(b, a)]  # towards the tip
+            round_ = (-math.sin(angle), math.cos(angle), 0.0)  # anticlockwise round the section
+            n = unit((along[1] * round_[2] - along[2] * round_[1], along[2] * round_[0] - along[0] * round_[2],
+                    along[0] * round_[1] - along[1] * round_[0]))
+            normals[tuple(round(v, 6) for v in p)] = n
+    normals[tuple(round(v, 6) for v in tip)] = (0.0, 0.0, -1.0)
+
+    def normal(p):
+        found = normals.get(tuple(round(v, 6) for v in p))
+        return found if found else unit((p[0], p[1] - NOSE_TIP * 0.5, p[2] - 0.6))  # for which way a polygon faces
+    rows.append([tip] * len(rows[0]))
+    cap = us.index(NOSE_CAP)
+    bands = [band(a, b) for a, b in zip(rows, rows[1:])]
+    return [Part(sum(bands[:cap], []), "hull", normal), Part(sum(bands[cap:], []), "trim", normal)]
 
 
 FACES = {"window": window, "door": door, "windscreen": windscreen, "exhaust": exhaust, "port": port,
@@ -350,7 +487,8 @@ FACES = {"window": window, "door": door, "windscreen": windscreen, "exhaust": ex
 def all_pieces():
     """Every special face and core: name -> (parts, the glow's colour or None).
     The names are those of ShipHull.other_models()."""
-    pieces = {"engine": (engine(), None), "cannon": (cannon(), None)}
+    pieces = {"engine": (engine(), None), "cannon": (cannon(), None), "cannon_barrel": (cannon_barrel(), None),
+            "inside_corner": (inside_corner(), None), "nose": (nose(), None)}
     for kind, build in FACES.items():
         for n in range(16):
             borders = "".join("1" if n & (8 >> bit) else "0" for bit in range(4))

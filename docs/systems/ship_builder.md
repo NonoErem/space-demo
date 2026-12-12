@@ -333,12 +333,38 @@ A cell of some kinds shows what it is through its faces:
 
 - **Engine:** the `engine` core (the nozzle and what drives it) is seen
   through its open `exhaust` face.
-- **Cannon:** the `cannon` core (the barrel and its mount) is seen in the
-  `port` face, turned the way the cannon fires, the barrel's mouth at the
-  muzzle.
+- **Cannon:** the `cannon` core (the mount) is seen in the `port` face,
+  turned the way the cannon fires. Its barrel is a piece of its own,
+  `cannon_barrel`, that the game turns where the cannon points (`turret.gd`,
+  up to 45 degrees off), about a pivot 0.4 m ahead of the cell's middle; the
+  barrel is 0.6 m long, so straight ahead its mouth is at the muzzle, the
+  middle of the face. Shells still leave from there wherever the barrel
+  points. The port is open wide enough for the barrel turned all the way.
 - **Tank:** no core; its `shell` faces are the curve of the tank.
 
 Cells of other kinds are skin only.
+
+### Fillers and noses
+
+- **Inside-corner filler** (`inside_corner`): where a cell A has neighbours B
+  and C on two sides at right angles, the cell beyond both (A+B+C) is empty,
+  and the same third side of A, B and C is outer, B and C each have an edge
+  ending closed (`i`) at A's corner, and their two roundings leave a small
+  notch there. A filler closes it. Its frame: at A's corner, +X towards B,
+  +Z towards C, +Y the outer third side (the same piece with X and Z swapped,
+  as a corner). It stays within B's and C's blocks. None goes beside a nose,
+  whose back makes its own edges. Where a third cell sits
+  on A too, three edges end at that corner and no filler is made yet: a small
+  gap stays there.
+- **Nose** (`nose`): a cell with no inside (not walkable, no job, not a tank)
+  whose front, left, right, top and bottom faces are all outer, and which has
+  a cell behind it, is one rounded, tapering piece instead of its faces, edges
+  and corners. Its frame: the cell's middle, -Z forward, +Y up. Its back meets
+  the cell behind as that cell's own faces would: the full 2 m by 2.6 m, its
+  four edges rounded and carrying on. It stays within its block, so shells
+  hit the block as before. It is painted off-white all over, its underside
+  too, so the light grey belly stops behind it. A cockpit cannot be a nose: its inside would show
+  through the taper (a cockpit's own nose is for later).
 
 ### Rules
 
@@ -398,8 +424,11 @@ inside's openings (`core/ship_layout.gd`).
 | `door` | a grey door split down the middle, 5 cm in, in a dark frame, 1.2 m wide, its top 0.9 m above the cell's middle height |
 | `exhaust` | a round opening 1.6 m across, a dark collar, and the `glow` disc at the nozzle's throat, 1 m in, where the `engine` core narrows to |
 | `engine` | the nozzle, a bell of dull dark metal (`nozzle`), from 1.52 m across at its mouth, just inside the exhaust, to 0.6 m at its throat, in the cell's middle |
-| `port` | a dark ring 4 cm out round an opening 1 m across, and a well 0.6 m deep |
-| `cannon` | a grey ball mount at the back of the port's well, and a dark barrel with a wider tip, its mouth at the muzzle, in the port's face |
+| `port` | a dark ring 4 cm out round an opening 1.2 m across, and a well 0.5 m deep: a barrel turned 45 degrees clears it by about 10 cm |
+| `cannon` | the mount only: a grey ball 0.3 m across the pivot, at the back of the port's well |
+| `cannon_barrel` | a dark barrel from the pivot, its mouth 0.6 m ahead; its back stays in the ball however it turns |
+| `inside_corner` | each of the two edges goes from fully rounded to sharp over its last 0.6 m, meeting the square corner: a clean V where they meet |
+| `nose` | from the cell behind's rounded section, level, then tapering to a rounded tip low at the front, with a small grey cap |
 | `vent` | as today's panel, 1.0 m by 0.78 m: three dark slats 0.1 m high, the `glow` behind them |
 | `shell`, `shell_cap` | the tank's curve in a dark well within a flat rim: upright on the sides, a dome on top and below, light grey with dark bands |
 
@@ -422,17 +451,22 @@ inside's openings (`core/ship_layout.gd`).
 - `core/ship_hull.gd` lists the pieces (`pieces`): each one's kind, model
   (with its borders or ends), cell, `Transform3D` in ship axes, wall, and for
   a face the plain model with the same borders. `skin_models()` names the 51
-  plain skin models, `other_models()` the special faces' and the cores'.
+  plain skin models, `other_models()` the special faces', the cores' and the
+  extras' (`EXTRAS`: `inside_corner`, `nose`, `cannon_barrel`).
   `tests/ship_hull_test.gd`: one cell has 6
   faces, 12 edges and 8 corners; two in a row 10, 16 and 8; no floor between
   decks; nothing at an L's inside corner; every piece on its block, facing
   out; windows, the door, exhausts and vents as many as today's panels;
   borders rounded exactly where there is no cell that way; edge ends at
   corners, carrying on and at inside corners; a port per cannon, shells on
-  tanks.
+  tanks; fillers at each inside corner, a nose only on a hull cell outer all
+  round but behind, a barrel per cannon at its pivot.
 - `godot/exterior.gd` places `godot/assets/models/ship/<name>.glb` for each
   piece when all the plain skin is there (`models`; `tests/exterior_test.gd` points it
-  at stand-ins), the exhausts and vents glowing as before.
+  at stand-ins), the exhausts and vents glowing as before; a nose in place
+  of its cell's skin, fillers, and barrels that `aim` turns each frame to
+  where the turrets point (from `main.gd`). The extras are drawn only when
+  their models are there.
 - `art/blender/ship/skin.py` makes the 51 plain skin models in a background
   Blender (`blender --background --factory-startup --python
   art/blender/ship/skin.py`), into `godot/assets/models/ship/`. The radius,
@@ -453,9 +487,12 @@ inside's openings (`core/ship_layout.gd`).
 
 ### Later
 
-- More variants chosen by neighbours: a nose on a hull cell with outer faces on
-  three sides, a fairing where an engine meets the hull, rounded inside
-  corners.
+- More variants chosen by neighbours: a fairing where an engine meets the
+  hull, rounded inside corners.
+- A filler where three cells meet at an inside corner (`inside_corner_3`).
+- A cockpit's nose: a gentler rounding on the cockpit, with its inside's
+  front wall and windscreen slanted to match.
+- The barrel standing out of the port, and shells leaving from its mouth.
 - Fewer models: a cap face is square, so some of its borders' variants are
   others turned; the game could turn them instead.
 - Levels of detail, for a ship far away.
