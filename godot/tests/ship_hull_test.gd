@@ -40,7 +40,7 @@ func _check(passed: bool, what: String) -> void:
 
 
 func _starter() -> ShipDesign:
-	return ShipDesign.load_file("res://data/ships/starter.json", _kinds)
+	return ShipDesign.load_file("res://data/ships/cross.json", _kinds)
 
 
 func _test_blocks() -> bool:

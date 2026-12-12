@@ -54,6 +54,7 @@ const PauseMenu := preload("res://pause_menu.gd")
 const QuestLog := preload("res://core/quest_log.gd")
 const Travel := preload("res://core/travel.gd")
 const Place := preload("res://core/place.gd")
+const OutsideView := preload("res://core/outside_view.gd")
 const VillageView := preload("res://village_view.gd")
 const VillageSolid := preload("res://village_solid.gd")
 
@@ -71,7 +72,7 @@ const NOTICE_SECONDS := 10.0
 const FLASH_SECONDS := 0.8  # for the light of a passage to fade
 const FLASH_COLOR := Color(0.7, 0.88, 1.0, 0.9)
 # Where the outside view looks from: this way from the ship, so many times as
-# far as the ship reaches from its centre (about 33 m for the starter). The
+# far as the ship reaches from its centre (about 39 m for the starter). The
 # camera keeps the downward tilt main.tscn gives it.
 const OUTSIDE_VIEW := Vector3(0.0, 0.29827, 0.95448)  # (0, 10, 32), made unit length
 const OUTSIDE_REACHES := 4.0
@@ -176,6 +177,8 @@ var _interior := Interior.new()
 var _character := Character.new()
 var _seated := false  # in the pilot's seat
 var _outside := false  # the seated pilot looks from outside the ship
+var _outside_view := OutsideView.new(OUTSIDE_VIEW)  # turned round the ship by dragging
+var _outside_rest := Basis.IDENTITY  # the outside camera's facing before it is turned, from main.tscn
 var _gunner := -1  # the cannon at whose seat the player sits, or -1
 var _gun_camera := Camera3D.new()  # the gunner's view
 var _gun_look := Vector3.FORWARD  # where the gunner looks, and the cannon is asked to point; ship axes
@@ -270,8 +273,8 @@ func _ready() -> void:
 	_aim_sunlight()
 	_interior.build(_ship.layout)
 	_exterior.build(_ship.design, _ship.hull)
-	# The outside view: as far from the ship as its size asks, a little above.
-	_outside_camera.position = OUTSIDE_VIEW * _ship.hull.reach * OUTSIDE_REACHES
+	_outside_rest = _outside_camera.basis
+	_place_outside_camera()
 	_ship.add_child(_interior)
 	_gun_camera.near = Interior.NEAR
 	_gun_camera.far = 2000000.0
@@ -372,6 +375,7 @@ func _flying_keys_down() -> bool:
 # button on the screen took counts.
 func _unhandled_input(event: InputEvent) -> void:
 	if _gunner < 0:
+		_drag_outside_view(event)
 		return
 	var motion := event as InputEventMouseMotion
 	if motion != null and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or DisplayServer.get_name() == "headless"):
@@ -402,6 +406,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if key.physical_keycode == KEY_V and _seated:
 		_outside = not _outside
+		if not _outside:  # back out later, from behind again
+			_outside_view.reset()
+			_place_outside_camera()
 		_update_view()
 		return
 	if key.physical_keycode == KEY_H and _on_planet == null:
@@ -966,6 +973,24 @@ func _capture_mouse(captured: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if captured else Input.MOUSE_MODE_VISIBLE
 
 
+# The pilot, looking from outside, turns the view round the ship by dragging
+# with the left button held. Not at a cannon, in the cockpit or on foot.
+func _drag_outside_view(event: InputEvent) -> void:
+	var motion := event as InputEventMouseMotion
+	if motion == null or not (_seated and _outside) or motion.button_mask & MOUSE_BUTTON_MASK_LEFT == 0:
+		return
+	_outside_view.drag(motion.relative)
+	_place_outside_camera()
+
+
+# The outside view: as far from the ship as its size asks, a little above and
+# behind, then turned round the ship's centre as the pilot dragged it.
+func _place_outside_camera() -> void:
+	var turned := _outside_view.rotation()
+	_outside_camera.position = turned * (OUTSIDE_VIEW * _ship.hull.reach * OUTSIDE_REACHES)
+	_outside_camera.basis = turned * _outside_rest
+
+
 func _update_view() -> void:
 	var outside := (_seated and _outside) or _gunner >= 0
 	_exterior.visible = outside or _on_planet != null
@@ -1389,6 +1414,8 @@ func _draw_hud() -> void:
 	]
 	_label.text += "\n%s cockpit or outside view, %s stand up, M map, time %s slower %s faster, hold right button to zoom" % [
 		_key_name(KEY_V), _key_name(KEY_R), _key_sign(KEY_COMMA), _key_sign(KEY_PERIOD)]
+	if _outside:
+		_label.text += ", drag with left button to look around"
 	if _map.visible:
 		# The keys give way to the map's own.
 		_label.text = "%s\nM close the map, N %s" % [_label.text.get_slice("\n", 0),

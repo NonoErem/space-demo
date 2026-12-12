@@ -77,13 +77,19 @@ A design can be built only if:
   problem: the design can be built and flown, but at full thrust it turns on its
   own. The builder shows "Can be built, but:" and the warnings, in yellow.
 
-The starter design (`data/ships/starter.json`) is the ship flown so far written
-as cells: 20.4 t, 24.5 m/s^2 (top speed 98 m/s), 14.7 m/s^2 upwards, turning
-2.45, 2.45 and 3.96 rad/s^2 (pitch, yaw, roll). Its cannon and longer right wing
-put its centre of mass 1 cm right of between its engines: they yaw it right at
-0.01 rad/s^2, too little to show. Yaw is half as fast again as
-the 1.6 flown before: its thrusters are as far from the yaw axis as from the
-pitch axis.
+The starter design (`data/ships/starter.json`) is Fork: two decks with four
+engines at the back, and two booms reaching forward beside the cockpit, their
+front ends noses and six thrusters under them. 34 cells, 28.9 t, 8 m by 14 m by
+5.2 m; 34.6 m/s^2 (top speed 138 m/s), 15.6 m/s^2 upwards, turning 2.19, 3.38
+and 9.95 rad/s^2 (pitch, yaw, roll). The booms' plain cells are on the upper
+deck and its thrusters on the lower, so that the centre of mass is level with
+the middle of the four engines: they pitch it at 0.15 rad/s^2 and yaw it at
+0.06, a fifteenth of what the thrusters hold or less. With two engines on the
+lower deck only, they pitched it at 0.94 rad/s^2, nearly what its thrusters had.
+
+The starter before Fork, a one-deck cross of 20.4 t, is kept as Cross
+(`data/ships/cross.json`). Tests whose figures or places are its own fly it
+(`tests/old_starter.gd`).
 
 ## The inside (`core/ship_layout.gd`)
 
@@ -190,8 +196,9 @@ Opened from the main menu ("Ship builder", `menu.md`), or run on its own:
   holds a design of another name, a dialog asks before replacing it (Fly this
   too). A unique file name was not chosen instead, as the list shows file
   names. Load reads one back: first those that come with the game
-  (`data/ships/`: the starter, and "Two decks", the starter with a second deck
-  over its middle and a ladder up to it), then those saved.
+  (`data/ships/`: the starter, then Cross, the starter before it, and "Two
+  decks", Cross with a second deck over its middle and a ladder up to it), then
+  those saved.
 - Fly this saves the design, then copies it to `user://flown_ship.json`
   (`flown_design.gd`), only if it can be built. A copy, so that saving other
   designs later changes nothing.
@@ -206,7 +213,8 @@ The game is started by `start.gd`: it loads the full game, gives its ship the
 design in `user://flown_ship.json` if there is one, then hands over. Its first
 line says "Flying <name>"; if the design cannot be read or built, it says why
 and the ship is the starter. Without that file, the starter, saying nothing.
-Tests load the game's scenes directly, so they always fly the starter.
+Tests load the game's scenes directly, so they fly the starter, unless they
+give the ship Cross first.
 
 ## The outside (`core/ship_hull.gd`)
 
@@ -219,8 +227,8 @@ inside:
   back left and back right (two under a ship in a line). Of cells as far out, the
   one farthest front or back of the centre of mass gets it, then the one nearest
   it sideways, so the legs do not depend on where the design sits on the grid.
-  The starter stands on its left tank, its cannon and its two engines. They reach 2.7 m below
-  the hull's flat bottom, which gives `ground_clearance`: 4 m for one deck.
+  The starter stands on its cockpit, its cannon and its two lower engines. They reach 2.7 m below
+  the hull's flat bottom, which gives `ground_clearance`: 4 m for one deck, 5.2 m for the starter.
   With several decks, the bottom is the lowest deck's, and the legs go under its
   cells only: not under a deck above that reaches out further. A bottom deck of
   one cell, or of cells in a line, stands on one leg or two.
@@ -244,7 +252,7 @@ inside:
   vanishes when its default 8 m box leaves the screen.
   `GPUParticles3D.convert_from_particles()` converts a node, to check against.
 - `reach`, how far the farthest corner of a block or foot is from the centre of
-  mass, sets how far away the outside view is (4 times it, about 33 m for the
+  mass, sets how far away the outside view is (4 times it, about 39 m for the
   starter).
 - `cannons` and `cannon_facing`, where each cannon's shells leave and the way it
   faces (`weapons.md`), and the solid boxes

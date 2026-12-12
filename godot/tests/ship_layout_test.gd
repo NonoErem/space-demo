@@ -39,7 +39,7 @@ func _check(passed: bool, what: String) -> void:
 
 
 func _starter() -> ShipDesign:
-	return ShipDesign.load_file("res://data/ships/starter.json", _kinds)
+	return ShipDesign.load_file("res://data/ships/cross.json", _kinds)
 
 
 # Cockpit, three rooms in an L, and the airlock at the end, opening right.

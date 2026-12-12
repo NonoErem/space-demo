@@ -90,7 +90,11 @@ func _physics_process(_delta: float) -> bool:
 	_frames += 1
 	if _frames < 5:
 		return false
-	_check(_design().name == "Starter" and _text("_problems") == "Can be built", "opens on the starter")
+	_check(_design().name == "Fork" and _text("_problems") == "Can be built", "opens on the starter")
+	# The edits below are on Cross, the old starter, whose cells they know.
+	var list := (_builder.get("_saved") as OptionButton)
+	list.select(1)
+	_check(_builder.call("load_chosen") and _design().name == "Cross", "Cross built in")
 	_check("20.4 t" in _text("_figures") and "24.5 m/s2" in _text("_figures"), _text("_figures"))
 
 	_builder.call("choose_tool", "tank")
@@ -159,8 +163,9 @@ func _physics_process(_delta: float) -> bool:
 	(_builder.get("_name") as LineEdit).text = "Test Ship"
 	_check(_builder.call("save") and FileAccess.file_exists(SAVE_DIR.path_join("test_ship.json")), "saved")
 	var saved := (_builder.get("_saved") as OptionButton)
-	_check(saved.item_count == 3 and saved.get_item_text(0) == "Starter (built in)"
-			and saved.get_item_text(1) == "Two decks (built in)" and saved.get_item_text(2) == "test_ship.json",
+	_check(saved.item_count == 4 and saved.get_item_text(0) == "Fork (built in)"
+			and saved.get_item_text(1) == "Cross (built in)" and saved.get_item_text(2) == "Two decks (built in)"
+			and saved.get_item_text(3) == "test_ship.json",
 			"listed after those built in")
 	_check(_builder.call("save") and _text("_status") == "Replaced test_ship.json", "saving again says so")
 	# Another name for the same file: it asks first, and replaces only on yes.
@@ -187,7 +192,7 @@ func _physics_process(_delta: float) -> bool:
 	_builder.call("choose_tool", "room")
 	_click(Vector3i(4, 0, 2), MOUSE_BUTTON_RIGHT)
 	_check(_design().cells.size() == cells - 1, "changed after saving")
-	saved.select(2)
+	saved.select(3)
 	_check(_builder.call("load_chosen") and _design().cells.size() == cells and _design().name == "Test Ship"
 			and _design().facing_of(Vector3i(0, 0, 5)) == Vector3i.RIGHT, "loaded as saved")
 	saved.select(0)
@@ -225,7 +230,7 @@ func _physics_process(_delta: float) -> bool:
 	_check(not _builder.call("save") and "name" in _text("_status"), "not without a name")
 
 	# Decks: the one shown is the one clicked on.
-	saved.select(1)
+	saved.select(2)
 	_check(_builder.call("load_chosen") and _design().name == "Two decks" and _text("_problems") == "Can be built",
 			"the two decks built in: %s" % _text("_problems"))
 	_check(int(_view().get("deck")) == 0 and _text("_deck") == "Deck 0", "opens on the cockpit's deck")

@@ -24,7 +24,7 @@ func _initialize() -> void:
 	_clear()  # of what an aborted run left
 	DirAccess.make_dir_recursive_absolute(FOLDER)
 	var kinds := CellKindList.load_file("res://data/ship_cells.json")
-	var design := ShipDesign.load_file("res://data/ships/starter.json", kinds)
+	var design := ShipDesign.load_file("res://data/ships/cross.json", kinds)
 	var hull: ShipHull = ShipHull.of(design)
 	# Nothing there: blocks, as today.
 	var plain := _exterior(design, hull)

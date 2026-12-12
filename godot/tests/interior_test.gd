@@ -2,6 +2,7 @@
 # Run: godot --headless --path godot --script res://tests/interior_test.gd
 extends SceneTree
 
+const OldStarter := preload("res://tests/old_starter.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 var _errors := ErrorCounter.new()
@@ -17,6 +18,7 @@ func _initialize() -> void:
 	OS.add_logger(_errors)
 	var scene: PackedScene = load("res://main.tscn")
 	_main = scene.instantiate()
+	OldStarter.fly_in(_main)  # the figures these checks know
 	root.add_child(_main)
 
 

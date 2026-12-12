@@ -28,7 +28,7 @@ The ship has a real velocity. A **flight assist** (G) chooses how it is flown.
 
 Thrusters change the turn rate at a limited angular acceleration, up to a
 highest rate, both from the ship's design (`ship_builder.md`): for the starter,
-pitch 2.45, yaw 2.45, roll 3.96 rad/s^2, up to 1.22, 1.22 and 1.98 rad/s. An
+pitch 2.19, yaw 3.38, roll 9.95 rad/s^2, up to 1.09, 1.69 and 4.97 rad/s. An
 acceleration of 0 means that axis starts and stops instantly.
 
 | | Assist on, or cruise | Assist off |
@@ -147,6 +147,17 @@ up/down, C stop turning, Left Shift/Ctrl thrust up/down, Space cruise, G flight 
 target marker, M the orbit map (`map.md`), comma/period time warp (`time_warp.md`), H gravity aboard (`cabin.md`), F dock and undock, number keys choose dialogue replies.
 Switching assist sets the throttle to zero and leaves cruise. Ship limits can be
 tuned in the inspector on the `Ship` node.
+
+V switches the pilot between the cockpit and the outside view (`interior.md`).
+In the outside view, dragging the mouse with the left button held turns the view
+round the ship, as if the ship were pulled round under it: right brings the view
+round to the ship's left, down brings it higher. It goes all the way round, and
+up or down to 80 degrees from level. It stays at the same distance, looking at
+the ship's centre of mass, turned with the ship. The angle is kept while
+outside; going back to the cockpit with V puts it behind again. Holding the right
+button still zooms. Only the seated pilot can turn it: not at a cannon, nor on
+foot. The angle's rules are `godot/core/outside_view.gd`; `main.gd` turns the
+camera from `main.tscn`'s resting place and facing by it.
 
 Large distances use a floating origin: the ship stays at the centre of the
 scene, never turning, and the world is drawn and turned around it. Planets beyond 100 km are drawn closer

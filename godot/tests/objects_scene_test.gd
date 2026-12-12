@@ -3,6 +3,7 @@
 # godot --headless --fixed-fps 60 --path godot --script res://tests/objects_scene_test.gd
 extends SceneTree
 
+const OldStarter := preload("res://tests/old_starter.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 const LooseBody := preload("res://loose_body.gd")
 
@@ -23,6 +24,7 @@ var _landed: Dictionary[int, int] = {}  # frame each dropped body came down
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	_main = load("res://main.tscn").instantiate()
+	OldStarter.fly_in(_main)  # the cells these checks know
 	root.add_child(_main)
 	_steps = [_land.bind(1), _go_out, _take_and_put, _throw, _drop.bind(1), _bounce, _stack, _push,
 			_hard_throws, _sheets, _close_up, _take_off, _land.bind(3), _go_out, _drop.bind(3)]

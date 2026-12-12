@@ -943,7 +943,7 @@ func _test_lead_from_the_cannon() -> bool:
 
 func _starter_hull() -> ShipHull:
 	var kinds := CellKindList.load_file("res://data/ship_cells.json")
-	return ShipHull.of(ShipDesign.load_file("res://data/ships/starter.json", kinds))
+	return ShipHull.of(ShipDesign.load_file("res://data/ships/cross.json", kinds))
 
 
 # Whether an enemy shell going from one place to another (ship axes) in a step
@@ -1011,7 +1011,7 @@ func _test_hull_muzzle() -> bool:
 	_check(Vector3(shell.x, shell.y, shell.z).is_equal_approx(ship.orientation * hull.cannons[0]),
 			"from the cannon: %s" % Vector3(shell.x, shell.y, shell.z))
 	var kinds := CellKindList.load_file("res://data/ship_cells.json")
-	var design := ShipDesign.load_file("res://data/ships/starter.json", kinds)
+	var design := ShipDesign.load_file("res://data/ships/cross.json", kinds)
 	design.remove(Vector3i(1, 0, -1))
 	var unarmed := _quiet()
 	unarmed.fit(ShipHull.of(design))

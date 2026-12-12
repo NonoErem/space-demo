@@ -2,6 +2,7 @@
 # godot --headless --fixed-fps 60 --path godot --script res://tests/village_scene_test.gd
 extends SceneTree
 
+const OldStarter := preload("res://tests/old_starter.gd")
 const Place := preload("res://core/place.gd")
 const Surface := preload("res://core/surface.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
@@ -18,6 +19,7 @@ var _closest := INF  # how near the walker came to a house's walls; negative: in
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	_main = load("res://main_full.tscn").instantiate()
+	OldStarter.fly_in(_main)  # the cells these checks know
 	root.add_child(_main)
 
 

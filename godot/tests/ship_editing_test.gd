@@ -35,7 +35,7 @@ func _check(passed: bool, what: String) -> void:
 
 
 func _starter() -> ShipDesign:
-	return ShipDesign.load_file("res://data/ships/starter.json", _kinds)
+	return ShipDesign.load_file("res://data/ships/cross.json", _kinds)
 
 
 func _put(design: ShipDesign, entries: Array) -> void:
@@ -166,7 +166,7 @@ func _test_round_trip() -> bool:
 	_check(not data["cells"][1].has("facing"), "forwards left out")
 	# The starter's door and windows as written by hand, after a pass through
 	# JSON, where every number is a float.
-	var original: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/ships/starter.json"))
+	var original: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/ships/cross.json"))
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(_starter().to_data()))
 	_check(saved["door"] == original["door"], "the door as written: %s" % [saved["door"]])
 	_check((saved["windows"] as Array).size() == 4, "every window")

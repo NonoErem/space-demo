@@ -2,6 +2,7 @@
 # godot --headless --path godot --script res://tests/surface_scene_test.gd
 extends SceneTree
 
+const OldStarter := preload("res://tests/old_starter.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 const Surface := preload("res://core/surface.gd")
 const Outdoors := preload("res://outdoors.gd")
@@ -20,6 +21,7 @@ var _stopped_at := 0.0
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	_main = load("res://main.tscn").instantiate()
+	OldStarter.fly_in(_main)  # the cells these checks know
 	root.add_child(_main)
 
 
