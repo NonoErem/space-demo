@@ -1,0 +1,247 @@
+# What stands on a planet's ground, plants and rocks, by biome, from a formula:
+# the same things in the same places every time, from the world's seed.
+# Nothing is stored. See docs/systems/biomes.md, step 3.
+#
+# The ground is cut into fixed cells, about CELL across, on a "cube sphere":
+# each direction from the centre belongs to one of the six faces of a cube
+# round the planet, and on each face the two angles across it are cut into
+# equal steps. A cell's things come from its own seed: how many of each kind
+# (its biome's number per hectare times the cell's true area), and where, how
+# big, turned, leaning and shaded.
+#
+# Biomes are sampled at the cells' corners only. Where they differ, each thing
+# takes one corner's biome by chance, the nearer corner the likelier; so edges
+# blend over a cell, rather than show its square.
+extends RefCounted
+
+const BiomeMap := preload("res://core/biome_map.gd")
+const BiomeRules := preload("res://core/biome_rules.gd")
+const BiomeScatter := preload("res://core/biome_scatter.gd")
+const Seeded := preload("res://core/seeded.gd")
+
+const CELL := 50.0     # m, about, a cell's side
+const HECTARE := 10000.0  # m^2
+const SHADE := 0.15    # each thing lighter or darker by up to this share
+# A thing's values, in order, in the lists near() gives.
+const X := 0           # where it stands, in the planet's own coordinates (m)
+const Y := 1
+const Z := 2
+const SIZE := 3        # times its model's
+const TURN := 4        # rad, about its up
+const LEAN := 5        # rad, from its up
+const LEAN_TOWARD := 6  # rad, about its up, the way it leans
+const SHADE_OF := 7    # times its colour
+const BIOME := 8       # the biome it stands in, as its index in biome_names
+const VALUES := 9
+
+var map: BiomeMap
+var rules: BiomeRules
+var biome_names: Array[String] = []  # rules.biomes' names, for BIOME
+var _cells := 0          # across a face
+var _step := 0.0         # rad, a cell's angle
+var _base := 0
+var _hashes: Dictionary[String, int] = {}  # biome or kind -> its text hash
+var _reach := 0.0        # the farthest kind's reach
+
+
+static func make(biome_map: BiomeMap, biome_rules: BiomeRules) -> BiomeScatter:
+	var scatter := BiomeScatter.new()
+	scatter.map = biome_map
+	scatter.rules = biome_rules
+	scatter._cells = ceili(PI / 2.0 * biome_map.radius / CELL)
+	scatter._step = (PI / 2.0) / scatter._cells
+	scatter._base = Seeded.value(biome_map.seed, [biome_map.world, "plants"])
+	for name: String in biome_rules.biomes:
+		scatter._hashes[name] = Seeded.text_hash(name)
+		scatter.biome_names.append(name)
+	for name: String in biome_rules.kinds:
+		scatter._hashes[name] = Seeded.text_hash(name)
+		scatter._reach = maxf(scatter._reach, biome_rules.kinds[name]["reach"])
+	return scatter
+
+
+# Everything within its kind's reach of the point of the ground under (x, y, z),
+# in the planet's own coordinates, but inside none of `avoid` (each [x, y, z,
+# radius], own coordinates): kind -> VALUES numbers for each thing.
+func near(x: float, y: float, z: float, avoid: Array[PackedFloat64Array] = []) \
+		-> Dictionary[String, PackedFloat64Array]:
+	var found: Dictionary[String, PackedFloat64Array] = {}
+	var length := sqrt(x * x + y * y + z * z)
+	if length == 0.0:
+		return found
+	var radius := map.radius
+	var cx := x / length * radius
+	var cy := y / length * radius
+	var cz := z / length * radius
+	var corners: Dictionary[Vector3i, String] = {}
+	for cell: Vector3i in _cells_near(Vector3(cx, cy, cz) / radius, _reach + CELL):
+		_fill(cell, cx, cy, cz, avoid, corners, found)
+	return found
+
+
+# The cells within `reach` of a direction: found by probing points round it,
+# half a cell apart, so that cells across a face's edge are found too.
+func _cells_near(up: Vector3, reach: float) -> Array[Vector3i]:
+	var side := up.cross(Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.FORWARD).normalized()
+	var other := up.cross(side)
+	var seen: Dictionary[Vector3i, bool] = {}
+	var steps := ceili(reach / (CELL / 2.0))
+	for a in range(-steps, steps + 1):
+		for b in range(-steps, steps + 1):
+			if (a * a + b * b) * (CELL / 2.0) * (CELL / 2.0) > reach * reach:
+				continue
+			var probe := up + (side * a + other * b) * (CELL / 2.0 / map.radius)
+			seen[_cell_of(probe)] = true
+	var cells: Array[Vector3i] = []
+	cells.assign(seen.keys())
+	return cells
+
+
+# The cell of a direction: (face, column, row). Faces: 0 +X, 1 -X, 2 +Y, 3 -Y,
+# 4 +Z, 5 -Z.
+func _cell_of(d: Vector3) -> Vector3i:
+	var ax := absf(d.x)
+	var ay := absf(d.y)
+	var az := absf(d.z)
+	var face := 0
+	var a := 0.0
+	var b := 0.0
+	if ax >= ay and ax >= az:
+		face = 0 if d.x > 0.0 else 1
+		a = d.y / ax
+		b = d.z / ax
+	elif ay >= az:
+		face = 2 if d.y > 0.0 else 3
+		a = d.x / ay
+		b = d.z / ay
+	else:
+		face = 4 if d.z > 0.0 else 5
+		a = d.x / az
+		b = d.y / az
+	return Vector3i(face, _index(atan(a)), _index(atan(b)))
+
+
+func _index(angle: float) -> int:
+	return clampi(floori((angle + PI / 4.0) / _step), 0, _cells - 1)
+
+
+# The point of the ground at cell position (column + s, row + t) of a face, in
+# the planet's own coordinates.
+func _point(face: int, column: float, row: float) -> PackedFloat64Array:
+	var a := tan(-PI / 4.0 + column * _step)
+	var b := tan(-PI / 4.0 + row * _step)
+	var dx := 0.0
+	var dy := 0.0
+	var dz := 0.0
+	match face:
+		0, 1:
+			dx = 1.0 if face == 0 else -1.0
+			dy = a
+			dz = b
+		2, 3:
+			dy = 1.0 if face == 2 else -1.0
+			dx = a
+			dz = b
+		_:
+			dz = 1.0 if face == 4 else -1.0
+			dx = a
+			dy = b
+	var scale := map.radius / sqrt(dx * dx + dy * dy + dz * dz)
+	return PackedFloat64Array([dx * scale, dy * scale, dz * scale])
+
+
+func _corner_biome(face: int, column: int, row: int, corners: Dictionary[Vector3i, String]) -> String:
+	var key := Vector3i(face, column, row)
+	if not corners.has(key):
+		var at := _point(face, column, row)
+		corners[key] = map.biome_of(map.sample(at[0], at[1], at[2], CELL))
+	return corners[key]
+
+
+func _fill(cell: Vector3i, cx: float, cy: float, cz: float, avoid: Array[PackedFloat64Array],
+		corners: Dictionary[Vector3i, String], found: Dictionary[String, PackedFloat64Array]) -> void:
+	var face := cell.x
+	var corner_biomes: Array[String] = [
+		_corner_biome(face, cell.y, cell.z, corners), _corner_biome(face, cell.y + 1, cell.z, corners),
+		_corner_biome(face, cell.y, cell.z + 1, corners), _corner_biome(face, cell.y + 1, cell.z + 1, corners)]
+	var area := _area(cell)
+	var middle := _point(face, cell.y + 0.5, cell.z + 0.5)
+	var away := sqrt(pow(middle[0] - cx, 2) + pow(middle[1] - cy, 2) + pow(middle[2] - cz, 2))
+	var cell_seed := Seeded.step(Seeded.step(Seeded.step(_base, face), cell.y), cell.z)
+	var random := RandomNumberGenerator.new()
+	var done: Dictionary[String, bool] = {}
+	for biome in corner_biomes:
+		if done.has(biome):
+			continue
+		done[biome] = true
+		var plants: Dictionary = rules.biomes[biome]["plants"]
+		var biome_index := float(biome_names.find(biome))
+		for kind: String in plants:
+			var kind_rules: Dictionary = rules.kinds[kind]
+			var reach: float = kind_rules["reach"]
+			if away > reach + CELL:
+				continue  # all of the cell is out of this kind's reach
+			random.seed = Seeded.step(Seeded.step(cell_seed, _hashes[biome]), _hashes[kind])
+			var expected: float = plants[kind] * area / HECTARE
+			var count := floori(expected) + (1 if random.randf() < expected - floorf(expected) else 0)
+			var size: Vector2 = kind_rules["size"]
+			var lean: float = kind_rules["lean"]
+			for n in count:
+				# Every number drawn whether kept or not, so that one thing's
+				# fate does not change the next's.
+				var s := random.randf()
+				var t := random.randf()
+				var pick := random.randf()
+				var grow := random.randf()
+				var turn := random.randf() * TAU
+				var tilt := random.randf() * lean
+				var toward := random.randf() * TAU
+				var shade := 1.0 + (random.randf() * 2.0 - 1.0) * SHADE
+				if corner_biomes[_corner_at(s, t, pick)] != biome:
+					continue  # this spot takes another corner's biome
+				var at := _point(face, cell.y + s, cell.z + t)
+				var dx := at[0] - cx
+				var dy := at[1] - cy
+				var dz := at[2] - cz
+				if dx * dx + dy * dy + dz * dz > reach * reach or _avoided(at, avoid):
+					continue
+				if not found.has(kind):
+					found[kind] = PackedFloat64Array()
+				found[kind].append_array([at[0], at[1], at[2], lerpf(size.x, size.y, grow), turn, tilt, toward,
+						shade, biome_index])
+
+
+# Which corner a thing at (s, t) takes its biome from, for a draw `pick` from 0
+# to 1: each corner as likely as it is near (bilinear weights). 0 is (0, 0),
+# 1 (1, 0), 2 (0, 1), 3 (1, 1).
+static func _corner_at(s: float, t: float, pick: float) -> int:
+	var sum := (1.0 - s) * (1.0 - t)
+	if pick < sum:
+		return 0
+	sum += s * (1.0 - t)
+	if pick < sum:
+		return 1
+	sum += (1.0 - s) * t
+	return 2 if pick < sum else 3
+
+
+# The cell's area on the ground, from its corners (half the cross product of
+# its diagonals: exact for a flat four-sided shape, and cells are nearly flat).
+func _area(cell: Vector3i) -> float:
+	var a := _point(cell.x, cell.y, cell.z)
+	var b := _point(cell.x, cell.y + 1, cell.z)
+	var c := _point(cell.x, cell.y, cell.z + 1)
+	var d := _point(cell.x, cell.y + 1, cell.z + 1)
+	var p := Vector3(d[0] - a[0], d[1] - a[1], d[2] - a[2])
+	var q := Vector3(c[0] - b[0], c[1] - b[1], c[2] - b[2])
+	return p.cross(q).length() / 2.0
+
+
+static func _avoided(at: PackedFloat64Array, avoid: Array[PackedFloat64Array]) -> bool:
+	for zone in avoid:
+		var dx := at[0] - zone[0]
+		var dy := at[1] - zone[1]
+		var dz := at[2] - zone[2]
+		if dx * dx + dy * dy + dz * dz < zone[3] * zone[3]:
+			return true
+	return false

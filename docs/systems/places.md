@@ -13,7 +13,7 @@ Only `main_full.tscn` has a place.
 - T cycles through planets, stations, portals and then places: from the start,
   press it twice.
 - The village is drawn within 20 km.
-- The ground has no decorative rocks inside it.
+- No plants or rocks of the ground's biome stand inside it (`biomes.md`).
 - On foot, buildings and tree trunks are solid: for the player, thrown objects
   and bullets. Crowns and streets are not, and one cannot go into a building.
 - On foot, the help line names the nearest place to visit (`towns.md`).

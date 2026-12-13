@@ -1,7 +1,7 @@
 # Biomes
 
-Status: steps 1 and 2 of 4 built: the formula, and planets coloured by it, near
-the ship and from afar.
+Status: steps 1 to 3 of 4 built: the formula, planets coloured by it near the
+ship and from afar, and plants and rocks by biome near the ship.
 
 ## The idea
 
@@ -18,7 +18,9 @@ worlds are data, in `data/biomes.json`, with no code.
 2. [x] **Colours**: the ground near the ship and each planet seen from afar,
    coloured by the same formula on the graphics card (`biome.gdshaderinc`,
    tested by `tests/biome_shader_test.gd` and `tests/biome_scene_test.gd`).
-3. [ ] **Plants and rocks by biome** near the ship.
+3. [x] **Plants and rocks by biome** near the ship (`core/biome_scatter.gd`,
+   `art/blender/plants/kit.py`, drawn by `godot/ground.gd`; tested by
+   `tests/biome_scatter_test.gd` and `tests/biome_scene_test.gd`).
 4. [ ] **Hamlet**: the town must stand on fitting ground. Today it falls in
    desert (on the equator, 440 m, 26 degrees C, dry): either a place may ask
    for a biome around it, or the formula's choice stands.
@@ -107,7 +109,8 @@ Shares of each world, over 3,000 points spread evenly (`biome_test.gd`):
 `godot/tools/biome_maps.gd` draws each world on a whole-planet map,
 `art/previews/biomes_<world>.png`.
 
-Each biome also says how many trees and rocks stand on a hectare, for step 3.
+Each biome also says which plants and rocks stand on it, and how many on a
+hectare (step 3, below).
 
 ### Cost
 
@@ -158,9 +161,85 @@ About 36 microseconds a point on the developer's PC, all layers; about 26 with
   78 km apart on Cradle, on another thread for about 5 s: from a few hundred
   km up, biome edges showed as steps.
 
+## Plants and rocks (step 3)
+
+### The kit (`art/blender/plants/kit.py`)
+
+Twelve kinds, made from numbers in a Blender script, exported as `.glb` to
+`godot/assets/models/plants/`, with a preview (`art/previews/plants_kit.png`):
+
+- trees: conifer (12 m), broadleaf (10 m), palm (9 m), acacia (6 m), cactus
+  (3.5 m);
+- small plants: shrub, bush (low, for cold ground), grass (a tuft);
+- rocks: boulder, slab, spire, pebbles.
+
+Each is low-poly and faceted, 7 to 120 triangles, in flat colours
+(`docs/art.md`): the game draws thousands of each. Materials are named, `bark`,
+`leaves`, `blade` (seen from both sides), `cactus`, `rock`. The origin is at the
+foot; parts go a little below the ground, so that a leaning copy does not float.
+
+### The formula (`core/biome_scatter.gd`)
+
+Nothing is stored: the same things stand in the same places every time.
+
+- **Cells.** The ground is cut into cells about 50 m across, on a "cube
+  sphere": each direction from the centre belongs to one of the six faces of a
+  cube round the planet, and on each face the two angles across it are cut into
+  equal steps. Cells are nearly square everywhere, with no pole where they
+  bunch.
+- **A cell's things.** From the cell's own seed (the world's seed, the cell, the
+  biome and the kind, through `Seeded`), a random number generator draws how
+  many of each kind stand there (the biome's number per hectare times the
+  cell's true area, the fraction by chance), then for each thing where it
+  stands, its size, turn, lean and shade. Every number is drawn whether the
+  thing is kept or not, so one thing's fate never changes the next's.
+- **Where biomes meet.** Biomes are sampled at the cells' corners only (one
+  sample of the formula each, about 170 for a rebuild). A thing takes one
+  corner's biome by chance, the nearer corner the likelier; so edges blend
+  over a cell instead of showing its square.
+- **Places**: nothing stands inside them (`places.md`).
+- `near(x, y, z, avoid)` gives everything within its kind's reach of the point
+  of the ground under (x, y, z), by kind, as numbers in double precision.
+
+### Drawing (`godot/ground.gd`)
+
+- One MultiMesh for each kind: one node draws all the copies of a model, each
+  placed by its own transform, with its own colour.
+- Below 1000 m only; once shown, they go above 1100 m, so that hovering at
+  1000 m does not flicker. Each kind is drawn within its `reach` (grass and pebbles
+  80 m, shrubs 120 m, trees and rocks 300 m), and shrinks to nothing over the
+  last quarter of it, so that the edge does not show as a ring.
+- Found again after 20 m of travel, on a worker thread (`WorkerThreadPool`):
+  that takes up to 60 ms in a jungle, 13,500 things. The old ones stay shown
+  until the new are ready; a search no longer wanted (the ship climbed, or
+  changed planet) is not waited for, its finds dropped. Models are loaded on the main thread, when the
+  planet changes, as a worker may not load files.
+- Plants keep their model's colours, lighter or darker by up to 15%. Rocks take
+  half their ground's colour, so that they are red on Ember.
+- Small kinds (reach under 150 m) cast no shadow.
+- Frame time on the developer's PC: 60 frames a second everywhere, flying at
+  120 m/s at 6 m over the jungle included.
+- Plain planets (without biomes) have no plants or rocks.
+- Plants and rocks are decoration: one walks and lands through them.
+- **Known limit**: biomes for plants come from cell corners 50 m apart, while
+  the ground is coloured for each pixel: at a coast, a palm or grass may stand
+  up to a cell's width into the sea, which is a colour on flat ground today.
+- **Known limit**: from a few hundred metres up, the plants show as a disc
+  round the ship, plain ground beyond. Forests seen from afar would need their
+  own look.
+
+Previews: `art/previews/plants_desert.png`, `plants_savanna.png`,
+`plants_forest.png`, `plants_jungle.png` (6 m up), `plants_forest_high.png`
+(300 m up).
+
 ## Data (`data/biomes.json`, checked by `core/biome_rules.gd`)
 
-- `biomes`: each biome's `colour`, `trees` and `rocks` per hectare.
+- `biomes`: each biome's `colour`, and `plants`: each kind that stands on it,
+  and how many on a hectare (at most 2000).
+- `kinds`: each kind's `reach` (m, how far from the ship it is drawn, at most
+  2000), `size` [smallest, largest] (times its model's), `lean` (degrees at
+  most, up to 45) and `ground` (true: takes its ground's colour, as rocks). Each
+  kind is a model, `godot/assets/models/plants/<kind>.glb`.
 - `worlds`: each world's `seed`, `land` and `weather` (m, the sizes of
   continents and of wet and dry regions), `height` [lowest, highest] (m),
   `sea` (-1 to 1, raises the land), `equator` and `poles` (degrees C at 0 m),

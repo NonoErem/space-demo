@@ -84,11 +84,11 @@ func _physics_process(_delta: float) -> bool:
 				var material := _many("window").mesh.surface_get_material(k) as StandardMaterial3D
 				lit = lit or (material != null and material.emission_enabled)
 			_check(lit, "windows lit")
-			_check(_rocks() == 0, "no rocks in it: %d" % _rocks())
+			_check(_things() == 0, "no plants or rocks in it: %d" % _things())
 		50:
 			_above(1000.0, 300.0)
 		70:
-			_check(_rocks() > 0, "rocks outside it")
+			_check(_things() > 0, "plants and rocks outside it")
 			_fly_at(100000.0)
 		80:
 			_check(_marker().contains(":"), "a time to arrive with the turning air: %s" % _marker())
@@ -186,10 +186,15 @@ func _check(passed: bool, what: String) -> void:
 		print("FAIL ", what)
 
 
-func _rocks() -> int:
+func _things() -> int:
 	var ground: Node3D = _main.get("_ground")
 	_check(ground.visible, "the ground is drawn")
-	return (ground.get("_rocks") as MultiMeshInstance3D).multimesh.instance_count
+	ground.call("finish_plants")  # found on a worker thread: not left to timing
+	var count := 0
+	for many: MultiMeshInstance3D in (ground.get("_plants") as Dictionary).values():
+		if many != null:
+			count += many.multimesh.instance_count
+	return count
 
 
 # Puts the ship down level on the pad.

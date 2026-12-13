@@ -54,8 +54,15 @@ func _points(many: int) -> Array[Vector3]:
 func _test_rules() -> bool:
 	var rules := BiomeRules.shared()
 	_check(rules.worlds.has("cradle") and rules.worlds.has("ember") and rules.worlds.has("thimble"), "three worlds")
-	_check(rules.biomes["ocean"]["colour"] is Color and rules.biomes["forest"]["trees"] > rules.biomes["grassland"]["trees"],
-			"biomes with colours, and trees")
+	_check(rules.biomes["ocean"]["colour"] is Color and rules.biomes["ocean"]["plants"].is_empty()
+			and rules.biomes["forest"]["plants"]["conifer"] > 100.0, "biomes with colours, and plants")
+	_check(rules.kinds["boulder"]["ground"] and not rules.kinds["conifer"]["ground"]
+			and rules.kinds["grass"]["reach"] < rules.kinds["conifer"]["reach"]
+			and is_equal_approx(rules.kinds["palm"]["lean"], deg_to_rad(8.0))
+			and rules.kinds["boulder"]["size"] == Vector2(0.4, 2.0), "kinds, with their reach, size and lean")
+	# Each kind is a model of the kit.
+	for kind: String in rules.kinds:
+		_check(ResourceLoader.exists("res://assets/models/plants/%s.glb" % kind), "a model for %s" % kind)
 	var errors := _errors.count
 	_check(BiomeMap.make(rules, "elves", CRADLE, AXIS) == null and _errors.count == errors + 1, "no such world")
 	_expected_errors += 1
@@ -299,7 +306,16 @@ func _test_bad_rules() -> bool:
 	var changes: Array[Callable] = [
 		func(d: Dictionary) -> void: d.erase("worlds"),
 		func(d: Dictionary) -> void: d["biomes"]["ocean"]["colour"] = "blue-ish",
-		func(d: Dictionary) -> void: d["biomes"]["forest"]["trees"] = -1,
+		func(d: Dictionary) -> void: d["biomes"]["forest"]["plants"]["conifer"] = -1,
+		func(d: Dictionary) -> void: d["biomes"]["forest"]["plants"]["oak"] = 3,
+		func(d: Dictionary) -> void: d["biomes"]["forest"].erase("plants"),
+		func(d: Dictionary) -> void: d.erase("kinds"),
+		func(d: Dictionary) -> void: d["kinds"]["grass"]["reach"] = 0,
+		func(d: Dictionary) -> void: d["kinds"]["grass"]["size"] = [2, 1],
+		func(d: Dictionary) -> void: d["kinds"]["grass"]["size"] = [0, 1],
+		func(d: Dictionary) -> void: d["kinds"]["grass"]["lean"] = 90,
+		func(d: Dictionary) -> void: d["kinds"]["grass"]["ground"] = 1,
+		func(d: Dictionary) -> void: d["kinds"]["grass"]["colour"] = "#ffffff",
 		func(d: Dictionary) -> void: d["biomes"]["forest"]["shade"] = 3,
 		func(d: Dictionary) -> void: d["worlds"]["cradle"]["seed"] = 1.5,
 		func(d: Dictionary) -> void: d["worlds"]["cradle"]["land"] = 10,

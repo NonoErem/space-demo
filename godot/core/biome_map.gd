@@ -38,6 +38,7 @@ const MOISTURE := 2
 
 var world := ""
 var radius := 0.0
+var seed := 0  # the world's, from the data
 var _axis := Vector3.UP  # the spin axis: latitude is measured from it
 var _world: Dictionary
 var _rules: Array = []
@@ -54,6 +55,7 @@ static func make(rules: BiomeRules, world_id: String, planet_radius: float, axis
 	var map := BiomeMap.new()
 	map.world = world_id
 	map.radius = planet_radius
+	map.seed = int(rules.worlds[world_id]["seed"])
 	map._axis = axis.normalized()
 	map._world = rules.worlds[world_id]
 	map._rules = map._world["rules"]

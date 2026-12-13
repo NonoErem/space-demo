@@ -5,6 +5,11 @@
 # are metres apart under the ship and kilometres apart far away. Its vertices
 # are computed relative to an anchor point on the ground, in double precision,
 # so that they stay exact. It is rebuilt when the ship has moved some way.
+#
+# On a planet with biomes, plants and rocks stand on it near the ship
+# (core/biome_scatter.gd), one MultiMesh for each kind: a MultiMesh draws many
+# copies of one mesh at once, each placed by its own transform. They are found on
+# a worker thread, as that takes tens of milliseconds, and shown when ready.
 extends Node3D
 
 const Planet := preload("res://core/planet.gd")
@@ -12,6 +17,7 @@ const Place := preload("res://core/place.gd")
 const BiomeMap := preload("res://core/biome_map.gd")
 const BiomeRules := preload("res://core/biome_rules.gd")
 const BiomeLook := preload("res://biome_look.gd")
+const BiomeScatter := preload("res://core/biome_scatter.gd")
 
 # Below this altitude, or this part of the radius if more, the plain sphere's
 # flat faces would show. Higher up it is fine. It must stay low: the ground is
@@ -23,14 +29,20 @@ const RINGS := 64
 const SEGMENTS := 128
 const FIRST_RING := 2.0      # m
 const MIN_REBUILD := 40.0    # m moved over the ground
-const ROCK_CELL := 20.0      # m, at most one rock in each cube this size
-const ROCK_RANGE := 200.0
-const ROCKS_BELOW := 500.0
+const PLANTS_BELOW := 1000.0  # m: plants and rocks drawn below this height
+const PLANTS_KEEP := 100.0    # m more before they go, so that hovering there does not flicker
+const PLANTS_REBUILD := 20.0  # m moved over the ground; the nearest kinds reach 80 m
+const PLANT_MODELS := "res://assets/models/plants/%s.glb"
+const ROCK_MIX := 0.5         # a rock's colour: this share its ground's, the rest its own
+const SHADOWS_FROM := 150.0   # m: kinds drawn nearer than this are small, and cast none
+const EDGE := 0.25            # things shrink to nothing over this last share of their reach
 
-var places: Array[Place] = []  # no rocks inside them
+var places: Array[Place] = []  # nothing grows inside them
 
 var _surface := MeshInstance3D.new()
-var _rocks := MultiMeshInstance3D.new()
+var _plant_root := Node3D.new()  # at the plants' own anchor
+var _plants: Dictionary[String, MultiMeshInstance3D] = {}  # kind -> its copies
+var _scatter: BiomeScatter  # null for plain ground
 var _noise := FastNoiseLite.new()
 var _planet: Planet
 var _map: BiomeMap  # null for plain ground
@@ -42,6 +54,18 @@ var _ax := 0.0
 var _ay := 0.0
 var _az := 0.0
 var _built_height := 0.0
+# Where the plants shown were found from, as the anchor above, and whether any.
+var _px := 0.0
+var _py := 0.0
+var _pz := 0.0
+var _plants_shown := false
+var _task := -1  # the worker finding plants, or -1
+var _task_from := PackedFloat64Array()  # where it finds them from
+var _task_out: Array = []  # where it puts what it found, a kind -> buffer Dictionary
+var _discard := false  # the running task's finds are no longer wanted
+var _wanted := false  # plants to be found as soon as no task runs
+var _ground_at := PackedFloat64Array([0.0, 0.0, 0.0])  # the point under the ship, last update
+var _owns: Dictionary[String, Color] = {}  # a rock kind -> its model's own colour
 
 
 func _init() -> void:
@@ -50,15 +74,7 @@ func _init() -> void:
 	_surface.material_override = _plain
 	add_child(_surface)
 
-	var cube := BoxMesh.new()
-	var stone := StandardMaterial3D.new()
-	stone.albedo_color = Color(0.45, 0.42, 0.4)
-	cube.material = stone
-	var rocks := MultiMesh.new()
-	rocks.transform_format = MultiMesh.TRANSFORM_3D
-	rocks.mesh = cube
-	_rocks.multimesh = rocks
-	add_child(_rocks)
+	add_child(_plant_root)
 	_noise.frequency = 1.0
 	visible = false
 
@@ -83,10 +99,11 @@ func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
 	var gz := dz * scale_to_ground
 	var height := distance - planet.radius
 	var moved := sqrt(pow(gx - _ax, 2) + pow(gy - _ay, 2) + pow(gz - _az, 2))
-	if planet != _planet or moved > maxf(MIN_REBUILD, height * 0.1) \
-			or (height < ROCKS_BELOW) != (_built_height < ROCKS_BELOW):
-		if planet != _planet:
+	var new_planet := planet != _planet
+	if new_planet or moved > maxf(MIN_REBUILD, height * 0.1):
+		if new_planet:
 			_map = null
+			_scatter = null
 			_surface.material_override = _plain
 			if planet.biomes != "":
 				# Biomes worked out for each pixel (biome.gdshader); the
@@ -95,13 +112,30 @@ func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
 						Vector3(planet.axis_x, planet.axis_y, planet.axis_z))
 				_biomes = BiomeLook.material(_map, BiomeRules.shared())
 				_surface.material_override = _biomes
+				_scatter = BiomeScatter.make(_map, BiomeRules.shared())
+				for kind: String in _scatter.rules.kinds:
+					_kind(kind)  # loaded here: a worker thread may not load files
 		_planet = planet
 		_ax = gx
 		_ay = gy
 		_az = gz
 		_built_height = height
 		_build_surface(color)
-		_build_rocks()
+	var plants := _scatter != null and height < PLANTS_BELOW + (PLANTS_KEEP if _plants_shown else 0.0)
+	_ground_at = PackedFloat64Array([gx, gy, gz])
+	if new_planet or plants != _plants_shown:
+		# A task still running is not waited for: its finds are dropped.
+		_discard = _task != -1
+		_plants_shown = plants
+		_wanted = plants
+		for kind: String in _plants:
+			if _plants[kind] != null:
+				_plants[kind].multimesh.instance_count = 0
+	_take_plants(false)
+	if _task == -1 and (_wanted
+			or (plants and sqrt(pow(gx - _px, 2) + pow(gy - _py, 2) + pow(gz - _pz, 2)) > PLANTS_REBUILD)):
+		_find_plants(gx, gy, gz)
+	_plant_root.position = Vector3(_px - _ax, _py - _ay, _pz - _az)
 	# From the ship to the anchor, turned and subtracted in double precision.
 	var anchor := planet.turned(_ax, _ay, _az, planet.spin_angle)
 	position = Vector3(planet.x + anchor[0] - x, planet.y + anchor[1] - y, planet.z + anchor[2] - z)
@@ -174,46 +208,174 @@ func _shade(color: Color, at: Vector3, away: float) -> Color:
 	return Color(color.r * light, color.g * light, color.b * light)
 
 
-# Whether a point of the ground, in the planet's own coordinates, is in a place.
-func _built_on(px: float, py: float, pz: float) -> bool:
+# Waits for the plants being found, and shows them. For tests, which cannot
+# wait frames for them.
+func finish_plants() -> void:
+	_take_plants(true)
+	if _wanted:
+		_find_plants(_ground_at[0], _ground_at[1], _ground_at[2])
+		_take_plants(true)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		_discard = true
+		_take_plants(true)  # every task must be waited for
+
+
+# Starts finding the plants and rocks near a point of the ground, outside places.
+func _find_plants(gx: float, gy: float, gz: float) -> void:
+	var avoid: Array[PackedFloat64Array] = []
 	for place in places:
-		if place.body != _planet:
+		if place.body == _planet:
+			var centre := place.own_centre()
+			avoid.append(PackedFloat64Array([centre[0], centre[1], centre[2], place.radius]))
+	_wanted = false
+	_task_from = PackedFloat64Array([gx, gy, gz])
+	# The worker has its own copies, and an array of its own to put its finds
+	# in: it touches nothing of this node, which may be freed before it ends.
+	_task_out = []
+	_task = WorkerThreadPool.add_task(_find.bind(_scatter, gx, gy, gz, avoid, _owns.duplicate(), _task_out))
+
+
+# When the worker is done (or now, waiting for it, if `wait`), shows what it
+# found in place of what was shown, unless no longer wanted.
+func _take_plants(wait: bool) -> void:
+	if _task == -1 or (not wait and not WorkerThreadPool.is_task_completed(_task)):
+		return
+	WorkerThreadPool.wait_for_task_completion(_task)
+	_task = -1
+	if _discard:
+		_discard = false
+		return
+	if _task_out.is_empty():
+		push_error("ground: finding plants failed")
+		return
+	var found: Dictionary = _task_out[0]
+	_px = _task_from[0]
+	_py = _task_from[1]
+	_pz = _task_from[2]
+	_plant_root.position = Vector3(_px - _ax, _py - _ay, _pz - _az)
+	for kind: String in _plants:
+		var many := _plants[kind]
+		if many == null:
 			continue
-		var centre := place.own_centre()
-		if pow(px - centre[0], 2) + pow(py - centre[1], 2) + pow(pz - centre[2], 2) < place.radius * place.radius:
-			return true
-	return false
+		var buffer: PackedFloat32Array = found.get(kind, PackedFloat32Array())
+		many.multimesh.instance_count = buffer.size() / 16
+		if not buffer.is_empty():
+			many.multimesh.buffer = buffer
 
 
-# The same cube of ground always holds the same rock.
-func _build_rocks() -> void:
-	var transforms: Array[Transform3D] = []
-	if _built_height < ROCKS_BELOW:
-		var centre := Vector3i(floori(_ax / ROCK_CELL), floori(_ay / ROCK_CELL), floori(_az / ROCK_CELL))
-		var reach := ceili(ROCK_RANGE / ROCK_CELL)
-		var random := RandomNumberGenerator.new()
-		for i in range(-reach, reach + 1):
-			for j in range(-reach, reach + 1):
-				for k in range(-reach, reach + 1):
-					var cell := centre + Vector3i(i, j, k)
-					var px := (cell.x + 0.5) * ROCK_CELL
-					var py := (cell.y + 0.5) * ROCK_CELL
-					var pz := (cell.z + 0.5) * ROCK_CELL
-					var length := sqrt(px * px + py * py + pz * pz)
-					# Only cubes that the surface passes through.
-					if absf(length - _planet.radius) > ROCK_CELL / 2.0:
-						continue
-					random.seed = hash(cell)
-					px += random.randf_range(-0.5, 0.5) * ROCK_CELL
-					py += random.randf_range(-0.5, 0.5) * ROCK_CELL
-					pz += random.randf_range(-0.5, 0.5) * ROCK_CELL
-					var to_ground := _planet.radius / sqrt(px * px + py * py + pz * pz)
-					var at := Vector3(px * to_ground - _ax, py * to_ground - _ay, pz * to_ground - _az)
-					if at.length() > ROCK_RANGE or _built_on(px * to_ground, py * to_ground, pz * to_ground):
-						continue
-					var turn := Basis.from_euler(Vector3(random.randf(), random.randf(), random.randf()) * TAU)
-					transforms.append(Transform3D(turn.scaled(Vector3.ONE * random.randf_range(0.3, 1.5)), at))
-	var rocks := _rocks.multimesh
-	rocks.instance_count = transforms.size()
-	for i in transforms.size():
-		rocks.set_instance_transform(i, transforms[i])
+# On a worker thread: everything near (x, y, z), as a buffer for each kind's
+# MultiMesh, put into `out`.
+static func _find(scatter: BiomeScatter, x: float, y: float, z: float, avoid: Array[PackedFloat64Array],
+		owns: Dictionary[String, Color], out: Array) -> void:
+	var buffers: Dictionary[String, PackedFloat32Array] = {}
+	var found := scatter.near(x, y, z, avoid)
+	for kind: String in found:
+		buffers[kind] = _buffer(scatter, kind, found[kind], x, y, z, owns.get(kind, Color.WHITE))
+	out.append(buffers)
+
+
+# One copy of the kind's model for each thing found, as a MultiMesh's buffer
+# holds them: for each copy, its transform's 12 numbers (the basis by rows,
+# each with its origin's part last), then its colour's 4. Placed from (px, py,
+# pz); `own` is a rock's own colour.
+static func _buffer(scatter: BiomeScatter, kind: String, values: PackedFloat64Array, px: float, py: float,
+		pz: float, own: Color) -> PackedFloat32Array:
+	const S := BiomeScatter
+	var count := values.size() / S.VALUES
+	var ground: bool = scatter.rules.kinds[kind]["ground"]
+	var reach: float = scatter.rules.kinds[kind]["reach"]
+	var buffer := PackedFloat32Array()
+	buffer.resize(count * 16)
+	for n in count:
+		var i := n * S.VALUES
+		var x := values[i + S.X]
+		var y := values[i + S.Y]
+		var z := values[i + S.Z]
+		var up := Vector3(x, y, z).normalized()
+		var side := up.cross(Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.FORWARD).normalized()
+		var front := side.cross(up)
+		var toward := values[i + S.LEAN_TOWARD]
+		var lean_axis := side * cos(toward) + front * sin(toward)
+		var at := Vector3(x - px, y - py, z - pz)
+		var basis := Basis(lean_axis, values[i + S.LEAN]) * Basis(up, values[i + S.TURN]) \
+				* Basis(side, up, front) * (values[i + S.SIZE] * edge(at.length(), reach))
+		var shade := values[i + S.SHADE_OF]
+		var colour := Color(shade, shade, shade)
+		if ground:
+			var biome := scatter.biome_names[int(values[i + S.BIOME])]
+			colour = own.lerp(scatter.rules.biomes[biome]["colour"], ROCK_MIX) * shade
+		var k := n * 16
+		buffer[k] = basis.x.x
+		buffer[k + 1] = basis.y.x
+		buffer[k + 2] = basis.z.x
+		buffer[k + 3] = at.x
+		buffer[k + 4] = basis.x.y
+		buffer[k + 5] = basis.y.y
+		buffer[k + 6] = basis.z.y
+		buffer[k + 7] = at.y
+		buffer[k + 8] = basis.x.z
+		buffer[k + 9] = basis.y.z
+		buffer[k + 10] = basis.z.z
+		buffer[k + 11] = at.z
+		buffer[k + 12] = colour.r
+		buffer[k + 13] = colour.g
+		buffer[k + 14] = colour.b
+		buffer[k + 15] = 1.0
+	return buffer
+
+
+# How big a thing is drawn, as a share of its size, this far from where it was
+# found from: it shrinks near the edge of its kind's reach, so that the edge
+# does not show as a ring.
+static func edge(away: float, reach: float) -> float:
+	return smoothstep(0.0, 1.0, (reach - away) / (reach * EDGE))
+
+
+# The copies of a kind, made the first time: its model, with materials that
+# take each copy's colour. Rocks' materials are white, their colour all their
+# own (their model's kept in _owns); plants keep theirs, shaded. Null, and
+# reported, if the model is missing.
+func _kind(kind: String) -> MultiMeshInstance3D:
+	if _plants.has(kind):
+		return _plants[kind]
+	var path := PLANT_MODELS % kind
+	var scene := load(path) as PackedScene if ResourceLoader.exists(path) else null
+	if scene == null:
+		push_error("ground: no model for %s" % kind)
+		_plants[kind] = null
+		return null
+	var root := scene.instantiate()
+	var found := root.find_children("*", "MeshInstance3D", true, false)
+	var mesh: Mesh = null if found.is_empty() else (found[0] as MeshInstance3D).mesh.duplicate()
+	root.free()
+	if mesh == null:
+		push_error("ground: no mesh in %s" % path)
+		_plants[kind] = null
+		return null
+	var ground: bool = _scatter.rules.kinds[kind]["ground"]
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.use_colors = true
+	for i in mesh.get_surface_count():
+		var material := mesh.surface_get_material(i) as StandardMaterial3D
+		if material == null:
+			continue
+		material = material.duplicate()
+		material.vertex_color_use_as_albedo = true
+		material.vertex_color_is_srgb = true
+		if ground:
+			_owns[kind] = material.albedo_color
+			material.albedo_color = Color.WHITE
+		mesh.surface_set_material(i, material)
+	many.mesh = mesh
+	var node := MultiMeshInstance3D.new()
+	node.name = kind
+	node.multimesh = many
+	if _scatter.rules.kinds[kind]["reach"] < SHADOWS_FROM:
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_plant_root.add_child(node)
+	_plants[kind] = node
+	return node

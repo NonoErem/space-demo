@@ -1,8 +1,10 @@
 # What planets' ground is like, read from a JSON file and checked when loaded
 # (data/biomes.json). The formula that uses it is biome_map.gd.
 #
-# { "biomes": { biome: { "colour": "#rrggbb", "trees": per hectare,
-#       "rocks": per hectare } },
+# { "biomes": { biome: { "colour": "#rrggbb", "plants": { kind: per hectare } } },
+#   "kinds": { kind: { "reach": m, how far from the ship it is drawn, "size":
+#       [smallest, largest], times the model's, "lean": degrees at most,
+#       "ground": true to take the ground's colour (rocks) } },
 #   "worlds": { world: { "seed": a whole number, "land": m, the size of
 #       continents, "weather": m, the size of wet and dry regions,
 #       "height": [lowest, highest] m, "sea": -1 to 1, raises the land (0: about
@@ -16,15 +18,23 @@
 # conditions, so that every point has a biome. A biome named twice is read
 # once, the last: JSON keeps only one. The data is copied: changing it later
 # changes no map.
+#
+# "plants" are all that stands on the ground, rocks too; each kind is a model,
+# godot/assets/models/plants/<kind>.glb (art/blender/plants/kit.py).
 extends RefCounted
 
 const BiomeRules := preload("res://core/biome_rules.gd")
 const FILE := "res://data/biomes.json"
 const CONDITIONS: Array[String] = ["height", "temperature", "moisture"]
 const MOST_PER_HECTARE := 2000.0
+const FARTHEST := 2000.0  # m, a kind's reach at most
+const LARGEST_SIZE := 10.0
+const MOST_LEAN := 45.0
 const LARGEST_SEED := 4294967295  # seeds are 32-bit
 
-var biomes: Dictionary[String, Dictionary] = {}  # biome -> {"colour": Color, "trees", "rocks"}
+var biomes: Dictionary[String, Dictionary] = {}  # biome -> {"colour": Color, "plants": {kind: per hectare}}
+# kind -> {"reach": m, "size": Vector2 (smallest, largest), "lean": rad, "ground": bool}
+var kinds: Dictionary[String, Dictionary] = {}
 var worlds: Dictionary[String, Dictionary] = {}  # world -> its entry, as in the file
 
 static var _shared: BiomeRules
@@ -53,29 +63,57 @@ static func from_data(data: Variant, where := "biomes") -> BiomeRules:
 	var rules := BiomeRules.new()
 	for name: String in data["biomes"]:
 		var entry: Dictionary = data["biomes"][name]
-		rules.biomes[name] = {"colour": Color.html(entry["colour"]), "trees": float(entry["trees"]),
-				"rocks": float(entry["rocks"])}
+		var plants: Dictionary[String, float] = {}
+		for kind: String in entry["plants"]:
+			plants[kind] = float(entry["plants"][kind])
+		rules.biomes[name] = {"colour": Color.html(entry["colour"]), "plants": plants}
+	for name: String in data["kinds"]:
+		var kind: Dictionary = data["kinds"][name]
+		rules.kinds[name] = {"reach": float(kind["reach"]), "size": Vector2(kind["size"][0], kind["size"][1]),
+				"lean": deg_to_rad(float(kind["lean"])), "ground": kind["ground"]}
 	rules.worlds.assign(data["worlds"].duplicate(true))
 	return rules
 
 
 static func _problem(data: Variant) -> String:
-	if not data is Dictionary or not data.get("biomes") is Dictionary or not data.get("worlds") is Dictionary:
-		return "expected biomes and worlds"
+	if not data is Dictionary or not data.get("biomes") is Dictionary or not data.get("worlds") is Dictionary \
+			or not data.get("kinds") is Dictionary:
+		return "expected biomes, kinds and worlds"
 	if data["biomes"].is_empty():
 		return "biomes may not be empty"
+	for name: Variant in data["kinds"]:
+		var problem := _kind_problem(data["kinds"][name])
+		if problem != "":
+			return "kind %s: %s" % [name, problem]
 	for name: Variant in data["biomes"]:
 		var biome: Variant = data["biomes"][name]
-		if not biome is Dictionary or biome.size() != 3 or not biome.get("colour") is String \
-				or not Color.html_is_valid(biome["colour"]):
-			return "biome %s needs a colour, trees and rocks" % name
-		for part: String in ["trees", "rocks"]:
-			if not _is_number(biome.get(part)) or biome[part] < 0.0 or biome[part] > MOST_PER_HECTARE:
-				return "biome %s: %s must be from 0 to %d per hectare" % [name, part, MOST_PER_HECTARE]
+		if not biome is Dictionary or biome.size() != 2 or not biome.get("colour") is String \
+				or not Color.html_is_valid(biome["colour"]) or not biome.get("plants") is Dictionary:
+			return "biome %s needs a colour and plants" % name
+		for kind: Variant in biome["plants"]:
+			if not data["kinds"].has(kind):
+				return "biome %s: no such kind, %s" % [name, kind]
+			var many: Variant = biome["plants"][kind]
+			if not _is_number(many) or many < 0.0 or many > MOST_PER_HECTARE:
+				return "biome %s: %s must be from 0 to %d per hectare" % [name, kind, MOST_PER_HECTARE]
 	for name: Variant in data["worlds"]:
 		var problem := _world_problem(data["worlds"][name], data["biomes"])
 		if problem != "":
 			return "world %s: %s" % [name, problem]
+	return ""
+
+
+static func _kind_problem(kind: Variant) -> String:
+	if not kind is Dictionary or kind.size() != 4:
+		return "needs reach, size, lean and ground"
+	if not _is_number(kind.get("reach")) or kind["reach"] <= 0.0 or kind["reach"] > FARTHEST:
+		return "reach must be more than 0 and at most %d m" % FARTHEST
+	if not _is_range(kind.get("size")) or kind["size"][0] <= 0.0 or kind["size"][1] > LARGEST_SIZE:
+		return "size must be [smallest, largest], more than 0 and at most %d" % LARGEST_SIZE
+	if not _is_number(kind.get("lean")) or kind["lean"] < 0.0 or kind["lean"] > MOST_LEAN:
+		return "lean must be from 0 to %d degrees" % MOST_LEAN
+	if not kind.get("ground") is bool:
+		return "ground must be true or false"
 	return ""
 
 

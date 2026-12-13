@@ -90,8 +90,9 @@ Q draws a gun, and targets stand behind where one comes out (`weapons.md`).
   without it and is bounced off the ground by the game when it comes in fast.
 - Anything else that gets below the ground is lifted back: the thin sheet
   otherwise often fell through.
-- `godot/ground.gd` draws the ground. Its rocks are decoration: one walks
-  through them. They appear only within 200 m of the ship.
+- `godot/ground.gd` draws the ground. Its plants and rocks, by biome
+  (`biomes.md`), are decoration: one walks through them. They appear only
+  within 300 m of the ship, below 1000 m.
 - On a village, see `places.md`.
 
 ## Down on small bodies
