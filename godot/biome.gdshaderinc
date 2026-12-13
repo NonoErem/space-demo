@@ -21,7 +21,6 @@ const int RIDGE_OCTAVES = 9;
 const int HILL_OCTAVES = 10;
 const float RIDGE_MEAN = 0.5;
 const float INLAND = 0.3;
-const float SHARP = 2.0;
 const float RANGE_FROM = 0.2;
 const float RANGE_FULL = 0.6;
 const float COLD = 4.0;
@@ -149,7 +148,7 @@ float biome_mountains(vec3 u, float detail) {
 	}
 	float ridge = biome_ridges(u * (radius / biome_world[12]), RIDGE_OCTAVES,
 			biome_octaves(biome_world[12], detail, RIDGE_OCTAVES));
-	return biome_world[10] * strength * pow(ridge, SHARP);
+	return biome_world[10] * strength * (ridge * ridge);
 }
 
 float biome_hills(vec3 u, float detail) {
@@ -160,22 +159,32 @@ float biome_hills(vec3 u, float detail) {
 			biome_octaves(biome_world[14], detail, HILL_OCTAVES), 5);
 }
 
+// The height (m) at a unit direction, as biome_map.gd's _height().
+float biome_unit_height(vec3 u, float detail) {
+	float radius = biome_world[0];
+	int height_octaves = biome_octaves(biome_world[1], detail, OCTAVES);
+	float raised = clamp(CONTRAST * biome_layers(u * (radius / biome_world[1]), OCTAVES, height_octaves, 0)
+			+ biome_world[5], -1.0, 1.0);
+	float height = raised * (raised >= 0.0 ? biome_world[4] : -biome_world[3]);
+	float inland = smoothstep(0.0, INLAND, raised);
+	if (inland > 0.0) {
+		height += inland * (biome_mountains(u, detail) + biome_hills(u, detail));
+	}
+	return height;
+}
+
+// The ground's height (m) as drawn, the sea flat at 0 m, in this direction.
+float biome_ground(vec3 direction, float detail) {
+	return max(biome_unit_height(normalize(direction), detail), 0.0);
+}
+
 // Height (m), temperature (degrees C) and moisture (0 to 1) in this direction,
 // in the planet's own coordinates; layers finer than `detail` (m) left out.
 vec3 biome_sample(vec3 direction, float detail) {
 	vec3 u = normalize(direction);
 	float radius = biome_world[0];
-	float lowest = biome_world[3];
-	float highest = biome_world[4];
-	int height_octaves = biome_octaves(biome_world[1], detail, OCTAVES);
 	int weather_octaves = biome_octaves(biome_world[2], detail, WEATHER_OCTAVES);
-	float raised = clamp(CONTRAST * biome_layers(u * (radius / biome_world[1]), OCTAVES, height_octaves, 0)
-			+ biome_world[5], -1.0, 1.0);
-	float height = raised * (raised >= 0.0 ? highest : -lowest);
-	float inland = smoothstep(0.0, INLAND, raised);
-	if (inland > 0.0) {
-		height += inland * (biome_mountains(u, detail) + biome_hills(u, detail));
-	}
+	float height = biome_unit_height(u, detail);
 	float across = dot(u, biome_axis);
 	float c2 = max(1.0 - across * across, 0.0);
 	float belt = biome_world[9] * (((32.0 * c2 - 48.0) * c2 + 18.0) * c2 - 1.0);

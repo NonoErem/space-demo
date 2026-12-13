@@ -10,6 +10,7 @@ const BiomeRules := preload("res://core/biome_rules.gd")
 const BiomeScatter := preload("res://core/biome_scatter.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 const Ground := preload("res://ground.gd")
+const Raised := preload("res://raised_ground.gd")
 const VillageView := preload("res://village_view.gd")
 const Planet := preload("res://core/planet.gd")
 const PlanetList := preload("res://core/planet_list.gd")
@@ -34,6 +35,7 @@ func _initialize() -> void:
 	_test_ground()
 	_test_plain_ground()
 	_test_plants()
+	_test_raised_ground()
 	_test_town_trees()
 	_test_sphere()
 	_check(_errors.count == _expected, "%d engine error(s), %d expected" % [_errors.count, _expected])
@@ -157,6 +159,155 @@ func _transform(many: MultiMesh, n: int) -> Transform3D:
 	var b := many.buffer.slice(n * 16, n * 16 + 12)
 	return Transform3D(Vector3(b[0], b[4], b[8]), Vector3(b[1], b[5], b[9]), Vector3(b[2], b[6], b[10]),
 			Vector3(b[3], b[7], b[11]))
+
+
+# With heights on, the ground is raised to the formula's heights on worker
+# threads, the sphere standing in until it is ready; plants and rocks stand on
+# it; it is rebuilt further on without holding the main thread; off again, all
+# is flat at once.
+func _test_raised_ground() -> void:
+	var spot := Vector3.ZERO
+	for i in 20000:
+		var d := Vector3(sin(i * 1.3), cos(i * 0.7), sin(i * 2.9)).normalized()
+		if _map.height(d.x, d.y, d.z) > 1500.0 and _map.biome_at(d.x, d.y, d.z) in ["forest", "grassland"]:
+			spot = d
+			break
+	var below := _map.height(spot.x, spot.y, spot.z)
+	var ground := Ground.new()
+	root.add_child(ground)
+	ground.heights = true
+	var at := spot * (_cradle.radius + below + 50.0)
+	_check(not ground.update(_cradle, PLAIN, _cradle.x + at.x, _cradle.y + at.y, _cradle.z + at.z),
+			"the sphere stands in while the ground is built")
+	var started := Time.get_ticks_usec()
+	ground.finish_plants()
+	print("raised ground and plants built in %.1f ms" % ((Time.get_ticks_usec() - started) / 1000.0))
+	_check(ground.update(_cradle, PLAIN, _cradle.x + at.x, _cradle.y + at.y, _cradle.z + at.z), "then shown")
+	var surface: Dictionary = ground.get("_shown")
+	var anchor: PackedFloat64Array = surface["anchor"]
+	var rings: PackedFloat64Array = surface["rings"]
+	var mesh := (ground.get("_surface") as MeshInstance3D).mesh
+	var points: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	_check(points.size() == 1 + (rings.size() - 1) * Raised.SEGMENTS, "%d points" % points.size())
+	# Each point at the formula's height, with shapes finer than its ring's
+	# spacing left out; and the drawn height there the same.
+	var worst := 0.0
+	var on_points := true
+	for ring in [1, 10, 40, 80, rings.size() - 1]:
+		for segment in [0, 77, 200]:
+			var p := points[1 + (ring - 1) * Raised.SEGMENTS + segment]
+			var x := anchor[0] + p.x
+			var y := anchor[1] + p.y
+			var z := anchor[2] + p.z
+			var away := sqrt(x * x + y * y + z * z)
+			var h := maxf(_map.height(x, y, z, Raised.spacing(rings, ring, _cradle.radius)), 0.0)
+			# Single precision: exact to a few mm near, a metre or so on the far side.
+			worst = maxf(worst, absf(away - _cradle.radius - h) / (0.005 + 1e-7 * p.length()))
+			var drawn := Raised.height_on(surface, x / away * _cradle.radius, y / away * _cradle.radius,
+					z / away * _cradle.radius)
+			on_points = on_points and absf(drawn - h) < 0.01
+	_check(worst < 1.0, "the mesh at the formula's heights, to single precision: %.2f of what it allows" % worst)
+	_check(on_points, "the drawn height at the mesh's points is theirs")
+	_check_on_triangles(surface, mesh)
+	# Plants and rocks stand on the drawn ground, near the formula's height.
+	var plants: Dictionary = ground.get("_plants")
+	var root_at: Vector3 = (ground.get("_plant_root") as Node3D).position
+	var stood := 0
+	var on_ground := true
+	var near_formula := true
+	for kind: String in plants:
+		var many := plants[kind] as MultiMeshInstance3D
+		if many == null or many.multimesh.instance_count == 0:
+			continue
+		var p := root_at + _transform(many.multimesh, 0).origin
+		var x := anchor[0] + p.x
+		var y := anchor[1] + p.y
+		var z := anchor[2] + p.z
+		var away := sqrt(x * x + y * y + z * z)
+		var drawn := Raised.height_on(surface, x / away * _cradle.radius, y / away * _cradle.radius,
+				z / away * _cradle.radius)
+		on_ground = on_ground and absf(away - _cradle.radius - drawn) < 0.05
+		near_formula = near_formula and absf(drawn - _map.height(x, y, z)) < 5.0
+		stood += 1
+	_check(stood > 2 and on_ground, "%d kinds stand on the drawn ground" % stood)
+	_check(near_formula, "within a few metres of the formula's heights")
+	# Further on: built on workers, the main thread held a few ms at most.
+	var east := spot.cross(Vector3.UP).normalized()
+	var further := (spot + east * (100.0 / _cradle.radius)).normalized() * (_cradle.radius + below + 50.0)
+	started = Time.get_ticks_usec()
+	ground.update(_cradle, PLAIN, _cradle.x + further.x, _cradle.y + further.y, _cradle.z + further.z)
+	var held := (Time.get_ticks_usec() - started) / 1000.0
+	_check(held < 30.0 and is_same(ground.get("_shown"), surface), "rebuilt on workers: %.1f ms held, the old one shown" % held)
+	ground.finish_plants()
+	_check(not is_same(ground.get("_shown"), surface), "then the new one shown")
+	# A planet changed while building: dropped, and built again on coming back.
+	var nudge := (spot + east * (300.0 / _cradle.radius)).normalized() * (_cradle.radius + below + 50.0)
+	ground.update(_cradle, PLAIN, _cradle.x + nudge.x, _cradle.y + nudge.y, _cradle.z + nudge.z)
+	var other := Planet.new("Elsewhere", 0.0, 0.0, 0.0, 1000000.0)
+	other.parent = _cradle
+	ground.update(other, PLAIN, 0.0, 1000050.0, 0.0)
+	_check(ground.get("_stage") == 0, "a planet change drops the build")
+	ground.update(_cradle, PLAIN, _cradle.x + further.x, _cradle.y + further.y, _cradle.z + further.z)
+	ground.finish_plants()
+	_check(ground.update(_cradle, PLAIN, _cradle.x + further.x, _cradle.y + further.y, _cradle.z + further.z),
+			"and built again on coming back")
+	# Off again, plants still being found on the raised ground: the plain
+	# sphere's ground at once, plants at 0 m.
+	var step := (spot + east * (130.0 / _cradle.radius)).normalized() * (_cradle.radius + below + 50.0)
+	ground.update(_cradle, PLAIN, _cradle.x + step.x, _cradle.y + step.y, _cradle.z + step.z)
+	ground.heights = false
+	ground.update(_cradle, PLAIN, _cradle.x + further.x, _cradle.y + further.y, _cradle.z + further.z)
+	ground.finish_plants()
+	mesh = (ground.get("_surface") as MeshInstance3D).mesh
+	_check((ground.get("_shown") as Dictionary).is_empty() and mesh.surface_get_array_len(0) == 1 + Ground.RINGS * Ground.SEGMENTS,
+			"off: flat at once")
+	var boulders := plants.values().filter(func(m: MultiMeshInstance3D) -> bool:
+			return m != null and m.multimesh.instance_count > 0)
+	if not boulders.is_empty():
+		var any: MultiMeshInstance3D = boulders[0]
+		var p: Vector3 = (ground.get("_plant_root") as Node3D).position + _transform(any.multimesh, 0).origin
+		var a: Array = [ground.get("_ax"), ground.get("_ay"), ground.get("_az")]
+		var away := sqrt(pow(a[0] + p.x, 2) + pow(a[1] + p.y, 2) + pow(a[2] + p.z, 2))
+		_check(absf(away - _cradle.radius) < 0.05, "and plants at 0 m: %.2f m" % (away - _cradle.radius))
+	ground.free()
+
+
+# The drawn height (Raised.height_on) is the mesh's own: a ray down through
+# its triangles meets them there, between points, by the anchor and across the
+# seam where each ring closes.
+func _check_on_triangles(surface: Dictionary, mesh: Mesh) -> void:
+	var arrays := mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var triangles: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var anchor: PackedFloat64Array = surface["anchor"]
+	var side: Vector3 = surface["side"]
+	var other: Vector3 = surface["other"]
+	var up: Vector3 = surface["up"]
+	var worst := 0.0
+	var met := 0
+	# (distance m, turn): by the anchor, between points, just short of the seam.
+	for at: Vector2 in [Vector2(0.7, 1.0), Vector2(3.3, 2.0), Vector2(57.0, 0.4), Vector2(211.0, TAU - 0.001),
+			Vector2(1300.0, 4.0)]:
+		var angle := at.x / _cradle.radius
+		var tangent := side * cos(at.y) + other * sin(at.y)
+		var offset := up * (-2.0 * pow(sin(angle / 2.0), 2) * _cradle.radius) + tangent * (sin(angle) * _cradle.radius)
+		var x := anchor[0] + offset.x
+		var y := anchor[1] + offset.y
+		var z := anchor[2] + offset.z
+		var drawn := Raised.height_on(surface, x, y, z)
+		var down := (Vector3(x, y, z)).normalized()
+		var from := offset + down * (drawn + 100.0)
+		for t in triangles.size() / 3:
+			var a := points[triangles[t * 3]]
+			if a.distance_to(offset + down * drawn) > at.x * 0.2 + 300.0:
+				continue
+			var hit: Variant = Geometry3D.ray_intersects_triangle(from, -down, a, points[triangles[t * 3 + 1]],
+					points[triangles[t * 3 + 2]])
+			if hit != null:
+				worst = maxf(worst, absf((hit as Vector3 - offset).dot(down) - drawn))
+				met += 1
+				break
+	_check(met == 5 and worst < 0.05, "the drawn height is the mesh's triangles': %d met, %.3f m off" % [met, worst])
 
 
 func _color(many: MultiMesh, n: int) -> Color:

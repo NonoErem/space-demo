@@ -1,9 +1,9 @@
 # Biomes
 
-Status: steps 1 to 5 of 8 built: the formula, planets coloured by it near the
+Status: steps 1 to 6 of 8 built: the formula, planets coloured by it near the
 ship and from afar, plants and rocks by biome near the ship, places that follow
-their biome, and mountains in the formula. Heights are not drawn or solid yet
-(steps 6 to 8).
+their biome, mountains in the formula, and heights drawn, behind a switch (L,
+off by default). Heights are not solid yet (steps 7 and 8).
 
 ## The idea
 
@@ -36,9 +36,9 @@ Heights, made real (agreed 2026-12-13):
 5. [x] **Mountains in the formula**: ranges of ridges, and hills, on land
    only ("Mountains and hills", below). Previews: `heights_<world>.png` and
    side views `profile_<world>_200km.png` (5 times taller) and `_20km.png`.
-6. [ ] **Draw the heights**: the ground near the ship from the CPU formula, on a
-   worker thread; the planet from afar raised on the graphics card; plants
-   and rocks at the ground's height.
+6. [x] **Draw the heights** ("Heights drawn", below), behind a switch: L in
+   the game, off by default, as the ship and towns still stand at 0 m until
+   steps 7 and 8.
 7. [ ] **Solid heights**: the ship lands on slopes (the tilt rule refuses steep
    ones), height above the ground, AI pilots, shots and shells, walking.
 8. [ ] **Places on the slopes**: a flat terrace at each place's height,
@@ -46,6 +46,50 @@ Heights, made real (agreed 2026-12-13):
 
 Until then, heights only colour the ground and choose its plants. The sea is
 to be flat and solid at 0 m; real water is not planned yet.
+
+## Heights drawn (step 6)
+
+- **Switch.** `main.gd`'s `show_heights()`, the L key: the ground near the
+  ship (`ground.gd`'s `heights`) and every planet's sphere. Off, all is drawn
+  as before.
+- **Heights from C++.** A height costs about 45 microseconds in GDScript, too
+  slow for a fine mesh rebuilt as the ship flies. `bridge/src/height_field.cpp`
+  is the same formula in C++, the same bit for bit (ridges squared by a
+  product, not pow(), which may differ by a last digit between machines)
+  (`tests/height_field_test.gd`), about 2.3 microseconds.
+  `BiomeMap.heights()` uses it when it is built, GDScript otherwise.
+- **The ground near the ship** (`raised_ground.gd`): rings round the point
+  under the ship, 256 points round each, 2 m apart at first, then each 6%
+  farther than the last out to 3 km, then 40 more out to the far side: about
+  34,000 points. Each point is at the formula's height, shapes finer than its
+  ring's spacing left out, the sea flat at 0 m. Built on worker threads (each
+  ring's heights, then its vertices), swapped in when ready, with its plants;
+  rebuilt every 40 m, or a tenth of the height above the ground. A build takes
+  about a quarter of a second of workers' time; the main thread is held at
+  most about 3 ms (putting the mesh together), flying at 120 m/s over a 45
+  degree slope.
+- **Plants and rocks** stand on the drawn mesh: the height of its triangle
+  under each (`height_on()`), not the formula's, which differs between the
+  mesh's points. They show below 1000 m above the ground, not above 0 m.
+- **From afar** (`biome.gdshader`): the sphere's points are raised on the
+  graphics card (`raise`), and each pixel is lit by the slope under it
+  (`relief`), from three heights a pixel apart. Mountains show by their light:
+  8 km on a planet 6,371 km across hardly changes its outline. The ground near
+  the ship takes the pixels' slopes too where a pixel covers more than about
+  8 m (single precision makes finer slopes noisy), and its mesh's elsewhere:
+  between a few hundred metres and a few km, where its points are 20 to 200 m
+  apart but pixels cover less than 8 m, shapes finer than the points do not
+  show.
+- **Cost** (RTX 3060, 1280 x 720, vsync off): a frame takes about 1 to 2 ms
+  more with heights on (3.2 to 4.7 ms against 2.5 to 2.8), mostly the pixels'
+  slopes.
+- **Previews**, a range on Cradle in the late afternoon:
+  `art/previews/mountains_ground.png` (40 m up), `_low.png` (1.5 km),
+  `_high.png` (12 km), `_orbit.png` (150 km).
+- **Known limits.** Not solid: the ship, landing, height above the ground and
+  towns are still at 0 m, so the ship flies through mountains and towns are
+  buried (steps 7 and 8). Raising the sphere and the near ground can differ
+  where the near ground takes over (20 km up, or 1% of the radius).
 
 ## The formula (`core/biome_map.gd`)
 

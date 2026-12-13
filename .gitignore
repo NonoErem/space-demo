@@ -1,2 +1,4 @@
 godot/.godot/
 .claude/settings.local.json
+build/
+godot/bin/

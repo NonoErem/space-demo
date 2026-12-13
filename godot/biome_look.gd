@@ -30,6 +30,17 @@ static func material(map: BiomeMap, rules: BiomeRules, turn := Basis.IDENTITY, a
 	return look
 
 
+# Heights shown or not (biome.gdshader): `raise` the mesh's points, `spacing`
+# m apart; light each pixel by the slope under it, where shapes finer than
+# `relief_from` m are not in the mesh already (0: everywhere).
+static func show_heights(look: ShaderMaterial, raise: bool, relief: bool, spacing := 1.0,
+		relief_from := 0.0) -> void:
+	look.set_shader_parameter("raise", 1.0 if raise else 0.0)
+	look.set_shader_parameter("spacing", spacing)
+	look.set_shader_parameter("relief", 1.0 if relief else 0.0)
+	look.set_shader_parameter("relief_from", relief_from)
+
+
 # Turns the unit sphere's Y axis onto the planet's spin axis.
 static func pole_turn(axis: Vector3) -> Basis:
 	var unit := axis.normalized()

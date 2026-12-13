@@ -171,6 +171,12 @@ func _test_smooth() -> bool:
 		var there := map.sample(ux + side.x * 0.01 / CRADLE, uy + side.y * 0.01 / CRADLE, uz + side.z * 0.01 / CRADLE)
 		largest = maxf(largest, absf(there[BiomeMap.HEIGHT] - here[BiomeMap.HEIGHT]))
 	_check(largest < 0.02, "smooth: at most %.4f m of height in 1 cm" % largest)
+	# The height alone, as sample() gives it, at any detail.
+	var same := true
+	for p in _points(100):
+		for detail: float in [0.0, 50.0, 200000.0]:
+			same = same and map.height(p.x, p.y, p.z, detail) == map.sample(p.x, p.y, p.z, detail)[BiomeMap.HEIGHT]
+	_check(same, "height() as sample()")
 	return true
 
 

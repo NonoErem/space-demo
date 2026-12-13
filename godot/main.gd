@@ -65,6 +65,10 @@ const QUESTS := "res://data/quests.json"
 # Bodies larger than this get a finer sphere, or its flat faces would sit
 # kilometres below the surface.
 const LARGE_RADIUS := 1000000.0  # m
+const SPHERE_SEGMENTS := 128  # round each planet's sphere
+const SPHERE_RINGS := 64
+const LARGE_SPHERE_SEGMENTS := 512  # for planets larger than LARGE_RADIUS
+const LARGE_SPHERE_RINGS := 256
 const VIEW := 75.0  # degrees from top to bottom, the cameras' usual
 const ENEMIES_LISTED := 3  # in the readouts, the nearest
 const GUN_LOOK_SPEED := 0.0025  # radians per pixel of mouse movement, at a cannon
@@ -417,6 +421,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if key.physical_keycode == KEY_H and _on_planet == null:
 		_ship.switch_generator()
 		return
+	if key.physical_keycode == KEY_L:
+		show_heights(not _ground.heights)
+		return
 	# Time can be sped up from anywhere in the ship, docked or not.
 	if key.physical_keycode == KEY_PERIOD:
 		_faster_time()
@@ -620,6 +627,7 @@ func _show_system(index: int) -> void:
 		_portals = _travel.system().portals
 		_places = _travel.system().places
 	_ground.places = _places
+	show_heights(_ground.heights)  # this system's spheres as the others'
 
 
 # The ship has just come out of a portal.
@@ -1177,8 +1185,8 @@ func _add_planets(built: SystemMeshes, planets: Array[Planet]) -> void:
 	var sphere := SphereMesh.new()
 	sphere.radius = 1.0
 	sphere.height = 2.0
-	sphere.radial_segments = 128
-	sphere.rings = 64
+	sphere.radial_segments = SPHERE_SEGMENTS
+	sphere.rings = SPHERE_RINGS
 	for i in planets.size():
 		var color := built.colors[i % built.colors.size()]
 		var material := StandardMaterial3D.new()
@@ -1188,8 +1196,8 @@ func _add_planets(built: SystemMeshes, planets: Array[Planet]) -> void:
 		var own := sphere
 		if planets[i].radius > LARGE_RADIUS:
 			own = sphere.duplicate()
-			own.radial_segments = 512
-			own.rings = 256
+			own.radial_segments = LARGE_SPHERE_SEGMENTS
+			own.rings = LARGE_SPHERE_RINGS
 		var mesh := MeshInstance3D.new()
 		mesh.mesh = own
 		mesh.material_override = material
@@ -1241,6 +1249,17 @@ func _draw_planets() -> void:
 			haze.set_shader_parameter("strength", strength)
 			haze.set_shader_parameter("sun_direction", _sun.global_basis.z.normalized())
 			shell.visible = strength > 0.0
+
+
+# Planets' heights drawn or not: the ground near the ship (ground.gd) and the
+# spheres from afar. Only drawn: the ship and towns still stand at 0 m.
+func show_heights(on: bool) -> void:
+	_ground.heights = on
+	for i in _planets.size():
+		var look := _planet_meshes[i].material_override as ShaderMaterial
+		if look != null:
+			var segments := SPHERE_SEGMENTS if _planets[i].radius <= LARGE_RADIUS else LARGE_SPHERE_SEGMENTS
+			BiomeLook.show_heights(look, on, on, TAU * _planets[i].radius / segments)
 
 
 # The sphere's poles on the spin axis (see biome_look.gd).
@@ -1414,6 +1433,7 @@ func _draw_hud() -> void:
 	]
 	_label.text += "\n%s cockpit or outside view, %s stand up, M map, time %s slower %s faster, hold right button to zoom" % [
 		_key_name(KEY_V), _key_name(KEY_R), _key_sign(KEY_COMMA), _key_sign(KEY_PERIOD)]
+	_label.text += ", %s heights %s" % [_key_name(KEY_L), "shown (not solid yet)" if _ground.heights else "off"]
 	if _outside:
 		_label.text += ", drag with left button to look around"
 	if _map.visible:

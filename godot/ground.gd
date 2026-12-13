@@ -10,6 +10,11 @@
 # (core/biome_scatter.gd), one MultiMesh for each kind: a MultiMesh draws many
 # copies of one mesh at once, each placed by its own transform. They are found on
 # a worker thread, as that takes tens of milliseconds, and shown when ready.
+#
+# With `heights` on, the ground is raised to the planet's heights instead
+# (raised_ground.gd): a finer mesh, built on worker threads and swapped in when
+# ready, and plants and rocks stand on it. Heights are not solid yet: the ship
+# and towns still stand at 0 m. Off, the ground is the plain sphere, as before.
 extends Node3D
 
 const Planet := preload("res://core/planet.gd")
@@ -19,6 +24,7 @@ const BiomeRules := preload("res://core/biome_rules.gd")
 const BiomeLook := preload("res://biome_look.gd")
 const BiomeScatter := preload("res://core/biome_scatter.gd")
 const PlantLooks := preload("res://plant_looks.gd")
+const Raised := preload("res://raised_ground.gd")
 
 # Below this altitude, or this part of the radius if more, the plain sphere's
 # flat faces would show. Higher up it is fine. It must stay low: the ground is
@@ -36,8 +42,10 @@ const PLANTS_REBUILD := 20.0  # m moved over the ground; the nearest kinds reach
 const ROCK_MIX := 0.5         # a rock's colour: this share its ground's, the rest its own
 const SHADOWS_FROM := 150.0   # m: kinds drawn nearer than this are small, and cast none
 const EDGE := 0.25            # things shrink to nothing over this last share of their reach
+const RELIEF_FROM := 8.0      # m: the raised mesh's pixels lit by their own slope where coarser than this
 
 var places: Array[Place] = []  # nothing grows inside them
+var heights := false  # the ground raised to its heights, on a planet with biomes
 
 var _surface := MeshInstance3D.new()
 var _plant_root := Node3D.new()  # at the plants' own anchor
@@ -53,7 +61,6 @@ var _biomes: ShaderMaterial  # biome.gdshader, for _map
 var _ax := 0.0
 var _ay := 0.0
 var _az := 0.0
-var _built_height := 0.0
 # Where the plants shown were found from, as the anchor above, and whether any.
 var _px := 0.0
 var _py := 0.0
@@ -66,6 +73,18 @@ var _discard := false  # the running task's finds are no longer wanted
 var _wanted := false  # plants to be found as soon as no task runs
 var _ground_at := PackedFloat64Array([0.0, 0.0, 0.0])  # the point under the ship, last update
 var _owns: Dictionary[String, Color] = {}  # a rock kind -> its model's own colour
+var _task_surface: Dictionary = {}  # the raised surface the plants being found stand on, or empty
+# The raised ground (raised_ground.gd): the surface shown (empty when flat),
+# and the one being built, by stage: 1 heights, 2 vertices, 3 waiting for its
+# plants before it is shown; 0 none.
+var _shown: Dictionary = {}
+var _building: Dictionary = {}
+var _stage := 0
+var _group := -1  # the worker threads' group task, or -1
+var _parts: Array = []  # each ring's vertices, from the workers
+var _pending: ArrayMesh  # built, shown with its plants
+var _rings := PackedFloat64Array()
+var _indices := PackedInt32Array()
 
 
 func _init() -> void:
@@ -100,29 +119,52 @@ func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
 	var height := distance - planet.radius
 	var moved := sqrt(pow(gx - _ax, 2) + pow(gy - _ay, 2) + pow(gz - _az, 2))
 	var new_planet := planet != _planet
-	if new_planet or moved > maxf(MIN_REBUILD, height * 0.1):
-		if new_planet:
-			_map = null
-			_scatter = null
-			_surface.material_override = _plain
-			if planet.biomes != "":
-				# Biomes worked out for each pixel (biome.gdshader); the
-				# vertex colours only lighten and darken them in patches.
-				_map = BiomeMap.make(BiomeRules.shared(), planet.biomes, planet.radius,
-						Vector3(planet.axis_x, planet.axis_y, planet.axis_z))
-				_biomes = BiomeLook.material(_map, BiomeRules.shared())
-				_surface.material_override = _biomes
-				_scatter = BiomeScatter.make(_map, BiomeRules.shared())
-				for kind: String in _scatter.rules.kinds:
-					_kind(kind)  # loaded here: a worker thread may not load files
+	if new_planet:
+		_stop_building()
+		_shown = {}
+		_surface.mesh = null
+		_map = null
+		_scatter = null
+		_surface.material_override = _plain
+		if planet.biomes != "":
+			# Biomes worked out for each pixel (biome.gdshader); the
+			# vertex colours only lighten and darken them in patches.
+			_map = BiomeMap.make(BiomeRules.shared(), planet.biomes, planet.radius,
+					Vector3(planet.axis_x, planet.axis_y, planet.axis_z))
+			_biomes = BiomeLook.material(_map, BiomeRules.shared())
+			_surface.material_override = _biomes
+			_scatter = BiomeScatter.make(_map, BiomeRules.shared())
+			for kind: String in _scatter.rules.kinds:
+				_kind(kind)  # loaded here: a worker thread may not load files
+			_rings = Raised.layout(planet.radius)
+			_indices = Raised.indices(_rings.size())
 		_planet = planet
-		_ax = gx
-		_ay = gy
-		_az = gz
-		_built_height = height
-		_build_surface(color)
+	var raise := heights and _map != null
+	if _biomes != null:
+		BiomeLook.show_heights(_biomes, false, raise, 1.0, RELIEF_FROM)
+	if raise:
+		# Above the ground, not 0 m (heights() is the fast one).
+		height -= maxf(_map.heights(PackedFloat64Array([gx, gy, gz]), PackedFloat64Array([RELIEF_FROM]))[0], 0.0)
 	var plants := _scatter != null and height < PLANTS_BELOW + (PLANTS_KEEP if _plants_shown else 0.0)
 	_ground_at = PackedFloat64Array([gx, gy, gz])
+	var far_enough := moved > maxf(MIN_REBUILD, height * 0.1)
+	if not raise:
+		if _stage != 0 or not _shown.is_empty():
+			# Heights just turned off: the plain ground at once.
+			_stop_building()
+			_shown = {}
+			far_enough = true
+			_discard = _task != -1  # found on the raised ground
+			_wanted = _plants_shown  # down to 0 m with it
+		if new_planet or far_enough or _surface.mesh == null:
+			_ax = gx
+			_ay = gy
+			_az = gz
+			_build_surface(color)
+	else:
+		_advance_building()
+		if _stage == 0 and (_shown.is_empty() or far_enough):
+			_start_building(gx, gy, gz, height)
 	if new_planet or plants != _plants_shown:
 		# A task still running is not waited for: its finds are dropped.
 		_discard = _task != -1
@@ -132,16 +174,90 @@ func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
 			if _plants[kind] != null:
 				_plants[kind].multimesh.instance_count = 0
 	_take_plants(false)
-	if _task == -1 and (_wanted
+	if _task == -1 and _stage == 0 and (_wanted
 			or (plants and sqrt(pow(gx - _px, 2) + pow(gy - _py, 2) + pow(gz - _pz, 2)) > PLANTS_REBUILD)):
-		_find_plants(gx, gy, gz)
+		_find_plants(gx, gy, gz, _shown)
 	_plant_root.position = Vector3(_px - _ax, _py - _ay, _pz - _az)
+	if _surface.mesh == null:
+		visible = false  # the raised ground not ready yet: the sphere stands in
+		return false
 	# From the ship to the anchor, turned and subtracted in double precision.
 	var anchor := planet.turned(_ax, _ay, _az, planet.spin_angle)
 	position = Vector3(planet.x + anchor[0] - x, planet.y + anchor[1] - y, planet.z + anchor[2] - z)
 	basis = Basis(Vector3(planet.axis_x, planet.axis_y, planet.axis_z).normalized(), planet.spin_angle)
 	visible = true
 	return true
+
+
+# Starts building the raised ground round (gx, gy, gz): its heights first, a
+# ring for each worker task.
+func _start_building(gx: float, gy: float, gz: float, height: float) -> void:
+	_building = Raised.surface(_planet.radius, _rings, gx, gy, gz)
+	_stage = 1
+	_group = WorkerThreadPool.add_group_task(Raised.ring_heights.bind(_building, _map), _rings.size())
+
+
+# Moves the raised ground's building on when its workers are done: vertices
+# after heights, then the mesh, shown with plants found on it (when plants are
+# shown) or at once.
+func _advance_building(wait := false) -> void:
+	if _stage == 1 or _stage == 2:
+		if not wait and not WorkerThreadPool.is_group_task_completed(_group):
+			return
+		WorkerThreadPool.wait_for_group_task_completion(_group)
+		_group = -1
+		if _stage == 1:
+			_parts = []
+			_parts.resize(_rings.size())
+			var base := BiomeLook.HALF
+			_stage = 2
+			_group = WorkerThreadPool.add_group_task(
+					Raised.ring_vertices.bind(_building, _shaded.bind(_noise, base), _parts), _rings.size())
+			if wait:
+				_advance_building(true)
+			return
+		_pending = Raised.mesh(_parts, _indices)
+		_parts = []
+		if _plants_shown:
+			_stage = 3
+			if _task != -1:
+				_discard = true
+				_take_plants(true)
+			var at: PackedFloat64Array = _building["anchor"]
+			_find_plants(at[0], at[1], at[2], _building)
+			if wait:
+				_take_plants(true)
+		else:
+			_show_building()
+
+
+# The mesh built shown, in place of the one shown.
+func _show_building() -> void:
+	var at: PackedFloat64Array = _building["anchor"]
+	_ax = at[0]
+	_ay = at[1]
+	_az = at[2]
+	_biomes.set_shader_parameter("anchor", Vector3(_ax, _ay, _az))
+	_surface.mesh = _pending
+	_shown = _building
+	_pending = null
+	_building = {}
+	_stage = 0
+
+
+# Waits for the raised ground being built, and drops it.
+func _stop_building() -> void:
+	if _group != -1:
+		WorkerThreadPool.wait_for_group_task_completion(_group)
+		_group = -1
+	var waiting := _stage == 3
+	_stage = 0  # first, so that the plants' task does not show it
+	if waiting and _task != -1:
+		_discard = true
+		_take_plants(true)
+	_building = {}
+	_pending = null
+	_parts = []
 
 
 func _build_surface(color: Color) -> void:
@@ -202,29 +318,38 @@ static func _ring_angle(first: float, ring: int) -> float:
 # Patches that stay put on the planet. Each size fades out where the rings get
 # too far apart to draw it.
 func _shade(color: Color, at: Vector3, away: float) -> Color:
-	var fine := _noise.get_noise_3dv(at / 25.0) * clampf(1.0 - away / 300.0, 0.0, 1.0)
-	var broad := _noise.get_noise_3dv(at / 2500.0) * clampf(1.0 - away / 30000.0, 0.0, 1.0)
+	return _shaded(at, away, _noise, color)
+
+
+# As _shade(), for worker threads (raised_ground.gd).
+static func _shaded(at: Vector3, away: float, noise: FastNoiseLite, color: Color) -> Color:
+	var fine := noise.get_noise_3dv(at / 25.0) * clampf(1.0 - away / 300.0, 0.0, 1.0)
+	var broad := noise.get_noise_3dv(at / 2500.0) * clampf(1.0 - away / 30000.0, 0.0, 1.0)
 	var light := 1.0 + 0.5 * fine + 0.35 * broad
 	return Color(color.r * light, color.g * light, color.b * light)
 
 
-# Waits for the plants being found, and shows them. For tests, which cannot
-# wait frames for them.
+# Waits for the plants being found, and the raised ground being built, and
+# shows them. For tests, which cannot wait frames for them.
 func finish_plants() -> void:
+	_advance_building(true)
 	_take_plants(true)
 	if _wanted:
-		_find_plants(_ground_at[0], _ground_at[1], _ground_at[2])
+		_find_plants(_ground_at[0], _ground_at[1], _ground_at[2], _shown)
 		_take_plants(true)
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
+		_stop_building()
 		_discard = true
 		_take_plants(true)  # every task must be waited for
 
 
-# Starts finding the plants and rocks near a point of the ground, outside places.
-func _find_plants(gx: float, gy: float, gz: float) -> void:
+# Starts finding the plants and rocks near a point of the ground, outside
+# places, standing on the raised `surface` (raised_ground.gd), or at 0 m if it
+# is empty.
+func _find_plants(gx: float, gy: float, gz: float, surface: Dictionary) -> void:
 	var avoid: Array[PackedFloat64Array] = []
 	for place in places:
 		if place.body == _planet:
@@ -232,10 +357,11 @@ func _find_plants(gx: float, gy: float, gz: float) -> void:
 			avoid.append(PackedFloat64Array([centre[0], centre[1], centre[2], place.radius]))
 	_wanted = false
 	_task_from = PackedFloat64Array([gx, gy, gz])
+	_task_surface = surface
 	# The worker has its own copies, and an array of its own to put its finds
 	# in: it touches nothing of this node, which may be freed before it ends.
 	_task_out = []
-	_task = WorkerThreadPool.add_task(_find.bind(_scatter, gx, gy, gz, avoid, _owns.duplicate(), _task_out))
+	_task = WorkerThreadPool.add_task(_find.bind(_scatter, gx, gy, gz, avoid, _owns.duplicate(), surface, _task_out))
 
 
 # When the worker is done (or now, waiting for it, if `wait`), shows what it
@@ -245,9 +371,15 @@ func _take_plants(wait: bool) -> void:
 		return
 	WorkerThreadPool.wait_for_task_completion(_task)
 	_task = -1
+	# The raised ground waiting for these plants is shown with them.
+	var with_ground := _stage == 3 and is_same(_task_surface, _building)
 	if _discard:
 		_discard = false
+		if with_ground:
+			_show_building()
 		return
+	if with_ground:
+		_show_building()  # shown even if finding its plants failed
 	if _task_out.is_empty():
 		push_error("ground: finding plants failed")
 		return
@@ -269,20 +401,21 @@ func _take_plants(wait: bool) -> void:
 # On a worker thread: everything near (x, y, z), as a buffer for each kind's
 # MultiMesh, put into `out`.
 static func _find(scatter: BiomeScatter, x: float, y: float, z: float, avoid: Array[PackedFloat64Array],
-		owns: Dictionary[String, Color], out: Array) -> void:
+		owns: Dictionary[String, Color], surface: Dictionary, out: Array) -> void:
 	var buffers: Dictionary[String, PackedFloat32Array] = {}
 	var found := scatter.near(x, y, z, avoid)
 	for kind: String in found:
-		buffers[kind] = _buffer(scatter, kind, found[kind], x, y, z, owns.get(kind, Color.WHITE))
+		buffers[kind] = _buffer(scatter, kind, found[kind], x, y, z, owns.get(kind, Color.WHITE), surface)
 	out.append(buffers)
 
 
 # One copy of the kind's model for each thing found, as a MultiMesh's buffer
 # holds them: for each copy, its transform's 12 numbers (the basis by rows,
 # each with its origin's part last), then its colour's 4. Placed from (px, py,
-# pz); `own` is a rock's own colour.
+# pz); `own` is a rock's own colour. Each stands on the raised `surface`
+# (raised_ground.gd), or at 0 m if it is empty.
 static func _buffer(scatter: BiomeScatter, kind: String, values: PackedFloat64Array, px: float, py: float,
-		pz: float, own: Color) -> PackedFloat32Array:
+		pz: float, own: Color, surface: Dictionary = {}) -> PackedFloat32Array:
 	const S := BiomeScatter
 	var count := values.size() / S.VALUES
 	var ground: bool = scatter.rules.kinds[kind]["ground"]
@@ -300,6 +433,8 @@ static func _buffer(scatter: BiomeScatter, kind: String, values: PackedFloat64Ar
 		var toward := values[i + S.LEAN_TOWARD]
 		var lean_axis := side * cos(toward) + front * sin(toward)
 		var at := Vector3(x - px, y - py, z - pz)
+		if not surface.is_empty():
+			at += up * Raised.height_on(surface, x, y, z)
 		var basis := Basis(lean_axis, values[i + S.LEAN]) * Basis(up, values[i + S.TURN]) \
 				* Basis(side, up, front) * (values[i + S.SIZE] * edge(at.length(), reach))
 		var shade := values[i + S.SHADE_OF]

@@ -1,0 +1,87 @@
+# Heights from C++ (bridge/src/height_field.cpp) are biome_map.gd's, bit for
+# bit, and much faster. Needs the extension built (CLAUDE.md); without it, says
+# so and fails.
+extends SceneTree
+
+const BiomeMap := preload("res://core/biome_map.gd")
+const BiomeRules := preload("res://core/biome_rules.gd")
+const ErrorCounter := preload("res://tests/error_counter.gd")
+
+var _failed := 0
+
+
+func _initialize() -> void:
+	var errors := ErrorCounter.new()
+	OS.add_logger(errors)
+	if not ClassDB.class_exists(&"HeightField"):
+		print("FAIL the C++ extension is not built (see CLAUDE.md)")
+		quit(1)
+		return
+	for world: Array in [["cradle", 6371000.0], ["ember", 3390000.0], ["thimble", 1737000.0]]:
+		_test_same(world[0], world[1])
+	_test_cost()
+	_test_bad_input()
+	_test_without()
+	if errors.count > 0:
+		_failed += 1
+		print("FAIL %d engine or script errors" % errors.count)
+	print("OK" if _failed == 0 else "FAIL: %d check(s)" % _failed)
+	quit(0 if _failed == 0 else 1)
+
+
+func _check(ok: bool, what: String) -> void:
+	if not ok:
+		_failed += 1
+		print("FAIL ", what)
+
+
+# Points spread over the planet and bunched near one, at every detail.
+func _test_same(world: String, radius: float) -> void:
+	var map := BiomeMap.make(BiomeRules.shared(), world, radius, Vector3(0.2, 1.0, 0.1))
+	_check(map.has_fast(), "%s: the C++ heights in use" % world)
+	var directions := PackedFloat64Array()
+	var details := PackedFloat64Array()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for i in 1500:
+		var d := Vector3(rng.randfn(), rng.randfn(), rng.randfn())
+		if i >= 1000:  # within a few km of one point: fine shapes
+			d = Vector3(0.3, 0.8, -0.5) + Vector3(rng.randfn(), rng.randfn(), rng.randfn()) * (3000.0 / radius)
+		directions.append_array([d.x, d.y, d.z])
+		details.append([0.0, 2.0, 30.0, 1000.0, 50000.0][i % 5])
+	var fast := map.heights(directions, details)
+	var differ := 0
+	for i in details.size():
+		if fast[i] != map.height(directions[3 * i], directions[3 * i + 1], directions[3 * i + 2], details[i]):
+			differ += 1
+	_check(differ == 0, "%s: %d of %d heights differ from GDScript's" % [world, differ, details.size()])
+
+
+func _test_cost() -> void:
+	var map := BiomeMap.make(BiomeRules.shared(), "cradle", 6371000.0, Vector3.UP)
+	var directions := PackedFloat64Array()
+	var details := PackedFloat64Array()
+	for i in 20000:
+		directions.append_array([sin(i * 1.3), cos(i * 0.7), sin(i * 2.9)])
+		details.append(0.0)
+	var started := Time.get_ticks_usec()
+	map.heights(directions, details)
+	var each := (Time.get_ticks_usec() - started) / 20000.0
+	print("a height in %.2f us from C++" % each)
+	_check(each < 5.0, "fast: %.2f us a height" % each)
+
+
+# Without the extension, heights() gives the same, from GDScript.
+func _test_without() -> void:
+	var map := BiomeMap.make(BiomeRules.shared(), "ember", 3390000.0, Vector3.UP)
+	var directions := PackedFloat64Array([0.3, 0.4, 0.5, -0.9, 0.1, 0.2])
+	var details := PackedFloat64Array([0.0, 500.0])
+	var fast := map.heights(directions, details)
+	map._fast = null
+	_check(not map.has_fast() and map.heights(directions, details) == fast, "the same from GDScript")
+
+
+func _test_bad_input() -> void:
+	var map := BiomeMap.make(BiomeRules.shared(), "cradle", 6371000.0, Vector3.UP)
+	_check(map.heights(PackedFloat64Array([0.0, 0.0, 0.0]), PackedFloat64Array([0.0]))[0] == 0.0,
+			"no direction: 0 m")

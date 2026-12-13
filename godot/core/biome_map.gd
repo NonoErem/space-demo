@@ -34,7 +34,6 @@ const MOST_OCTAVES := 10     # salts kept for each field
 # the octaves left out (finer than `detail`) count as it.
 const RIDGE_MEAN := 0.5
 const INLAND := 0.3          # how far raised above the sea land must be for mountains and hills in full
-const SHARP := 2.0           # ridges raised to this power: narrow crests, wide valleys
 const RANGE_FROM := 0.2      # range noise where mountains begin, and where they are full
 const RANGE_FULL := 0.6
 const COLD := 4.0            # degrees C either way, so that cold edges are not exact circles
@@ -67,6 +66,9 @@ var _axis := Vector3.UP  # the spin axis: latitude is measured from it
 var _world: Dictionary
 var _rules: Array = []
 var _salts: Dictionary[int, PackedInt64Array] = {}  # field -> each octave's value of the seed with it
+# The same heights from C++ (bridge/src/height_field.cpp), about 40 times
+# faster, when the extension is built; null otherwise. Only heights() uses it.
+var _fast: RefCounted
 
 
 # The map of `world` (one of rules.worlds) on a planet of this radius, turning
@@ -89,6 +91,15 @@ static func make(rules: BiomeRules, world_id: String, planet_radius: float, axis
 		for octave in MOST_OCTAVES:
 			salts.append(Seeded.step(Seeded.step(base, field), octave))
 		map._salts[field] = salts
+	if ClassDB.class_exists(&"HeightField"):
+		map._fast = ClassDB.instantiate(&"HeightField")
+		var all := PackedInt64Array()
+		for field: int in FIELDS:
+			all.append_array(map._salts[field])
+		var settings := map._world
+		map._fast.call(&"configure", all, PackedFloat64Array([planet_radius, settings["land"], settings["height"][0],
+				settings["height"][1], settings["sea"], settings["mountains"]["height"], settings["mountains"]["ranges"],
+				settings["mountains"]["ridges"], settings["hills"]["height"], settings["hills"]["size"]]))
 	return map
 
 
@@ -108,18 +119,9 @@ func sample(ux: float, uy: float, uz: float, detail := 0.0) -> PackedFloat64Arra
 	ux /= length
 	uy /= length
 	uz /= length
-	var land: float = radius / float(_world["land"])
 	var weather: float = radius / float(_world["weather"])
-	var height_octaves := _octaves(float(_world["land"]), detail, HEIGHT_OCTAVES)
 	var weather_octaves := _octaves(float(_world["weather"]), detail, WEATHER_OCTAVES)
-	var lowest: float = _world["height"][0]
-	var highest: float = _world["height"][1]
-	var raised := clampf(CONTRAST * _layers(ux * land, uy * land, uz * land, HEIGHT_OCTAVES, height_octaves, HEIGHT_FIELD)
-			+ float(_world["sea"]), -1.0, 1.0)
-	var height := raised * (highest if raised >= 0.0 else -lowest)
-	var inland := smoothstep(0.0, INLAND, raised)
-	if inland > 0.0:
-		height += inland * (_mountains(ux, uy, uz, detail) + _hills(ux, uy, uz, detail))
+	var height := _height(ux, uy, uz, detail)
 	var across := ux * _axis.x + uy * _axis.y + uz * _axis.z  # sin of the latitude
 	# Belts of wet and dry, as winds make them: wet at the equator, dry about 30
 	# degrees from it, wet again about 60. cos(6 x latitude), from the cosine c
@@ -140,6 +142,51 @@ func sample(ux: float, uy: float, uz: float, detail := 0.0) -> PackedFloat64Arra
 	return PackedFloat64Array([height, temperature, moisture])
 
 
+# The height (m) alone, as sample()'s: for drawing the ground, which needs no
+# biome. Layers finer than `detail` (m) left out.
+func height(ux: float, uy: float, uz: float, detail := 0.0) -> float:
+	var length := sqrt(ux * ux + uy * uy + uz * uz)
+	if length == 0.0 or not is_finite(length):
+		push_error("biome map: no direction")
+		return 0.0
+	return _height(ux / length, uy / length, uz / length, detail)
+
+
+# Many heights at once, as height() gives them: `directions` x, y, z by x, y,
+# z, and a detail (m) for each. From C++ when it is built (has_fast()), which
+# may be called from several threads at once; from GDScript otherwise.
+func heights(directions: PackedFloat64Array, details: PackedFloat64Array) -> PackedFloat64Array:
+	if directions.size() != 3 * details.size():
+		push_error("biome map: one detail for each direction")
+		return PackedFloat64Array()
+	if _fast != null:
+		return _fast.call(&"heights", directions, details)
+	var out := PackedFloat64Array()
+	out.resize(details.size())
+	for i in details.size():
+		out[i] = height(directions[3 * i], directions[3 * i + 1], directions[3 * i + 2], details[i])
+	return out
+
+
+func has_fast() -> bool:
+	return _fast != null
+
+
+# The height (m) at a unit direction.
+func _height(ux: float, uy: float, uz: float, detail: float) -> float:
+	var land: float = radius / float(_world["land"])
+	var height_octaves := _octaves(float(_world["land"]), detail, HEIGHT_OCTAVES)
+	var lowest: float = _world["height"][0]
+	var highest: float = _world["height"][1]
+	var raised := clampf(CONTRAST * _layers(ux * land, uy * land, uz * land, HEIGHT_OCTAVES, height_octaves, HEIGHT_FIELD)
+			+ float(_world["sea"]), -1.0, 1.0)
+	var height := raised * (highest if raised >= 0.0 else -lowest)
+	var inland := smoothstep(0.0, INLAND, raised)
+	if inland > 0.0:
+		height += inland * (_mountains(ux, uy, uz, detail) + _hills(ux, uy, uz, detail))
+	return height
+
+
 # Mountains' height (m) at this unit direction: a range's strength times its
 # ridges, sharpened.
 func _mountains(ux: float, uy: float, uz: float, detail: float) -> float:
@@ -156,7 +203,9 @@ func _mountains(ux: float, uy: float, uz: float, detail: float) -> float:
 		return 0.0
 	var k := radius / ridges
 	var ridge := _ridges(ux * k, uy * k, uz * k, RIDGE_OCTAVES, _octaves(ridges, detail, RIDGE_OCTAVES))
-	return tallest * strength * pow(ridge, SHARP)
+	# Squared, by a product: the same last digit on every machine, where pow()
+	# may not be. Crests narrow, valleys wide.
+	return tallest * strength * (ridge * ridge)
 
 
 # Hills' height (m) at this unit direction, either way.

@@ -92,7 +92,8 @@ Q draws a gun, and targets stand behind where one comes out (`weapons.md`).
   otherwise often fell through.
 - `godot/ground.gd` draws the ground. Its plants and rocks, by biome
   (`biomes.md`), are decoration: one walks through them. They appear only
-  within 300 m of the ship, below 1000 m.
+  within 300 m of the ship, below 1000 m. With heights shown (L, `biomes.md`,
+  step 6) the ground is raised to them, but is not solid yet.
 - On a village, see `places.md`.
 
 ## Down on small bodies
