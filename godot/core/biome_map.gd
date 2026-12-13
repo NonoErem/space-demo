@@ -8,6 +8,15 @@
 # smoothly. Layers of it, each twice as fine and half as strong ("octaves"),
 # add detail to the large shapes. It works on doubles, so that metres stay
 # exact on a planet thousands of kilometres across.
+#
+# Height has three parts:
+# - continents: seas and lands, thousands of km across ("land", "height");
+# - mountains: ranges a few hundred km across ("mountains"), and in them,
+#   ridges a few km apart. Ridged noise makes them: octaves of (1 - |noise|)^2,
+#   which peak sharply where noise crosses 0 and are round and low elsewhere;
+# - hills: small bumps down to a few metres ("hills").
+# Mountains and hills only stand on land, growing from nothing at the coast,
+# so that the sea and its shores are the continents' alone.
 extends RefCounted
 
 const BiomeMap := preload("res://core/biome_map.gd")
@@ -17,6 +26,17 @@ const Seeded := preload("res://core/seeded.gd")
 const HEIGHT_OCTAVES := 7    # from continents down to about a hundredth of their size
 const WEATHER_OCTAVES := 4
 const COLD_OCTAVES := 3
+const RANGE_OCTAVES := 3
+const RIDGE_OCTAVES := 9     # from the ridges' spacing down to a few hundred times finer
+const HILL_OCTAVES := 10
+const MOST_OCTAVES := 10     # salts kept for each field
+# The average of one octave of ridged noise, (1 - |noise|)^2 of value noise:
+# the octaves left out (finer than `detail`) count as it.
+const RIDGE_MEAN := 0.5
+const INLAND := 0.3          # how far raised above the sea land must be for mountains and hills in full
+const SHARP := 2.0           # ridges raised to this power: narrow crests, wide valleys
+const RANGE_FROM := 0.2      # range noise where mountains begin, and where they are full
+const RANGE_FULL := 0.6
 const COLD := 4.0            # degrees C either way, so that cold edges are not exact circles
 const LAPSE := 6.5           # degrees C colder for each km above 0 m
 const SPREAD := 0.55         # how far moisture strays from the usual, either way
@@ -31,6 +51,10 @@ const PRIME_Z := 83492791
 const HEIGHT_FIELD := 0x6865
 const WEATHER_FIELD := 0x7765
 const COLD_FIELD := 0x636f
+const RANGE_FIELD := 0x7261
+const RIDGE_FIELD := 0x7269
+const HILL_FIELD := 0x6869
+const FIELDS: Array[int] = [HEIGHT_FIELD, WEATHER_FIELD, COLD_FIELD, RANGE_FIELD, RIDGE_FIELD, HILL_FIELD]
 
 const HEIGHT := 0
 const TEMPERATURE := 1
@@ -60,9 +84,9 @@ static func make(rules: BiomeRules, world_id: String, planet_radius: float, axis
 	map._world = rules.worlds[world_id]
 	map._rules = map._world["rules"]
 	var base := Seeded.value(int(map._world["seed"]), [world_id, "biomes"])
-	for field: int in [HEIGHT_FIELD, WEATHER_FIELD, COLD_FIELD]:
+	for field: int in FIELDS:
 		var salts := PackedInt64Array()
-		for octave in HEIGHT_OCTAVES:
+		for octave in MOST_OCTAVES:
 			salts.append(Seeded.step(Seeded.step(base, field), octave))
 		map._salts[field] = salts
 	return map
@@ -93,6 +117,9 @@ func sample(ux: float, uy: float, uz: float, detail := 0.0) -> PackedFloat64Arra
 	var raised := clampf(CONTRAST * _layers(ux * land, uy * land, uz * land, HEIGHT_OCTAVES, height_octaves, HEIGHT_FIELD)
 			+ float(_world["sea"]), -1.0, 1.0)
 	var height := raised * (highest if raised >= 0.0 else -lowest)
+	var inland := smoothstep(0.0, INLAND, raised)
+	if inland > 0.0:
+		height += inland * (_mountains(ux, uy, uz, detail) + _hills(ux, uy, uz, detail))
 	var across := ux * _axis.x + uy * _axis.y + uz * _axis.z  # sin of the latitude
 	# Belts of wet and dry, as winds make them: wet at the equator, dry about 30
 	# degrees from it, wet again about 60. cos(6 x latitude), from the cosine c
@@ -113,12 +140,68 @@ func sample(ux: float, uy: float, uz: float, detail := 0.0) -> PackedFloat64Arra
 	return PackedFloat64Array([height, temperature, moisture])
 
 
+# Mountains' height (m) at this unit direction: a range's strength times its
+# ridges, sharpened.
+func _mountains(ux: float, uy: float, uz: float, detail: float) -> float:
+	var settings: Dictionary = _world["mountains"]
+	var tallest: float = settings["height"]
+	if tallest <= 0.0:
+		return 0.0
+	var ranges: float = settings["ranges"]
+	var ridges: float = settings["ridges"]
+	var r := radius / ranges
+	var strength := smoothstep(RANGE_FROM, RANGE_FULL, CONTRAST * _layers(ux * r, uy * r, uz * r, RANGE_OCTAVES,
+			_octaves(ranges, detail, RANGE_OCTAVES), RANGE_FIELD))
+	if strength <= 0.0:
+		return 0.0
+	var k := radius / ridges
+	var ridge := _ridges(ux * k, uy * k, uz * k, RIDGE_OCTAVES, _octaves(ridges, detail, RIDGE_OCTAVES))
+	return tallest * strength * pow(ridge, SHARP)
+
+
+# Hills' height (m) at this unit direction, either way.
+func _hills(ux: float, uy: float, uz: float, detail: float) -> float:
+	var settings: Dictionary = _world["hills"]
+	var tallest: float = settings["height"]
+	if tallest <= 0.0:
+		return 0.0
+	var size: float = settings["size"]
+	var k := radius / size
+	return tallest * _layers(ux * k, uy * k, uz * k, HILL_OCTAVES, _octaves(size, detail, HILL_OCTAVES), HILL_FIELD)
+
+
+# Octaves of ridged noise, each twice as fine and half as strong, together
+# from 0 to 1. Each octave also counts for as much as the one before it is high
+# ("multifractal"): crests are rugged, valleys smooth. Those after the first
+# `used` count as their average, so weighted.
+func _ridges(px: float, py: float, pz: float, octaves: int, used: int) -> float:
+	var total := 0.0
+	var all := 0.0
+	var strength := 1.0
+	var weight := 1.0
+	var salts: PackedInt64Array = _salts[RIDGE_FIELD]
+	for octave in octaves:
+		var n := RIDGE_MEAN
+		if octave < used:
+			n = 1.0 - absf(_noise(px + octave * 31.7, py - octave * 17.3, pz + octave * 11.1, salts[octave]))
+			n *= n
+			px *= 2.0
+			py *= 2.0
+			pz *= 2.0
+		total += strength * weight * n
+		all += strength
+		weight = clampf(n * 2.0, 0.0, 1.0)
+		strength *= 0.5
+	return total / all
+
+
 # What a drawing on the graphics card needs to work out the same biomes
 # (biome.gdshaderinc), as plain numbers:
-#   "salts": PackedInt32Array, HEIGHT_OCTAVES per field (height, weather, cold),
-#       each the low 32 bits of its value;
+#   "salts": PackedInt32Array, MOST_OCTAVES per field (FIELDS: height, weather,
+#       cold, range, ridge, hill), each the low 32 bits of its value;
 #   "world": PackedFloat32Array [radius, land, weather, lowest, highest, sea,
-#       equator, poles, wet, belts];
+#       equator, poles, wet, belts, mountains' height, ranges, ridges, hills'
+#       height, size];
 #   "axis": Vector3;
 #   "rules": [[biome, height [from, to], temperature [from, to], moisture
 #       [from, to]], ...], each range as Vector2, with no limit as +-NO_LIMIT.
@@ -127,11 +210,13 @@ const NO_LIMIT := 1e30
 
 func shader_values() -> Dictionary:
 	var salts := PackedInt32Array()
-	for field: int in [HEIGHT_FIELD, WEATHER_FIELD, COLD_FIELD]:
+	for field: int in FIELDS:
 		for salt: int in _salts[field]:
 			salts.append(salt - 0x100000000 if salt >= 0x80000000 else salt)
 	var world := PackedFloat32Array([radius, _world["land"], _world["weather"], _world["height"][0],
-			_world["height"][1], _world["sea"], _world["equator"], _world["poles"], _world["wet"], _world["belts"]])
+			_world["height"][1], _world["sea"], _world["equator"], _world["poles"], _world["wet"], _world["belts"],
+			_world["mountains"]["height"], _world["mountains"]["ranges"], _world["mountains"]["ridges"],
+			_world["hills"]["height"], _world["hills"]["size"]])
 	var rules: Array = []
 	for rule: Dictionary in _rules:
 		var entry: Array = [rule["biome"]]

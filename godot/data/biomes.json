@@ -33,6 +33,7 @@
 	"worlds": {
 		"cradle": {
 			"seed": 1, "land": 3000000, "weather": 1500000, "height": [-5000, 4500], "sea": 0.1,
+			"mountains": {"height": 5000, "ranges": 600000, "ridges": 20000}, "hills": {"height": 60, "size": 3000},
 			"equator": 27, "poles": -20, "wet": 0.45, "belts": 0.25,
 			"rules": [
 				{"biome": "ocean", "height": [null, 0]},
@@ -49,6 +50,7 @@
 		},
 		"ember": {
 			"seed": 2, "land": 2000000, "weather": 1000000, "height": [-6000, 8000], "sea": 0.0,
+			"mountains": {"height": 8000, "ranges": 500000, "ridges": 30000}, "hills": {"height": 80, "size": 4000},
 			"equator": 0, "poles": -90, "wet": 0.2, "belts": 0,
 			"rules": [
 				{"biome": "frost", "temperature": [null, -65]},
@@ -59,6 +61,7 @@
 		},
 		"thimble": {
 			"seed": 3, "land": 600000, "weather": 300000, "height": [-4000, 4000], "sea": 0.0,
+			"mountains": {"height": 3000, "ranges": 200000, "ridges": 15000}, "hills": {"height": 40, "size": 2000},
 			"equator": 0, "poles": 0, "wet": 0.5, "belts": 0,
 			"rules": [
 				{"biome": "dark_rock", "height": [800, null]},

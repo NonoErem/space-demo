@@ -18,7 +18,7 @@ var _expected_errors := 0
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	for test: Callable in [_test_rules, _test_same, _test_smooth, _test_climate, _test_shares, _test_cost,
-			_test_bad_rules, _test_detail, _test_planets, _test_shader_values]:
+			_test_bad_rules, _test_detail, _test_planets, _test_shader_values, _test_mountains]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -49,6 +49,41 @@ func _points(many: int) -> Array[Vector3]:
 		var ring := sqrt(1.0 - y * y)
 		points.append(Vector3(cos(golden * i) * ring, y, sin(golden * i) * ring))
 	return points
+
+
+# Mountains and hills only add to the continents, on land, growing from the
+# coast: the sea and its shores stay. Peaks rise above the continents; slopes
+# can be steep, but are no cliffs.
+func _test_mountains() -> bool:
+	var map := _cradle()
+	var flat_rules := BiomeRules.from_data(JSON.parse_string(FileAccess.get_file_as_string(BiomeRules.FILE)))
+	flat_rules.worlds["cradle"]["mountains"]["height"] = 0.0
+	flat_rules.worlds["cradle"]["hills"]["height"] = 0.0
+	var flat := BiomeMap.make(flat_rules, "cradle", CRADLE, AXIS)
+	var sea_kept := true
+	var only_added := true
+	var highest := -INF
+	var slopes: Array[float] = []
+	for p in _points(4000):
+		var h: float = map.sample(p.x, p.y, p.z)[BiomeMap.HEIGHT]
+		var under: float = flat.sample(p.x, p.y, p.z)[BiomeMap.HEIGHT]
+		highest = maxf(highest, h)
+		if under <= 0.0:
+			sea_kept = sea_kept and h == under
+			continue
+		only_added = only_added and h >= under - 60.0 and h > 0.0  # hills go either way, but sink no land
+		var side := p.cross(Vector3(0.3, 0.9, 0.1)).normalized() * (100.0 / CRADLE)
+		var there: float = map.sample(p.x + side.x, p.y + side.y, p.z + side.z)[BiomeMap.HEIGHT]
+		slopes.append(rad_to_deg(atan(absf(there - h) / 100.0)))
+	slopes.sort()
+	print("mountains up to %.0f m; slopes over 100 m: median %.1f, 99%% %.1f, steepest %.1f degrees"
+			% [highest, slopes[slopes.size() / 2], slopes[slopes.size() * 99 / 100], slopes[-1]])
+	_check(sea_kept, "the sea and its floor as the continents make them")
+	_check(only_added, "mountains only raise the land")
+	_check(highest > 5500.0, "peaks above the continents' highest: %.0f m" % highest)
+	_check(slopes[slopes.size() / 2] < 5.0 and slopes[slopes.size() * 99 / 100] > 15.0 and slopes[-1] < 65.0,
+			"mostly gentle, some steep, no cliffs")
+	return true
 
 
 func _test_rules() -> bool:
@@ -125,7 +160,7 @@ func _test_smooth() -> bool:
 		jump = maxf(jump, absf(map._noise(a, edge - 1e-9, b, salt) - map._noise(a, edge + 1e-9, b, salt)))
 		jump = maxf(jump, absf(map._noise(a, b, edge - 1e-9, salt) - map._noise(a, b, edge + 1e-9, salt)))
 	_check(jump < 1e-6, "no jump at the grid's faces: %s" % jump)
-	# 1 m apart on the ground, in doubles: the heights differ by a few cm at most.
+	# 1 cm apart on the ground, in doubles: no step, however steep the slope.
 	var largest := 0.0
 	for p in _points(300):
 		var side := p.cross(Vector3(0.3, 0.9, 0.1)).normalized()
@@ -133,9 +168,9 @@ func _test_smooth() -> bool:
 		var uy: float = p.y
 		var uz: float = p.z
 		var here := map.sample(ux, uy, uz)
-		var there := map.sample(ux + side.x / CRADLE, uy + side.y / CRADLE, uz + side.z / CRADLE)
+		var there := map.sample(ux + side.x * 0.01 / CRADLE, uy + side.y * 0.01 / CRADLE, uz + side.z * 0.01 / CRADLE)
 		largest = maxf(largest, absf(there[BiomeMap.HEIGHT] - here[BiomeMap.HEIGHT]))
-	_check(largest < 0.1, "smooth: at most %.3f m of height per metre" % largest)
+	_check(largest < 0.02, "smooth: at most %.4f m of height in 1 cm" % largest)
 	return true
 
 
@@ -165,7 +200,7 @@ func _test_climate() -> bool:
 		if biome == "ocean" and s[BiomeMap.HEIGHT] > 0.0:
 			dry_oceans += 1
 		lapse_ok = lapse_ok and s[BiomeMap.MOISTURE] >= 0.0 and s[BiomeMap.MOISTURE] <= 1.0 \
-				and s[BiomeMap.HEIGHT] >= -5000.0 and s[BiomeMap.HEIGHT] <= 4500.0
+				and s[BiomeMap.HEIGHT] >= -5000.0 and s[BiomeMap.HEIGHT] <= 4500.0 + 5000.0 + 60.0
 	_check(warm > 50, "warm by the equator: %d" % warm)
 	_check(cold_jungles == 0 and wet_deserts == 0 and dry_oceans == 0, "each biome by its rule: %d %d %d"
 			% [cold_jungles, wet_deserts, dry_oceans])
@@ -236,8 +271,10 @@ func _test_detail() -> bool:
 		largest = maxf(largest, absf(coarse[BiomeMap.HEIGHT] - full[BiomeMap.HEIGHT]))
 		if map.biome_of(coarse) != map.biome_of(full):
 			differ += 1
-	# The layers finer than 100 km (those of 94 km and less) are 7% of the height.
-	_check(largest > 0.0 and largest < 1000.0, "100 km of detail: heights within %.0f m" % largest)
+	# The continents' layers finer than 100 km are 7% of their height; ridges,
+	# 20 km apart on Cradle, all count as their average: a peak is lower, a
+	# valley higher, by up to about a km or two.
+	_check(largest > 0.0 and largest < 2500.0, "100 km of detail: heights within %.0f m" % largest)
 	_check(differ < 50, "and %d of 500 biomes differ" % differ)
 	_check(BiomeMap._octaves(3000000.0, 0.0, 7) == 7 and BiomeMap._octaves(3000000.0, 400000.0, 7) == 3
 			and BiomeMap._octaves(3000000.0, 1e9, 7) == 1, "layers kept by detail")
@@ -270,14 +307,15 @@ func _test_shader_values() -> bool:
 	var map := _cradle()
 	var values := map.shader_values()
 	var salts: PackedInt32Array = values["salts"]
-	var same := salts.size() == 3 * BiomeMap.HEIGHT_OCTAVES
-	var fields: Array[int] = [BiomeMap.HEIGHT_FIELD, BiomeMap.WEATHER_FIELD, BiomeMap.COLD_FIELD]
+	var fields := BiomeMap.FIELDS
+	var same := salts.size() == fields.size() * BiomeMap.MOST_OCTAVES and fields.size() == 6
 	for f in fields.size():
-		for octave in BiomeMap.HEIGHT_OCTAVES:
-			same = same and (salts[f * BiomeMap.HEIGHT_OCTAVES + octave] & 0xFFFFFFFF) == map._salts[fields[f]][octave]
+		for octave in BiomeMap.MOST_OCTAVES:
+			same = same and (salts[f * BiomeMap.MOST_OCTAVES + octave] & 0xFFFFFFFF) == map._salts[fields[f]][octave]
 	_check(same, "the seed's values, bit for bit")
 	var world: PackedFloat32Array = values["world"]
-	_check(world.size() == 10 and world[0] == float(CRADLE) and world[1] == 3000000.0, "the world's settings")
+	_check(world.size() == 15 and world[0] == float(CRADLE) and world[1] == 3000000.0 and world[10] == 5000.0
+			and world[12] == 20000.0 and world[14] == 3000.0, "the world's settings, mountains and hills")
 	_check(values["axis"] == AXIS, "the spin axis")
 	var rules: Array = values["rules"]
 	var data: Array = BiomeRules.shared().worlds["cradle"]["rules"]
@@ -320,6 +358,15 @@ func _test_bad_rules() -> bool:
 		func(d: Dictionary) -> void: d["kinds"]["grass"]["size"] = [0, 1],
 		func(d: Dictionary) -> void: d["kinds"]["grass"]["lean"] = 90,
 		func(d: Dictionary) -> void: d["kinds"]["grass"]["ground"] = 1,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"].erase("mountains"),
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["mountains"]["ridges"] = 0,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["mountains"]["ridges"] = 100,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["mountains"]["height"] = -1,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["mountains"]["height"] = 30000,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["mountains"]["peaks"] = 3,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["hills"] = 5,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["hills"]["size"] = 10,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["hills"]["height"] = 2000,
 		func(d: Dictionary) -> void: d["kinds"]["grass"]["height"] = 0,
 		func(d: Dictionary) -> void: d["kinds"]["grass"]["trunk"] = -1,
 		func(d: Dictionary) -> void: d["kinds"]["grass"].erase("trunk"),

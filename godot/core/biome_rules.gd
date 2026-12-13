@@ -10,7 +10,10 @@
 #       in them } },
 #   "worlds": { world: { "seed": a whole number, "land": m, the size of
 #       continents, "weather": m, the size of wet and dry regions,
-#       "height": [lowest, highest] m, "sea": -1 to 1, raises the land (0: about
+#       "height": [lowest, highest] m, of continents, "mountains": { "height":
+#       m at most, "ranges": m, the size of mountain ranges, "ridges": m, how
+#       far apart their ridges }, "hills": { "height": m either way, "size": m,
+#       the largest }, "sea": -1 to 1, raises the land (0: about
 #       half is below 0 m), "equator", "poles": degrees C at 0 m, "wet": 0 to 1,
 #       the usual moisture, "belts": 0 to 0.5, how much wetter the equator and
 #       60 degrees, and drier 30 degrees and the poles, "rules": [ { "biome": biome, optionally "height",
@@ -35,6 +38,12 @@ const LARGEST_SIZE := 10.0
 const MOST_LEAN := 45.0
 const TALLEST := 100.0  # m, a model's height at most
 const WIDEST_TRUNK := 5.0  # m
+const TALLEST_MOUNTAINS := 20000.0  # m
+# m: finer, the graphics card's single precision could not draw them on a
+# planet the size of Cradle (noise positions past about a million).
+const SMALLEST_RANGES := 10000.0
+const SMALLEST_RIDGES := 5000.0
+const SMALLEST_HILLS := 1000.0
 const LARGEST_SEED := 4294967295  # seeds are 32-bit
 
 var biomes: Dictionary[String, Dictionary] = {}  # biome -> {"colour": Color, "plants": {kind: per hectare}}
@@ -162,7 +171,8 @@ static func _world_problem(world: Variant, biomes: Dictionary) -> String:
 	if not world is Dictionary:
 		return "must be an object"
 	for part: String in world:
-		if not part in ["seed", "land", "weather", "height", "sea", "equator", "poles", "wet", "belts", "rules"]:
+		if not part in ["seed", "land", "weather", "height", "mountains", "hills", "sea", "equator", "poles", "wet",
+				"belts", "rules"]:
 			return "unknown part, %s" % part
 	if not _is_number(world.get("seed")) or float(world["seed"]) != floorf(float(world["seed"])) \
 			or world["seed"] < 0 or world["seed"] > LARGEST_SEED:
@@ -172,6 +182,22 @@ static func _world_problem(world: Variant, biomes: Dictionary) -> String:
 			return "%s must be at least 1000 m" % part
 	if not _is_range(world.get("height")) or world["height"][0] > 0.0 or world["height"][1] < 0.0:
 		return "height must be [lowest, highest], around 0 m"
+	var mountains: Variant = world.get("mountains")
+	if not mountains is Dictionary or mountains.size() != 3 or not _is_number(mountains.get("height")) \
+			or mountains["height"] < 0.0 or mountains["height"] > TALLEST_MOUNTAINS \
+			or not _is_number(mountains.get("ranges")) or mountains["ranges"] < SMALLEST_RANGES \
+			or not _is_number(mountains.get("ridges")) or mountains["ridges"] < SMALLEST_RIDGES:
+		return "mountains must be {height: 0 to %d m, ranges: at least %d m, ridges: at least %d m}" \
+				% [TALLEST_MOUNTAINS, SMALLEST_RANGES, SMALLEST_RIDGES]
+	var hills: Variant = world.get("hills")
+	if not hills is Dictionary or hills.size() != 2 or not _is_number(hills.get("height")) \
+			or hills["height"] < 0.0 or not _is_number(hills.get("size")) or hills["size"] < SMALLEST_HILLS:
+		return "hills must be {height: at least 0 m, size: at least %d m}" % SMALLEST_HILLS
+	# Hills go either way: kept low enough beside the continents' land that no
+	# land sinks below the sea (the most they lower it, as a share of the
+	# continents' height there, is 3.75 times theirs over the highest).
+	if hills["height"] > 0.0 and hills["height"] > 0.25 * float(world["height"][1]):
+		return "hills' height must be at most a quarter of the highest"
 	if not _is_number(world.get("sea")) or absf(world["sea"]) > 1.0:
 		return "sea must be from -1 to 1"
 	for part: String in ["equator", "poles"]:

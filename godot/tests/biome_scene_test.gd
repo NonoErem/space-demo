@@ -70,7 +70,7 @@ func _test_material() -> void:
 	var rules: Array = values["rules"]
 	_check(look.get_shader_parameter("biome_rule_count") == rules.size(), "every rule")
 	_check(look.get_shader_parameter("biome_salts") == values["salts"]
-			and values["salts"].size() == 3 * BiomeMap.HEIGHT_OCTAVES, "the seed's values")
+			and values["salts"].size() == BiomeMap.FIELDS.size() * BiomeMap.MOST_OCTAVES, "the seed's values")
 	_check(look.get_shader_parameter("biome_world") == values["world"], "the world's settings")
 	var first: Color = BiomeRules.shared().biomes[rules[0][0]]["colour"].srgb_to_linear()
 	_check(look.get_shader_parameter("biome_rule_color")[0].is_equal_approx(Vector3(first.r, first.g, first.b)),

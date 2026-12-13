@@ -1,8 +1,9 @@
 # Biomes
 
-Status: built, steps 1 to 4: the formula, planets coloured by it near the ship
-and from afar, plants and rocks by biome near the ship, and places that follow
-their biome.
+Status: steps 1 to 5 of 8 built: the formula, planets coloured by it near the
+ship and from afar, plants and rocks by biome near the ship, places that follow
+their biome, and mountains in the formula. Heights are not drawn or solid yet
+(steps 6 to 8).
 
 ## The idea
 
@@ -24,14 +25,27 @@ worlds are data, in `data/biomes.json`, with no code.
    `tests/biome_scatter_test.gd` and `tests/biome_scene_test.gd`).
 4. [x] **Places fit their biome.** Places depend on the biome, never the other
    way round: the formula's choice stands, and no place asks for a biome.
-   Hamlet stands in desert (on the equator, 440 m, 26 degrees C, dry), so its
+   Hamlet stands in desert (on the equator, 580 m, 25 degrees C, dry), so its
    trees are cacti (`towns.md`, "Trees"; preview
    `art/previews/hamlet_desert.png`). A place knows its biome (`Place.biome`,
    at its centre); its trees are of the kinds that grow there
    (`Place.tree_kinds`), drawn with the plant kit.
 
-Not planned yet: real hills and water. They change the solid ground, landing
-and flat towns; heights are colours and plants only until then.
+Heights, made real (agreed 2026-12-13):
+
+5. [x] **Mountains in the formula**: ranges of ridges, and hills, on land
+   only ("Mountains and hills", below). Previews: `heights_<world>.png` and
+   side views `profile_<world>_200km.png` (5 times taller) and `_20km.png`.
+6. [ ] **Draw the heights**: the ground near the ship from the CPU formula, on a
+   worker thread; the planet from afar raised on the graphics card; plants
+   and rocks at the ground's height.
+7. [ ] **Solid heights**: the ship lands on slopes (the tilt rule refuses steep
+   ones), height above the ground, AI pilots, shots and shells, walking.
+8. [ ] **Places on the slopes**: a flat terrace at each place's height,
+   blending into the ground around it.
+
+Until then, heights only colour the ground and choose its plants. The sea is
+to be flat and solid at 0 m; real water is not planned yet.
 
 ## The formula (`core/biome_map.gd`)
 
@@ -63,7 +77,7 @@ field that looks random, the same every time for the same inputs.
 
 | | From |
 |---|---|
-| Height (m) | noise at the size of continents (`land`), raised by `sea`, then from -1 to 1 onto `height` [lowest, highest], with 0 m at 0 |
+| Height (m) | noise at the size of continents (`land`), raised by `sea`, then from -1 to 1 onto `height` [lowest, highest], with 0 m at 0; plus mountains and hills on land (below) |
 | Temperature (degrees C) | `poles` + (`equator` - `poles`) x cos(latitude), 6.5 colder each km above 0 m, and up to 4 either way from noise |
 | Moisture (0 to 1) | `wet`, plus `belts` x cos(6 x latitude) (wet at the equator and 60 degrees, dry at 30 and the poles, as winds make them), plus noise at the size of `weather` up to 0.935 either way, cut to 0 to 1 |
 
@@ -75,6 +89,37 @@ everywhere, down to points on a rule's edge.
 
 A direction of zero length has no point: it is reported, and gives 0 m,
 0 degrees and dry.
+
+### Mountains and hills
+
+Two parts are added to the continents' height, only on land: each grows from
+nothing at the coast to full where the continents' noise is 0.3 above the sea
+(`INLAND`). So the sea, its floor and its shores are the continents' alone.
+
+- **Mountains** (`mountains`: `height`, `ranges`, `ridges`, in m):
+  - where: noise at the size of `ranges`, from 0.2 to 0.6 of it (after the
+    contrast), makes a range from nothing to full;
+  - shape: **ridged noise** at the spacing of `ridges`, 9 octaves. Each octave
+    is (1 - |noise|)^2: it peaks sharply where the noise crosses 0, a crest,
+    and is low and round elsewhere. Each octave also counts as much as the one
+    before is high (a "multifractal"): crests are rugged, valleys smooth;
+  - height: `height` x range x ridges^2, so crests are narrow and valleys wide.
+- **Hills** (`hills`: `height`, `size`): plain noise from `size` down 10
+  octaves (to about 6 m on Cradle), `height` either way. At most a quarter of
+  the continents' highest, so that no land sinks below the sea.
+
+Left-out octaves (finer than `detail`) count as their average: 0 for plain
+noise, 0.5 for ridged.
+
+| World | Continents | Mountains: height, ranges, ridges | Hills | Highest found |
+|---|---|---|---|---|
+| Cradle | -5,000 to 4,500 m | 5,000 m, 600 km, 20 km | 60 m, 3 km | about 7,500 to 8,100 m |
+| Ember | -6,000 to 8,000 m | 8,000 m, 500 km, 30 km | 80 m, 4 km | about 13,000 m |
+| Thimble | -4,000 to 4,000 m | 3,000 m, 200 km, 15 km | 40 m, 2 km | about 5,400 m |
+
+On Cradle's land, over 100 m: half the slopes are under 1 degree, one in a
+hundred over 30, the steepest about 52 to 56: steep, no cliffs. Mountains make
+it colder (6.5 degrees a km), so peaks are snow and their slopes rock.
 
 ### Biomes
 
@@ -107,20 +152,25 @@ Shares of each world, over 3,000 points spread evenly (`biome_test.gd`):
 
 | World | Biomes |
 |---|---|
-| Cradle | ocean 37%, grassland 20%, forest 15%, rock 10%, snow 8%, desert 3%, tundra 3%, jungle 2%, savanna 1%, beach under 1% |
-| Ember | red sand 77%, red rock 14%, frost 8% |
-| Thimble | dust 47%, dark rock 53% |
+| Cradle | ocean 37%, grassland 19%, forest 14%, rock 11%, snow 10%, desert 3%, tundra 3%, jungle 1%, savanna 1%, beach under 1% |
+| Ember | red sand 76%, red rock 15%, frost 9% |
+| Thimble | dust 46%, dark rock 54% |
 
 `godot/tools/biome_maps.gd` draws each world on a whole-planet map,
-`art/previews/biomes_<world>.png`.
+`art/previews/biomes_<world>.png`, its heights shaded
+(`heights_<world>.png`), and side views across its highest mountains
+(`profile_<world>_200km.png`, heights 5 times taller, and `_20km.png`, to
+scale).
 
 Each biome also says which plants and rocks stand on it, and how many on a
 hectare (step 3, below).
 
 ### Cost
 
-About 36 microseconds a point on the developer's PC, all layers; about 26 with
-100 km of detail. On the graphics card, each pixel works it out for itself (below).
+About 54 microseconds a point on the developer's PC, all layers (36 before
+mountains); less with detail, which leaves out the finest ridges and hills. On
+the graphics card, each pixel's sample adds 22 octaves for mountains and hills
+(36 in all): from 400 km up, a frame took 1.70 ms against 1.62 without them. On the graphics card, each pixel works it out for itself (below).
 
 ## Drawing (step 2)
 
@@ -248,7 +298,11 @@ Previews: `art/previews/plants_desert.png`, `plants_savanna.png`,
   for none). A kind with a trunk is a tree: towns plant it too. Each
   kind is a model, `godot/assets/models/plants/<kind>.glb`.
 - `worlds`: each world's `seed`, `land` and `weather` (m, the sizes of
-  continents and of wet and dry regions), `height` [lowest, highest] (m),
+  continents and of wet and dry regions), `height` [lowest, highest] (m, of
+  the continents), `mountains` {`height` (0 to 20,000 m), `ranges` (at least
+  10 km), `ridges` (at least 5 km)}, `hills` {`height` (0 m up to a quarter
+  of the highest), `size` (at least 1 km)}. Finer sizes would be past what the
+  graphics card's single precision can draw,
   `sea` (-1 to 1, raises the land), `equator` and `poles` (degrees C at 0 m),
   `wet` (0 to 1), `belts` (0 to 0.5), and `rules`.
 

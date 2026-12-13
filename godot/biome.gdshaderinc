@@ -6,14 +6,24 @@
 // bits, as biome_map.gd's masks do. The rest is in single precision, where
 // biome_map.gd uses doubles: a point exactly on the edge between two biomes may
 // fall on the other side. Directions in single precision are exact to about a
-// metre, far finer than the smallest shapes (tens of km on Cradle).
+// metre: the finest hills (a few metres) are only roughly the same, so near the
+// ground, edges set by height may differ by a few metres.
 //
 // The values come from BiomeMap.shader_values() (set by biome_look.gd).
 
 const int MAX_RULES = 16;
-const int OCTAVES = 7;  // HEIGHT_OCTAVES, and room for each field's salts
+const int OCTAVES = 7;  // HEIGHT_OCTAVES
+const int MOST_OCTAVES = 10;  // room for each field's salts
 const int WEATHER_OCTAVES = 4;
 const int COLD_OCTAVES = 3;
+const int RANGE_OCTAVES = 3;
+const int RIDGE_OCTAVES = 9;
+const int HILL_OCTAVES = 10;
+const float RIDGE_MEAN = 0.5;
+const float INLAND = 0.3;
+const float SHARP = 2.0;
+const float RANGE_FROM = 0.2;
+const float RANGE_FULL = 0.6;
 const float COLD = 4.0;
 const float LAPSE = 6.5;
 const float SPREAD = 0.55;
@@ -22,9 +32,10 @@ const uint PRIME_X = 73856093u;
 const uint PRIME_Y = 19349663u;
 const uint PRIME_Z = 83492791u;
 
-uniform int biome_salts[21];  // OCTAVES each: height, weather, cold
-// radius, land, weather, lowest, highest, sea, equator, poles, wet, belts
-uniform float biome_world[10];
+uniform int biome_salts[60];  // MOST_OCTAVES each: height, weather, cold, range, ridge, hill
+// radius, land, weather, lowest, highest, sea, equator, poles, wet, belts,
+// mountains' height, ranges, ridges, hills' height, size
+uniform float biome_world[15];
 uniform vec3 biome_axis = vec3(0.0, 1.0, 0.0);
 uniform int biome_rule_count = 0;
 uniform vec2 biome_rule_height[MAX_RULES];
@@ -82,7 +93,7 @@ int biome_octaves(float size, float detail, int octaves) {
 	return kept;
 }
 
-// field: 0 height, 1 weather, 2 cold.
+// field: 0 height, 1 weather, 2 cold, 3 range, 5 hill.
 float biome_layers(vec3 p, int octaves, int used, int field) {
 	float all = 0.0;
 	float strength = 1.0;
@@ -94,12 +105,59 @@ float biome_layers(vec3 p, int octaves, int used, int field) {
 	strength = 1.0;
 	for (int octave = 0; octave < used; octave++) {
 		float o = float(octave);
-		uint salt = uint(biome_salts[field * OCTAVES + octave]);
+		uint salt = uint(biome_salts[field * MOST_OCTAVES + octave]);
 		total += strength * biome_noise(p + vec3(o * 31.7, -o * 17.3, o * 11.1), salt);
 		strength *= 0.5;
 		p *= 2.0;
 	}
 	return total / all;
+}
+
+// Octaves of ridged noise, as biome_map.gd's _ridges(): from 0 to 1.
+float biome_ridges(vec3 p, int octaves, int used) {
+	float total = 0.0;
+	float all = 0.0;
+	float strength = 1.0;
+	float weight = 1.0;
+	for (int octave = 0; octave < octaves; octave++) {
+		float n = RIDGE_MEAN;
+		if (octave < used) {
+			float o = float(octave);
+			uint salt = uint(biome_salts[4 * MOST_OCTAVES + octave]);
+			n = 1.0 - abs(biome_noise(p + vec3(o * 31.7, -o * 17.3, o * 11.1), salt));
+			n *= n;
+			p *= 2.0;
+		}
+		total += strength * weight * n;
+		all += strength;
+		weight = clamp(n * 2.0, 0.0, 1.0);
+		strength *= 0.5;
+	}
+	return total / all;
+}
+
+// Mountains and hills (m) at a unit direction, as biome_map.gd's.
+float biome_mountains(vec3 u, float detail) {
+	float radius = biome_world[0];
+	if (biome_world[10] <= 0.0) {
+		return 0.0;
+	}
+	float strength = smoothstep(RANGE_FROM, RANGE_FULL, CONTRAST * biome_layers(u * (radius / biome_world[11]),
+			RANGE_OCTAVES, biome_octaves(biome_world[11], detail, RANGE_OCTAVES), 3));
+	if (strength <= 0.0) {
+		return 0.0;
+	}
+	float ridge = biome_ridges(u * (radius / biome_world[12]), RIDGE_OCTAVES,
+			biome_octaves(biome_world[12], detail, RIDGE_OCTAVES));
+	return biome_world[10] * strength * pow(ridge, SHARP);
+}
+
+float biome_hills(vec3 u, float detail) {
+	if (biome_world[13] <= 0.0) {
+		return 0.0;
+	}
+	return biome_world[13] * biome_layers(u * (biome_world[0] / biome_world[14]), HILL_OCTAVES,
+			biome_octaves(biome_world[14], detail, HILL_OCTAVES), 5);
 }
 
 // Height (m), temperature (degrees C) and moisture (0 to 1) in this direction,
@@ -114,6 +172,10 @@ vec3 biome_sample(vec3 direction, float detail) {
 	float raised = clamp(CONTRAST * biome_layers(u * (radius / biome_world[1]), OCTAVES, height_octaves, 0)
 			+ biome_world[5], -1.0, 1.0);
 	float height = raised * (raised >= 0.0 ? highest : -lowest);
+	float inland = smoothstep(0.0, INLAND, raised);
+	if (inland > 0.0) {
+		height += inland * (biome_mountains(u, detail) + biome_hills(u, detail));
+	}
 	float across = dot(u, biome_axis);
 	float c2 = max(1.0 - across * across, 0.0);
 	float belt = biome_world[9] * (((32.0 * c2 - 48.0) * c2 + 18.0) * c2 - 1.0);
