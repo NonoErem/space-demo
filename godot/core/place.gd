@@ -26,6 +26,8 @@ var pad_radius := 0.0  # m, the landing pad at its centre; 0 for none
 var houses: Array[PackedFloat64Array] = []
 # Each tree: east, north, height (m).
 var trees: Array[PackedFloat64Array] = []
+var tree_kinds: Array[String] = []  # each tree's kind (data/biomes.json, "kinds")
+var biome := ""  # of the ground at its centre; "" on a planet without biomes
 # Its town, from the formula: its buildings are the houses above, its trees the
 # trees. null for a place laid out by hand.
 var town: TownPlan

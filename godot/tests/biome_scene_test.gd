@@ -10,6 +10,7 @@ const BiomeRules := preload("res://core/biome_rules.gd")
 const BiomeScatter := preload("res://core/biome_scatter.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 const Ground := preload("res://ground.gd")
+const VillageView := preload("res://village_view.gd")
 const Planet := preload("res://core/planet.gd")
 const PlanetList := preload("res://core/planet_list.gd")
 
@@ -33,6 +34,7 @@ func _initialize() -> void:
 	_test_ground()
 	_test_plain_ground()
 	_test_plants()
+	_test_town_trees()
 	_test_sphere()
 	_check(_errors.count == _expected, "%d engine error(s), %d expected" % [_errors.count, _expected])
 	print("OK" if _failures == 0 else "FAIL: %d check(s)" % _failures)
@@ -137,6 +139,16 @@ func _test_plain_ground() -> void:
 	_check(plain, "plain ground stays its colour")
 	_check((ground.get("_plants") as Dictionary).is_empty(), "and has no plants: they grow by biome")
 	ground.free()
+
+
+# A town's trees are the kit's, scaled to their height; their trunks too.
+func _test_town_trees() -> void:
+	_check(is_equal_approx(VillageView.tree_scale("conifer", 12.0), 1.0)
+			and is_equal_approx(VillageView.tree_scale("cactus", 7.1), 2.0), "scaled to their height")
+	_check(is_equal_approx(VillageView.trunk_radius("cactus", 7.1), 0.56)
+			and VillageView.trunk_radius("oak", 5.0) == VillageView.TRUNK_RADIUS
+			and VillageView.trunk_height("cactus", 3.0) == 3.0 and VillageView.trunk_height("conifer", 10.0) == 3.0,
+			"trunks by kind")
 
 
 # A copy's transform and colour, read from the MultiMesh's buffer: headless,

@@ -17,18 +17,18 @@
 		"dark_rock": {"colour": "#5e5c59", "plants": {"boulder": 30, "slab": 20, "spire": 6, "pebbles": 25}}
 	},
 	"kinds": {
-		"conifer": {"reach": 300, "size": [0.6, 1.3], "lean": 3, "ground": false},
-		"broadleaf": {"reach": 300, "size": [0.6, 1.3], "lean": 4, "ground": false},
-		"palm": {"reach": 300, "size": [0.7, 1.2], "lean": 8, "ground": false},
-		"acacia": {"reach": 300, "size": [0.7, 1.3], "lean": 4, "ground": false},
-		"cactus": {"reach": 200, "size": [0.5, 1.2], "lean": 3, "ground": false},
-		"shrub": {"reach": 120, "size": [0.6, 1.4], "lean": 5, "ground": false},
-		"bush": {"reach": 120, "size": [0.6, 1.5], "lean": 5, "ground": false},
-		"grass": {"reach": 80, "size": [0.6, 1.5], "lean": 10, "ground": false},
-		"boulder": {"reach": 300, "size": [0.4, 2.0], "lean": 20, "ground": true},
-		"slab": {"reach": 300, "size": [0.5, 1.6], "lean": 10, "ground": true},
-		"spire": {"reach": 300, "size": [0.6, 1.8], "lean": 8, "ground": true},
-		"pebbles": {"reach": 80, "size": [0.6, 1.5], "lean": 10, "ground": true}
+		"conifer": {"reach": 300, "size": [0.6, 1.3], "lean": 3, "ground": false, "height": 12.0, "trunk": 0.3},
+		"broadleaf": {"reach": 300, "size": [0.6, 1.3], "lean": 4, "ground": false, "height": 9.6, "trunk": 0.35},
+		"palm": {"reach": 300, "size": [0.7, 1.2], "lean": 8, "ground": false, "height": 9.0, "trunk": 0.28},
+		"acacia": {"reach": 300, "size": [0.7, 1.3], "lean": 4, "ground": false, "height": 5.7, "trunk": 0.25},
+		"cactus": {"reach": 200, "size": [0.5, 1.2], "lean": 3, "ground": false, "height": 3.55, "trunk": 0.28},
+		"shrub": {"reach": 120, "size": [0.6, 1.4], "lean": 5, "ground": false, "height": 1.2, "trunk": 0},
+		"bush": {"reach": 120, "size": [0.6, 1.5], "lean": 5, "ground": false, "height": 0.5, "trunk": 0},
+		"grass": {"reach": 80, "size": [0.6, 1.5], "lean": 10, "ground": false, "height": 0.6, "trunk": 0},
+		"boulder": {"reach": 300, "size": [0.4, 2.0], "lean": 20, "ground": true, "height": 1.6, "trunk": 0},
+		"slab": {"reach": 300, "size": [0.5, 1.6], "lean": 10, "ground": true, "height": 0.8, "trunk": 0},
+		"spire": {"reach": 300, "size": [0.6, 1.8], "lean": 8, "ground": true, "height": 4.5, "trunk": 0},
+		"pebbles": {"reach": 80, "size": [0.6, 1.5], "lean": 10, "ground": true, "height": 0.4, "trunk": 0}
 	},
 	"worlds": {
 		"cradle": {

@@ -70,13 +70,15 @@ func build(places: Array[Place], ship: Ship) -> void:
 				_add(houses, _low_wall(size), Transform3D(turn, at))
 			else:
 				_add(houses, _roof(size.x, size.z), Transform3D(turn, at + Vector3.UP * size.y))
-		for tree in place.trees:
+		for t in place.trees.size():
+			var tree := place.trees[t]
 			var at := place.local(tree[0], tree[1])
-			if _by_ship(from_ship * at, VillageView.TRUNK_RADIUS):
+			var radius := VillageView.trunk_radius(place.tree_kinds[t], tree[2])
+			if _by_ship(from_ship * at, radius):
 				continue
 			var trunk := CylinderShape3D.new()
-			trunk.radius = VillageView.TRUNK_RADIUS
-			trunk.height = tree[2] * 0.3
+			trunk.radius = radius
+			trunk.height = VillageView.trunk_height(place.tree_kinds[t], tree[2])
 			_add(trees, trunk, Transform3D(Basis.IDENTITY, at + Vector3.UP * trunk.height / 2.0))
 		if place.town != null:
 			for i: int in place.town.signs:

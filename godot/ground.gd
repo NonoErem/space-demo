@@ -18,6 +18,7 @@ const BiomeMap := preload("res://core/biome_map.gd")
 const BiomeRules := preload("res://core/biome_rules.gd")
 const BiomeLook := preload("res://biome_look.gd")
 const BiomeScatter := preload("res://core/biome_scatter.gd")
+const PlantLooks := preload("res://plant_looks.gd")
 
 # Below this altitude, or this part of the radius if more, the plain sphere's
 # flat faces would show. Higher up it is fine. It must stay low: the ground is
@@ -32,7 +33,6 @@ const MIN_REBUILD := 40.0    # m moved over the ground
 const PLANTS_BELOW := 1000.0  # m: plants and rocks drawn below this height
 const PLANTS_KEEP := 100.0    # m more before they go, so that hovering there does not flicker
 const PLANTS_REBUILD := 20.0  # m moved over the ground; the nearest kinds reach 80 m
-const PLANT_MODELS := "res://assets/models/plants/%s.glb"
 const ROCK_MIX := 0.5         # a rock's colour: this share its ground's, the rest its own
 const SHADOWS_FROM := 150.0   # m: kinds drawn nearer than this are small, and cast none
 const EDGE := 0.25            # things shrink to nothing over this last share of their reach
@@ -335,41 +335,22 @@ static func edge(away: float, reach: float) -> float:
 
 
 # The copies of a kind, made the first time: its model, with materials that
-# take each copy's colour. Rocks' materials are white, their colour all their
-# own (their model's kept in _owns); plants keep theirs, shaded. Null, and
-# reported, if the model is missing.
+# take each copy's colour (plant_looks.gd). Rocks' are white, their colour all
+# their own (their model's kept in _owns); plants keep theirs, shaded. Null if
+# the model is missing.
 func _kind(kind: String) -> MultiMeshInstance3D:
 	if _plants.has(kind):
 		return _plants[kind]
-	var path := PLANT_MODELS % kind
-	var scene := load(path) as PackedScene if ResourceLoader.exists(path) else null
-	if scene == null:
-		push_error("ground: no model for %s" % kind)
-		_plants[kind] = null
-		return null
-	var root := scene.instantiate()
-	var found := root.find_children("*", "MeshInstance3D", true, false)
-	var mesh: Mesh = null if found.is_empty() else (found[0] as MeshInstance3D).mesh.duplicate()
-	root.free()
-	if mesh == null:
-		push_error("ground: no mesh in %s" % path)
-		_plants[kind] = null
-		return null
 	var ground: bool = _scatter.rules.kinds[kind]["ground"]
+	var mesh := PlantLooks.mesh(kind, ground)
+	if mesh == null:
+		_plants[kind] = null
+		return null
+	if ground:
+		_owns[kind] = PlantLooks.colour(kind)
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.use_colors = true
-	for i in mesh.get_surface_count():
-		var material := mesh.surface_get_material(i) as StandardMaterial3D
-		if material == null:
-			continue
-		material = material.duplicate()
-		material.vertex_color_use_as_albedo = true
-		material.vertex_color_is_srgb = true
-		if ground:
-			_owns[kind] = material.albedo_color
-			material.albedo_color = Color.WHITE
-		mesh.surface_set_material(i, material)
 	many.mesh = mesh
 	var node := MultiMeshInstance3D.new()
 	node.name = kind

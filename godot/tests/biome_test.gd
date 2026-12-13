@@ -59,7 +59,12 @@ func _test_rules() -> bool:
 	_check(rules.kinds["boulder"]["ground"] and not rules.kinds["conifer"]["ground"]
 			and rules.kinds["grass"]["reach"] < rules.kinds["conifer"]["reach"]
 			and is_equal_approx(rules.kinds["palm"]["lean"], deg_to_rad(8.0))
-			and rules.kinds["boulder"]["size"] == Vector2(0.4, 2.0), "kinds, with their reach, size and lean")
+			and rules.kinds["boulder"]["size"] == Vector2(0.4, 2.0)
+			and rules.kinds["conifer"]["height"] == 12.0 and rules.kinds["cactus"]["trunk"] > 0.0
+			and rules.kinds["boulder"]["trunk"] == 0.0, "kinds, with their reach, size, lean, height and trunk")
+	_check(rules.trees_of("desert") == {"cactus": 6.0} and rules.trees_of("snow").is_empty()
+			and rules.trees_of("forest").keys() == ["conifer", "broadleaf"] and rules.trees_of("no such").is_empty(),
+			"a biome's trees: the kinds with a trunk")
 	# Each kind is a model of the kit.
 	for kind: String in rules.kinds:
 		_check(ResourceLoader.exists("res://assets/models/plants/%s.glb" % kind), "a model for %s" % kind)
@@ -315,6 +320,9 @@ func _test_bad_rules() -> bool:
 		func(d: Dictionary) -> void: d["kinds"]["grass"]["size"] = [0, 1],
 		func(d: Dictionary) -> void: d["kinds"]["grass"]["lean"] = 90,
 		func(d: Dictionary) -> void: d["kinds"]["grass"]["ground"] = 1,
+		func(d: Dictionary) -> void: d["kinds"]["grass"]["height"] = 0,
+		func(d: Dictionary) -> void: d["kinds"]["grass"]["trunk"] = -1,
+		func(d: Dictionary) -> void: d["kinds"]["grass"].erase("trunk"),
 		func(d: Dictionary) -> void: d["kinds"]["grass"]["colour"] = "#ffffff",
 		func(d: Dictionary) -> void: d["biomes"]["forest"]["shade"] = 3,
 		func(d: Dictionary) -> void: d["worlds"]["cradle"]["seed"] = 1.5,

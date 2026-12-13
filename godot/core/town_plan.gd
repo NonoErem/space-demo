@@ -11,13 +11,16 @@
 #   asked for; the town's trade at the edge, along the main streets out;
 # - buildings on plots along each street, facing it, lower further out; the
 #   buildings a town needs (its purpose's "needs") first, in the core;
-# - trees on the square, along the main streets, in gardens and around.
+# - trees on the square, along the main streets, in gardens and around: of the
+#   kinds that grow on the ground's biome, fewer where it is bare
+#   (docs/systems/biomes.md: places follow their biome).
 #
 # All in the place's frame: east, north, in metres from its centre.
 extends RefCounted
 
 const TownPlan := preload("res://core/town_plan.gd")
 const TownRules := preload("res://core/town_rules.gd")
+const BiomeRules := preload("res://core/biome_rules.gd")
 const Seeded := preload("res://core/seeded.gd")
 
 const CORE := 0
@@ -42,6 +45,8 @@ const GRID := 40.0          # m, cells of the grid that finds what is near
 const EDGE_REACH := 1.5     # blocks: how far the trade at the edge reaches out
 const LOWER := 0.35         # how much lower than the height range buildings get at the edge
 const PEOPLE_PER_RING := 2500  # more people: more rings of core and mixed
+const GREEN := 50.0         # trees a hectare from which a biome gives a town all its culture's trees
+const PLAIN_TREE := "broadleaf"  # on ground without biomes
 
 # Each building: east, north, width (along its street), depth, height (m), turn
 # about up (rad), as Place.houses. Its front, with its door, faces +z of its
@@ -58,6 +63,7 @@ var trim := Color.WHITE              # the culture's colour for signs and doors
 var streets: Array[PackedFloat64Array] = []
 # Each tree: east, north, height (m), as Place.trees.
 var trees: Array[PackedFloat64Array] = []
+var tree_kinds: Array[String] = []   # each tree's kind (data/biomes.json, "kinds")
 var beds := 0                        # how many live here, all homes together
 var homes := PackedInt32Array()      # the buildings with beds
 var jobs: Array[Array] = []          # [job, how many], each job once, as it first comes from the centre
@@ -77,13 +83,28 @@ var _needs: Array[String] = []  # kinds still to be built in the core
 # Each ring street: [radius, wave height, waves around, phase].
 var _rings: Array[PackedFloat64Array] = []
 var _mains: Array[int] = []  # the street pieces of main streets
+var _tree_weights: Dictionary[String, float] = {}  # kind -> per hectare on the biome
+var _tree_heights: Dictionary[String, Vector2] = {}  # kind -> (lowest, highest) m; none: as planted
+var _greenery := 1.0  # the share of the culture's trees the biome gives
 
 
 # The plan for a town described by `town` (TownRules.town_problem() first),
-# around a pad of pad_radius, within radius of its centre.
+# around a pad of pad_radius, within radius of its centre, on `biome` (one of
+# biome_rules.biomes; "" for ground without biomes, where its trees are
+# broadleaf, as tall as each spot wants).
 static func make(seed: int, place_id: String, town: Dictionary, rules: TownRules, pad_radius: float,
-		radius: float) -> TownPlan:
+		radius: float, biome_rules: BiomeRules = null, biome := "") -> TownPlan:
 	var plan := TownPlan.new()
+	if biome_rules != null and biome != "":
+		plan._tree_weights = biome_rules.trees_of(biome)
+		var total := 0.0
+		for kind: String in plan._tree_weights:
+			total += plan._tree_weights[kind]
+			var kind_rules: Dictionary = biome_rules.kinds[kind]
+			plan._tree_heights[kind] = kind_rules["size"] * kind_rules["height"]
+		plan._greenery = minf(1.0, sqrt(total / GREEN))
+	else:
+		plan._tree_weights = {PLAIN_TREE: 1.0}
 	plan._base = Seeded.value(seed, [place_id, "town"])
 	plan._rules = rules
 	plan._culture = rules.cultures[town["culture"]]
@@ -303,7 +324,7 @@ func _park(k: int, from: float, to: float, out_from: float, out_to: float) -> vo
 		var steps := floori(a.distance_to(b) / 9.0)
 		for i in range(1, steps):
 			var at := a.lerp(b, float(i) / steps) + Vector2(_next() - 0.5, _next() - 0.5) * 5.0
-			_try_tree(at, 6.0 + 5.0 * _next())
+			_try_tree(at, 6.0 + 5.0 * _next(), true)
 
 
 # Plots along a straight street from a to b, `width` wide, on one side: 1.0
@@ -500,14 +521,14 @@ static func street_meets_box(a: Vector2, b: Vector2, half_width: float, middle: 
 # Trees: a ring on the square, along the main streets, in gardens, and groves
 # beyond the town.
 func _plant(town_end: float, pad_radius: float) -> void:
-	var many: float = _culture["trees"]
+	var many: float = _culture["trees"] * _greenery
 	if many <= 0.0:
 		return
 	var square_ring := (pad_radius + _square) / 2.0
 	var around := floori(TAU * square_ring / 14.0)
 	for i in around:
 		var a := TAU * i / around
-		_try_tree(Vector2(cos(a), sin(a)) * square_ring, 5.0 + 3.0 * _next())
+		_try_tree(Vector2(cos(a), sin(a)) * square_ring, 5.0 + 3.0 * _next(), true)
 	for piece in _mains:
 		var s := streets[piece]
 		var a := Vector2(s[0], s[1])
@@ -534,7 +555,20 @@ func _plant(town_end: float, pad_radius: float) -> void:
 			_try_tree(middle + Vector2(_next() - 0.5, _next() - 0.5) * 50.0, 5.0 + 6.0 * _next())
 
 
-func _try_tree(at: Vector2, height: float) -> void:
+# A tree at `at`, if clear of buildings and streets: of the biome's kinds, its
+# height within its kind's (or `height` on ground without biomes). None where
+# no tree grows. With `thin`, only so many of those asked for as the biome is
+# green (_greenery), for rows laid out whatever the culture's number (the
+# square's ring, parks). Its numbers are drawn whatever becomes of it, so that
+# one biome's trees do not move another's.
+func _try_tree(at: Vector2, height: float, thin := false) -> void:
+	var kind := BiomeRules.pick(_tree_weights, _next())
+	var grow := _next()
+	var keep := _next()
+	if kind == "" or (thin and keep >= _greenery):
+		return
+	if _tree_heights.has(kind):
+		height = lerpf(_tree_heights[kind].x, _tree_heights[kind].y, grow)
 	if at.length() > _radius - TREE_CLEAR:
 		return
 	for cell in _cells(at, TREE_CLEAR):
@@ -549,6 +583,7 @@ func _try_tree(at: Vector2, height: float) -> void:
 					Vector2.ONE * TREE_CLEAR / 2.0, 0.0):
 				return
 	trees.append(PackedFloat64Array([at.x, at.y, height]))
+	tree_kinds.append(kind)
 
 
 # Jobs in the order buildings were placed, from the centre out.

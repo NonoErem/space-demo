@@ -4,6 +4,7 @@ extends SceneTree
 
 const TownPlan := preload("res://core/town_plan.gd")
 const TownRules := preload("res://core/town_rules.gd")
+const BiomeRules := preload("res://core/biome_rules.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const SEED := 20261209
@@ -19,7 +20,7 @@ var _expected_errors := 0
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	for test: Callable in [_test_rules, _test_same, _test_clear, _test_districts, _test_people, _test_sizes,
-			_test_bad_rules, _test_shapes]:
+			_test_bad_rules, _test_shapes, _test_biomes]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -39,6 +40,46 @@ func _check(passed: bool, what: String) -> void:
 
 func _plan(town := TOWN, place := "hamlet") -> TownPlan:
 	return TownPlan.make(SEED, place, town, TownRules.shared(), PAD, RADIUS)
+
+
+# A town's trees follow its ground's biome: its kinds, as tall as they grow,
+# fewer on bare ground, none where no tree grows. The buildings stay the same.
+func _test_biomes() -> bool:
+	var biomes := BiomeRules.shared()
+	var plain := _plan()
+	_check(plain.tree_kinds.size() == plain.trees.size() and plain.tree_kinds.all(
+			func(kind: String) -> bool: return kind == TownPlan.PLAIN_TREE), "without biomes, broadleaf")
+	# Towns with parks too ("c" has some), whose rows are laid out apart.
+	for place: String in ["hamlet", "c", "g"]:
+		var counts := _trees_by_biome(place, plain)
+		_check(counts["forest"] > 2 * counts["desert"] and counts["desert"] > 0 and counts["snow"] == 0,
+				"%s: fewer trees on bare ground, none where none grow: %s" % [place, counts])
+	return true
+
+
+func _trees_by_biome(place: String, plain: TownPlan) -> Dictionary[String, int]:
+	var biomes := BiomeRules.shared()
+	var same := TownPlan.make(SEED, place, TOWN, TownRules.shared(), PAD, RADIUS)
+	var counts: Dictionary[String, int] = {}
+	for biome: String in ["forest", "desert", "grassland", "snow"]:
+		var plan := TownPlan.make(SEED, place, TOWN, TownRules.shared(), PAD, RADIUS, biomes, biome)
+		counts[biome] = plan.trees.size()
+		var grows := biomes.trees_of(biome)
+		var fitting := plan.tree_kinds.size() == plan.trees.size()
+		for i in plan.trees.size():
+			var kind := plan.tree_kinds[i]
+			var range: Vector2 = biomes.kinds.get(kind, {"size": Vector2.ZERO})["size"] \
+					* biomes.kinds.get(kind, {"height": 0.0})["height"]
+			fitting = fitting and grows.has(kind) and plan.trees[i][2] >= range.x - 1e-9 \
+					and plan.trees[i][2] <= range.y + 1e-9
+		_check(fitting, "%s: its own kinds of tree, as tall as they grow" % biome)
+		_check(plan.buildings == same.buildings and plan.streets == same.streets,
+				"%s, %s: the same buildings" % [place, biome])
+		if biome == "forest":
+			_check(plan.tree_kinds.has("conifer") and plan.tree_kinds.has("broadleaf"), "a forest town's both trees")
+			_check(absf(plan.trees.size() - same.trees.size()) < same.trees.size() * 0.15,
+					"a green biome: all the culture's trees: %d, %d" % [plan.trees.size(), same.trees.size()])
+	return counts
 
 
 func _test_rules() -> bool:

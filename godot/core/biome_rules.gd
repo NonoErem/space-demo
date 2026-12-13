@@ -4,7 +4,10 @@
 # { "biomes": { biome: { "colour": "#rrggbb", "plants": { kind: per hectare } } },
 #   "kinds": { kind: { "reach": m, how far from the ship it is drawn, "size":
 #       [smallest, largest], times the model's, "lean": degrees at most,
-#       "ground": true to take the ground's colour (rocks) } },
+#       "ground": true to take the ground's colour (rocks), "height": m, its
+#       model's, "trunk": m, its trunk's radius in its model, 0 for no trunk:
+#       a kind with a trunk is a tree, which towns plant too and one bumps into
+#       in them } },
 #   "worlds": { world: { "seed": a whole number, "land": m, the size of
 #       continents, "weather": m, the size of wet and dry regions,
 #       "height": [lowest, highest] m, "sea": -1 to 1, raises the land (0: about
@@ -30,10 +33,13 @@ const MOST_PER_HECTARE := 2000.0
 const FARTHEST := 2000.0  # m, a kind's reach at most
 const LARGEST_SIZE := 10.0
 const MOST_LEAN := 45.0
+const TALLEST := 100.0  # m, a model's height at most
+const WIDEST_TRUNK := 5.0  # m
 const LARGEST_SEED := 4294967295  # seeds are 32-bit
 
 var biomes: Dictionary[String, Dictionary] = {}  # biome -> {"colour": Color, "plants": {kind: per hectare}}
-# kind -> {"reach": m, "size": Vector2 (smallest, largest), "lean": rad, "ground": bool}
+# kind -> {"reach": m, "size": Vector2 (smallest, largest), "lean": rad, "ground": bool,
+#   "height": m, "trunk": m}
 var kinds: Dictionary[String, Dictionary] = {}
 var worlds: Dictionary[String, Dictionary] = {}  # world -> its entry, as in the file
 
@@ -70,7 +76,8 @@ static func from_data(data: Variant, where := "biomes") -> BiomeRules:
 	for name: String in data["kinds"]:
 		var kind: Dictionary = data["kinds"][name]
 		rules.kinds[name] = {"reach": float(kind["reach"]), "size": Vector2(kind["size"][0], kind["size"][1]),
-				"lean": deg_to_rad(float(kind["lean"])), "ground": kind["ground"]}
+				"lean": deg_to_rad(float(kind["lean"])), "ground": kind["ground"], "height": float(kind["height"]),
+				"trunk": float(kind["trunk"])}
 	rules.worlds.assign(data["worlds"].duplicate(true))
 	return rules
 
@@ -104,8 +111,8 @@ static func _problem(data: Variant) -> String:
 
 
 static func _kind_problem(kind: Variant) -> String:
-	if not kind is Dictionary or kind.size() != 4:
-		return "needs reach, size, lean and ground"
+	if not kind is Dictionary or kind.size() != 6:
+		return "needs reach, size, lean, ground, height and trunk"
 	if not _is_number(kind.get("reach")) or kind["reach"] <= 0.0 or kind["reach"] > FARTHEST:
 		return "reach must be more than 0 and at most %d m" % FARTHEST
 	if not _is_range(kind.get("size")) or kind["size"][0] <= 0.0 or kind["size"][1] > LARGEST_SIZE:
@@ -114,7 +121,41 @@ static func _kind_problem(kind: Variant) -> String:
 		return "lean must be from 0 to %d degrees" % MOST_LEAN
 	if not kind.get("ground") is bool:
 		return "ground must be true or false"
+	if not _is_number(kind.get("height")) or kind["height"] <= 0.0 or kind["height"] > TALLEST:
+		return "height must be more than 0 and at most %d m" % TALLEST
+	if not _is_number(kind.get("trunk")) or kind["trunk"] < 0.0 or kind["trunk"] > WIDEST_TRUNK:
+		return "trunk must be from 0 to %d m" % WIDEST_TRUNK
 	return ""
+
+
+# One of `weights`' kinds, each as likely as its weight, for a draw `unit` from
+# 0 up to 1; "" if none weighs anything. The same draw gives the same kind.
+static func pick(weights: Dictionary[String, float], unit: float) -> String:
+	var total := 0.0
+	for kind: String in weights:
+		total += weights[kind]
+	var sum := 0.0
+	var last := ""
+	for kind: String in weights:
+		if weights[kind] <= 0.0:
+			continue
+		sum += weights[kind]
+		last = kind
+		if unit * total < sum:
+			return kind
+	return last
+
+
+# The trees (kinds with a trunk) of a biome: kind -> per hectare. Empty for an
+# unknown biome.
+func trees_of(biome: String) -> Dictionary[String, float]:
+	var trees: Dictionary[String, float] = {}
+	if biomes.has(biome):
+		var plants: Dictionary = biomes[biome]["plants"]
+		for kind: String in plants:
+			if kinds[kind]["trunk"] > 0.0 and plants[kind] > 0.0:
+				trees[kind] = plants[kind]
+	return trees
 
 
 static func _world_problem(world: Variant, biomes: Dictionary) -> String:

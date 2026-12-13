@@ -69,6 +69,13 @@ culture needs no code.
    ring. Kinds with beds are built there only while beds are still short.
 12. **Trees** stand round the square, along the main streets, behind half the
    houses, and in groves beyond the town, never on a street or a building.
+   They follow the ground's biome (`biomes.md`, step 4): each is one of the
+   kinds of tree that grow there, chosen as often as it grows there, as tall
+   as that kind grows. The culture's number is scaled by how green the biome
+   is, √(its trees a hectare / 50), at most 1 (the square's ring and parks are
+   thinned by as much): a forest town has all of them,
+   Hamlet in desert (cacti, 6 a hectare) about a third, a town on snow or rock
+   none. On a planet without biomes they are broadleaf, as before.
 
 The plan is made in one order. Each number it takes from the formula is the
 next one counted from the seed and the place's id (`Seeded.step`), so the

@@ -1,7 +1,8 @@
 # Biomes
 
-Status: steps 1 to 3 of 4 built: the formula, planets coloured by it near the
-ship and from afar, and plants and rocks by biome near the ship.
+Status: built, steps 1 to 4: the formula, planets coloured by it near the ship
+and from afar, plants and rocks by biome near the ship, and places that follow
+their biome.
 
 ## The idea
 
@@ -21,9 +22,13 @@ worlds are data, in `data/biomes.json`, with no code.
 3. [x] **Plants and rocks by biome** near the ship (`core/biome_scatter.gd`,
    `art/blender/plants/kit.py`, drawn by `godot/ground.gd`; tested by
    `tests/biome_scatter_test.gd` and `tests/biome_scene_test.gd`).
-4. [ ] **Hamlet**: the town must stand on fitting ground. Today it falls in
-   desert (on the equator, 440 m, 26 degrees C, dry): either a place may ask
-   for a biome around it, or the formula's choice stands.
+4. [x] **Places fit their biome.** Places depend on the biome, never the other
+   way round: the formula's choice stands, and no place asks for a biome.
+   Hamlet stands in desert (on the equator, 440 m, 26 degrees C, dry), so its
+   trees are cacti (`towns.md`, "Trees"; preview
+   `art/previews/hamlet_desert.png`). A place knows its biome (`Place.biome`,
+   at its centre); its trees are of the kinds that grow there
+   (`Place.tree_kinds`), drawn with the plant kit.
 
 Not planned yet: real hills and water. They change the solid ground, landing
 and flat towns; heights are colours and plants only until then.
@@ -238,7 +243,9 @@ Previews: `art/previews/plants_desert.png`, `plants_savanna.png`,
   and how many on a hectare (at most 2000).
 - `kinds`: each kind's `reach` (m, how far from the ship it is drawn, at most
   2000), `size` [smallest, largest] (times its model's), `lean` (degrees at
-  most, up to 45) and `ground` (true: takes its ground's colour, as rocks). Each
+  most, up to 45), `ground` (true: takes its ground's colour, as rocks),
+  `height` (m, its model's) and `trunk` (m, its trunk's radius in its model; 0
+  for none). A kind with a trunk is a tree: towns plant it too. Each
   kind is a model, `godot/assets/models/plants/<kind>.glb`.
 - `worlds`: each world's `seed`, `land` and `weather` (m, the sizes of
   continents and of wet and dry regions), `height` [lowest, highest] (m),

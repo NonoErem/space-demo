@@ -14,19 +14,19 @@ const Resident := preload("res://core/resident.gd")
 const Cast := preload("res://core/cast.gd")
 const Factions := preload("res://core/factions.gd")
 const TownLooks := preload("res://town_looks.gd")
+const BiomeRules := preload("res://core/biome_rules.gd")
+const PlantLooks := preload("res://plant_looks.gd")
 
 const VIEW_RANGE := 20000.0  # m: farther, it is not worth drawing
-const TRUNK_RADIUS := 0.25   # m
+const TRUNK_RADIUS := 0.25   # m, a tree's of a kind unknown
+const TREE_TURN := 2.39996   # rad from one tree to the next (the golden angle), so that they differ
+# How much of a tree is solid trunk, up from the ground, by kind; 0.3 for others.
+const TRUNK_SHARE: Dictionary[String, float] = {"cactus": 1.0, "palm": 0.9}
 # A roof's width, rise and depth as shares of its house's width, width and depth.
 const ROOF := Vector3(1.08, 0.35, 1.08)
-# A crown's radius and height as shares of its tree's height.
-const CROWN_RADIUS := 0.28
-const CROWN_HEIGHT := 0.75
 
 const WALLS := Color(0.78, 0.7, 0.58)
 const ROOFS := Color(0.55, 0.22, 0.16)
-const TRUNKS := Color(0.32, 0.22, 0.14)
-const LEAVES := Color(0.13, 0.35, 0.17)
 const PAD := Color(0.35, 0.36, 0.38)
 const STREET := Color(0.27, 0.27, 0.28)
 const STREET_HEIGHT := 0.04  # m above the ground, so as not to flicker with it
@@ -79,24 +79,25 @@ func _init(place: Place) -> void:
 			streets.append(Transform3D(along * Basis.from_scale(Vector3(way.length() + piece[4] * 0.5, 0.02, piece[4])),
 					place.local(middle.x, middle.y, STREET_HEIGHT)))
 
-	var trunks: Array[Transform3D] = []
-	var crowns: Array[Transform3D] = []
-	for tree in place.trees:
-		var at := place.local(tree[0], tree[1])
-		var height := tree[2]
-		trunks.append(Transform3D(Basis.from_scale(Vector3(TRUNK_RADIUS, height * 0.3, TRUNK_RADIUS)),
-				at + Vector3.UP * height * 0.15))
-		# The crown starts a quarter of the way up the tree.
-		crowns.append(Transform3D(Basis.from_scale(Vector3.ONE * height),
-				at + Vector3.UP * height * (0.25 + CROWN_HEIGHT / 2.0)))
+	# Trees, of the kinds of the place's biome (Place.tree_kinds), from the
+	# plant kit, scaled to their height.
+	var trees: Dictionary[String, Array] = {}  # kind -> transforms
+	for i in place.trees.size():
+		var tree := place.trees[i]
+		var kind := place.tree_kinds[i]
+		if not trees.has(kind):
+			trees[kind] = [] as Array[Transform3D]
+		trees[kind].append(Transform3D(Basis(Vector3.UP, i * TREE_TURN) * tree_scale(kind, tree[2]),
+				place.local(tree[0], tree[1])))
 
 	var box := BoxMesh.new()
 	box.size = Vector3.ONE
-	var trunk := _round(1.0, 1.0)
-	var crown := _round(0.0, CROWN_RADIUS)
-	crown.height = CROWN_HEIGHT
-	_add_many(trunk, TRUNKS, trunks).name = "trunks"
-	_add_many(crown, LEAVES, crowns).name = "crowns"
+	for kind: String in trees:
+		var model := PlantLooks.mesh(kind)
+		if model != null:
+			var transforms: Array[Transform3D] = []
+			transforms.assign(trees[kind])
+			_add_many(model, null, transforms).name = "trees_" + kind
 	_add_many(box, STREET, streets).name = "streets"
 	_add_buildings(place)
 
@@ -237,6 +238,24 @@ func _kit_mesh(model: String, materials: Dictionary[String, StandardMaterial3D])
 		if own != null and materials.has(own.resource_name):
 			mesh.surface_set_material(i, materials[own.resource_name])
 	return mesh
+
+
+# How much a tree of this kind is scaled from its model to be this tall; as
+# tall as asked, if the kind is unknown.
+static func tree_scale(kind: String, height: float) -> float:
+	var kind_rules: Dictionary = BiomeRules.shared().kinds.get(kind, {})
+	return height / kind_rules["height"] if kind_rules.has("height") else height
+
+
+# How tall a tree's solid trunk is.
+static func trunk_height(kind: String, height: float) -> float:
+	return height * TRUNK_SHARE.get(kind, 0.3)
+
+
+# The radius of a tree's trunk, for bumping into it.
+static func trunk_radius(kind: String, height: float) -> float:
+	var kind_rules: Dictionary = BiomeRules.shared().kinds.get(kind, {})
+	return kind_rules["trunk"] * tree_scale(kind, height) if kind_rules.has("trunk") else TRUNK_RADIUS
 
 
 # Where it is from the ship, in world axes, and how it is turned.

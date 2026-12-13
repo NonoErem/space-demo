@@ -9,6 +9,7 @@ const ErrorCounter := preload("res://tests/error_counter.gd")
 const TownLooks := preload("res://town_looks.gd")
 const TownRules := preload("res://core/town_rules.gd")
 const VillageView := preload("res://village_view.gd")
+const PlantLooks := preload("res://plant_looks.gd")
 
 var _failures := 0
 var _errors := ErrorCounter.new()
@@ -53,7 +54,9 @@ func _physics_process(_delta: float) -> bool:
 				_check(_village.has_node(model), "the buildings' %s" % model)
 			_check(_village.has_node("Pad") and _village.has_node("People") and _village.has_node("streets"),
 					"the pad, people and streets")
-			_check(_many("trunks").instance_count == place.trees.size(), "the trees")
+			# Hamlet stands in desert: its trees are cacti, from the plant kit.
+			_check(_many("trees_cactus") != null and _many("trees_cactus").instance_count == place.trees.size()
+					and _many("trees_cactus").mesh == PlantLooks.mesh("cactus"), "the trees, of the desert's kind")
 			_check(_many("block").instance_count == place.houses.size(), "walls for every building")
 			_check(_many("sign").instance_count == place.town.signs.size(), "a sign for every place to visit")
 			_check(_many("door").instance_count + _many("door_glass").instance_count + _many("shutter").instance_count
@@ -61,9 +64,7 @@ func _physics_process(_delta: float) -> bool:
 					"a door on every building but hangars, whose door is big")
 			# Slopes are only lit rightly if not stretched across themselves.
 			var roof := _instance_scale("roof_gable")
-			var crown := _instance_scale("crowns")
 			_check(is_equal_approx(roof.x, roof.y), "roofs: %s" % roof)
-			_check(is_equal_approx(crown.x, crown.y) and is_equal_approx(crown.x, crown.z), "crowns: %s" % crown)
 			var outside := _outside_box(place)
 			_check(outside == "", "the buildings' pieces stay in their boxes: %s" % outside)
 			# The kit's materials are the game's: each copy's colour, lit windows.

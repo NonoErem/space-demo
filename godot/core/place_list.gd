@@ -9,6 +9,9 @@ const Population := preload("res://core/population.gd")
 const Factions := preload("res://core/factions.gd")
 const TownPlan := preload("res://core/town_plan.gd")
 const TownRules := preload("res://core/town_rules.gd")
+const BiomeMap := preload("res://core/biome_map.gd")
+const BiomeRules := preload("res://core/biome_rules.gd")
+const Seeded := preload("res://core/seeded.gd")
 
 # A place is small beside its planet: its ground is measured flat from its centre.
 const LARGEST := 0.1  # of the planet's radius
@@ -27,6 +30,11 @@ const LARGEST := 0.1  # of the planet's radius
 # pad. "people" then gives no count, and no job of the town's. Each place's people join
 # the cast (Cast.shared()), so that their ids can be found, and the first are
 # shown.
+#
+# A place follows the biome of the ground at its centre, never the other way
+# round: its trees are of the kinds that grow there (one chosen for each tree
+# by the formula, for trees written in too), broadleaf on a planet without
+# biomes.
 static func load_file(path: String, planets: Array[Planet]) -> Array[Place]:
 	var places: Array[Place] = []
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -47,6 +55,14 @@ static func load_file(path: String, planets: Array[Planet]) -> Array[Place]:
 				Cast.shared().add_people(place.people)
 				place.show_people(0)
 	return places
+
+
+# The kind of tree written in as number `index` of a place: one of its biome's,
+# by the formula; broadleaf where none grow, or on a planet without biomes.
+static func _tree_kind(id: String, index: int, biome: String) -> String:
+	var kind := BiomeRules.pick(BiomeRules.shared().trees_of(biome), Seeded.unit(Population.GAME_SEED,
+			[id, "tree", index]))
+	return kind if kind != "" else TownPlan.PLAIN_TREE
 
 
 # null if the entry is no use.
@@ -99,10 +115,17 @@ static func _place(entry: Variant, planets: Array[Planet]) -> Place:
 		place.id = id
 		place.radius = radius
 		place.pad_radius = pad
+		if body.biomes != "":
+			var map := BiomeMap.make(BiomeRules.shared(), body.biomes, body.radius,
+					Vector3(body.axis_x, body.axis_y, body.axis_z))
+			if map != null:
+				place.biome = map.biome_at(a, b, c)
 		if entry.has("town"):
-			place.town = TownPlan.make(Population.GAME_SEED, id, entry["town"], TownRules.shared(), pad, radius)
+			place.town = TownPlan.make(Population.GAME_SEED, id, entry["town"], TownRules.shared(), pad, radius,
+					BiomeRules.shared(), place.biome)
 			place.houses = place.town.buildings
 			place.trees = place.town.trees
+			place.tree_kinds = place.town.tree_kinds
 			place.pad_jobs.assign(people_data.get("jobs", []))
 			var jobs: Array = []
 			var working := 0
@@ -132,6 +155,7 @@ static func _place(entry: Variant, planets: Array[Planet]) -> Place:
 			if not _stands(tree, 3, radius) or tree[2] <= 0.0:
 				return null
 			place.trees.append(PackedFloat64Array(tree))
+			place.tree_kinds.append(_tree_kind(id, place.trees.size() - 1, place.biome))
 		for someone: Variant in entry.get("residents", []):
 			var resident := _resident(someone, radius)
 			if resident == null:
