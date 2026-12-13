@@ -99,7 +99,9 @@ they mass as much.
 - A shell stops in the target or the ship (from 1 s after leaving) and shares its
   momentum. Passing within reach is checked along the whole step, in time warp
   too.
-- Shells are forgotten on reaching a surface, after 2 hours, or 2,000 km away.
+- Shells are forgotten on reaching a surface (a mountainside, with heights
+  on), after 2 hours, or 2,000 km away. They are checked where each step ends:
+  a fast shell may pass through a ridge thinner than one step (17 m at 1 km/s).
   At most 100 (20 s of fire), about 3 ms per physics step; only 10 are kept in
   faster time, which many would make stutter.
 - No firing docked, in cruise or in time warp. Shells in flight keep going

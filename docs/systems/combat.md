@@ -22,7 +22,9 @@ work one (`crew.md`).
 - It is a ship like yours, with the same limits and cannon, flown by the same
   rules with flight assist on.
 - Staying off the ground comes first: if it is, or in 4 s would be, below 50 m, it
-  noses up, rolls upright and thrusts away.
+  noses up, rolls upright and thrusts away. Over heights (`biomes.md`) the
+  ground is the mountains', and it also looks 1, 2 and 4 s ahead along its way,
+  for ground rising in front.
 - It attacks in passes: it closes in, eases off inside 400 m, breaks away at
   200 m and turns back at 600 m.
 - It steers at its own lead point (see Aiming help), turning harder the further

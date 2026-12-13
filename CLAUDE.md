@@ -336,6 +336,14 @@ models, let Godot import them, or the tests fail on loading them:
 & "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --script res://tests/height_field_test.gd
 ```
 
+```powershell
+& "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --script res://tests/heights_test.gd
+```
+
+```powershell
+& "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --fixed-fps 60 --path godot --script res://tests/walk_heights_scene_test.gd
+```
+
 This one needs a graphics card, so it runs in a window:
 
 ```powershell

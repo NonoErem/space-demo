@@ -172,6 +172,20 @@ func has_fast() -> bool:
 	return _fast != null
 
 
+# One height, as height() gives it, from C++ when it is built: for game rules
+# that ask often (Planet.ground_height()).
+func quick_height(ux: float, uy: float, uz: float, detail := 0.0) -> float:
+	if _fast != null:
+		return _fast.call(&"height", ux, uy, uz, detail)
+	return height(ux, uy, uz, detail)
+
+
+# No height in this world is above this (m): the continents' highest, with
+# mountains and hills at their tallest.
+func highest() -> float:
+	return float(_world["height"][1]) + float(_world["mountains"]["height"]) + float(_world["hills"]["height"])
+
+
 # The height (m) at a unit direction.
 func _height(ux: float, uy: float, uz: float, detail: float) -> float:
 	var land: float = radius / float(_world["land"])

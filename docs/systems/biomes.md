@@ -86,9 +86,19 @@ to be flat and solid at 0 m; real water is not planned yet.
 - **Previews**, a range on Cradle in the late afternoon:
   `art/previews/mountains_ground.png` (40 m up), `_low.png` (1.5 km),
   `_high.png` (12 km), `_orbit.png` (150 km).
-- **Known limits.** Not solid: the ship, landing, height above the ground and
-  towns are still at 0 m, so the ship flies through mountains and towns are
-  buried (steps 7 and 8). Raising the sphere and the near ground can differ
+- **Solid** (step 7): with heights on, each planet with biomes is given its
+  map (`Planet.set_ground()`), and its ground is the formula's height, shapes
+  finer than 2 m left out, the sea at 0 m: within a few cm of the drawn ground
+  near the ship, where its points are 2 m apart. `ground_normal()` is its slope,
+  from heights 2 m apart. From C++, about a microsecond a height. The ship stops
+  and lands on it (`landing.md`), its height and cruise's floor are measured from
+  it, and time warp and the orbit guide keep clear of the highest ground anywhere
+  (`highest()`: the continents', mountains' and hills' highest together).
+  Above that, nothing is looked up.
+- AI pilots look ahead for rising ground (`combat.md`), shells end in
+  mountainsides (`weapons.md`), and on foot the ground has the heights
+  (`surface.md`).
+- **Known limits.** Towns are still at 0 m, so they are buried (step 8). Raising the sphere and the near ground can differ
   where the near ground takes over (20 km up, or 1% of the radius).
 
 ## The formula (`core/biome_map.gd`)

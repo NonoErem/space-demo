@@ -1,7 +1,8 @@
 # Landing and take-off
 
 The ship can come down to a planet's surface, stand on its landing gear and
-leave again. The surfaces are smooth spheres.
+leave again. The surfaces are smooth spheres, or, with heights on (the L key,
+`biomes.md`), a planet's mountains and hills: its ground (`Planet.ground_height()`).
 
 ## Vertical thrusters (Left Shift up, Left Ctrl down)
 
@@ -27,7 +28,19 @@ contact is good if all three hold:
 
 - at most 5 m/s downwards;
 - at most 2 m/s sideways;
-- tilted at most 15 degrees from level.
+- tilted at most 15 degrees from level (from the slope, on heights).
+
+Level is the ground's: on a slope, square to it. Ground steeper than the ship
+may stand tilted (15 degrees) is no place to land: "the ground is too steep
+here". Flying into a mountainside, the ship meets it as any ground and slides
+along it if the contact is shallow, never through it: its path is checked
+every metre, then more closely where it would go in. A ship come down on ground
+too steep rests there, unlanded, until it lifts off. Contact is judged under the
+ship's centre only: on a slope its nose or tail may dip into the drawn ground.
+With assist it levels with the planet, not with the slope: flying low, the
+slopes passing below would rock it, and landed it stands level on its gear, so
+that down aboard and on foot outside is the planet's down. Its tilt from the
+slope is then as steep as the slope.
 
 Otherwise it is a hard landing: the ship stops, and the screen says why. There
 is no damage. This also means that the ground no longer lets a fast ship slide.

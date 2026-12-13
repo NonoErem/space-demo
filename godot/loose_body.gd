@@ -3,22 +3,19 @@
 extends RigidBody3D
 
 const ObjectKind := preload("res://core/object_kind.gd")
-const Surface := preload("res://core/surface.gd")
+const LocalGround := preload("res://core/local_ground.gd")
 
 const LAYER := 4  # physics layer of loose objects
 
 var kind: ObjectKind
 var air_density := 0.0
-var _ground_radius := 0.0  # the planet's
-var _ground_height := 0.0  # where its ground is under the ship's centre
+var _ground: LocalGround  # the ground around the ship
 
 
-func _init(object_kind: ObjectKind, gravity: float, air: float, ground_radius: float,
-		ground_height: float) -> void:
+func _init(object_kind: ObjectKind, gravity: float, air: float, ground: LocalGround) -> void:
 	kind = object_kind
 	air_density = air
-	_ground_radius = ground_radius
-	_ground_height = ground_height
+	_ground = ground
 	mass = kind.mass
 	# Godot's gravity points down -Y already: only its strength changes.
 	gravity_scale = gravity / ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -73,7 +70,7 @@ func _keep_above_ground(state: PhysicsDirectBodyState3D) -> void:
 
 
 func _ground_at(at: Vector3) -> float:
-	return _ground_height + Surface.ground_drop(_ground_radius, Vector2(at.x, at.z).length())
+	return _ground.height_at(at.x, at.z)
 
 
 # The ground is a surface with nothing behind it: a ball coming down fast enough

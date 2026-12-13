@@ -12,7 +12,7 @@ var _ship: ShipNode
 
 
 func _init(object_kind: ObjectKind, ship: ShipNode) -> void:
-	super(object_kind, 0.0, ObjectKind.AIR_DENSITY, 1.0, 0.0)
+	super(object_kind, 0.0, ObjectKind.AIR_DENSITY, null)  # no ground aboard
 	_ship = ship
 	can_sleep = false  # what it feels can change at any time
 	for child in get_children():

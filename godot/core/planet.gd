@@ -9,6 +9,12 @@ extends RefCounted
 # These are the usual heights; a body may have its own.
 const COROTATION_FULL := 20000.0  # m
 const COROTATION_NONE := 40000.0  # m
+# The solid ground leaves out shapes finer than this (m), as the ground drawn
+# near the ship does where its points are closest (raised_ground.gd).
+const SOLID_DETAIL := 2.0
+const SLOPE_STEP := 2.0  # m either way, to find the ground's slope
+
+const BiomeMap := preload("res://core/biome_map.gd")
 
 var name := ""
 var x := 0.0  # metres, double precision, like the ship
@@ -17,6 +23,10 @@ var z := 0.0
 var radius := 0.0
 var surface_gravity := 0.0  # m/s^2 at the surface
 var biomes := ""  # its world in data/biomes.json, or "" for plain ground
+# Its heights, when they are solid (set_ground()); null: the ground is the
+# sphere, at 0 m.
+var ground: BiomeMap
+var _highest := 0.0  # m: the ground is nowhere higher
 # Air, which slows unassisted ships. A height of 0 means there is none.
 var atmosphere_height := 0.0  # m above the surface
 var drag := 0.0  # 1/m: air at ground density slows by drag x speed^2
@@ -192,6 +202,95 @@ func air_density(px: float, py: float, pz: float) -> float:
 		return 0.0
 	var thinness := clampf(altitude(px, py, pz) / atmosphere_height, 0.0, 1.0)
 	return (1.0 - thinness) * (1.0 - thinness)
+
+
+# Makes the planet's heights solid (`map` made for it), or none (null): its
+# ground then is the sphere.
+func set_ground(map: BiomeMap) -> void:
+	ground = map
+	_highest = 0.0 if map == null else maxf(map.highest(), 0.0)
+
+
+# No ground is higher than this (m above the sphere).
+func highest_ground() -> float:
+	return _highest
+
+
+# The ground's height (m above the sphere) under a point, the sea at 0 m.
+func ground_height(px: float, py: float, pz: float) -> float:
+	if ground == null:
+		return 0.0
+	var own := turned(px - x, py - y, pz - z, -spin_angle)
+	if own[0] == 0.0 and own[1] == 0.0 and own[2] == 0.0:
+		return 0.0
+	return maxf(ground.quick_height(own[0], own[1], own[2], SOLID_DETAIL), 0.0)
+
+
+# Distance from a point to the ground below it. Negative under it.
+func height_above_ground(px: float, py: float, pz: float) -> float:
+	return altitude(px, py, pz) - ground_height(px, py, pz)
+
+
+# Whether a point is under the ground. Above the highest ground, without looking
+# it up.
+func is_underground(px: float, py: float, pz: float) -> bool:
+	var above := altitude(px, py, pz)
+	return above < 0.0 or (above < _highest and above < ground_height(px, py, pz))
+
+
+# The ground's way up under a point, as a unit [x, y, z]: from the centre on the
+# sphere or the sea, leaning with the slope where there are heights.
+func ground_normal(px: float, py: float, pz: float) -> PackedFloat64Array:
+	var dx := px - x
+	var dy := py - y
+	var dz := pz - z
+	var distance := sqrt(dx * dx + dy * dy + dz * dz)
+	if distance == 0.0:
+		return PackedFloat64Array([0.0, 1.0, 0.0])
+	var ux := dx / distance
+	var uy := dy / distance
+	var uz := dz / distance
+	if ground == null:
+		return PackedFloat64Array([ux, uy, uz])
+	# Two ways across the ground, and its height a step along each.
+	var ax := 1.0 if absf(ux) < 0.9 else 0.0
+	var ay := 0.0 if absf(ux) < 0.9 else 1.0
+	var ex := uy * 0.0 - uz * ay
+	var ey := uz * ax - ux * 0.0
+	var ez := ux * ay - uy * ax
+	var e_length := sqrt(ex * ex + ey * ey + ez * ez)
+	ex /= e_length
+	ey /= e_length
+	ez /= e_length
+	var nx := uy * ez - uz * ey
+	var ny := uz * ex - ux * ez
+	var nz := ux * ey - uy * ex
+	var r := radius
+	var here := ground_height(x + ux * r, y + uy * r, z + uz * r)
+	var east := ground_height(x + ux * r + ex * SLOPE_STEP, y + uy * r + ey * SLOPE_STEP, z + uz * r + ez * SLOPE_STEP)
+	var north := ground_height(x + ux * r + nx * SLOPE_STEP, y + uy * r + ny * SLOPE_STEP, z + uz * r + nz * SLOPE_STEP)
+	var se := (east - here) / SLOPE_STEP
+	var sn := (north - here) / SLOPE_STEP
+	var mx := ux - ex * se - nx * sn
+	var my := uy - ey * se - ny * sn
+	var mz := uz - ez * se - nz * sn
+	var m := sqrt(mx * mx + my * my + mz * mz)
+	return PackedFloat64Array([mx / m, my / m, mz / m])
+
+
+# How steep the ground is under a point (rad from level): its normal there, or
+# given as normal.
+func slope(px: float, py: float, pz: float, normal := PackedFloat64Array()) -> float:
+	var n := normal if normal.size() == 3 else ground_normal(px, py, pz)
+	var dx := px - x
+	var dy := py - y
+	var dz := pz - z
+	var distance := sqrt(dx * dx + dy * dy + dz * dz)
+	if distance == 0.0:
+		return 0.0
+	var up := (n[0] * dx + n[1] * dy + n[2] * dz) / distance
+	var across := sqrt(maxf(1.0 - up * up, 0.0))
+	return atan2(across, up)
 
 
 # Distance from a point to the surface. Negative inside the planet.

@@ -83,7 +83,7 @@ func step(dt: float, planets: Array[Planet]) -> void:
 		lift = 1.0
 	elif mode != Mode.FIGHT:
 		for planet in planets:
-			if planet.altitude(ship.x, ship.y, ship.z) < LOW:
+			if planet.height_above_ground(ship.x, ship.y, ship.z) < LOW:
 				lift = 1.0
 	ship.step(pilot.throttle, pilot.pitch, pilot.yaw, pilot.roll, limits, dt, false, planets, [], true, lift)
 

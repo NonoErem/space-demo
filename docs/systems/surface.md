@@ -75,7 +75,7 @@ Q draws a gun, and targets stand behind where one comes out (`weapons.md`).
 - `godot/core/surface.gd`: the rules and values.
 - A landed ship and its ground stand still in the ship's frame, so Godot's
   physics works there directly, with down along -Y. `godot/outdoors.gd` gives it
-  the ground, as a height map 2.2 km across that follows the planet's curve, and the ship's
+  the ground, as a height map 2.2 km across, and the ship's
   hull, legs and feet, as boxes from its design (`ship_builder.md`). They are on
   their own physics layer, apart from the cabin's walls.
 - The hull stands 2.7 m above the ground on its legs: one can walk under it, and
@@ -90,10 +90,24 @@ Q draws a gun, and targets stand behind where one comes out (`weapons.md`).
   without it and is bounced off the ground by the game when it comes in fast.
 - Anything else that gets below the ground is lifted back: the thin sheet
   otherwise often fell through.
+- **The ground's shape** (`core/local_ground.gd`), made on first stepping out
+  after landing: the planet's curve; or, with heights on (L, `biomes.md`), the
+  planet's heights in the ship's frame, every 4 m, out to 1,024 m either way,
+  worked out on worker threads (about 0.2 s from C++, several seconds without
+  it). The ship stands level on a slope (`landing.md`), so down on foot is
+  still the ship's down. The height map, the player, loose objects, the
+  targets and shots all use it, on the same two triangles a cell as the
+  physics engine. Between its heights it is up to about 0.2 m off the
+  planet's own, and from the drawn ground, whose points near the ship are 2 m
+  apart. Its points are aimed from the ship's centre, so they land a little
+  aside, by distance x height under the ship / radius: under 1 m on Cradle,
+  more on a small moon with high mountains.
+- L does nothing on foot: the ground underfoot would change shape. Switched
+  aboard a landed ship, what was put out beside it (the rack, the targets)
+  is taken away, as on taking off.
 - `godot/ground.gd` draws the ground. Its plants and rocks, by biome
   (`biomes.md`), are decoration: one walks through them. They appear only
-  within 300 m of the ship, below 1000 m. With heights shown (L, `biomes.md`,
-  step 6) the ground is raised to them, but is not solid yet.
+  within 300 m of the ship, below 1000 m.
 - On a village, see `places.md`.
 
 ## Down on small bodies

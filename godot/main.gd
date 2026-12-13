@@ -12,6 +12,7 @@ const Planet := preload("res://core/planet.gd")
 const PlanetList := preload("res://core/planet_list.gd")
 const BiomeLook := preload("res://biome_look.gd")
 const BiomeMap := preload("res://core/biome_map.gd")
+const LocalGround := preload("res://core/local_ground.gd")
 const BiomeRules := preload("res://core/biome_rules.gd")
 const ViewMath := preload("res://view_math.gd")
 const Station := preload("res://core/station.gd")
@@ -176,6 +177,8 @@ var _captured_before_pause := false  # to take the mouse again on resuming
 var _talking := false  # on foot, to somebody; docked talk goes with the dock
 var _target := 0  # planets first, then stations, portals and places
 var _ground := Ground.new()
+var _landed_ground: LocalGround  # around the ship, made on first going out after landing
+var _height_maps: Dictionary[Planet, BiomeMap] = {}  # each planet's heights, made with its look
 var _dust := MultiMesh.new()
 var _dust_instance := MultiMeshInstance3D.new()
 var _dust_points: PackedVector3Array = []
@@ -316,9 +319,9 @@ func _physics_process(delta: float) -> void:
 	_update_quests()
 	# Loose things stay only as long as the ship is on the ground with them.
 	if _loose.is_set_up() and _ship.get_state().landed_on == null:
-		_loose.clear()
-		_gun.clear_outside()
-		_solid.clear()
+		_clear_outside()
+	if _ship.get_state().landed_on == null:
+		_landed_ground = null
 	# Shots in flight cannot be sped up with the rest.
 	if _ship.time_warp().factor() > 1:
 		_gun.clear_flying()
@@ -421,7 +424,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if key.physical_keycode == KEY_H and _on_planet == null:
 		_ship.switch_generator()
 		return
-	if key.physical_keycode == KEY_L:
+	# Not on foot: the ground underfoot would change shape.
+	if key.physical_keycode == KEY_L and _on_planet == null:
 		show_heights(not _ground.heights)
 		return
 	# Time can be sped up from anywhere in the ship, docked or not.
@@ -708,15 +712,26 @@ func _go_out() -> void:
 	_on_planet = _ship.get_state().landed_on
 	_aboard.drop_held()  # it stays aboard
 	_throttle = 0.0
-	var ground := -_ship.get_limits().ground_clearance
-	_outdoors.set_ground(_on_planet.radius, ground)
+	var state := _ship.get_state()
+	if _landed_ground == null:
+		_landed_ground = LocalGround.around(_on_planet, state.x, state.y, state.z, state.orientation,
+				-_ship.get_limits().ground_clearance)
+	var ground := _landed_ground
+	_outdoors.set_ground(ground)
 	if not _solid.is_built():
-		_solid.build(_places, _ship.get_state())
+		_solid.build(_places, state)
 	var door := _ship.door_outside()
-	_character.go_outside(Vector3(door.x, ground + 0.05, door.y), _on_planet)
+	_character.go_outside(Vector3(door.x, ground.height_at(door.x, door.y) + 0.05, door.y), _on_planet, ground)
 	_loose.set_up(_on_planet, ground)
 	_gun.set_up(_on_planet, ground)
 	_update_view()
+
+
+# Takes away what was put out beside a landed ship.
+func _clear_outside() -> void:
+	_loose.clear()
+	_gun.clear_outside()
+	_solid.clear()
 
 
 func _get_in() -> void:
@@ -1205,6 +1220,7 @@ func _add_planets(built: SystemMeshes, planets: Array[Planet]) -> void:
 			# Biomes, worked out for each pixel, with weak patches over them.
 			var map := BiomeMap.make(BiomeRules.shared(), planets[i].biomes, planets[i].radius,
 					Vector3(planets[i].axis_x, planets[i].axis_y, planets[i].axis_z))
+			_height_maps[planets[i]] = map
 			mesh.mesh = BiomeLook.patched(own, BiomeLook.HALF, 0.6)
 			mesh.material_override = BiomeLook.material(map, BiomeRules.shared(), _pole_turn(planets[i]),
 					Vector3.ZERO, planets[i].radius)
@@ -1251,10 +1267,21 @@ func _draw_planets() -> void:
 			shell.visible = strength > 0.0
 
 
-# Planets' heights drawn or not: the ground near the ship (ground.gd) and the
-# spheres from afar. Only drawn: the ship and towns still stand at 0 m.
+# Planets' heights shown or not: solid (Planet.set_ground()), and drawn, near
+# the ship (ground.gd) and on the spheres from afar. Towns still stand at 0 m.
 func show_heights(on: bool) -> void:
+	# What stands outside a landed ship stood on the ground as it was.
+	if on != _ground.heights:
+		_clear_outside()
+		_landed_ground = null
 	_ground.heights = on
+	for planet in _planets:
+		if planet.biomes == "":
+			continue
+		if on and not _height_maps.has(planet):
+			_height_maps[planet] = BiomeMap.make(BiomeRules.shared(), planet.biomes, planet.radius,
+					Vector3(planet.axis_x, planet.axis_y, planet.axis_z))
+		planet.set_ground(_height_maps[planet] if on else null)
 	for i in _planets.size():
 		var look := _planet_meshes[i].material_override as ShaderMaterial
 		if look != null:
@@ -1433,7 +1460,7 @@ func _draw_hud() -> void:
 	]
 	_label.text += "\n%s cockpit or outside view, %s stand up, M map, time %s slower %s faster, hold right button to zoom" % [
 		_key_name(KEY_V), _key_name(KEY_R), _key_sign(KEY_COMMA), _key_sign(KEY_PERIOD)]
-	_label.text += ", %s heights %s" % [_key_name(KEY_L), "shown (not solid yet)" if _ground.heights else "off"]
+	_label.text += ", %s heights %s" % [_key_name(KEY_L), "shown (towns not on them yet)" if _ground.heights else "off"]
 	if _outside:
 		_label.text += ", drag with left button to look around"
 	if _map.visible:
@@ -1820,6 +1847,8 @@ func _landing_text() -> String:
 			text += "\nHard landing: too much sideways speed"
 		Ship.Fault.TILTED:
 			text += "\nNot landed: the ship is tilted too much"
+		Ship.Fault.STEEP:
+			text += "\nNot landed: the ground is too steep here"
 	return text
 
 
@@ -1911,6 +1940,8 @@ func _path_end(altitude: float, planet: Planet) -> String:
 		return "the ground"
 	if altitude < planet.atmosphere_height:
 		return "%s (in the air)" % _distance_text(altitude)
+	if altitude < planet.highest_ground():
+		return "%s (mountains may be higher)" % _distance_text(altitude)
 	return _distance_text(altitude)
 
 

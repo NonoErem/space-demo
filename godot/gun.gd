@@ -9,6 +9,7 @@ const Projectile := preload("res://core/projectile.gd")
 const Planet := preload("res://core/planet.gd")
 const ObjectKind := preload("res://core/object_kind.gd")
 const Surface := preload("res://core/surface.gd")
+const LocalGround := preload("res://core/local_ground.gd")
 const ShipNode := preload("res://ship_node.gd")
 const Character := preload("res://character.gd")
 const Interior := preload("res://interior.gd")
@@ -59,7 +60,7 @@ var _camera: Camera3D  # the holder's, once drawn
 var _targets := Node3D.new()
 var _marks: Array[MeshInstance3D] = []
 var _interior: Node3D
-var _ground := 0.0
+var _ground: LocalGround  # outside, around the ship
 var _trail_look := StandardMaterial3D.new()
 
 
@@ -119,7 +120,8 @@ func fire(character: Character, ship: ShipNode, planet: Planet) -> Variant:
 	shot.outside = planet != null
 	shot.planet = planet
 	if planet != null:
-		projectile.on_planet(planet, _ground, ship.get_state().orientation)
+		# The planet's centre is below its sphere, below the heights under the ship.
+		projectile.on_planet(planet, _ground.below - _ground.under, ship.get_state().orientation, _ground)
 	else:
 		projectile.in_cabin(ship.cabin(), ship.get_state(), ship.planets)
 	projectile.mass = weapon().projectile_mass
@@ -202,14 +204,14 @@ func has_targets() -> bool:
 
 
 # Puts the targets out beside a landed ship.
-func set_up(planet: Planet, ground_height: float) -> void:
-	_ground = ground_height
+func set_up(_planet: Planet, ground: LocalGround) -> void:
+	_ground = ground
 	if has_targets():
 		return
 	for i in TARGET_DISTANCES.size():
 		var distance := TARGET_DISTANCES[i]
 		var at := Vector3(RANGE_AT.x + RANGE_STEP * i, 0.0, RANGE_AT.y + distance)
-		at.y = ground_height + Surface.ground_drop(planet.radius, Vector2(at.x, at.z).length())
+		at.y = ground.height_at(at.x, at.z)
 		var target := StaticBody3D.new()
 		target.collision_layer = Outdoors.LAYER
 		target.collision_mask = 0
@@ -287,7 +289,7 @@ func _check_hit(shot: Shot, from: Vector3, to: Vector3, dt: float) -> bool:
 		what = "the rack"
 	elif thing.has_meta("what"):
 		what = thing.get_meta("what")
-	elif shot.outside and at.y < _ground + 0.01:
+	elif shot.outside and at.y < _ground.height_at(at.x, at.z) + 0.01:
 		what = "the ground"
 	if body == null:
 		_mark(at, shot.outside)

@@ -232,7 +232,7 @@ func _enemy_place(ship: Ship, index: int, planets: Array[Planet]) -> PackedFloat
 	var y := ship.y + off.y
 	var z := ship.z + off.z
 	for planet in planets:
-		if planet.altitude(x, y, z) < ENEMY_ROOM:
+		if planet.height_above_ground(x, y, z) < ENEMY_ROOM:
 			return PackedFloat64Array()
 	for other in enemies:
 		var a := other.ship.x - x
