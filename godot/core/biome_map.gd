@@ -111,6 +111,36 @@ func sample(ux: float, uy: float, uz: float, detail := 0.0) -> PackedFloat64Arra
 	return PackedFloat64Array([height, temperature, moisture])
 
 
+# What a drawing on the graphics card needs to work out the same biomes
+# (biome.gdshaderinc), as plain numbers:
+#   "salts": PackedInt32Array, HEIGHT_OCTAVES per field (height, weather, cold),
+#       each the low 32 bits of its value;
+#   "world": PackedFloat32Array [radius, land, weather, lowest, highest, sea,
+#       equator, poles, wet, belts];
+#   "axis": Vector3;
+#   "rules": [[biome, height [from, to], temperature [from, to], moisture
+#       [from, to]], ...], each range as Vector2, with no limit as +-NO_LIMIT.
+const NO_LIMIT := 1e30
+
+
+func shader_values() -> Dictionary:
+	var salts := PackedInt32Array()
+	for field: int in [HEIGHT_FIELD, WEATHER_FIELD, COLD_FIELD]:
+		for salt: int in _salts[field]:
+			salts.append(salt - 0x100000000 if salt >= 0x80000000 else salt)
+	var world := PackedFloat32Array([radius, _world["land"], _world["weather"], _world["height"][0],
+			_world["height"][1], _world["sea"], _world["equator"], _world["poles"], _world["wet"], _world["belts"]])
+	var rules: Array = []
+	for rule: Dictionary in _rules:
+		var entry: Array = [rule["biome"]]
+		for condition: String in ["height", "temperature", "moisture"]:
+			var limits: Array = rule.get(condition, [null, null])
+			entry.append(Vector2(-NO_LIMIT if limits[0] == null else limits[0],
+					NO_LIMIT if limits[1] == null else limits[1]))
+		rules.append(entry)
+	return {"salts": salts, "world": world, "axis": _axis, "rules": rules}
+
+
 # The biome there: the first rule the sample meets, its ranges taken with both
 # ends.
 func biome_of(sample: PackedFloat64Array) -> String:

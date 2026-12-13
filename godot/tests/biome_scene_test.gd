@@ -1,9 +1,10 @@
-# Planets drawn by biome: the ground near the ship (ground.gd) and the sphere
-# seen from afar (biome_globe.gd). Run headless:
+# Planets drawn by biome (biome_look.gd, biome.gdshader): the ground near the
+# ship (ground.gd) and the sphere seen from afar. That the graphics card works
+# out the same biomes as the CPU is tests/biome_shader_test.gd. Run headless:
 # godot --headless --path godot --script res://tests/biome_scene_test.gd
 extends SceneTree
 
-const BiomeGlobe := preload("res://biome_globe.gd")
+const BiomeLook := preload("res://biome_look.gd")
 const BiomeMap := preload("res://core/biome_map.gd")
 const BiomeRules := preload("res://core/biome_rules.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
@@ -17,8 +18,7 @@ var _failures := 0
 var _errors := ErrorCounter.new()
 var _cradle: Planet
 var _map: BiomeMap
-var _globe: BiomeGlobe
-var _frames := 0
+var _expected := 0  # engine errors the checks cause
 
 
 func _initialize() -> void:
@@ -28,22 +28,13 @@ func _initialize() -> void:
 			_cradle = planet
 	_map = BiomeMap.make(BiomeRules.shared(), "cradle", _cradle.radius,
 			Vector3(_cradle.axis_x, _cradle.axis_y, _cradle.axis_z))
+	_test_material()
 	_test_ground()
 	_test_plain_ground()
-	_start_globe()
-
-
-func _process(_delta: float) -> bool:
-	_frames += 1
-	if not _globe.is_coloured() and _frames < 3000:
-		return false
-	_check(_globe.is_coloured(), "the globe coloured within 3000 frames")
-	_test_globe()
-	_globe.get_parent().free()
-	_check(_errors.count == 0, "%d engine error(s)" % _errors.count)
+	_test_sphere()
+	_check(_errors.count == _expected, "%d engine error(s), %d expected" % [_errors.count, _expected])
 	print("OK" if _failures == 0 else "FAIL: %d check(s)" % _failures)
 	quit(0 if _failures == 0 else 1)
-	return true
 
 
 func _check(passed: bool, what: String) -> void:
@@ -68,8 +59,45 @@ func _colors_of(mesh: Mesh) -> PackedColorArray:
 	return mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
 
 
-# Hovering over Hamlet's ground, desert, the ground under the ship is desert;
-# farther, other biomes too.
+# The material carries the map's values: rules in order, colours made linear.
+func _test_material() -> void:
+	var look := BiomeLook.material(_map, BiomeRules.shared(), Basis.IDENTITY, Vector3(1, 2, 3), 5.0)
+	var values := _map.shader_values()
+	var rules: Array = values["rules"]
+	_check(look.get_shader_parameter("biome_rule_count") == rules.size(), "every rule")
+	_check(look.get_shader_parameter("biome_salts") == values["salts"]
+			and values["salts"].size() == 3 * BiomeMap.HEIGHT_OCTAVES, "the seed's values")
+	_check(look.get_shader_parameter("biome_world") == values["world"], "the world's settings")
+	var first: Color = BiomeRules.shared().biomes[rules[0][0]]["colour"].srgb_to_linear()
+	_check(look.get_shader_parameter("biome_rule_color")[0].is_equal_approx(Vector3(first.r, first.g, first.b)),
+			"colours, linear")
+	# Ocean: no lower limit, up to 0 m.
+	_check(rules[0][0] == "ocean" and rules[0][1] == Vector2(-BiomeMap.NO_LIMIT, 0.0)
+			and rules[0][2] == Vector2(-BiomeMap.NO_LIMIT, BiomeMap.NO_LIMIT), "ranges, with no limit")
+	_check(look.get_shader_parameter("anchor") == Vector3(1, 2, 3) and look.get_shader_parameter("metres") == 5.0,
+			"where the mesh is")
+	# A salt above 2^31 is kept as its low 32 bits.
+	var high := false
+	for salt in values["salts"]:
+		high = high or salt < 0
+	_check(high, "salts past 2^31 kept, as negative 32-bit numbers")
+	# Too many rules to draw: the first 15, and the last, which meets everything.
+	var many := BiomeRules.from_data(JSON.parse_string(FileAccess.get_file_as_string(BiomeRules.FILE)))
+	var list: Array = many.worlds["cradle"]["rules"]
+	for i in 12:
+		list.insert(0, {"biome": "snow", "height": [90000 + i, 90000 + i]})
+	var crowded := BiomeMap.make(many, "cradle", _cradle.radius, Vector3.UP)
+	var errors := _errors.count
+	var full := BiomeLook.material(crowded, many)
+	_check(_errors.count == errors + 1, "too many rules: reported")
+	_expected += 1
+	_check(full.get_shader_parameter("biome_rule_count") == BiomeLook.MAX_RULES
+			and full.get_shader_parameter("biome_rule_moisture")[BiomeLook.MAX_RULES - 1]
+			== Vector2(-BiomeMap.NO_LIMIT, BiomeMap.NO_LIMIT), "and the last kept")
+
+
+# Over Hamlet, the ground is drawn by biome, anchored where it was built;
+# its vertex colours only lighten and darken.
 func _test_ground() -> void:
 	var ground := Ground.new()
 	root.add_child(ground)
@@ -79,15 +107,16 @@ func _test_ground() -> void:
 	_check(ground.update(_cradle, PLAIN, _cradle.x + at.x, _cradle.y + at.y, _cradle.z + at.z), "the ground shows")
 	print("ground built in %.1f ms" % ((Time.get_ticks_usec() - started) / 1000.0))
 	var surface: MeshInstance3D = ground.get("_surface")
-	var colors := _colors_of(surface.mesh)
-	var desert: Color = BiomeRules.shared().biomes["desert"]["colour"].srgb_to_linear()
-	_check(_map.biome_at(up.x, up.y, up.z) == "desert", "Hamlet stands on desert")
-	_check(_near(colors[0], desert), "desert under the ship: %s" % colors[0])
-	var others := 0
-	for color in colors:
-		if not _near(color, desert) and not _near(color, PLAIN):
-			others += 1
-	_check(others > 100, "other biomes farther away: %d points" % others)
+	var look := surface.material_override as ShaderMaterial
+	_check(look != null and look.get_shader_parameter("anchor").is_equal_approx(up * _cradle.radius),
+			"by biome, anchored under the ship")
+	# At half their light, so that the shader's doubling can lighten them too.
+	var grey := true
+	var lighter := false
+	for color in _colors_of(surface.mesh):
+		grey = grey and is_equal_approx(color.r, color.g) and is_equal_approx(color.g, color.b)
+		lighter = lighter or color.r > 0.55
+	_check(grey and lighter, "patches only, in grey, lighter and darker")
 	ground.free()
 
 
@@ -97,10 +126,9 @@ func _test_plain_ground() -> void:
 	root.add_child(ground)
 	var moon := Planet.new("Plain", 0.0, 0.0, 0.0, 1000000.0, 1.0)
 	moon.parent = _cradle  # only so that it counts as ground
-	var started := Time.get_ticks_usec()
 	ground.update(moon, PLAIN, 0.0, 1000100.0, 0.0)
-	print("plain ground built in %.1f ms" % ((Time.get_ticks_usec() - started) / 1000.0))
 	var surface: MeshInstance3D = ground.get("_surface")
+	_check(surface.material_override is StandardMaterial3D, "plain ground, plain material")
 	var plain := true
 	for color in _colors_of(surface.mesh):
 		plain = plain and _near(color, PLAIN)
@@ -108,46 +136,20 @@ func _test_plain_ground() -> void:
 	ground.free()
 
 
-func _start_globe() -> void:
-	var sphere := SphereMesh.new()
-	sphere.radius = 1.0
-	sphere.height = 2.0
-	var mesh := MeshInstance3D.new()
-	root.add_child(mesh)
-	var turn := BiomeGlobe.pole_turn(Vector3(_cradle.axis_x, _cradle.axis_y, _cradle.axis_z))
+func _test_sphere() -> void:
+	var turn := BiomeLook.pole_turn(Vector3(_cradle.axis_x, _cradle.axis_y, _cradle.axis_z))
 	_check((turn * Vector3.UP).is_equal_approx(Vector3(-1, 0, 0)), "the sphere's poles on the spin axis")
-	_check((BiomeGlobe.pole_turn(Vector3.DOWN) * Vector3.UP).is_equal_approx(Vector3.DOWN), "even upside down")
-	_globe = BiomeGlobe.new(mesh, sphere, PLAIN, _map, turn)
-	mesh.add_child(_globe)
-	var first := _colors_of(mesh.mesh)
+	_check((BiomeLook.pole_turn(Vector3.DOWN) * Vector3.UP).is_equal_approx(Vector3.DOWN), "even upside down")
+	var sphere := SphereMesh.new()
 	var plain := true
-	for color in first:
+	for color in _colors_of(BiomeLook.patched(sphere, PLAIN)):
 		plain = plain and _near(color, PLAIN)
-	_check(plain, "plain, until the biomes are ready")
-	_check(BiomeGlobe.colored(PackedVector3Array([Vector3.UP]), PLAIN, _map, BiomeRules.shared(),
-			0.1, Basis.IDENTITY, [true]).is_empty(), "stopped: nothing")
-	# Freed before it ends, out of the tree: the task is stopped and waited for.
-	var other := MeshInstance3D.new()
-	var early := BiomeGlobe.new(other, SphereMesh.new(), PLAIN, _map)
-	early.free()
-	other.free()
-
-
-# Each vertex by the biome where it points, the sphere turned.
-func _test_globe() -> void:
-	var mesh: MeshInstance3D = _globe.get_parent()
-	var arrays := mesh.mesh.surface_get_arrays(0)
-	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
-	var turn := BiomeGlobe.pole_turn(Vector3(_cradle.axis_x, _cradle.axis_y, _cradle.axis_z))
-	var gap := 2.0 * TAU / 64 * _cradle.radius  # as biome_globe.gd samples them
-	var wrong := 0
-	var kinds: Dictionary[String, bool] = {}
-	for i in range(0, vertices.size(), 7):
-		var at := turn * vertices[i]
-		var biome := _map.biome_of(_map.sample(at.x, at.y, at.z, gap))
-		kinds[biome] = true
-		if not _near(colors[i], BiomeRules.shared().biomes[biome]["colour"]):
-			wrong += 1
-	_check(wrong == 0, "each vertex its biome's colour: %d wrong" % wrong)
-	_check(kinds.size() >= 5, "several biomes: %s" % [kinds.keys()])
+	_check(plain, "a plain sphere in patches of its colour")
+	var lightest := 0.0
+	var darkest := 1.0
+	for color in _colors_of(BiomeLook.patched(sphere, BiomeLook.HALF, 0.6)):
+		lightest = maxf(lightest, color.r)
+		darkest = minf(darkest, color.r)
+	# Stored at half: 0.5 is the biome's own colour.
+	_check(lightest > 0.55 and lightest < 1.0 and darkest < 0.45 and darkest > 0.0,
+			"patches under biomes, lighter and darker, none cut: %.2f to %.2f" % [darkest, lightest])

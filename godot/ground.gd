@@ -11,6 +11,7 @@ const Planet := preload("res://core/planet.gd")
 const Place := preload("res://core/place.gd")
 const BiomeMap := preload("res://core/biome_map.gd")
 const BiomeRules := preload("res://core/biome_rules.gd")
+const BiomeLook := preload("res://biome_look.gd")
 
 # Below this altitude, or this part of the radius if more, the plain sphere's
 # flat faces would show. Higher up it is fine. It must stay low: the ground is
@@ -25,11 +26,6 @@ const MIN_REBUILD := 40.0    # m moved over the ground
 const ROCK_CELL := 20.0      # m, at most one rock in each cube this size
 const ROCK_RANGE := 200.0
 const ROCKS_BELOW := 500.0
-# Biomes are sampled on every few rings and segments only, and the points
-# between blend them: biomes change over kilometres, and this keeps a rebuild
-# to a few milliseconds. The blend also softens the edges between biomes.
-const BIOME_RINGS := 4     # a sample every this many rings
-const BIOME_SEGMENTS := 8  # and segments; both must divide RINGS and SEGMENTS
 
 var places: Array[Place] = []  # no rocks inside them
 
@@ -38,6 +34,8 @@ var _rocks := MultiMeshInstance3D.new()
 var _noise := FastNoiseLite.new()
 var _planet: Planet
 var _map: BiomeMap  # null for plain ground
+var _plain := StandardMaterial3D.new()
+var _biomes: ShaderMaterial  # biome.gdshader, for _map
 # The anchor, from the planet's centre, in the planet's own turning coordinates
 # (double precision).
 var _ax := 0.0
@@ -47,10 +45,9 @@ var _built_height := 0.0
 
 
 func _init() -> void:
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.roughness = 1.0
-	_surface.material_override = material
+	_plain.vertex_color_use_as_albedo = true
+	_plain.roughness = 1.0
+	_surface.material_override = _plain
 	add_child(_surface)
 
 	var cube := BoxMesh.new()
@@ -90,9 +87,14 @@ func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
 			or (height < ROCKS_BELOW) != (_built_height < ROCKS_BELOW):
 		if planet != _planet:
 			_map = null
+			_surface.material_override = _plain
 			if planet.biomes != "":
+				# Biomes worked out for each pixel (biome.gdshader); the
+				# vertex colours only lighten and darken them in patches.
 				_map = BiomeMap.make(BiomeRules.shared(), planet.biomes, planet.radius,
 						Vector3(planet.axis_x, planet.axis_y, planet.axis_z))
+				_biomes = BiomeLook.material(_map, BiomeRules.shared())
+				_surface.material_override = _biomes
 		_planet = planet
 		_ax = gx
 		_ay = gy
@@ -118,8 +120,12 @@ func _build_surface(color: Color) -> void:
 	var points := PackedVector3Array([Vector3.ZERO])
 	var normals := PackedVector3Array([up])
 	var first := FIRST_RING / radius  # angles seen from the planet's centre
-	var bases := _biome_colors(color, anchor, up, side, other, first)
-	var colors := PackedColorArray([_shade(bases[0], anchor, 0.0)])
+	var base := BiomeLook.HALF if _map != null else color
+	if _map != null:
+		# The mesh's points are offsets from the anchor, in the planet's own
+		# coordinates (the node turns with the planet).
+		_biomes.set_shader_parameter("anchor", anchor)
+	var colors := PackedColorArray([_shade(base, anchor, 0.0)])
 	for ring in RINGS:
 		var angle := _ring_angle(first, ring)
 		# cos(angle) - 1, written so that tiny angles keep their precision.
@@ -131,7 +137,7 @@ func _build_surface(color: Color) -> void:
 			var offset := up * (drop * radius) + tangent * (out * radius)
 			points.append(offset)
 			normals.append((up * (1.0 + drop) + tangent * out).normalized())
-			colors.append(_shade(bases[1 + ring * SEGMENTS + segment], anchor + offset, angle * radius))
+			colors.append(_shade(base, anchor + offset, angle * radius))
 
 	# Triangles are clockwise seen from above, which Godot treats as the front.
 	var indices := PackedInt32Array()
@@ -157,49 +163,6 @@ func _build_surface(color: Color) -> void:
 
 static func _ring_angle(first: float, ring: int) -> float:
 	return first * pow(PI / first, float(ring) / (RINGS - 1))
-
-
-# Each point's colour before patches: the centre's, then ring by ring. By biome,
-# sampled on the last of every BIOME_RINGS rings and every BIOME_SEGMENTS
-# segments, and blended between; or all `color` on plain ground.
-func _biome_colors(color: Color, anchor: Vector3, up: Vector3, side: Vector3, other: Vector3,
-		first: float) -> PackedColorArray:
-	var bases := PackedColorArray()
-	bases.resize(1 + RINGS * SEGMENTS)
-	if _map == null:
-		bases.fill(color)
-		return bases
-	assert(RINGS % BIOME_RINGS == 0 and SEGMENTS % BIOME_SEGMENTS == 0)
-	var radius := _planet.radius
-	var rules := BiomeRules.shared()
-	var per_ring := SEGMENTS / BIOME_SEGMENTS
-	# The file's colours are sRGB, as on the sphere seen from afar; this
-	# material takes vertex colours as linear.
-	var at_centre: Color = rules.biomes[_map.biome_at(anchor.x, anchor.y, anchor.z)]["colour"].srgb_to_linear()
-	# samples[k][j]: sampled ring k (ring index k x BIOME_RINGS + BIOME_RINGS - 1), segment j x BIOME_SEGMENTS.
-	var samples: Array[PackedColorArray] = []
-	for k in RINGS / BIOME_RINGS:
-		var angle := _ring_angle(first, k * BIOME_RINGS + BIOME_RINGS - 1)
-		var detail := 0.3 * angle * radius  # about a third of the gap between samples
-		var row := PackedColorArray()
-		for j in per_ring:
-			var turn := TAU * j * BIOME_SEGMENTS / SEGMENTS
-			var at := up * cos(angle) + (side * cos(turn) + other * sin(turn)) * sin(angle)
-			row.append(rules.biomes[_map.biome_of(_map.sample(at.x, at.y, at.z, detail))]["colour"].srgb_to_linear())
-		samples.append(row)
-	bases[0] = at_centre
-	for ring in RINGS:
-		# Between the centre (as ring -1) and the first samples, then between samples.
-		var k := floori(float(ring + 1) / BIOME_RINGS) - 1
-		var t := float(ring + 1 - (k + 1) * BIOME_RINGS) / BIOME_RINGS
-		for segment in SEGMENTS:
-			var j := segment / BIOME_SEGMENTS
-			var f := float(segment % BIOME_SEGMENTS) / BIOME_SEGMENTS
-			var j1 := (j + 1) % per_ring
-			var inner := at_centre if k < 0 else samples[k][j].lerp(samples[k][j1], f)
-			var outer := inner if k + 1 >= samples.size() else samples[k + 1][j].lerp(samples[k + 1][j1], f)
-			bases[1 + ring * SEGMENTS + segment] = inner.lerp(outer, t)
-	return bases
 
 
 # Patches that stay put on the planet. Each size fades out where the rings get

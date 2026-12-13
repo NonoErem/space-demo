@@ -18,7 +18,7 @@ var _expected_errors := 0
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	for test: Callable in [_test_rules, _test_same, _test_smooth, _test_climate, _test_shares, _test_cost,
-			_test_bad_rules, _test_detail, _test_planets]:
+			_test_bad_rules, _test_detail, _test_planets, _test_shader_values]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -249,6 +249,34 @@ func _test_planets() -> bool:
 		_check(PlanetList.load_file(path).is_empty() and _errors.count == errors + 1, "refused: biomes %s" % bad)
 		_expected_errors += 1
 	DirAccess.remove_absolute(path)
+	return true
+
+
+# What the graphics card is given (biome.gdshaderinc): the seed's values as
+# their 32 bits, and the rules in order, with no limit as +-NO_LIMIT.
+func _test_shader_values() -> bool:
+	var map := _cradle()
+	var values := map.shader_values()
+	var salts: PackedInt32Array = values["salts"]
+	var same := salts.size() == 3 * BiomeMap.HEIGHT_OCTAVES
+	var fields: Array[int] = [BiomeMap.HEIGHT_FIELD, BiomeMap.WEATHER_FIELD, BiomeMap.COLD_FIELD]
+	for f in fields.size():
+		for octave in BiomeMap.HEIGHT_OCTAVES:
+			same = same and (salts[f * BiomeMap.HEIGHT_OCTAVES + octave] & 0xFFFFFFFF) == map._salts[fields[f]][octave]
+	_check(same, "the seed's values, bit for bit")
+	var world: PackedFloat32Array = values["world"]
+	_check(world.size() == 10 and world[0] == float(CRADLE) and world[1] == 3000000.0, "the world's settings")
+	_check(values["axis"] == AXIS, "the spin axis")
+	var rules: Array = values["rules"]
+	var data: Array = BiomeRules.shared().worlds["cradle"]["rules"]
+	_check(rules.size() == data.size() and rules[0][0] == "ocean"
+			and rules[0][1] == Vector2(-BiomeMap.NO_LIMIT, 0.0)
+			and rules[-1] == ["grassland", Vector2(-BiomeMap.NO_LIMIT, BiomeMap.NO_LIMIT),
+			Vector2(-BiomeMap.NO_LIMIT, BiomeMap.NO_LIMIT), Vector2(-BiomeMap.NO_LIMIT, BiomeMap.NO_LIMIT)],
+			"the rules, in order")
+	# The graphics card has room for 16 rules a world (biome_look.gd).
+	for name: String in BiomeRules.shared().worlds:
+		_check(BiomeRules.shared().worlds[name]["rules"].size() <= 16, "%s: at most 16 rules, to draw" % name)
 	return true
 
 

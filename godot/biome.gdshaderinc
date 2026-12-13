@@ -1,0 +1,146 @@
+// The biome formula of core/biome_map.gd, for the graphics card: every pixel
+// works out its own biome. It must stay the same as biome_map.gd, which is the
+// truth for game rules; tests/biome_shader_test.gd compares them.
+//
+// The hash is the same, bit for bit: uint sums and products keep the low 32
+// bits, as biome_map.gd's masks do. The rest is in single precision, where
+// biome_map.gd uses doubles: a point exactly on the edge between two biomes may
+// fall on the other side. Directions in single precision are exact to about a
+// metre, far finer than the smallest shapes (tens of km on Cradle).
+//
+// The values come from BiomeMap.shader_values() (set by biome_look.gd).
+
+const int MAX_RULES = 16;
+const int OCTAVES = 7;  // HEIGHT_OCTAVES, and room for each field's salts
+const int WEATHER_OCTAVES = 4;
+const int COLD_OCTAVES = 3;
+const float COLD = 4.0;
+const float LAPSE = 6.5;
+const float SPREAD = 0.55;
+const float CONTRAST = 1.7;
+const uint PRIME_X = 73856093u;
+const uint PRIME_Y = 19349663u;
+const uint PRIME_Z = 83492791u;
+
+uniform int biome_salts[21];  // OCTAVES each: height, weather, cold
+// radius, land, weather, lowest, highest, sea, equator, poles, wet, belts
+uniform float biome_world[10];
+uniform vec3 biome_axis = vec3(0.0, 1.0, 0.0);
+uniform int biome_rule_count = 0;
+uniform vec2 biome_rule_height[MAX_RULES];
+uniform vec2 biome_rule_temperature[MAX_RULES];
+uniform vec2 biome_rule_moisture[MAX_RULES];
+uniform vec3 biome_rule_color[MAX_RULES];  // linear
+
+// From the mesh's own coordinates to the planet's: own = turn x VERTEX + anchor,
+// and the mesh's units in metres (the unit sphere's: the planet's radius).
+uniform mat3 turn = mat3(1.0);
+uniform vec3 anchor = vec3(0.0);
+uniform float metres = 1.0;
+
+vec3 biome_own(vec3 vertex) {
+	return turn * vertex + anchor;
+}
+
+// Shapes finer than about two pixels would only flicker: left out.
+float biome_detail(vec3 own) {
+	return 2.0 * length(fwidth(own)) * metres;
+}
+
+float biome_corner(uint h) {
+	h ^= h >> 16u;
+	h *= 0x7FEB352Du;
+	h ^= h >> 15u;
+	h *= 0x846CA68Bu;
+	h ^= h >> 16u;
+	return float(h) / 2147483648.0 - 1.0;
+}
+
+float biome_noise(vec3 p, uint salt) {
+	vec3 cell = floor(p);
+	vec3 f = p - cell;
+	vec3 s = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	// The low 32 bits of the cell times the prime, also for negative cells.
+	uint x0 = uint(int(cell.x)) * PRIME_X;
+	uint y0 = uint(int(cell.y)) * PRIME_Y;
+	uint z0 = uint(int(cell.z)) * PRIME_Z;
+	uint x1 = x0 + PRIME_X;
+	uint y1 = y0 + PRIME_Y;
+	uint z1 = z0 + PRIME_Z;
+	float a = mix(biome_corner(salt ^ x0 ^ y0 ^ z0), biome_corner(salt ^ x1 ^ y0 ^ z0), s.x);
+	float b = mix(biome_corner(salt ^ x0 ^ y1 ^ z0), biome_corner(salt ^ x1 ^ y1 ^ z0), s.x);
+	float c = mix(biome_corner(salt ^ x0 ^ y0 ^ z1), biome_corner(salt ^ x1 ^ y0 ^ z1), s.x);
+	float d = mix(biome_corner(salt ^ x0 ^ y1 ^ z1), biome_corner(salt ^ x1 ^ y1 ^ z1), s.x);
+	return mix(mix(a, b, s.y), mix(c, d, s.y), s.z);
+}
+
+int biome_octaves(float size, float detail, int octaves) {
+	int kept = 1;
+	while (kept < octaves && size / pow(2.0, float(kept)) >= detail) {
+		kept++;
+	}
+	return kept;
+}
+
+// field: 0 height, 1 weather, 2 cold.
+float biome_layers(vec3 p, int octaves, int used, int field) {
+	float all = 0.0;
+	float strength = 1.0;
+	for (int octave = 0; octave < octaves; octave++) {
+		all += strength;
+		strength *= 0.5;
+	}
+	float total = 0.0;
+	strength = 1.0;
+	for (int octave = 0; octave < used; octave++) {
+		float o = float(octave);
+		uint salt = uint(biome_salts[field * OCTAVES + octave]);
+		total += strength * biome_noise(p + vec3(o * 31.7, -o * 17.3, o * 11.1), salt);
+		strength *= 0.5;
+		p *= 2.0;
+	}
+	return total / all;
+}
+
+// Height (m), temperature (degrees C) and moisture (0 to 1) in this direction,
+// in the planet's own coordinates; layers finer than `detail` (m) left out.
+vec3 biome_sample(vec3 direction, float detail) {
+	vec3 u = normalize(direction);
+	float radius = biome_world[0];
+	float lowest = biome_world[3];
+	float highest = biome_world[4];
+	int height_octaves = biome_octaves(biome_world[1], detail, OCTAVES);
+	int weather_octaves = biome_octaves(biome_world[2], detail, WEATHER_OCTAVES);
+	float raised = clamp(CONTRAST * biome_layers(u * (radius / biome_world[1]), OCTAVES, height_octaves, 0)
+			+ biome_world[5], -1.0, 1.0);
+	float height = raised * (raised >= 0.0 ? highest : -lowest);
+	float across = dot(u, biome_axis);
+	float c2 = max(1.0 - across * across, 0.0);
+	float belt = biome_world[9] * (((32.0 * c2 - 48.0) * c2 + 18.0) * c2 - 1.0);
+	vec3 w = u * (radius / biome_world[2]);
+	float moisture = clamp(biome_world[8] + belt
+			+ SPREAD * CONTRAST * biome_layers(w, WEATHER_OCTAVES, weather_octaves, 1), 0.0, 1.0);
+	float temperature = biome_world[7] + (biome_world[6] - biome_world[7]) * sqrt(c2)
+			- LAPSE * max(height, 0.0) / 1000.0
+			+ COLD * biome_layers(w, COLD_OCTAVES, min(weather_octaves, COLD_OCTAVES), 2);
+	return vec3(height, temperature, moisture);
+}
+
+bool biome_in(vec2 limits, float value) {
+	return value >= limits.x && value <= limits.y;
+}
+
+// The first rule the sample meets, as an index.
+int biome_rule(vec3 s) {
+	for (int i = 0; i < biome_rule_count; i++) {
+		if (biome_in(biome_rule_height[i], s.x) && biome_in(biome_rule_temperature[i], s.y)
+				&& biome_in(biome_rule_moisture[i], s.z)) {
+			return i;
+		}
+	}
+	return max(biome_rule_count - 1, 0);
+}
+
+vec3 biome_color(vec3 direction, float detail) {
+	return biome_rule_color[biome_rule(biome_sample(direction, detail))];
+}

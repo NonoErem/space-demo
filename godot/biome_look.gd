@@ -1,0 +1,83 @@
+# How planets are drawn by biome (biome.gdshader): the material, from a map's
+# values (BiomeMap.shader_values()), and the sphere seen from afar. No game
+# rules here.
+#
+# A planet's sphere is drawn turned by pole_turn(), its poles on the planet's
+# spin axis: its vertices crowd round its poles, and its patches would bunch
+# there; on the spin axis, they fall on the polar ice.
+extends RefCounted
+
+const BiomeMap := preload("res://core/biome_map.gd")
+const BiomeRules := preload("res://core/biome_rules.gd")
+const BiomeShader := preload("res://biome.gdshader")
+
+const MAX_RULES := 16  # as in biome.gdshaderinc
+# Patches lighten up to twice; a mesh keeps colours from 0 to 1, so biome
+# planets' patches are stored at half (biome.gdshader doubles them).
+const HALF := Color(0.5, 0.5, 0.5)
+
+
+# `turn` and `anchor` take the mesh's coordinates into the planet's own, and
+# `metres` is the length of one of the mesh's units.
+static func material(map: BiomeMap, rules: BiomeRules, turn := Basis.IDENTITY, anchor := Vector3.ZERO,
+		metres := 1.0) -> ShaderMaterial:
+	var look := ShaderMaterial.new()
+	look.shader = BiomeShader
+	fill(look, map, rules)
+	look.set_shader_parameter("turn", turn)
+	look.set_shader_parameter("anchor", anchor)
+	look.set_shader_parameter("metres", metres)
+	return look
+
+
+# Turns the unit sphere's Y axis onto the planet's spin axis.
+static func pole_turn(axis: Vector3) -> Basis:
+	var unit := axis.normalized()
+	if unit.dot(Vector3.UP) < -0.9999:
+		return Basis(Vector3.RIGHT, PI)
+	return Basis(Quaternion(Vector3.UP, unit))
+
+
+# A copy of the unit sphere coloured `color`, lighter and darker in patches
+# (by `strength`, 1 the most), so that a planet's spin can be seen.
+static func patched(sphere: SphereMesh, color: Color, strength := 1.0) -> ArrayMesh:
+	var noise := FastNoiseLite.new()
+	noise.frequency = 1.0
+	var arrays := sphere.get_mesh_arrays()
+	var colors := PackedColorArray()
+	for point: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
+		var light := 1.0 + strength * (0.6 * noise.get_noise_3dv(point * 2.5) + 0.25 * noise.get_noise_3dv(point * 9.0))
+		colors.append(Color(color.r * light, color.g * light, color.b * light))
+	arrays[Mesh.ARRAY_COLOR] = colors
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+# Sets a material's biome values, for biome.gdshaderinc. A world with more
+# rules than MAX_RULES keeps its first ones and its last (with no conditions),
+# and is reported.
+static func fill(look: ShaderMaterial, map: BiomeMap, rules: BiomeRules) -> void:
+	var values := map.shader_values()
+	var all: Array = values["rules"]
+	if all.size() > MAX_RULES:
+		push_error("%s: more than %d biome rules to draw" % [map.world, MAX_RULES])
+	var height := PackedVector2Array()
+	var temperature := PackedVector2Array()
+	var moisture := PackedVector2Array()
+	var colors := PackedVector3Array()
+	var kept := all if all.size() <= MAX_RULES else all.slice(0, MAX_RULES - 1) + [all[-1]]
+	for rule: Array in kept:
+		height.append(rule[1])
+		temperature.append(rule[2])
+		moisture.append(rule[3])
+		var color: Color = rules.biomes[rule[0]]["colour"].srgb_to_linear()
+		colors.append(Vector3(color.r, color.g, color.b))
+	look.set_shader_parameter("biome_salts", values["salts"])
+	look.set_shader_parameter("biome_world", values["world"])
+	look.set_shader_parameter("biome_axis", values["axis"])
+	look.set_shader_parameter("biome_rule_count", kept.size())
+	look.set_shader_parameter("biome_rule_height", height)
+	look.set_shader_parameter("biome_rule_temperature", temperature)
+	look.set_shader_parameter("biome_rule_moisture", moisture)
+	look.set_shader_parameter("biome_rule_color", colors)

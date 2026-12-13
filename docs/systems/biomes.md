@@ -15,9 +15,9 @@ worlds are data, in `data/biomes.json`, with no code.
 
 1. [x] **The formula** (`core/biome_map.gd`, `core/biome_rules.gd`,
    `data/biomes.json`) and its test (`tests/biome_test.gd`).
-2. [x] **Colours**: the ground near the ship coloured by biome, with soft edges;
-   each planet seen from afar coloured by the same formula (`ground.gd`,
-   `biome_globe.gd`, tested by `tests/biome_scene_test.gd`).
+2. [x] **Colours**: the ground near the ship and each planet seen from afar,
+   coloured by the same formula on the graphics card (`biome.gdshaderinc`,
+   tested by `tests/biome_shader_test.gd` and `tests/biome_scene_test.gd`).
 3. [ ] **Plants and rocks by biome** near the ship.
 4. [ ] **Hamlet**: the town must stand on fitting ground. Today it falls in
    desert (on the equator, 440 m, 26 degrees C, dry): either a place may ask
@@ -112,28 +112,51 @@ Each biome also says how many trees and rocks stand on a hectare, for step 3.
 ### Cost
 
 About 36 microseconds a point on the developer's PC, all layers; about 26 with
-100 km of detail. A sphere of 132,000 vertices takes about 5 s.
+100 km of detail. On the graphics card, each pixel works it out for itself (below).
 
 ## Drawing (step 2)
 
 - **Planets name their world**: `"biomes": "cradle"` in the planets' data
   (`orbits.md`). A planet without one is drawn in its one colour, as before.
-- **From afar** (`godot/biome_globe.gd`): each vertex of the planet's sphere
-  takes its biome's colour, sampled with twice the gap between vertices as
-  detail (156 km on Cradle), so shapes blend over a few vertices. It takes
-  about 5 s, on another thread: the sphere stays its plain colour until then,
-  and quitting stops the work. Lighter and darker patches stay, weaker.
-  - The sphere's vertices crowd into thin wedges round its poles, which drew
-    spokes over Hamlet. The sphere is now turned so that its poles are on the
-    spin axis, on the polar ice.
-  - Biome edges still show steps the size of the vertices, 78 km apart on
-    Cradle, seen from a few hundred km up. A texture would be finer; later.
-- **Near the ship** (`godot/ground.gd`): biomes are sampled at the centre, on
-  every 4th ring and every 8th segment (257 points), with about a third of the
-  gap between samples as detail; the points between blend them, which softens
-  the edges between biomes. Patches stay. The file's colours are sRGB, as on
-  the sphere; the ground's material takes vertex colours as linear, so they
-  are converted. A rebuild takes about 25 ms, against 15 ms for plain ground.
+- **On the graphics card** (`godot/biome.gdshaderinc`): the same formula,
+  written again as a shader, the small program the graphics card runs for each
+  pixel. Every pixel works out its own biome, so edges stay sharp at any
+  height, with no wait.
+  - `BiomeMap.shader_values()` gives it the seed's values, the world's settings
+    and the rules, as plain numbers; `godot/biome_look.gd` makes the material.
+    At most 16 rules a world (`biome_test.gd` checks the data): with more, the
+    first 15 and the last, which meets everything, are drawn, and it is
+    reported.
+  - The hash is the same bit for bit (32-bit sums and products on both). The
+    rest is in single precision, so a point exactly on an edge may tip the
+    other way. `tests/biome_shader_test.gd` compares the graphics card with the
+    CPU, pixel by pixel. It needs a graphics card, so it runs in a window.
+    - Each world's whole map, about a tilted axis, with all layers and with
+      100 and 400 km of detail: at most 2 of 64,800 pixels differ.
+    - A sphere placed as planets are (`biome_own`, `biome_detail`: turned,
+      anchored, detail from the pixels): under 1% differ, on edges, as the
+      mesh is flat between vertices; turned the wrong way, 77% would.
+  - On the ground, the anchor (6,371 km from the centre) is in single
+    precision, so biome edges there fall on a grid of about half a metre, and
+    may shift by that much when the ground is rebuilt. Biomes are tens of km
+    across, so it does not show.
+  - The CPU formula stays the truth for game rules (plants, step 3); the
+    shader only draws.
+  - Shapes finer than about two pixels are left out (`detail`), or they would
+    flicker.
+- **Patches**: lighter and darker patches in the vertex colours shade the
+  biomes, stored at half their light (a mesh keeps colours from 0 to 1 only)
+  and doubled by the shader.
+- **From afar** (`godot/biome.gdshader` on the planet's sphere): patches at 0.6
+  of a plain planet's. The sphere is
+  drawn turned so that its poles are on the spin axis, on the polar ice, where
+  its vertices bunch.
+- **Near the ship** (`godot/ground.gd`): the same shader on the ground's rings,
+  anchored at the point under the ship; the vertex colours give the patches.
+  A rebuild takes about 15 ms, as plain ground.
+- Before the shader (in `6019f33`), the CPU coloured the sphere's vertices,
+  78 km apart on Cradle, on another thread for about 5 s: from a few hundred
+  km up, biome edges showed as steps.
 
 ## Data (`data/biomes.json`, checked by `core/biome_rules.gd`)
 

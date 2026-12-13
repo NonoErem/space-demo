@@ -10,7 +10,7 @@ const Exterior := preload("res://exterior.gd")
 const Ship := preload("res://core/ship.gd")
 const Planet := preload("res://core/planet.gd")
 const PlanetList := preload("res://core/planet_list.gd")
-const BiomeGlobe := preload("res://biome_globe.gd")
+const BiomeLook := preload("res://biome_look.gd")
 const BiomeMap := preload("res://core/biome_map.gd")
 const BiomeRules := preload("res://core/biome_rules.gd")
 const ViewMath := preload("res://view_math.gd")
@@ -1192,17 +1192,20 @@ func _add_planets(built: SystemMeshes, planets: Array[Planet]) -> void:
 			own.rings = 256
 		var mesh := MeshInstance3D.new()
 		mesh.mesh = own
-		if planets[i].parent != null:
-			# Biomes, or patches, so that its spin can be seen.
-			var map: BiomeMap = null
-			if planets[i].biomes != "":
-				map = BiomeMap.make(BiomeRules.shared(), planets[i].biomes, planets[i].radius,
-						Vector3(planets[i].axis_x, planets[i].axis_y, planets[i].axis_z))
-			mesh.add_child(BiomeGlobe.new(mesh, own, color, map, _pole_turn(planets[i])))
+		mesh.material_override = material
+		if planets[i].parent != null and planets[i].biomes != "":
+			# Biomes, worked out for each pixel, with weak patches over them.
+			var map := BiomeMap.make(BiomeRules.shared(), planets[i].biomes, planets[i].radius,
+					Vector3(planets[i].axis_x, planets[i].axis_y, planets[i].axis_z))
+			mesh.mesh = BiomeLook.patched(own, BiomeLook.HALF, 0.6)
+			mesh.material_override = BiomeLook.material(map, BiomeRules.shared(), _pole_turn(planets[i]),
+					Vector3.ZERO, planets[i].radius)
+		elif planets[i].parent != null:
+			# Patches, so that its spin can be seen.
+			mesh.mesh = BiomeLook.patched(own, color)
 			material.vertex_color_use_as_albedo = true
 			material.vertex_color_is_srgb = true  # the same shade as a plain colour
 			material.albedo_color = Color.WHITE
-		mesh.material_override = material
 		built.root.add_child(mesh)
 		built.planets.append(mesh)
 		if planets[i].atmosphere_height > 0.0:
@@ -1240,9 +1243,9 @@ func _draw_planets() -> void:
 			shell.visible = strength > 0.0
 
 
-# The sphere's poles on the spin axis (see biome_globe.gd).
+# The sphere's poles on the spin axis (see biome_look.gd).
 func _pole_turn(planet: Planet) -> Basis:
-	return BiomeGlobe.pole_turn(Vector3(planet.axis_x, planet.axis_y, planet.axis_z))
+	return BiomeLook.pole_turn(Vector3(planet.axis_x, planet.axis_y, planet.axis_z))
 
 
 func _spin_basis(planet: Planet) -> Basis:

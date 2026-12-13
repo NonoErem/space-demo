@@ -302,3 +302,9 @@ models, let Godot import them, or the tests fail on loading them:
 ```powershell
 & "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --script res://tests/biome_scene_test.gd
 ```
+
+This one needs a graphics card, so it runs in a window:
+
+```powershell
+& "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --path godot --resolution 400x300 --script res://tests/biome_shader_test.gd
+```
