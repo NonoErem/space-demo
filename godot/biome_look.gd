@@ -12,6 +12,7 @@ const BiomeRules := preload("res://core/biome_rules.gd")
 const BiomeShader := preload("res://biome.gdshader")
 
 const MAX_RULES := 16  # as in biome.gdshaderinc
+const MAX_TERRACES := 8  # as in biome.gdshaderinc
 # Patches lighten up to twice; a mesh keeps colours from 0 to 1, so biome
 # planets' patches are stored at half (biome.gdshader doubles them).
 const HALF := Color(0.5, 0.5, 0.5)
@@ -39,6 +40,22 @@ static func show_heights(look: ShaderMaterial, raise: bool, relief: bool, spacin
 	look.set_shader_parameter("spacing", spacing)
 	look.set_shader_parameter("relief", 1.0 if relief else 0.0)
 	look.set_shader_parameter("relief_from", relief_from)
+
+
+# Places' terraces (core/terraces.gd), the first MAX_TERRACES of them, for the
+# ground drawn with heights.
+static func show_terraces(look: ShaderMaterial, terraces: Array[PackedFloat64Array]) -> void:
+	if terraces.size() > MAX_TERRACES:
+		push_warning("biome look: %d terraces, only %d drawn from afar" % [terraces.size(), MAX_TERRACES])
+	var at: Array[Vector4] = []
+	var reach: Array[Vector2] = []
+	for t in terraces.slice(0, MAX_TERRACES):
+		at.append(Vector4(t[0], t[1], t[2], t[3]))
+		reach.append(Vector2(t[4], t[5]))
+	look.set_shader_parameter("biome_terrace_count", at.size())
+	if not at.is_empty():
+		look.set_shader_parameter("biome_terrace_at", at)
+		look.set_shader_parameter("biome_terrace_reach", reach)
 
 
 # Turns the unit sphere's Y axis onto the planet's spin axis.

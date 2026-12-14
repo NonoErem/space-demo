@@ -1,8 +1,9 @@
 # Landing and take-off
 
 The ship can come down to a planet's surface, stand on its landing gear and
-leave again. The surfaces are smooth spheres, or, with heights on (the L key,
-`biomes.md`), a planet's mountains and hills: its ground (`Planet.ground_height()`).
+leave again. The surfaces are smooth spheres, or, on planets with biomes, their
+mountains and hills (`biomes.md`): its ground (`Planet.ground_height()`), flat on
+places' terraces.
 
 ## Vertical thrusters (Left Shift up, Left Ctrl down)
 

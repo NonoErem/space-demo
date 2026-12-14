@@ -106,6 +106,7 @@ func _test_material() -> void:
 # its vertex colours only lighten and darken.
 func _test_ground() -> void:
 	var ground := Ground.new()
+	ground.heights = false  # the flat ground: heights are tested in _test_raised_ground()
 	root.add_child(ground)
 	var up := Vector3(0, 1, 0)  # Hamlet, in Cradle's own coordinates; no spin yet
 	var at := up * (_cradle.radius + 100.0)
@@ -129,6 +130,7 @@ func _test_ground() -> void:
 # A planet without biomes keeps its one colour.
 func _test_plain_ground() -> void:
 	var ground := Ground.new()
+	ground.heights = false  # the flat ground: heights are tested in _test_raised_ground()
 	root.add_child(ground)
 	var moon := Planet.new("Plain", 0.0, 0.0, 0.0, 1000000.0, 1.0)
 	moon.parent = _cradle  # only so that it counts as ground
@@ -319,6 +321,7 @@ func _color(many: MultiMesh, n: int) -> Color:
 # MultiMesh per kind, each copy where the formula puts it, in its colour.
 func _test_plants() -> void:
 	var ground := Ground.new()
+	ground.heights = false  # the flat ground: heights are tested in _test_raised_ground()
 	root.add_child(ground)
 	var up := Vector3(0, 1, 0)  # Hamlet, which stands on desert
 	var at := up * (_cradle.radius + 100.0)

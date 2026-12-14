@@ -36,6 +36,12 @@ uniform int biome_salts[60];  // MOST_OCTAVES each: height, weather, cold, range
 // mountains' height, ranges, ridges, hills' height, size
 uniform float biome_world[15];
 uniform vec3 biome_axis = vec3(0.0, 1.0, 0.0);
+// Places' terraces (core/terraces.gd): unit direction and level (m), then the
+// radius flat within and the one its own heights come back from (m).
+const int MAX_TERRACES = 8;
+uniform int biome_terrace_count = 0;
+uniform vec4 biome_terrace_at[MAX_TERRACES];
+uniform vec2 biome_terrace_reach[MAX_TERRACES];
 uniform int biome_rule_count = 0;
 uniform vec2 biome_rule_height[MAX_RULES];
 uniform vec2 biome_rule_temperature[MAX_RULES];
@@ -173,9 +179,19 @@ float biome_unit_height(vec3 u, float detail) {
 	return height;
 }
 
-// The ground's height (m) as drawn, the sea flat at 0 m, in this direction.
+// The ground's height (m) as drawn, the sea flat at 0 m, places on their
+// terraces, in this direction (as Planet.own_ground_height()).
 float biome_ground(vec3 direction, float detail) {
-	return max(biome_unit_height(normalize(direction), detail), 0.0);
+	vec3 u = normalize(direction);
+	float h = max(biome_unit_height(u, detail), 0.0);
+	for (int i = 0; i < biome_terrace_count; i++) {
+		float away = length(u - biome_terrace_at[i].xyz) * biome_world[0];
+		vec2 reach = biome_terrace_reach[i];
+		if (away < reach.y) {
+			h = mix(biome_terrace_at[i].w, h, smoothstep(reach.x, reach.y, away));
+		}
+	}
+	return h;
 }
 
 // Height (m), temperature (degrees C) and moisture (0 to 1) in this direction,

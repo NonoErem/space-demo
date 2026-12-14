@@ -17,6 +17,7 @@
 extends RefCounted
 
 const BiomeMap := preload("res://core/biome_map.gd")
+const Terraces := preload("res://core/terraces.gd")
 
 const SEGMENTS := 256       # points round each ring
 const FIRST_STEP := 2.0     # m between the first rings
@@ -107,6 +108,8 @@ static func ring_heights(ring: int, s: Dictionary, map: BiomeMap) -> void:
 	var heights := map.heights(directions, details)
 	for segment in count:
 		heights[segment] = maxf(heights[segment], 0.0)
+	var terraces: Array[PackedFloat64Array] = s.get("terraces", [] as Array[PackedFloat64Array])
+	Terraces.shape_all(terraces, directions, s["radius"], heights)
 	s["heights"][ring] = heights
 
 

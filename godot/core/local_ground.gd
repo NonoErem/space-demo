@@ -79,7 +79,7 @@ func _raise(planet: Planet, x: float, y: float, z: float, orientation: Quaternio
 	var at := planet.turned(x - planet.x, y - planet.y, z - planet.z, -planet.spin_angle)
 	var axis := Vector3(planet.axis_x, planet.axis_y, planet.axis_z).normalized()
 	var own := Quaternion(axis, -planet.spin_angle) * orientation
-	under = maxf(planet.ground.quick_height(at[0], at[1], at[2], Planet.SOLID_DETAIL), 0.0)
+	under = planet.own_ground_height(at[0], at[1], at[2])
 	var groups := ceili((CELLS + 1) / float(ROWS_A_TASK))
 	# Each task puts its rows in its own place: no two write the same array.
 	var made: Array[PackedFloat32Array] = []
@@ -119,7 +119,7 @@ func _rows(group: int) -> void:
 			directions[n * 3] = at[0] + o.x
 			directions[n * 3 + 1] = at[1] + o.y
 			directions[n * 3 + 2] = at[2] + o.z
-	var found := planet.ground.heights(directions, details)
+	var found := planet.own_ground_heights(directions, details)
 	var rows := PackedFloat32Array()
 	rows.resize(count)
 	for j in range(first, last):

@@ -10,6 +10,8 @@ const Resident := preload("res://core/resident.gd")
 const Population := preload("res://core/population.gd")
 const Seeded := preload("res://core/seeded.gd")
 const TownPlan := preload("res://core/town_plan.gd")
+const Terraces := preload("res://core/terraces.gd")
+const Place := preload("res://core/place.gd")
 
 const SHOWN := 12  # people shown at once at most, however many live there
 const ON_PAD := 0.7  # of the pad's radius from its centre, where those with a job stand
@@ -28,6 +30,8 @@ var houses: Array[PackedFloat64Array] = []
 var trees: Array[PackedFloat64Array] = []
 var tree_kinds: Array[String] = []  # each tree's kind (data/biomes.json, "kinds")
 var biome := ""  # of the ground at its centre; "" on a planet without biomes
+# m above the planet's sphere: its terrace's (lay_terraces()), 0 without heights.
+var level := 0.0
 # Its town, from the formula: its buildings are the houses above, its trees the
 # trees. null for a place laid out by hand.
 var town: TownPlan
@@ -72,9 +76,33 @@ func _init(around: Planet, ux: float, uy: float, uz: float) -> void:
 	_north = up.cross(_east).normalized()
 
 
+# The unit direction of its centre in the planet's own turning coordinates.
+func own_direction() -> PackedFloat64Array:
+	return _up.duplicate()
+
+
 # The centre in the planet's own turning coordinates, from its centre.
 func own_centre() -> PackedFloat64Array:
-	return PackedFloat64Array([_up[0] * body.radius, _up[1] * body.radius, _up[2] * body.radius])
+	var r := body.radius + level
+	return PackedFloat64Array([_up[0] * r, _up[1] * r, _up[2] * r])
+
+
+# Lays a terrace for each of `places` on `planet` with heights, at its centre's
+# height, and stands each on it; or, on a planet without heights, takes them
+# away (level 0). See terraces.gd.
+static func lay_terraces(planet: Planet, places: Array[Place]) -> void:
+	var terraces: Array[PackedFloat64Array] = []
+	for place in places:
+		if place.body != planet:
+			continue
+		place.level = 0.0
+		if planet.ground == null:
+			continue
+		var up := place._up
+		place.level = maxf(planet.ground.quick_height(up[0], up[1], up[2], Planet.SOLID_DETAIL), 0.0)
+		terraces.append(PackedFloat64Array([up[0], up[1], up[2], place.level, place.radius,
+				place.radius + Terraces.blend(place.radius)]))
+	planet.terraces = terraces
 
 
 func distance(px: float, py: float, pz: float) -> float:

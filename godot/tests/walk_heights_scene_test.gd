@@ -136,8 +136,6 @@ func _physics_process(_delta: float) -> bool:
 						worst = maxf(worst, absf((hit["position"] as Vector3).y - y))
 				_check(met == 300 and worst < 0.02, "the shape is height_at(): %d met, %.3f m off at worst"
 						% [met, worst])
-				_press(KEY_L)
-				_check(planet.ground != null, "no switching heights on foot")
 				var at := Vector2(30.0, 0.0)
 				character.position = Vector3(at.x, ground.height_at(at.x, at.y) + 0.05, at.y)
 				character.velocity = Vector3.ZERO

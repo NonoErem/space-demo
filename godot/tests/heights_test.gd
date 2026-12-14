@@ -16,6 +16,8 @@ const Shell := preload("res://core/shell.gd")
 const LocalGround := preload("res://core/local_ground.gd")
 const Surface := preload("res://core/surface.gd")
 const Projectile := preload("res://core/projectile.gd")
+const Place := preload("res://core/place.gd")
+const Terraces := preload("res://core/terraces.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const DT := 1.0 / 60.0
@@ -56,6 +58,7 @@ func _initialize() -> void:
 	_test_pilot_sees_ridge()
 	_test_shell_into_mountain()
 	_test_local_ground()
+	_test_terrace()
 	_check(_errors.count == 0, "%d engine or script error(s)" % _errors.count)
 	print("PASS: heights tests" if _failures == 0 else "FAIL: %d check(s)" % _failures)
 	quit(0 if _failures == 0 else 1)
@@ -403,3 +406,54 @@ func _ground_agrees(ground: LocalGround, ship: Ship, planet: Planet) -> float:
 		var o := ship.orientation * Vector3(at.x, ground.height_at(at.x, at.y), at.y)
 		worst = maxf(worst, absf(planet.height_above_ground(ship.x + o.x, ship.y + o.y, ship.z + o.z)))
 	return worst
+
+
+# A place on a slope stands on a terrace: flat at its centre's height across
+# it, its own heights again beyond the ring around it, and no step between.
+func _test_terrace() -> void:
+	var d := _spot(10.0, 25.0)
+	_planet.set_ground(_map)
+	var place := Place.new(_planet, d.x, d.y, d.z)
+	place.radius = 300.0
+	var places: Array[Place] = [place]
+	Place.lay_terraces(_planet, places)
+	var natural := maxf(_map.height(d.x, d.y, d.z, Planet.SOLID_DETAIL), 0.0)
+	_check(absf(place.level - natural) < 1e-3, "level with its centre: %.1f, %.1f" % [place.level, natural])
+	_check(absf(_planet.height_above_ground(place.x, place.y, place.z)) < 0.01, "standing on its terrace: %.3f"
+			% _planet.height_above_ground(place.x, place.y, place.z))
+	var outer := place.radius + Terraces.blend(place.radius)
+	var flat := true
+	var own := true
+	var worst_step := 0.0
+	var east := Vector3.UP.cross(d).normalized()
+	if east.length() < 0.5:
+		east = Vector3.RIGHT
+	var north := d.cross(east).normalized()
+	for k in 16:
+		var way := east * cos(k * TAU / 16.0) + north * sin(k * TAU / 16.0)
+		var inside := _height_off(d, way, place.radius * 0.95)
+		flat = flat and absf(inside - place.level) < 1e-6
+		var beyond := _height_off(d, way, outer + 5.0)
+		var u := _off(d, way, outer + 5.0)
+		own = own and absf(beyond - maxf(_map.height(u.x, u.y, u.z, Planet.SOLID_DETAIL), 0.0)) < 1e-3
+		# Along the way out, no jump between 1 m steps beyond what the slope makes.
+		var last := inside
+		for m in range(int(place.radius), int(outer) + 10):
+			var h := _height_off(d, way, float(m))
+			worst_step = maxf(worst_step, absf(h - last))
+			last = h
+	_check(flat, "flat across it")
+	_check(own, "its own heights beyond the ring")
+	_check(worst_step < 1.5, "no step on the way out: %.2f m in a metre at most" % worst_step)
+	_planet.set_ground(null)
+	Place.lay_terraces(_planet, places)
+	_check(place.level == 0.0 and _planet.terraces.is_empty(), "without heights, none")
+
+
+func _off(d: Vector3, way: Vector3, metres: float) -> Vector3:
+	return (d + way * (metres / RADIUS)).normalized()
+
+
+func _height_off(d: Vector3, way: Vector3, metres: float) -> float:
+	var u := _off(d, way, metres)
+	return _planet.own_ground_height(u.x, u.y, u.z)

@@ -2,6 +2,7 @@
 # godot --headless --fixed-fps 60 --path godot --script res://tests/village_scene_test.gd
 extends SceneTree
 
+const RaisedGround := preload("res://raised_ground.gd")
 const OldStarter := preload("res://tests/old_starter.gd")
 const Place := preload("res://core/place.gd")
 const Surface := preload("res://core/surface.gd")
@@ -17,6 +18,7 @@ var _main: Node
 var _ship: Node3D
 var _village: Node3D
 var _frames := 0
+var _held := 0  # frames waited for the ground
 var _closest := INF  # how near the walker came to a house's walls; negative: inside
 
 
@@ -29,6 +31,18 @@ func _initialize() -> void:
 
 func _physics_process(_delta: float) -> bool:
 	_frames += 1
+	# The ground with its heights is built on worker threads: wait for it where
+	# it is looked at, a few seconds at most.
+	if (_frames == 40 or _frames == 70 or _frames == 75) and not (_main.get("_ground") as Node3D).visible and _held < 600:
+		_frames -= 1
+		_held += 1
+		return false
+	# Plants are found on worker threads too, after the ship has moved.
+	if _frames == 75 and _nearest_plant() == INF and _held < 900:
+		(_main.get("_ground") as Node3D).call("finish_plants")
+		_frames -= 1
+		_held += 1
+		return false
 	if _frames > 211 and _frames < 510:
 		_closest = minf(_closest, _outside_house())
 	match _frames:
@@ -43,7 +57,8 @@ func _physics_process(_delta: float) -> bool:
 			_press(KEY_T)
 		20:
 			var marker: Label = _main.get_node("Hud/Marker")
-			_check(marker.text.contains("Hamlet") and marker.text.contains("115.0 km"), "targeted: %s" % marker.text)
+			# 115 km above the sphere, less Hamlet's terrace, 580 m up.
+			_check(marker.text.contains("Hamlet") and marker.text.contains("114.4 km"), "targeted: %s" % marker.text)
 			_above(0.0, 300.0)
 		40:
 			_check(_village.visible, "drawn from near")
@@ -90,6 +105,15 @@ func _physics_process(_delta: float) -> bool:
 			_above(1000.0, 300.0)
 		70:
 			_check(_things() > 0, "plants and rocks outside it")
+			# Low just outside the town: plants show round the ship (those far from
+			# it shrunk to nothing), but none inside the town.
+			_above(830.0, 10.0)
+		75:
+			(_main.get("_ground") as Node3D).call("finish_plants")
+			var nearest := _nearest_plant()
+			_check(nearest < 1200.0, "plants shown near the town: %.0f m from its centre" % nearest)
+			_check(nearest > _main.get("_places")[0].radius - 1.0,
+					"none inside the town on its terrace: %.0f m from its centre" % nearest)
 			_fly_at(100000.0)
 		80:
 			_check(_marker().contains(":"), "a time to arrive with the turning air: %s" % _marker())
@@ -115,6 +139,21 @@ func _physics_process(_delta: float) -> bool:
 			_check(_met(middle + Vector3.UP * 60.0, middle) == "a house", "a house is there")
 			var on_ground := _from_ship(place, house[0], house[1], 0.0)
 			_check(absf(on_ground.y + 4.0) < 0.1, "standing on the ground: %s" % on_ground)
+			# On its terrace, where the ground is solid, drawn and walked on alike.
+			_check(place.level > 100.0, "Hamlet on its terrace: %.0f m up" % place.level)
+			var planet: RefCounted = place.body
+			var at := place.frame() * place.local(house[0], house[1])
+			var wx: float = place.x + at.x
+			var wy: float = place.y + at.y
+			var wz: float = place.z + at.z
+			_check(absf(planet.height_above_ground(wx, wy, wz)) < 0.05, "solid there: %.3f m"
+					% planet.height_above_ground(wx, wy, wz))
+			var own: PackedFloat64Array = planet.turned(wx - planet.x, wy - planet.y, wz - planet.z, -planet.spin_angle)
+			var shown: Dictionary = _main.get("_ground").get("_shown")
+			var drawn: float = RaisedGround.height_on(shown, own[0], own[1], own[2]) if not shown.is_empty() else -1.0
+			_check(absf(drawn - place.level) < 0.05, "drawn there: %.2f m, the terrace %.2f m" % [drawn, place.level])
+			var underfoot: RefCounted = _main.get("_character").get("_ground")
+			_check(absf(underfoot.height_at(on_ground.x, on_ground.z) - on_ground.y) < 0.05, "walked on there")
 			var tree := place.trees[0]
 			var trunk := _from_ship(place, tree[0], tree[1], 0.5)
 			_check(_met(trunk + Vector3(3, 0, 0), trunk) == "a tree", "a trunk is there")
@@ -129,10 +168,14 @@ func _physics_process(_delta: float) -> bool:
 			_hold(KEY_W, false)
 			# The walker, a 0.3 m wide, may slide round it but never gets inside.
 			_check(_closest > 0.2 and _closest < 0.5, "stopped by it: came to %f m" % _closest)
-			_main.get("_character").position = Vector3(0.0, -3.9, 900.0)
+			var walker: CharacterBody3D = _main.get("_character")
+			var underfoot: RefCounted = walker.get("_ground")
+			walker.position = Vector3(0.0, underfoot.height_at(0.0, 900.0) + 0.1, 900.0)
 		560:
 			var character: CharacterBody3D = _main.get("_character")
-			_check(character.is_on_floor() and absf(character.position.y + 4.0) < 0.2
+			# Beyond the town, on the ring where its terrace meets the heights.
+			var ground: RefCounted = character.get("_ground")
+			_check(character.is_on_floor() and absf(character.position.y - ground.height_at(0.0, 900.0)) < 0.3
 					and absf(character.position.z - 900.0) < 1.0, "ground far out: %s" % character.position)
 			character.position = Vector3(0.0, -3.9, 1100.0)
 		570:
@@ -196,6 +239,24 @@ func _things() -> int:
 		if many != null:
 			count += many.multimesh.instance_count
 	return count
+
+
+# How far the nearest plant or rock shown is from the village's centre (m).
+# From the buffers: headless, the transforms are not kept anywhere else.
+func _nearest_plant() -> float:
+	var ground: Node3D = _main.get("_ground")
+	var nearest := INF
+	for many: MultiMeshInstance3D in (ground.get("_plants") as Dictionary).values():
+		if many == null:
+			continue
+		var buffer := many.multimesh.buffer
+		for i in many.multimesh.instance_count:
+			var k := i * 16  # a transform's 12 numbers, then a colour's 4
+			if Vector3(buffer[k], buffer[k + 1], buffer[k + 2]).is_zero_approx():
+				continue  # shrunk to nothing, as plants are at the edge of where they show
+			var at := many.global_transform * Vector3(buffer[k + 3], buffer[k + 7], buffer[k + 11])
+			nearest = minf(nearest, at.distance_to(_village.global_position))
+	return nearest
 
 
 # Puts the ship down level on the pad.

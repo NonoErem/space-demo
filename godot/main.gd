@@ -424,10 +424,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if key.physical_keycode == KEY_H and _on_planet == null:
 		_ship.switch_generator()
 		return
-	# Not on foot: the ground underfoot would change shape.
-	if key.physical_keycode == KEY_L and _on_planet == null:
-		show_heights(not _ground.heights)
-		return
 	# Time can be sped up from anywhere in the ship, docked or not.
 	if key.physical_keycode == KEY_PERIOD:
 		_faster_time()
@@ -1267,8 +1263,9 @@ func _draw_planets() -> void:
 			shell.visible = strength > 0.0
 
 
-# Planets' heights shown or not: solid (Planet.set_ground()), and drawn, near
-# the ship (ground.gd) and on the spheres from afar. Towns still stand at 0 m.
+# Planets' heights on or not: solid (Planet.set_ground()), and drawn, near the
+# ship (ground.gd) and on the spheres from afar, places on their terraces. On
+# from the start, for good; off only for tests that want plain spheres.
 func show_heights(on: bool) -> void:
 	# What stands outside a landed ship stood on the ground as it was.
 	if on != _ground.heights:
@@ -1282,9 +1279,12 @@ func show_heights(on: bool) -> void:
 			_height_maps[planet] = BiomeMap.make(BiomeRules.shared(), planet.biomes, planet.radius,
 					Vector3(planet.axis_x, planet.axis_y, planet.axis_z))
 		planet.set_ground(_height_maps[planet] if on else null)
+	for planet in _planets:
+		Place.lay_terraces(planet, _places)  # its places stand on their terraces, or at 0 m
 	for i in _planets.size():
 		var look := _planet_meshes[i].material_override as ShaderMaterial
 		if look != null:
+			BiomeLook.show_terraces(look, _planets[i].terraces)
 			var segments := SPHERE_SEGMENTS if _planets[i].radius <= LARGE_RADIUS else LARGE_SPHERE_SEGMENTS
 			BiomeLook.show_heights(look, on, on, TAU * _planets[i].radius / segments)
 
@@ -1460,7 +1460,6 @@ func _draw_hud() -> void:
 	]
 	_label.text += "\n%s cockpit or outside view, %s stand up, M map, time %s slower %s faster, hold right button to zoom" % [
 		_key_name(KEY_V), _key_name(KEY_R), _key_sign(KEY_COMMA), _key_sign(KEY_PERIOD)]
-	_label.text += ", %s heights %s" % [_key_name(KEY_L), "shown (towns not on them yet)" if _ground.heights else "off"]
 	if _outside:
 		_label.text += ", drag with left button to look around"
 	if _map.visible:

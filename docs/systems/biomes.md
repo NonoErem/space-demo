@@ -1,9 +1,9 @@
 # Biomes
 
-Status: steps 1 to 6 of 8 built: the formula, planets coloured by it near the
-ship and from afar, plants and rocks by biome near the ship, places that follow
-their biome, mountains in the formula, and heights drawn, behind a switch (L,
-off by default). Heights are not solid yet (steps 7 and 8).
+Status: all 8 steps built: the formula, planets coloured by it near the ship
+and from afar, plants and rocks by biome near the ship, places that follow
+their biome, mountains in the formula, heights drawn and solid, and places on
+terraces among them. Heights are always on.
 
 ## The idea
 
@@ -36,22 +36,20 @@ Heights, made real (agreed 2026-12-13):
 5. [x] **Mountains in the formula**: ranges of ridges, and hills, on land
    only ("Mountains and hills", below). Previews: `heights_<world>.png` and
    side views `profile_<world>_200km.png` (5 times taller) and `_20km.png`.
-6. [x] **Draw the heights** ("Heights drawn", below), behind a switch: L in
-   the game, off by default, as the ship and towns still stand at 0 m until
-   steps 7 and 8.
-7. [ ] **Solid heights**: the ship lands on slopes (the tilt rule refuses steep
+6. [x] **Draw the heights** ("Heights drawn", below).
+7. [x] **Solid heights**: the ship lands on slopes (the tilt rule refuses steep
    ones), height above the ground, AI pilots, shots and shells, walking.
-8. [ ] **Places on the slopes**: a flat terrace at each place's height,
-   blending into the ground around it.
+8. [x] **Places on the slopes**: a flat terrace at each place's height,
+   blending into the ground around it ("Terraces", below).
 
-Until then, heights only colour the ground and choose its plants. The sea is
-to be flat and solid at 0 m; real water is not planned yet.
+The sea is flat and solid at 0 m; real water is not planned yet.
 
 ## Heights drawn (step 6)
 
-- **Switch.** `main.gd`'s `show_heights()`, the L key: the ground near the
-  ship (`ground.gd`'s `heights`) and every planet's sphere. Off, all is drawn
-  as before.
+- **Always on.** `main.gd`'s `show_heights()` turns them on at the start: the
+  ground near the ship (`ground.gd`'s `heights`), every planet's sphere, the
+  solid ground and the places' terraces. Off only in tests that want plain
+  spheres. (Until step 8 the L key switched them, off by default.)
 - **Heights from C++.** A height costs about 45 microseconds in GDScript, too
   slow for a fine mesh rebuilt as the ship flies. `bridge/src/height_field.cpp`
   is the same formula in C++, the same bit for bit (ridges squared by a
@@ -70,7 +68,9 @@ to be flat and solid at 0 m; real water is not planned yet.
   degree slope.
 - **Plants and rocks** stand on the drawn mesh: the height of its triangle
   under each (`height_on()`), not the formula's, which differs between the
-  mesh's points. They show below 1000 m above the ground, not above 0 m.
+  mesh's points. They show below 1000 m above the ground, not above 0 m, and
+  shrink away with their distance along the ground, not counting their height
+  (counted, every plant 580 m up at Hamlet was shrunk to nothing).
 - **From afar** (`biome.gdshader`): the sphere's points are raised on the
   graphics card (`raise`), and each pixel is lit by the slope under it
   (`relief`), from three heights a pixel apart. Mountains show by their light:
@@ -86,7 +86,7 @@ to be flat and solid at 0 m; real water is not planned yet.
 - **Previews**, a range on Cradle in the late afternoon:
   `art/previews/mountains_ground.png` (40 m up), `_low.png` (1.5 km),
   `_high.png` (12 km), `_orbit.png` (150 km).
-- **Solid** (step 7): with heights on, each planet with biomes is given its
+- **Solid** (step 7): each planet with biomes is given its
   map (`Planet.set_ground()`), and its ground is the formula's height, shapes
   finer than 2 m left out, the sea at 0 m: within a few cm of the drawn ground
   near the ship, where its points are 2 m apart. `ground_normal()` is its slope,
@@ -98,8 +98,28 @@ to be flat and solid at 0 m; real water is not planned yet.
 - AI pilots look ahead for rising ground (`combat.md`), shells end in
   mountainsides (`weapons.md`), and on foot the ground has the heights
   (`surface.md`).
-- **Known limits.** Towns are still at 0 m, so they are buried (step 8). Raising the sphere and the near ground can differ
-  where the near ground takes over (20 km up, or 1% of the radius).
+- **Known limits.** Raising the sphere and the near ground can differ
+  where the near ground takes over (20 km up, or 1% of the radius). On the
+  graphics card a terrace's ring may sit some tenths of a metre off the
+  game's, in single precision: a few cm of height on its slope.
+
+## Terraces (step 8)
+
+- Each place on a planet with heights stands on a terrace (`core/terraces.gd`,
+  laid by `Place.lay_terraces()`): flat across the place's radius at its
+  **level**, the formula's height at its centre (never below the sea), then
+  back to its own heights over a ring around it, half the radius wide and at
+  least 150 m, along a smoothstep, so no edge or kink shows. Uphill the ground
+  is cut down to it, downhill built up. Hamlet's is 580 m up.
+- The place stands on it: `Place.own_centre()` is raised by its level, and its
+  houses, people, pad and the ship landing there with it. Plants keep out of
+  it by its direction, on the sphere where they are found.
+- Every height of the ground goes through it: `Planet.own_ground_height()`
+  (solid ground, ships, shells, AI), the ground drawn near the ship
+  (`raised_ground.gd`), the ground walked on (`core/local_ground.gd`) and the
+  graphics card's (`biome_ground()`, the first 8 terraces of a planet), so all
+  of them agree (`tests/heights_test.gd`, `tests/village_scene_test.gd`).
+- Without heights a place's level is 0 and it has no terrace.
 
 ## The formula (`core/biome_map.gd`)
 

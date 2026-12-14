@@ -91,7 +91,7 @@ Q draws a gun, and targets stand behind where one comes out (`weapons.md`).
 - Anything else that gets below the ground is lifted back: the thin sheet
   otherwise often fell through.
 - **The ground's shape** (`core/local_ground.gd`), made on first stepping out
-  after landing: the planet's curve; or, with heights on (L, `biomes.md`), the
+  after landing: the planet's curve; or, on a planet with heights (`biomes.md`), the
   planet's heights in the ship's frame, every 4 m, out to 1,024 m either way,
   worked out on worker threads (about 0.2 s from C++, several seconds without
   it). The ship stands level on a slope (`landing.md`), so down on foot is
@@ -102,9 +102,8 @@ Q draws a gun, and targets stand behind where one comes out (`weapons.md`).
   apart. Its points are aimed from the ship's centre, so they land a little
   aside, by distance x height under the ship / radius: under 1 m on Cradle,
   more on a small moon with high mountains.
-- L does nothing on foot: the ground underfoot would change shape. Switched
-  aboard a landed ship, what was put out beside it (the rack, the targets)
-  is taken away, as on taking off.
+- Heights switched by a test (`show_heights()`) take away what was put out
+  beside a landed ship (the rack, the targets), as taking off does.
 - `godot/ground.gd` draws the ground. Its plants and rocks, by biome
   (`biomes.md`), are decoration: one walks through them. They appear only
   within 300 m of the ship, below 1000 m.

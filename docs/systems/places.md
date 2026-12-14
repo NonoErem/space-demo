@@ -30,7 +30,9 @@ Only `main_full.tscn` has a place.
 
 x east (the way the ground moves as the planet spins), y up, -z north, in metres
 from its centre on the ground. At a pole, where there is no east, any direction
-serves. Things stand on the curving ground.
+serves. Things stand on the curving ground. On a planet with heights the
+centre is raised to the place's terrace (`biomes.md`, "Terraces"): its level,
+the height at its centre.
 
 ## Rules for data
 

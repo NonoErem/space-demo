@@ -15,6 +15,7 @@ const SOLID_DETAIL := 2.0
 const SLOPE_STEP := 2.0  # m either way, to find the ground's slope
 
 const BiomeMap := preload("res://core/biome_map.gd")
+const Terraces := preload("res://core/terraces.gd")
 
 var name := ""
 var x := 0.0  # metres, double precision, like the ship
@@ -27,6 +28,8 @@ var biomes := ""  # its world in data/biomes.json, or "" for plain ground
 # sphere, at 0 m.
 var ground: BiomeMap
 var _highest := 0.0  # m: the ground is nowhere higher
+# Its places' terraces, flat ground among the heights (terraces.gd).
+var terraces: Array[PackedFloat64Array] = []
 # Air, which slows unassisted ships. A height of 0 means there is none.
 var atmosphere_height := 0.0  # m above the surface
 var drag := 0.0  # 1/m: air at ground density slows by drag x speed^2
@@ -221,9 +224,26 @@ func ground_height(px: float, py: float, pz: float) -> float:
 	if ground == null:
 		return 0.0
 	var own := turned(px - x, py - y, pz - z, -spin_angle)
-	if own[0] == 0.0 and own[1] == 0.0 and own[2] == 0.0:
+	return own_ground_height(own[0], own[1], own[2])
+
+
+# The same, for a direction (any length) in the planet's own turning
+# coordinates.
+func own_ground_height(ux: float, uy: float, uz: float) -> float:
+	if ground == null or (ux == 0.0 and uy == 0.0 and uz == 0.0):
 		return 0.0
-	return maxf(ground.quick_height(own[0], own[1], own[2], SOLID_DETAIL), 0.0)
+	var h := maxf(ground.quick_height(ux, uy, uz, SOLID_DETAIL), 0.0)
+	return Terraces.shaped(terraces, ux, uy, uz, radius, h)
+
+
+# Heights as BiomeMap.heights() gives them, from the sea up, as the planet's
+# terraces leave them.
+func own_ground_heights(directions: PackedFloat64Array, details: PackedFloat64Array) -> PackedFloat64Array:
+	var found := ground.heights(directions, details)
+	for i in found.size():
+		found[i] = maxf(found[i], 0.0)
+	Terraces.shape_all(terraces, directions, radius, found)
+	return found
 
 
 # Distance from a point to the ground below it. Negative under it.

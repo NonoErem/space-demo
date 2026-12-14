@@ -20,6 +20,7 @@ extends Node3D
 const Planet := preload("res://core/planet.gd")
 const Place := preload("res://core/place.gd")
 const BiomeMap := preload("res://core/biome_map.gd")
+const Terraces := preload("res://core/terraces.gd")
 const BiomeRules := preload("res://core/biome_rules.gd")
 const BiomeLook := preload("res://biome_look.gd")
 const BiomeScatter := preload("res://core/biome_scatter.gd")
@@ -45,7 +46,8 @@ const EDGE := 0.25            # things shrink to nothing over this last share of
 const RELIEF_FROM := 8.0      # m: the raised mesh's pixels lit by their own slope where coarser than this
 
 var places: Array[Place] = []  # nothing grows inside them
-var heights := false  # the ground raised to its heights, on a planet with biomes
+var _terraces_shown: Array[PackedFloat64Array] = []  # as the near ground's look has them
+var heights := true  # the ground raised to its heights, on a planet with biomes
 
 var _surface := MeshInstance3D.new()
 var _plant_root := Node3D.new()  # at the plants' own anchor
@@ -125,6 +127,7 @@ func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
 		_surface.mesh = null
 		_map = null
 		_scatter = null
+		_terraces_shown = []
 		_surface.material_override = _plain
 		if planet.biomes != "":
 			# Biomes worked out for each pixel (biome.gdshader); the
@@ -142,9 +145,13 @@ func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
 	var raise := heights and _map != null
 	if _biomes != null:
 		BiomeLook.show_heights(_biomes, false, raise, 1.0, RELIEF_FROM)
+		if planet.terraces != _terraces_shown:
+			_terraces_shown = planet.terraces.duplicate()
+			BiomeLook.show_terraces(_biomes, _terraces_shown)
 	if raise:
 		# Above the ground, not 0 m (heights() is the fast one).
-		height -= maxf(_map.heights(PackedFloat64Array([gx, gy, gz]), PackedFloat64Array([RELIEF_FROM]))[0], 0.0)
+		var below := maxf(_map.heights(PackedFloat64Array([gx, gy, gz]), PackedFloat64Array([RELIEF_FROM]))[0], 0.0)
+		height -= Terraces.shaped(planet.terraces, gx, gy, gz, planet.radius, below)
 	var plants := _scatter != null and height < PLANTS_BELOW + (PLANTS_KEEP if _plants_shown else 0.0)
 	_ground_at = PackedFloat64Array([gx, gy, gz])
 	var far_enough := moved > maxf(MIN_REBUILD, height * 0.1)
@@ -193,6 +200,7 @@ func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
 # ring for each worker task.
 func _start_building(gx: float, gy: float, gz: float, height: float) -> void:
 	_building = Raised.surface(_planet.radius, _rings, gx, gy, gz)
+	_building["terraces"] = _planet.terraces.duplicate()  # places stand on them
 	_stage = 1
 	_group = WorkerThreadPool.add_group_task(Raised.ring_heights.bind(_building, _map), _rings.size())
 
@@ -353,8 +361,10 @@ func _find_plants(gx: float, gy: float, gz: float, surface: Dictionary) -> void:
 	var avoid: Array[PackedFloat64Array] = []
 	for place in places:
 		if place.body == _planet:
-			var centre := place.own_centre()
-			avoid.append(PackedFloat64Array([centre[0], centre[1], centre[2], place.radius]))
+			# On the sphere, where plants are found: not raised to its terrace.
+			var way := place.own_direction()
+			var r := _planet.radius
+			avoid.append(PackedFloat64Array([way[0] * r, way[1] * r, way[2] * r, place.radius]))
 	_wanted = false
 	_task_from = PackedFloat64Array([gx, gy, gz])
 	_task_surface = surface
@@ -433,10 +443,11 @@ static func _buffer(scatter: BiomeScatter, kind: String, values: PackedFloat64Ar
 		var toward := values[i + S.LEAN_TOWARD]
 		var lean_axis := side * cos(toward) + front * sin(toward)
 		var at := Vector3(x - px, y - py, z - pz)
+		var away := at.length()  # along the ground, before raising it to its height
 		if not surface.is_empty():
 			at += up * Raised.height_on(surface, x, y, z)
 		var basis := Basis(lean_axis, values[i + S.LEAN]) * Basis(up, values[i + S.TURN]) \
-				* Basis(side, up, front) * (values[i + S.SIZE] * edge(at.length(), reach))
+				* Basis(side, up, front) * (values[i + S.SIZE] * edge(away, reach))
 		var shade := values[i + S.SHADE_OF]
 		var colour := Color(shade, shade, shade)
 		if ground:
