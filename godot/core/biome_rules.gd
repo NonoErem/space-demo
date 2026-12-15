@@ -39,6 +39,9 @@ const MOST_LEAN := 45.0
 const TALLEST := 100.0  # m, a model's height at most
 const WIDEST_TRUNK := 5.0  # m
 const TALLEST_MOUNTAINS := 20000.0  # m
+# The most hills' noise reaches, times their height: 2 x BiomeMap.GRADIENT
+# (biome_map.gd preloads this file, so it cannot be read from there).
+const HILLS_REACH := 2.0 * 1.49
 # m: finer, the graphics card's single precision could not draw them on a
 # planet the size of Cradle (noise positions past about a million).
 const SMALLEST_RANGES := 10000.0
@@ -195,9 +198,10 @@ static func _world_problem(world: Variant, biomes: Dictionary) -> String:
 		return "hills must be {height: at least 0 m, size: at least %d m}" % SMALLEST_HILLS
 	# Hills go either way: kept low enough beside the continents' land that no
 	# land sinks below the sea (the most they lower it, as a share of the
-	# continents' height there, is 3.75 times theirs over the highest).
-	if hills["height"] > 0.0 and hills["height"] > 0.25 * float(world["height"][1]):
-		return "hills' height must be at most a quarter of the highest"
+	# continents' height there, is 3.75 x HILLS_REACH times theirs over the
+	# highest).
+	if hills["height"] > 0.0 and hills["height"] * 3.75 * HILLS_REACH > float(world["height"][1]):
+		return "hills' height must be at most the highest / %.1f" % (3.75 * HILLS_REACH)
 	if not _is_number(world.get("sea")) or absf(world["sea"]) > 1.0:
 		return "sea must be from -1 to 1"
 	for part: String in ["equator", "poles"]:

@@ -57,8 +57,10 @@ func _physics_process(_delta: float) -> bool:
 			_press(KEY_T)
 		20:
 			var marker: Label = _main.get_node("Hud/Marker")
-			# 115 km above the sphere, less Hamlet's terrace, 580 m up.
-			_check(marker.text.contains("Hamlet") and marker.text.contains("114.4 km"), "targeted: %s" % marker.text)
+			# 115 km above the sphere, less Hamlet's terrace (536 m up).
+			var level: float = _main.get("_places")[0].level
+			var away := "%.1f km" % (115.0 - level / 1000.0)
+			_check(marker.text.contains("Hamlet") and marker.text.contains(away), "targeted: %s, not %s" % [marker.text, away])
 			_above(0.0, 300.0)
 		40:
 			_check(_village.visible, "drawn from near")

@@ -14,12 +14,22 @@ constexpr int HEIGHT_OCTAVES = 7;
 constexpr int RANGE_OCTAVES = 3;
 constexpr int RIDGE_OCTAVES = 9;
 constexpr int HILL_OCTAVES = 10;
-constexpr double RIDGE_MEAN = 0.56;
+constexpr double RIDGE_MEAN = 0.565;
 constexpr double RIDGE_ROUND = 0.08;  // as biome_map.gd
 constexpr double INLAND = 0.3;
 constexpr double RANGE_FROM = 0.2;
 constexpr double RANGE_FULL = 0.6;
 constexpr double CONTRAST = 1.7;
+constexpr double GRADIENT = 1.49;
+constexpr double TURN_XX = 4.0 / 30.0;  // the turn between octaves, as biome_map.gd's TURN
+constexpr double TURN_XY = -20.0 / 30.0;
+constexpr double TURN_XZ = 22.0 / 30.0;
+constexpr double TURN_YX = 28.0 / 30.0;
+constexpr double TURN_YY = 10.0 / 30.0;
+constexpr double TURN_YZ = 4.0 / 30.0;
+constexpr double TURN_ZX = -10.0 / 30.0;
+constexpr double TURN_ZY = 20.0 / 30.0;
+constexpr double TURN_ZZ = 20.0 / 30.0;
 constexpr uint32_t PRIME_X = 73856093u;
 constexpr uint32_t PRIME_Y = 19349663u;
 constexpr uint32_t PRIME_Z = 83492791u;
@@ -43,18 +53,23 @@ double smoothstep(double from, double to, double s) {
     return t * t * (3.0 - 2.0 * t);
 }
 
-// lowbias32: the 32-bit products wrap as biome_map.gd's masks make them.
-double corner(uint32_t h) {
+// A corner's slope at the offset (x, y, z) from it, as biome_map.gd's
+// _slope(): lowbias32 of h, whose 32-bit products wrap as the masks there make
+// them, then one of Perlin's twelve edge directions from its last four bits.
+double slope(uint32_t h, double x, double y, double z) {
     h ^= h >> 16;
     h *= 0x7FEB352Du;
     h ^= h >> 15;
     h *= 0x846CA68Bu;
     h ^= h >> 16;
-    return h / 2147483648.0 - 1.0;
+    uint32_t g = h & 15u;
+    double u = g < 8u ? x : y;
+    double v = g < 4u ? y : (g == 12u || g == 14u ? x : z);
+    return ((g & 1u) ? -u : u) + ((g & 2u) ? -v : v);
 }
 
-// Value noise from -1 to 1, as biome_map.gd's _noise().
-double noise(double px, double py, double pz, uint32_t salt) {
+// Gradient noise, as biome_map.gd's _gradient().
+double gradient(double px, double py, double pz, uint32_t salt) {
     double fx_floor = std::floor(px);
     double fy_floor = std::floor(py);
     double fz_floor = std::floor(pz);
@@ -74,19 +89,31 @@ double noise(double px, double py, double pz, uint32_t salt) {
     uint32_t y1 = y0 + PRIME_Y;
     uint32_t z0 = static_cast<uint32_t>(iz) * PRIME_Z;
     uint32_t z1 = z0 + PRIME_Z;
-    double c0 = corner(salt ^ x0 ^ y0 ^ z0);
-    double c1 = corner(salt ^ x1 ^ y0 ^ z0);
-    double c2 = corner(salt ^ x0 ^ y1 ^ z0);
-    double c3 = corner(salt ^ x1 ^ y1 ^ z0);
-    double c4 = corner(salt ^ x0 ^ y0 ^ z1);
-    double c5 = corner(salt ^ x1 ^ y0 ^ z1);
-    double c6 = corner(salt ^ x0 ^ y1 ^ z1);
-    double c7 = corner(salt ^ x1 ^ y1 ^ z1);
+    double gx = fx - 1.0;
+    double gy = fy - 1.0;
+    double gz = fz - 1.0;
+    double c0 = slope(salt ^ x0 ^ y0 ^ z0, fx, fy, fz);
+    double c1 = slope(salt ^ x1 ^ y0 ^ z0, gx, fy, fz);
+    double c2 = slope(salt ^ x0 ^ y1 ^ z0, fx, gy, fz);
+    double c3 = slope(salt ^ x1 ^ y1 ^ z0, gx, gy, fz);
+    double c4 = slope(salt ^ x0 ^ y0 ^ z1, fx, fy, gz);
+    double c5 = slope(salt ^ x1 ^ y0 ^ z1, gx, fy, gz);
+    double c6 = slope(salt ^ x0 ^ y1 ^ z1, fx, gy, gz);
+    double c7 = slope(salt ^ x1 ^ y1 ^ z1, gx, gy, gz);
     double a = lerp(c0, c1, sx);
     double b = lerp(c2, c3, sx);
     double c = lerp(c4, c5, sx);
     double d = lerp(c6, c7, sx);
-    return lerp(lerp(a, b, sy), lerp(c, d, sy), sz);
+    return lerp(lerp(a, b, sy), lerp(c, d, sy), sz) * GRADIENT;
+}
+
+// Twice as fine and turned, as biome_map.gd: the products in the same order.
+void turn(double &px, double &py, double &pz) {
+    double nx = (TURN_XX * px + TURN_XY * py + TURN_XZ * pz) * 2.0;
+    double ny = (TURN_YX * px + TURN_YY * py + TURN_YZ * pz) * 2.0;
+    pz = (TURN_ZX * px + TURN_ZY * py + TURN_ZZ * pz) * 2.0;
+    px = nx;
+    py = ny;
 }
 
 // As biome_map.gd's _share(): how much a layer `size` m across counts.
@@ -198,13 +225,11 @@ double HeightField::layers(double px, double py, double pz, int octaves, double 
         if (share <= 0.0) {
             break;
         }
-        total += share * strength * noise(px + octave * 31.7, py - octave * 17.3, pz + octave * 11.1,
+        total += share * strength * gradient(px + octave * 31.7, py - octave * 17.3, pz + octave * 11.1,
                 salt[field * MOST_OCTAVES + octave]);
         strength *= 0.5;
         size *= 0.5;
-        px *= 2.0;
-        py *= 2.0;
-        pz *= 2.0;
+        turn(px, py, pz);
     }
     return total / all;
 }
@@ -219,14 +244,13 @@ double HeightField::ridges(double px, double py, double pz, int octaves, double 
         double n = RIDGE_MEAN;
         double share = octave == 0 ? 1.0 : share_of(size, detail);
         if (share > 0.0) {
-            double v = noise(px + octave * 31.7, py - octave * 17.3, pz + octave * 11.1,
+            double v = gradient(px + octave * 31.7, py - octave * 17.3, pz + octave * 11.1,
                     salt[RIDGE_FIELD * MOST_OCTAVES + octave]);
-            // Crests rounded, as biome_map.gd's.
+            // Crests rounded, and not below 0, as biome_map.gd's.
             double m = 1.0 - (std::sqrt(v * v + RIDGE_ROUND * RIDGE_ROUND) - RIDGE_ROUND) / span;
+            m = m > 0.0 ? m : 0.0;
             n = RIDGE_MEAN + share * (m * m - RIDGE_MEAN);
-            px *= 2.0;
-            py *= 2.0;
-            pz *= 2.0;
+            turn(px, py, pz);
         }
         size *= 0.5;
         total += strength * weight * n;

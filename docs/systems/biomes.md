@@ -25,9 +25,11 @@ worlds are data, in `data/biomes.json`, with no code.
    `tests/biome_scatter_test.gd` and `tests/biome_scene_test.gd`).
 4. [x] **Places fit their biome.** Places depend on the biome, never the other
    way round: the formula's choice stands, and no place asks for a biome.
-   Hamlet stands in desert (on the equator, 580 m, 25 degrees C, dry), so its
+   Hamlet stands in desert (on the equator, 536 m, 25 degrees C, dry), so its
    trees are cacti (`towns.md`, "Trees"; preview
-   `art/previews/hamlet_desert.png`). A place knows its biome (`Place.biome`,
+   `art/previews/hamlet_desert.png`). When heights moved to gradient noise,
+   Cradle's seed became 154 (from 1): a whole new world, picked among those
+   where Hamlet's point is still desert and flat; the formula still decides. A place knows its biome (`Place.biome`,
    at its centre); its trees are of the kinds that grow there
    (`Place.tree_kinds`), drawn with the plant kit.
 
@@ -70,7 +72,8 @@ The sea is flat and solid at 0 m; real water is not planned yet.
   under each (`height_on()`), not the formula's, which differs between the
   mesh's points. They show below 1000 m above the ground, not above 0 m, and
   shrink away with their distance along the ground, not counting their height
-  (counted, every plant 580 m up at Hamlet was shrunk to nothing).
+  (counted, every plant 580 m up at Hamlet, as it stood then, was shrunk to
+  nothing).
 - **From afar** (`biome.gdshader`): the sphere's points are raised on the
   graphics card (`raise`), and each pixel is lit by the slope under it
   (`relief`), from three heights a pixel apart. Mountains show by their light:
@@ -113,7 +116,7 @@ The sea is flat and solid at 0 m; real water is not planned yet.
   **level**, the formula's height at its centre (never below the sea), then
   back to its own heights over a ring around it, half the radius wide and at
   least 150 m, along a smoothstep, so no edge or kink shows. Uphill the ground
-  is cut down to it, downhill built up. Hamlet's is 580 m up.
+  is cut down to it, downhill built up. Hamlet's is 536 m up.
 - The place stands on it: `Place.own_centre()` is raised by its level, and its
   houses, people, pad and the ship landing there with it. Plants keep out of
   it by its direction, on the sphere where they are found.
@@ -131,15 +134,34 @@ The sea is flat and solid at 0 m; real water is not planned yet.
 Height, moisture and a little of the temperature come from **noise**: a smooth
 field that looks random, the same every time for the same inputs.
 
-- **Value noise.** Space is cut into a grid of cubes. Each corner gets a number
-  from -1 to 1 from a hash of its place and the world's seed (lowbias32, as
-  in `Seeded`, written out in the noise for speed).
-  A point blends the eight corners of its cube, with a curve whose slope is
-  zero at the corners (6t^5 - 15t^4 + 10t^3), so the field has no creases.
+- **The grid.** Space is cut into a grid of cubes. Each corner gets a hash
+  of its place and the world's seed (lowbias32, as in `Seeded`). A point
+  blends the eight corners of its cube, with a curve whose slope is zero at
+  the corners (6t^5 - 15t^4 + 10t^3), so the field has no creases.
+- **Gradient noise, for heights.** Each corner's hash picks a slope, one of
+  Perlin's twelve directions along the cube's edges; a corner gives the point
+  its height on that slope (0 at the corner itself). Times 1.49
+  (`GRADIENT`, measured), so that it spreads as far as value noise and the
+  worlds' settings make lands and mountains as large. It rarely passes 1
+  (about 1.4 found); it never passes 2 x 1.49, as each corner's term is at
+  most 2, so `highest()` counts hills at that.
+- **Value noise, for the climate.** Each corner's hash is a number from -1 to
+  1 (written out in the noise for speed). Cheaper, but its slope falls to
+  nothing across every face of the grid. The ground is a slanted cut through
+  the grid, which meets the faces in three families of straight lines: under
+  a low sun, heights from value noise drew triangles all over the ground,
+  most plainly from a few km up. Moisture and temperature only colour the
+  ground, so they keep it, and biomes stay where they were. `biome_test`
+  checks that heights' noise keeps its slope across the faces (value noise's
+  is flat there, the check sees it).
 - **Octaves.** Layers of noise are added, each twice as fine and half as
   strong: continents, then regions, then smaller shapes. Height takes 7,
   moisture 4, temperature 3. Each octave hashes with its own value of the
-  seed, so that none repeats another.
+  seed, so that none repeats another, and is shifted. For heights, each
+  octave's grid is also turned from the last one's (`TURN`, a fixed rotation
+  by acos(1/15), about 86 degrees: no fraction of a whole turn, so that no
+  two octaves' faces line up, however far apart; a quarter turn lined up
+  every fourth).
 - **Contrast.** Added layers mostly stay near the middle, so the sum is
   stretched by 1.7 and cut at -1 and 1: deep seas, peaks and deserts are seen.
 - **Detail.** `sample()` may be given a `detail` in metres: the layers finer
@@ -183,7 +205,8 @@ nothing at the coast to full where the continents' noise is 0.3 above the sea
     contrast), makes a range from nothing to full;
   - shape: **ridged noise** at the spacing of `ridges`, 9 octaves. Each octave
     is (1 - |noise|)^2: it peaks where the noise crosses 0, a crest, and is
-    low and round elsewhere. |noise| is rounded as sqrt(noise^2 + 0.08^2) -
+    low and round elsewhere. 1 - |noise| stops at 0 where |noise| passes 1
+    (rarely): its square keeps no corner there. |noise| is rounded as sqrt(noise^2 + 0.08^2) -
     0.08 (`RIDGE_ROUND`), scaled back to 0 to 1, so that crests are rounded
     over a few hundredths of the octave's size: sharp, the crest of an octave
     km across ran nearly straight for km, a line on the ground under a low
@@ -194,20 +217,25 @@ nothing at the coast to full where the continents' noise is 0.3 above the sea
     is four times as large across 2 m (`biome_test`);
   - height: `height` x range x ridges^2, so crests are narrow and valleys wide.
 - **Hills** (`hills`: `height`, `size`): plain noise from `size` down 10
-  octaves (to about 6 m on Cradle), `height` either way. At most a quarter of
-  the continents' highest, so that no land sinks below the sea.
+  octaves (to about 6 m on Cradle), `height` either way, and up to 2.98 times it (gradient noise's most).
+  At most the continents' highest / 11.2 (3.75 x 2.98), so that no land sinks
+  below the sea.
 
 Octaves faded out (finer than `detail`) fade towards their average: 0 for
-plain noise, 0.56 for ridged (measured).
+plain noise, 0.565 for ridged (measured).
 
 | World | Continents | Mountains: height, ranges, ridges | Hills | Highest found |
 |---|---|---|---|---|
-| Cradle | -5,000 to 4,500 m | 5,000 m, 600 km, 20 km | 60 m, 3 km | about 8,000 to 8,600 m |
-| Ember | -6,000 to 8,000 m | 8,000 m, 500 km, 30 km | 80 m, 4 km | about 13,300 m |
-| Thimble | -4,000 to 4,000 m | 3,000 m, 200 km, 15 km | 40 m, 2 km | about 5,600 m |
+| Cradle | -5,000 to 4,500 m | 5,000 m, 600 km, 20 km | 60 m, 3 km | about 9,100 m |
+| Ember | -6,000 to 8,000 m | 8,000 m, 500 km, 30 km | 80 m, 4 km | about 14,600 m |
+| Thimble | -4,000 to 4,000 m | 3,000 m, 200 km, 15 km | 40 m, 2 km | about 6,100 m |
+
+Highest found: climbing from the highest of 100,000 points, every layer
+counted.
 
 On Cradle's land, over 100 m: half the slopes are under 1 degree, one in a
-hundred over 33, the steepest about 55: steep, no cliffs. Mountains make
+hundred over 44, the steepest about 69: steep, no cliffs (value noise's flat
+faces made them gentler: 33 and 55). Mountains make
 it colder (6.5 degrees a km), so peaks are snow and their slopes rock.
 
 ### Biomes

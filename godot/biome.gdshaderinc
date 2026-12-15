@@ -19,7 +19,7 @@ const int COLD_OCTAVES = 3;
 const int RANGE_OCTAVES = 3;
 const int RIDGE_OCTAVES = 9;
 const int HILL_OCTAVES = 10;
-const float RIDGE_MEAN = 0.56;
+const float RIDGE_MEAN = 0.565;
 const float RIDGE_ROUND = 0.08;  // as biome_map.gd
 const float INLAND = 0.3;
 const float RANGE_FROM = 0.2;
@@ -28,6 +28,11 @@ const float COLD = 4.0;
 const float LAPSE = 6.5;
 const float SPREAD = 0.55;
 const float CONTRAST = 1.7;
+const float GRADIENT = 1.49;
+// The turn between octaves, as biome_map.gd's TURN (by rows; GLSL fills a mat3
+// by columns, so this is its transpose, used as v * BIOME_TURN).
+const mat3 BIOME_TURN = mat3(vec3(4.0, -20.0, 22.0) / 30.0, vec3(28.0, 10.0, 4.0) / 30.0,
+		vec3(-10.0, 20.0, 20.0) / 30.0);
 const uint PRIME_X = 73856093u;
 const uint PRIME_Y = 19349663u;
 const uint PRIME_Z = 83492791u;
@@ -64,13 +69,26 @@ float biome_detail(vec3 own) {
 	return 2.0 * length(fwidth(own)) * metres;
 }
 
-float biome_corner(uint h) {
+// lowbias32, as biome_map.gd's hash.
+uint biome_mix(uint h) {
 	h ^= h >> 16u;
 	h *= 0x7FEB352Du;
 	h ^= h >> 15u;
 	h *= 0x846CA68Bu;
 	h ^= h >> 16u;
-	return float(h) / 2147483648.0 - 1.0;
+	return h;
+}
+
+// A corner's slope at the offset f from it, as biome_map.gd's _slope().
+float biome_slope(uint h, vec3 f) {
+	uint g = biome_mix(h) & 15u;
+	float u = g < 8u ? f.x : f.y;
+	float v = g < 4u ? f.y : (g == 12u || g == 14u ? f.x : f.z);
+	return ((g & 1u) != 0u ? -u : u) + ((g & 2u) != 0u ? -v : v);
+}
+
+float biome_corner(uint h) {
+	return float(biome_mix(h)) / 2147483648.0 - 1.0;
 }
 
 float biome_noise(vec3 p, uint salt) {
@@ -91,13 +109,33 @@ float biome_noise(vec3 p, uint salt) {
 	return mix(mix(a, b, s.y), mix(c, d, s.y), s.z);
 }
 
+// Gradient noise, as biome_map.gd's _gradient().
+float biome_gradient(vec3 p, uint salt) {
+	vec3 cell = floor(p);
+	vec3 f = p - cell;
+	vec3 s = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	uint x0 = uint(int(cell.x)) * PRIME_X;
+	uint y0 = uint(int(cell.y)) * PRIME_Y;
+	uint z0 = uint(int(cell.z)) * PRIME_Z;
+	uint x1 = x0 + PRIME_X;
+	uint y1 = y0 + PRIME_Y;
+	uint z1 = z0 + PRIME_Z;
+	vec3 g = f - 1.0;
+	float a = mix(biome_slope(salt ^ x0 ^ y0 ^ z0, f), biome_slope(salt ^ x1 ^ y0 ^ z0, vec3(g.x, f.y, f.z)), s.x);
+	float b = mix(biome_slope(salt ^ x0 ^ y1 ^ z0, vec3(f.x, g.y, f.z)), biome_slope(salt ^ x1 ^ y1 ^ z0, vec3(g.x, g.y, f.z)), s.x);
+	float c = mix(biome_slope(salt ^ x0 ^ y0 ^ z1, vec3(f.x, f.y, g.z)), biome_slope(salt ^ x1 ^ y0 ^ z1, vec3(g.x, f.y, g.z)), s.x);
+	float d = mix(biome_slope(salt ^ x0 ^ y1 ^ z1, vec3(f.x, g.y, g.z)), biome_slope(salt ^ x1 ^ y1 ^ z1, g), s.x);
+	return mix(mix(a, b, s.y), mix(c, d, s.y), s.z) * GRADIENT;
+}
+
 // How much a layer `size` m across counts, as biome_map.gd's _share().
 float biome_share(float size, float detail) {
 	return detail <= 0.0 ? 1.0 : clamp(2.0 * size / detail - 1.0, 0.0, 1.0);
 }
 
 // field: 0 height, 1 weather, 2 cold, 3 range, 5 hill. The first layer is
-// `size` m across.
+// `size` m across. Gradient noise, turned, but for the weather and the cold,
+// value noise.
 float biome_layers(vec3 p, int octaves, float size, float detail, int field) {
 	float all = 0.0;
 	float strength = 1.0;
@@ -107,6 +145,7 @@ float biome_layers(vec3 p, int octaves, float size, float detail, int field) {
 	}
 	float total = 0.0;
 	strength = 1.0;
+	bool climate = field == 1 || field == 2;
 	for (int octave = 0; octave < octaves; octave++) {
 		float share = octave == 0 ? 1.0 : biome_share(size, detail);
 		if (share <= 0.0) {
@@ -114,10 +153,11 @@ float biome_layers(vec3 p, int octaves, float size, float detail, int field) {
 		}
 		float o = float(octave);
 		uint salt = uint(biome_salts[field * MOST_OCTAVES + octave]);
-		total += share * strength * biome_noise(p + vec3(o * 31.7, -o * 17.3, o * 11.1), salt);
+		vec3 q = p + vec3(o * 31.7, -o * 17.3, o * 11.1);
+		total += share * strength * (climate ? biome_noise(q, salt) : biome_gradient(q, salt));
 		strength *= 0.5;
 		size *= 0.5;
-		p *= 2.0;
+		p = climate ? p * 2.0 : (p * BIOME_TURN) * 2.0;
 	}
 	return total / all;
 }
@@ -135,10 +175,10 @@ float biome_ridges(vec3 p, int octaves, float size, float detail) {
 		if (share > 0.0) {
 			float o = float(octave);
 			uint salt = uint(biome_salts[4 * MOST_OCTAVES + octave]);
-			float v = biome_noise(p + vec3(o * 31.7, -o * 17.3, o * 11.1), salt);
-			float m = 1.0 - (sqrt(v * v + RIDGE_ROUND * RIDGE_ROUND) - RIDGE_ROUND) / span;
+			float v = biome_gradient(p + vec3(o * 31.7, -o * 17.3, o * 11.1), salt);
+			float m = max(1.0 - (sqrt(v * v + RIDGE_ROUND * RIDGE_ROUND) - RIDGE_ROUND) / span, 0.0);
 			n = RIDGE_MEAN + share * (m * m - RIDGE_MEAN);
-			p *= 2.0;
+			p = (p * BIOME_TURN) * 2.0;
 		}
 		size *= 0.5;
 		total += strength * weight * n;

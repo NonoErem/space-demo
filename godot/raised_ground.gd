@@ -194,7 +194,14 @@ static func height_on(s: Dictionary, x: float, y: float, z: float) -> float:
 	var away := atan2(sqrt(cx * cx + cy * cy + cz * cz), anchor[0] * x + anchor[1] * y + anchor[2] * z) * radius
 	var side: Vector3 = s["side"]
 	var other: Vector3 = s["other"]
-	var turn := atan2(other.x * x + other.y * y + other.z * z, side.x * x + side.y * y + side.z * z)
+	# Its way round, from its offset from the anchor (so x, y, z must be a point
+	# near the planet's sphere, in metres, like the anchor, not a direction): side and other are single
+	# precision, a little off square with the anchor, and the whole point
+	# (thousands of km) would turn that into metres sideways.
+	var ox := x - anchor[0]
+	var oy := y - anchor[1]
+	var oz := z - anchor[2]
+	var turn := atan2(other.x * ox + other.y * oy + other.z * oz, side.x * ox + side.y * oy + side.z * oz)
 	var around := fposmod(turn / TAU * SEGMENTS, SEGMENTS)
 	var segment := mini(floori(around), SEGMENTS - 1)
 	var next := (segment + 1) % SEGMENTS

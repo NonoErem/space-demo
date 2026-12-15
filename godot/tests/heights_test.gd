@@ -428,13 +428,17 @@ func _ground_agrees(ground: LocalGround, ship: Ship, planet: Planet) -> float:
 # A place on a slope stands on a terrace: flat at its centre's height across
 # it, its own heights again beyond the ring around it, and no step between.
 func _test_terrace() -> void:
-	var d := _spot(10.0, 25.0)
+	var spot := _spot(10.0, 25.0)
 	_planet.set_ground(_map)
-	var place := Place.new(_planet, d.x, d.y, d.z)
+	# Made a unit in doubles: a Vector3's length is 1 only to about 1e-7, half a
+	# metre on the planet.
+	var length := sqrt(float(spot.x) * spot.x + float(spot.y) * spot.y + float(spot.z) * spot.z)
+	var d := PackedFloat64Array([spot.x / length, spot.y / length, spot.z / length])
+	var place := Place.new(_planet, d[0], d[1], d[2])
 	place.radius = 300.0
 	var places: Array[Place] = [place]
 	Place.lay_terraces(_planet, places)
-	var natural := maxf(_map.height(d.x, d.y, d.z, Planet.SOLID_DETAIL), 0.0)
+	var natural := maxf(_map.height(d[0], d[1], d[2], Planet.SOLID_DETAIL), 0.0)
 	_check(absf(place.level - natural) < 1e-3, "level with its centre: %.1f, %.1f" % [place.level, natural])
 	_check(absf(_planet.height_above_ground(place.x, place.y, place.z)) < 0.01, "standing on its terrace: %.3f"
 			% _planet.height_above_ground(place.x, place.y, place.z))
@@ -442,35 +446,44 @@ func _test_terrace() -> void:
 	var flat := true
 	var own := true
 	var worst_step := 0.0
-	var east := Vector3.UP.cross(d).normalized()
+	var east := Vector3.UP.cross(spot).normalized()
 	if east.length() < 0.5:
 		east = Vector3.RIGHT
-	var north := d.cross(east).normalized()
+	var north := spot.cross(east).normalized()
 	for k in 16:
 		var way := east * cos(k * TAU / 16.0) + north * sin(k * TAU / 16.0)
 		var inside := _height_off(d, way, place.radius * 0.95)
 		flat = flat and absf(inside - place.level) < 1e-6
 		var beyond := _height_off(d, way, outer + 5.0)
 		var u := _off(d, way, outer + 5.0)
-		own = own and absf(beyond - maxf(_map.height(u.x, u.y, u.z, Planet.SOLID_DETAIL), 0.0)) < 1e-3
-		# Along the way out, no jump between 1 m steps beyond what the slope makes.
-		var last := inside
+		own = own and absf(beyond - maxf(_map.height(u[0], u[1], u[2], Planet.SOLID_DETAIL), 0.0)) < 1e-3
+		# Along the way out, no step: from one metre to the next the slope
+		# changes only a little (the ring's curve bends it by about 6 x fall /
+		# ring^2 at most, 0.06 m for a fall of 200 m). Steep it may be, where the
+		# ring makes up the ground's fall across the terrace.
+		var last := _height_off(d, way, place.radius - 1.0)
+		var rise := 0.0
 		for m in range(int(place.radius), int(outer) + 10):
 			var h := _height_off(d, way, float(m))
-			worst_step = maxf(worst_step, absf(h - last))
+			worst_step = maxf(worst_step, absf((h - last) - rise))
+			rise = h - last
 			last = h
 	_check(flat, "flat across it")
 	_check(own, "its own heights beyond the ring")
-	_check(worst_step < 1.5, "no step on the way out: %.2f m in a metre at most" % worst_step)
+	_check(worst_step < 0.3, "no step on the way out: the rise in a metre changes by %.3f m at most" % worst_step)
 	_planet.set_ground(null)
 	Place.lay_terraces(_planet, places)
 	_check(place.level == 0.0 and _planet.terraces.is_empty(), "without heights, none")
 
 
-func _off(d: Vector3, way: Vector3, metres: float) -> Vector3:
-	return (d + way * (metres / RADIUS)).normalized()
+# The direction `metres` from d along `way`, in doubles: in single precision a
+# metre is only two or three of its smallest steps. Not made unit again: the
+# heights normalise it.
+func _off(d: PackedFloat64Array, way: Vector3, metres: float) -> PackedFloat64Array:
+	var k := metres / RADIUS
+	return PackedFloat64Array([d[0] + way.x * k, d[1] + way.y * k, d[2] + way.z * k])
 
 
-func _height_off(d: Vector3, way: Vector3, metres: float) -> float:
+func _height_off(d: PackedFloat64Array, way: Vector3, metres: float) -> float:
 	var u := _off(d, way, metres)
-	return _planet.own_ground_height(u.x, u.y, u.z)
+	return _planet.own_ground_height(u[0], u[1], u[2])

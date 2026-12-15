@@ -32,7 +32,7 @@
 	},
 	"worlds": {
 		"cradle": {
-			"seed": 1, "land": 3000000, "weather": 1500000, "height": [-5000, 4500], "sea": 0.1,
+			"seed": 154, "land": 3000000, "weather": 1500000, "height": [-5000, 4500], "sea": 0.1,
 			"mountains": {"height": 5000, "ranges": 600000, "ridges": 20000}, "hills": {"height": 60, "size": 3000},
 			"equator": 27, "poles": -20, "wet": 0.45, "belts": 0.25,
 			"rules": [

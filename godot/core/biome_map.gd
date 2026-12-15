@@ -3,11 +3,17 @@
 # Nothing is stored. See docs/systems/biomes.md.
 #
 # Each of height, moisture and a little of the temperature comes from noise: a
-# smooth field that looks random. Value noise gives each corner of a grid of
-# cubes a number from a hash, and blends the eight corners around a point
-# smoothly. Layers of it, each twice as fine and half as strong ("octaves"),
-# add detail to the large shapes. It works on doubles, so that metres stay
-# exact on a planet thousands of kilometres across.
+# smooth field that looks random, from a grid of cubes whose corners each get a
+# hash. Layers of it, each twice as fine and half as strong ("octaves"), add
+# detail to the large shapes. It works on doubles, so that metres stay exact on
+# a planet thousands of kilometres across.
+# - Heights use gradient noise: each corner a slope, the eight blended. Each
+#   octave's grid is also turned from the last one's (TURN), so that their
+#   faces do not line up.
+# - Moisture and temperature use value noise: each corner a number, the eight
+#   blended. Cheaper, but its slope falls to nothing on every face of the grid,
+#   and a slanted surface cuts those faces in straight lines: under a low sun,
+#   triangles all over the ground. Unseen in colours, which have no light.
 #
 # Height has three parts:
 # - continents: seas and lands, thousands of km across ("land", "height");
@@ -30,10 +36,10 @@ const RANGE_OCTAVES := 3
 const RIDGE_OCTAVES := 9     # from the ridges' spacing down to a few hundred times finer
 const HILL_OCTAVES := 10
 const MOST_OCTAVES := 10     # salts kept for each field
-# The average of one octave of ridged noise, (1 - |noise|)^2 of value noise
+# The average of one octave of ridged noise, (1 - |noise|)^2 of gradient noise
 # with |noise| rounded as below (measured): the octaves faded out (finer than
 # `detail`) count as it.
-const RIDGE_MEAN := 0.56
+const RIDGE_MEAN := 0.565
 # How round a ridge's crest is: 1 - |noise| with |noise| as sqrt(noise^2 + R^2)
 # - R, scaled back to 0 to 1. Sharp (0), a large layer's crest ran nearly
 # straight for km, a line on the ground under a low sun.
@@ -47,6 +53,23 @@ const SPREAD := 0.55         # how far moisture strays from the usual, either wa
 # Layers of noise added together mostly stay near the middle: this stretches
 # them, so that the extremes (deep seas, peaks, deserts) are seen.
 const CONTRAST := 1.7
+# Gradient noise times this spreads as much as value noise does (measured),
+# so that the same settings make lands and mountains as large.
+const GRADIENT := 1.49
+# The turn from one octave's grid to the next's, by rows: a rotation (its rows
+# at right angles, each 1 long), from the quaternion (4, 1, 2, 3) / sqrt(30).
+# It turns by acos(1/15), about 86 degrees, which is no fraction of a whole
+# turn: however many octaves, no two grids line up again. (A quarter turn did,
+# every fourth octave.)
+const TURN_XX := 4.0 / 30.0
+const TURN_XY := -20.0 / 30.0
+const TURN_XZ := 22.0 / 30.0
+const TURN_YX := 28.0 / 30.0
+const TURN_YY := 10.0 / 30.0
+const TURN_YZ := 4.0 / 30.0
+const TURN_ZX := -10.0 / 30.0
+const TURN_ZY := 20.0 / 30.0
+const TURN_ZZ := 20.0 / 30.0
 # Multipliers that spread grid corners over the hash, and the parts mixed in
 # for each field, apart from every other.
 const PRIME_X := 73856093
@@ -185,9 +208,12 @@ func quick_height(ux: float, uy: float, uz: float, detail := 0.0) -> float:
 
 
 # No height in this world is above this (m): the continents' highest, with
-# mountains and hills at their tallest.
+# mountains and hills at their tallest. Hills' noise may pass their height:
+# each corner's slope term is at most 2 (two offsets, each at most 1), times
+# GRADIENT.
 func highest() -> float:
-	return float(_world["height"][1]) + float(_world["mountains"]["height"]) + float(_world["hills"]["height"])
+	return float(_world["height"][1]) + float(_world["mountains"]["height"]) \
+			+ float(_world["hills"]["height"]) * 2.0 * GRADIENT
 
 
 # The height (m) at a unit direction.
@@ -252,12 +278,17 @@ func _ridges(px: float, py: float, pz: float, octaves: int, size: float, detail:
 		var n := RIDGE_MEAN
 		var share := 1.0 if octave == 0 else _share(size, detail)
 		if share > 0.0:
-			var v := _noise(px + octave * 31.7, py - octave * 17.3, pz + octave * 11.1, salts[octave])
-			var m := 1.0 - (sqrt(v * v + RIDGE_ROUND * RIDGE_ROUND) - RIDGE_ROUND) / span
+			var v := _gradient(px + octave * 31.7, py - octave * 17.3, pz + octave * 11.1, salts[octave])
+			# Not below 0, where |noise| passes 1 (rarely): the square keeps no
+			# corner there, as its slope at 0 is 0.
+			var m := maxf(1.0 - (sqrt(v * v + RIDGE_ROUND * RIDGE_ROUND) - RIDGE_ROUND) / span, 0.0)
 			n = RIDGE_MEAN + share * (m * m - RIDGE_MEAN)
-			px *= 2.0
-			py *= 2.0
-			pz *= 2.0
+			# Twice as fine, turned: written out, as _layers().
+			var nx := (TURN_XX * px + TURN_XY * py + TURN_XZ * pz) * 2.0
+			var ny := (TURN_YX * px + TURN_YY * py + TURN_YZ * pz) * 2.0
+			pz = (TURN_ZX * px + TURN_ZY * py + TURN_ZZ * pz) * 2.0
+			px = nx
+			py = ny
 		size *= 0.5
 		total += strength * weight * n
 		all += strength
@@ -334,14 +365,16 @@ static func _share(size: float, detail: float) -> float:
 	return clampf(2.0 * size / detail - 1.0, 0.0, 1.0)
 
 
-# Octaves of noise, each twice as fine and half as strong, together from -1 to
-# 1. The first is `size` m across and always counts; finer ones by _share(),
-# as 0 where they do not.
+# Octaves of noise, each twice as fine and half as strong, together mostly
+# from -1 to 1 (as each octave is). The first is `size` m across and always
+# counts; finer ones by _share(), as 0 where they do not. Gradient noise,
+# turned, but for the weather and the cold, value noise.
 func _layers(px: float, py: float, pz: float, octaves: int, size: float, detail: float, field: int) -> float:
 	var total := 0.0
 	var strength := 1.0
 	var all := 0.0
 	var salts: PackedInt64Array = _salts[field]
+	var climate := field == WEATHER_FIELD or field == COLD_FIELD
 	for octave in octaves:
 		all += strength
 		strength *= 0.5
@@ -351,18 +384,30 @@ func _layers(px: float, py: float, pz: float, octaves: int, size: float, detail:
 		if share <= 0.0:
 			break  # finer ones count for nothing too
 		# Each octave shifted, so that their grids do not line up.
-		total += share * strength * _noise(px + octave * 31.7, py - octave * 17.3, pz + octave * 11.1,
-				salts[octave])
+		var x := px + octave * 31.7
+		var y := py - octave * 17.3
+		var z := pz + octave * 11.1
+		total += share * strength * (_noise(x, y, z, salts[octave]) if climate else _gradient(x, y, z, salts[octave]))
 		strength *= 0.5
 		size *= 0.5
-		px *= 2.0
-		py *= 2.0
-		pz *= 2.0
+		if climate:
+			px *= 2.0
+			py *= 2.0
+			pz *= 2.0
+		else:
+			# Twice as fine, turned (TURN): the products in this order in
+			# height_field.cpp too.
+			var nx := (TURN_XX * px + TURN_XY * py + TURN_XZ * pz) * 2.0
+			var ny := (TURN_YX * px + TURN_YY * py + TURN_YZ * pz) * 2.0
+			pz = (TURN_ZX * px + TURN_ZY * py + TURN_ZZ * pz) * 2.0
+			px = nx
+			py = ny
 	return total / all
 
 
-# Value noise, from -1 to 1: the eight corners of the cube around the point,
-# blended with a curve whose slope is zero at the corners, so that it is smooth.
+# Value noise, from -1 to 1, for the climate: the eight corners of the cube
+# around the point, blended with a curve whose slope is zero at the corners, so
+# that it is smooth.
 func _noise(px: float, py: float, pz: float, salt: int) -> float:
 	var ix := floori(px)
 	var iy := floori(py)
@@ -444,3 +489,56 @@ func _noise(px: float, py: float, pz: float, salt: int) -> float:
 	var d := lerpf(c6, c7, sx)
 	return lerpf(lerpf(a, b, sy), lerpf(c, d, sy), sz)
 
+
+# Gradient noise, mostly -1 to 1 (scaled by GRADIENT; at most 2 x GRADIENT,
+# about 1.4 found): each of the eight corners of the cube around the point
+# gives the point's height on its own slope (0 at the corner itself), and
+# these are blended as _noise() blends its numbers.
+func _gradient(px: float, py: float, pz: float, salt: int) -> float:
+	var ix := floori(px)
+	var iy := floori(py)
+	var iz := floori(pz)
+	var fx := px - ix
+	var fy := py - iy
+	var fz := pz - iz
+	var sx := fx * fx * fx * (fx * (fx * 6.0 - 15.0) + 10.0)
+	var sy := fy * fy * fy * (fy * (fy * 6.0 - 15.0) + 10.0)
+	var sz := fz * fz * fz * (fz * (fz * 6.0 - 15.0) + 10.0)
+	var x0 := ix * PRIME_X
+	var x1 := x0 + PRIME_X
+	var y0 := iy * PRIME_Y
+	var y1 := y0 + PRIME_Y
+	var z0 := iz * PRIME_Z
+	var z1 := z0 + PRIME_Z
+	var gx := fx - 1.0
+	var gy := fy - 1.0
+	var gz := fz - 1.0
+	var c0 := _slope(salt ^ x0 ^ y0 ^ z0, fx, fy, fz)
+	var c1 := _slope(salt ^ x1 ^ y0 ^ z0, gx, fy, fz)
+	var c2 := _slope(salt ^ x0 ^ y1 ^ z0, fx, gy, fz)
+	var c3 := _slope(salt ^ x1 ^ y1 ^ z0, gx, gy, fz)
+	var c4 := _slope(salt ^ x0 ^ y0 ^ z1, fx, fy, gz)
+	var c5 := _slope(salt ^ x1 ^ y0 ^ z1, gx, fy, gz)
+	var c6 := _slope(salt ^ x0 ^ y1 ^ z1, fx, gy, gz)
+	var c7 := _slope(salt ^ x1 ^ y1 ^ z1, gx, gy, gz)
+	var a := lerpf(c0, c1, sx)
+	var b := lerpf(c2, c3, sx)
+	var c := lerpf(c4, c5, sx)
+	var d := lerpf(c6, c7, sx)
+	return lerpf(lerpf(a, b, sy), lerpf(c, d, sy), sz) * GRADIENT
+
+
+# A corner's slope, from its hash (lowbias32 of `h`, as _noise()), at the
+# offset (x, y, z) from it: one of Perlin's twelve directions along the cube's
+# edges (four of them twice, from the hash's last four bits).
+static func _slope(h: int, x: float, y: float, z: float) -> float:
+	h &= 0xFFFFFFFF
+	h ^= h >> 16
+	h = (h * 0x352D + (((h * 0x7FEB) & 0xFFFF) << 16)) & 0xFFFFFFFF
+	h ^= h >> 15
+	h = (h * 0xA68B + (((h * 0x846C) & 0xFFFF) << 16)) & 0xFFFFFFFF
+	h ^= h >> 16
+	var g := h & 15
+	var u := x if g < 8 else y
+	var v := y if g < 4 else (x if g == 12 or g == 14 else z)
+	return (-u if g & 1 else u) + (-v if g & 2 else v)

@@ -19,7 +19,7 @@ func _initialize() -> void:
 	OS.add_logger(_errors)
 	for test: Callable in [_test_rules, _test_same, _test_smooth, _test_climate, _test_shares, _test_cost,
 			_test_bad_rules, _test_detail, _test_planets, _test_shader_values, _test_mountains,
-			_test_no_creases]:
+			_test_no_creases, _test_no_grid_lines]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -84,6 +84,61 @@ func _test_no_creases() -> bool:
 	return true
 
 
+# Heights' noise keeps its slope on the grid's faces. Value noise's falls to
+# nothing there, across each face, and a slanted surface cuts the faces in
+# straight lines: under a low sun, triangles all over the ground.
+func _test_no_grid_lines() -> bool:
+	var map := _cradle()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var on_face := PackedFloat64Array([0.0, 0.0])  # value, gradient: mean slope across a face...
+	var anywhere := PackedFloat64Array([0.0, 0.0])  # ...and across the same way anywhere
+	for i in 2000:
+		var salt := rng.randi()
+		var a := rng.randf_range(-50.0, 50.0)
+		var b := rng.randf_range(-50.0, 50.0)
+		var face := float(rng.randi_range(-50, 50))
+		var free := rng.randf_range(-50.0, 50.0)
+		for which in 2:
+			var noise := map._noise if which == 0 else map._gradient
+			on_face[which] += absf(noise.call(face + 1e-4, a, b, salt) - noise.call(face - 1e-4, a, b, salt)) / 2e-4
+			anywhere[which] += absf(noise.call(free + 1e-4, a, b, salt) - noise.call(free - 1e-4, a, b, salt)) / 2e-4
+	_check(on_face[0] < 0.05 * anywhere[0], "value noise flat across its faces (what this looks for): %.3f, %.3f"
+			% [on_face[0] / 2000.0, anywhere[0] / 2000.0])
+	_check(on_face[1] > 0.5 * anywhere[1], "heights' noise sloping across its faces: %.3f, %.3f"
+			% [on_face[1] / 2000.0, anywhere[1] / 2000.0])
+	# The turn between octaves is a rotation: rows 1 long and at right angles.
+	var rows: Array[Vector3] = [Vector3(BiomeMap.TURN_XX, BiomeMap.TURN_XY, BiomeMap.TURN_XZ),
+			Vector3(BiomeMap.TURN_YX, BiomeMap.TURN_YY, BiomeMap.TURN_YZ),
+			Vector3(BiomeMap.TURN_ZX, BiomeMap.TURN_ZY, BiomeMap.TURN_ZZ)]
+	var turn := true
+	for i in 3:
+		turn = turn and is_equal_approx(rows[i].length(), 1.0)
+		turn = turn and is_zero_approx(rows[i].dot(rows[(i + 1) % 3]))
+	_check(turn and is_equal_approx(Basis(rows[0], rows[1], rows[2]).determinant(), 1.0), "octaves turned, not stretched")
+	# By no fraction of a whole turn: its powers never come back to no turn.
+	var power := Basis(rows[0], rows[1], rows[2])
+	var again := false
+	for i in 40:
+		again = again or power.is_equal_approx(Basis.IDENTITY)
+		power = power * Basis(rows[0], rows[1], rows[2])
+	_check(not again, "no two octaves' grids line up, up to 40 apart")
+	# Gradient noise spreads as far as value noise, so that the same settings
+	# make lands and mountains as large.
+	var spread := PackedFloat64Array([0.0, 0.0])
+	for i in 20000:
+		var x := rng.randf_range(-500.0, 500.0)
+		var y := rng.randf_range(-500.0, 500.0)
+		var z := rng.randf_range(-500.0, 500.0)
+		var salt := rng.randi()
+		spread[0] += pow(map._noise(x, y, z, salt), 2)
+		spread[1] += pow(map._gradient(x, y, z, salt), 2)
+	_check(absf(sqrt(spread[1] / spread[0]) - 1.0) < 0.03, "as spread as value noise: %.3f"
+			% sqrt(spread[1] / spread[0]))
+	_check(BiomeRules.HILLS_REACH == 2.0 * BiomeMap.GRADIENT, "the rules' hills reach as the noise's")
+	return true
+
+
 # Mountains and hills only add to the continents, on land, growing from the
 # coast: the sea and its shores stay. Peaks rise above the continents; slopes
 # can be steep, but are no cliffs.
@@ -104,7 +159,8 @@ func _test_mountains() -> bool:
 		if under <= 0.0:
 			sea_kept = sea_kept and h == under
 			continue
-		only_added = only_added and h >= under - 60.0 and h > 0.0  # hills go either way, but sink no land
+		# Hills go either way, up to their height x HILLS_REACH, but sink no land.
+		only_added = only_added and h >= under - 60.0 * BiomeRules.HILLS_REACH and h > 0.0
 		var side := p.cross(Vector3(0.3, 0.9, 0.1)).normalized() * (100.0 / CRADLE)
 		var there: float = map.sample(p.x + side.x, p.y + side.y, p.z + side.z)[BiomeMap.HEIGHT]
 		slopes.append(rad_to_deg(atan(absf(there - h) / 100.0)))
@@ -114,7 +170,7 @@ func _test_mountains() -> bool:
 	_check(sea_kept, "the sea and its floor as the continents make them")
 	_check(only_added, "mountains only raise the land")
 	_check(highest > 5500.0, "peaks above the continents' highest: %.0f m" % highest)
-	_check(slopes[slopes.size() / 2] < 5.0 and slopes[slopes.size() * 99 / 100] > 15.0 and slopes[-1] < 65.0,
+	_check(slopes[slopes.size() / 2] < 5.0 and slopes[slopes.size() * 99 / 100] > 15.0 and slopes[-1] < 70.0,
 			"mostly gentle, some steep, no cliffs")
 	return true
 
@@ -171,8 +227,9 @@ func _test_same() -> bool:
 	# The rules keep their own copy of the data.
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(BiomeRules.FILE))
 	var copied := BiomeRules.from_data(data)
-	data["worlds"]["cradle"]["seed"] = 99
-	_check(copied.worlds["cradle"]["seed"] == 1, "the data copied")
+	var old_seed: float = data["worlds"]["cradle"]["seed"]
+	data["worlds"]["cradle"]["seed"] = old_seed + 1.0
+	_check(copied.worlds["cradle"]["seed"] == old_seed, "the data copied")
 	return true
 
 
@@ -192,6 +249,9 @@ func _test_smooth() -> bool:
 		jump = maxf(jump, absf(map._noise(edge - 1e-9, a, b, salt) - map._noise(edge + 1e-9, a, b, salt)))
 		jump = maxf(jump, absf(map._noise(a, edge - 1e-9, b, salt) - map._noise(a, edge + 1e-9, b, salt)))
 		jump = maxf(jump, absf(map._noise(a, b, edge - 1e-9, salt) - map._noise(a, b, edge + 1e-9, salt)))
+		jump = maxf(jump, absf(map._gradient(edge - 1e-9, a, b, salt) - map._gradient(edge + 1e-9, a, b, salt)))
+		jump = maxf(jump, absf(map._gradient(a, edge - 1e-9, b, salt) - map._gradient(a, edge + 1e-9, b, salt)))
+		jump = maxf(jump, absf(map._gradient(a, b, edge - 1e-9, salt) - map._gradient(a, b, edge + 1e-9, salt)))
 	_check(jump < 1e-6, "no jump at the grid's faces: %s" % jump)
 	# 1 cm apart on the ground, in doubles: no step, however steep the slope.
 	var largest := 0.0
