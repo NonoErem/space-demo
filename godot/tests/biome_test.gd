@@ -18,7 +18,8 @@ var _expected_errors := 0
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	for test: Callable in [_test_rules, _test_same, _test_smooth, _test_climate, _test_shares, _test_cost,
-			_test_bad_rules, _test_detail, _test_planets, _test_shader_values, _test_mountains]:
+			_test_bad_rules, _test_detail, _test_planets, _test_shader_values, _test_mountains,
+			_test_no_creases]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -49,6 +50,38 @@ func _points(many: int) -> Array[Vector3]:
 		var ring := sqrt(1.0 - y * y)
 		points.append(Vector3(cos(golden * i) * ring, y, sin(golden * i) * ring))
 	return points
+
+
+# Mountains' large layers have no creases: along lines through them, the bend
+# from one metre to the next stays small, and is four times as large across 2
+# m as across 1 m, as on a smooth surface (twice, at a crease). A crease of a
+# layer km across ran nearly straight, a line on the ground under a low sun.
+func _test_no_creases() -> bool:
+	var map := _cradle()
+	var one := 0.0
+	var two := 0.0
+	var lines := 0
+	for p in _points(400):
+		if map._mountains(p.x, p.y, p.z, 1000.0) < 500.0:
+			continue
+		lines += 1
+		# Across the ground, in doubles: a Vector3 would round to a few tenths of a m.
+		var across := p.cross(Vector3.UP).normalized()
+		var ex := across.x / CRADLE
+		var ey := across.y / CRADLE
+		var ez := across.z / CRADLE
+		var h := PackedFloat64Array()
+		for i in 2000:
+			h.append(map._mountains(p.x + ex * i, p.y + ey * i, p.z + ez * i, 1000.0))
+		for i in range(2, 1998):
+			one = maxf(one, absf(h[i + 1] - 2.0 * h[i] + h[i - 1]))
+			two = maxf(two, absf(h[i + 2] - 2.0 * h[i] + h[i - 2]))
+		if lines == 10:
+			break
+	_check(lines == 10, "lines through mountains: %d" % lines)
+	_check(one < 0.1 and two > 3.0 * one, "mountains' large layers without creases: bend %.3f m, %.3f across 2 m"
+			% [one, two])
+	return true
 
 
 # Mountains and hills only add to the continents, on land, growing from the
@@ -264,7 +297,7 @@ func _test_shares() -> bool:
 	return true
 
 
-# Less detail leaves out the finest layers: close to the full sample, and the
+# Less detail fades out the finest layers: close to the full sample, and the
 # same biome at most points.
 func _test_detail() -> bool:
 	var map := _cradle()
@@ -282,8 +315,27 @@ func _test_detail() -> bool:
 	# valley higher, by up to about a km or two.
 	_check(largest > 0.0 and largest < 2500.0, "100 km of detail: heights within %.0f m" % largest)
 	_check(differ < 50, "and %d of 500 biomes differ" % differ)
-	_check(BiomeMap._octaves(3000000.0, 0.0, 7) == 7 and BiomeMap._octaves(3000000.0, 400000.0, 7) == 3
-			and BiomeMap._octaves(3000000.0, 1e9, 7) == 1, "layers kept by detail")
+	_check(BiomeMap._share(3000.0, 0.0) == 1.0 and BiomeMap._share(3000.0, 3000.0) == 1.0
+			and BiomeMap._share(3000.0, 4000.0) == 0.5 and BiomeMap._share(3000.0, 6000.0) == 0.0
+			and BiomeMap._share(3000.0, 1e9) == 0.0, "a layer fades out from its own size to twice it")
+	# No jump as the detail changes, either side of where a layer starts or
+	# stops counting: a jump draws a line on the ground where the detail
+	# reaches it, which moves with the eye.
+	var edges: Array[float] = []
+	for size: float in [3000000.0, 1500000.0, 600000.0, 20000.0, 3000.0]:
+		for k in 11:
+			edges.append(size / pow(2.0, k))
+			edges.append(2.0 * size / pow(2.0, k))
+	var jump := 0.0
+	var climate_jump := 0.0
+	for p in _points(40):
+		for edge in edges:
+			var below := map.sample(p.x, p.y, p.z, edge * (1.0 - 1e-9))
+			var above := map.sample(p.x, p.y, p.z, edge * (1.0 + 1e-9))
+			jump = maxf(jump, absf(above[BiomeMap.HEIGHT] - below[BiomeMap.HEIGHT]))
+			climate_jump = maxf(climate_jump, absf(above[BiomeMap.TEMPERATURE] - below[BiomeMap.TEMPERATURE])
+					+ absf(above[BiomeMap.MOISTURE] - below[BiomeMap.MOISTURE]))
+	_check(jump < 0.001 and climate_jump < 1e-6, "no jump in heights as the detail changes: %.6f m" % jump)
 	return true
 
 

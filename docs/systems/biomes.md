@@ -60,7 +60,7 @@ The sea is flat and solid at 0 m; real water is not planned yet.
   under the ship, 256 points round each, 2 m apart at first, then each 6%
   farther than the last out to 3 km, then 40 more out to the far side: about
   34,000 points. Each point is at the formula's height, shapes finer than its
-  ring's spacing left out, the sea flat at 0 m. Built on worker threads (each
+  ring's spacing faded out, the sea flat at 0 m. Built on worker threads (each
   ring's heights, then its vertices), swapped in when ready, with its plants;
   rebuilt every 40 m, or a tenth of the height above the ground. A build takes
   about a quarter of a second of workers' time; the main thread is held at
@@ -75,11 +75,14 @@ The sea is flat and solid at 0 m; real water is not planned yet.
   graphics card (`raise`), and each pixel is lit by the slope under it
   (`relief`), from three heights a pixel apart. Mountains show by their light:
   8 km on a planet 6,371 km across hardly changes its outline. The ground near
-  the ship takes the pixels' slopes too where a pixel covers more than about
-  8 m (single precision makes finer slopes noisy), and its mesh's elsewhere:
-  between a few hundred metres and a few km, where its points are 20 to 200 m
-  apart but pixels cover less than 8 m, shapes finer than the points do not
-  show.
+  the ship takes the pixels' slopes too where its points are more than 8 m
+  apart (from about 130 m from the ship, wholly from about 530 m: `mesh_first`
+  and `mesh_growth` tell the shader its spacing), and its mesh's own nearer,
+  where they hold every shape (single precision makes pixels' slopes across a
+  few metres noisy). It went by how much a pixel covers, at first: seen from
+  above, pixels small but the mesh's points far apart, its long triangles
+  showed as streaks, and a ring showed round the middle of the view where
+  pixels grew past 8 m.
 - **Cost** (RTX 3060, 1280 x 720, vsync off): a frame takes about 1 to 2 ms
   more with heights on (3.2 to 4.7 ms against 2.5 to 2.8), mostly the pixels'
   slopes.
@@ -88,7 +91,7 @@ The sea is flat and solid at 0 m; real water is not planned yet.
   `_high.png` (12 km), `_orbit.png` (150 km).
 - **Solid** (step 7): each planet with biomes is given its
   map (`Planet.set_ground()`), and its ground is the formula's height, shapes
-  finer than 2 m left out, the sea at 0 m: within a few cm of the drawn ground
+  finer than 2 m faded out, the sea at 0 m: within a few cm of the drawn ground
   near the ship, where its points are 2 m apart. `ground_normal()` is its slope,
   from heights 2 m apart. From C++, about a microsecond a height. The ship stops
   and lands on it (`landing.md`), its height and cruise's floor are measured from
@@ -140,8 +143,13 @@ field that looks random, the same every time for the same inputs.
 - **Contrast.** Added layers mostly stay near the middle, so the sum is
   stretched by 1.7 and cut at -1 and 1: deep seas, peaks and deserts are seen.
 - **Detail.** `sample()` may be given a `detail` in metres: the layers finer
-  than it are left out, as if they were their average, 0. Points far apart, or
-  seen from far away, need no finer shapes, and cost less.
+  than it fade out, towards their average, 0. A layer as large as `detail` or
+  more counts wholly, one half its size or less not at all, one between in
+  part, along a straight line (`_share()`). Points far apart, or seen from far
+  away, need no finer shapes, and cost less. Faded, not cut: cut, a layer
+  stopped counting all at once at some distance from the eye, which drew a
+  line on the ground there, moving as the eye moved, and shapes changed as
+  the ship flew (up to 2 km of height at once, in the test).
 - **Doubles.** The point is the direction from the planet's centre times the
   radius over the size of a feature. It is computed in double precision, so a
   metre stays exact on a planet thousands of kilometres across. Godot's own
@@ -174,25 +182,32 @@ nothing at the coast to full where the continents' noise is 0.3 above the sea
   - where: noise at the size of `ranges`, from 0.2 to 0.6 of it (after the
     contrast), makes a range from nothing to full;
   - shape: **ridged noise** at the spacing of `ridges`, 9 octaves. Each octave
-    is (1 - |noise|)^2: it peaks sharply where the noise crosses 0, a crest,
-    and is low and round elsewhere. Each octave also counts as much as the one
-    before is high (a "multifractal"): crests are rugged, valleys smooth;
+    is (1 - |noise|)^2: it peaks where the noise crosses 0, a crest, and is
+    low and round elsewhere. |noise| is rounded as sqrt(noise^2 + 0.08^2) -
+    0.08 (`RIDGE_ROUND`), scaled back to 0 to 1, so that crests are rounded
+    over a few hundredths of the octave's size: sharp, the crest of an octave
+    km across ran nearly straight for km, a line on the ground under a low
+    sun. Each octave also counts as much as the one before is high (a
+    "multifractal"), by 2n - n^2 of its height n: crests are rugged, valleys
+    smooth. (clamp(2n, 0, 1) had a corner at n = 0.5, which drew arcs.) No
+    crease is left in the large octaves: the bend from one metre to the next
+    is four times as large across 2 m (`biome_test`);
   - height: `height` x range x ridges^2, so crests are narrow and valleys wide.
 - **Hills** (`hills`: `height`, `size`): plain noise from `size` down 10
   octaves (to about 6 m on Cradle), `height` either way. At most a quarter of
   the continents' highest, so that no land sinks below the sea.
 
-Left-out octaves (finer than `detail`) count as their average: 0 for plain
-noise, 0.5 for ridged.
+Octaves faded out (finer than `detail`) fade towards their average: 0 for
+plain noise, 0.56 for ridged (measured).
 
 | World | Continents | Mountains: height, ranges, ridges | Hills | Highest found |
 |---|---|---|---|---|
-| Cradle | -5,000 to 4,500 m | 5,000 m, 600 km, 20 km | 60 m, 3 km | about 7,500 to 8,100 m |
-| Ember | -6,000 to 8,000 m | 8,000 m, 500 km, 30 km | 80 m, 4 km | about 13,000 m |
-| Thimble | -4,000 to 4,000 m | 3,000 m, 200 km, 15 km | 40 m, 2 km | about 5,400 m |
+| Cradle | -5,000 to 4,500 m | 5,000 m, 600 km, 20 km | 60 m, 3 km | about 8,000 to 8,600 m |
+| Ember | -6,000 to 8,000 m | 8,000 m, 500 km, 30 km | 80 m, 4 km | about 13,300 m |
+| Thimble | -4,000 to 4,000 m | 3,000 m, 200 km, 15 km | 40 m, 2 km | about 5,600 m |
 
 On Cradle's land, over 100 m: half the slopes are under 1 degree, one in a
-hundred over 30, the steepest about 52 to 56: steep, no cliffs. Mountains make
+hundred over 33, the steepest about 55: steep, no cliffs. Mountains make
 it colder (6.5 degrees a km), so peaks are snow and their slopes rock.
 
 ### Biomes
@@ -274,7 +289,7 @@ the graphics card, each pixel's sample adds 22 octaves for mountains and hills
     across, so it does not show.
   - The CPU formula stays the truth for game rules (plants, step 3); the
     shader only draws.
-  - Shapes finer than about two pixels are left out (`detail`), or they would
+  - Shapes finer than about two pixels are faded out (`detail`), or they would
     flicker.
 - **Patches**: lighter and darker patches in the vertex colours shade the
   biomes, stored at half their light (a mesh keeps colours from 0 to 1 only)

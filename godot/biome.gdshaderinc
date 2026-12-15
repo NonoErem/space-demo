@@ -19,7 +19,8 @@ const int COLD_OCTAVES = 3;
 const int RANGE_OCTAVES = 3;
 const int RIDGE_OCTAVES = 9;
 const int HILL_OCTAVES = 10;
-const float RIDGE_MEAN = 0.5;
+const float RIDGE_MEAN = 0.56;
+const float RIDGE_ROUND = 0.08;  // as biome_map.gd
 const float INLAND = 0.3;
 const float RANGE_FROM = 0.2;
 const float RANGE_FULL = 0.6;
@@ -58,7 +59,7 @@ vec3 biome_own(vec3 vertex) {
 	return turn * vertex + anchor;
 }
 
-// Shapes finer than about two pixels would only flicker: left out.
+// Shapes finer than about two pixels would only flicker: faded out.
 float biome_detail(vec3 own) {
 	return 2.0 * length(fwidth(own)) * metres;
 }
@@ -90,16 +91,14 @@ float biome_noise(vec3 p, uint salt) {
 	return mix(mix(a, b, s.y), mix(c, d, s.y), s.z);
 }
 
-int biome_octaves(float size, float detail, int octaves) {
-	int kept = 1;
-	while (kept < octaves && size / pow(2.0, float(kept)) >= detail) {
-		kept++;
-	}
-	return kept;
+// How much a layer `size` m across counts, as biome_map.gd's _share().
+float biome_share(float size, float detail) {
+	return detail <= 0.0 ? 1.0 : clamp(2.0 * size / detail - 1.0, 0.0, 1.0);
 }
 
-// field: 0 height, 1 weather, 2 cold, 3 range, 5 hill.
-float biome_layers(vec3 p, int octaves, int used, int field) {
+// field: 0 height, 1 weather, 2 cold, 3 range, 5 hill. The first layer is
+// `size` m across.
+float biome_layers(vec3 p, int octaves, float size, float detail, int field) {
 	float all = 0.0;
 	float strength = 1.0;
 	for (int octave = 0; octave < octaves; octave++) {
@@ -108,34 +107,43 @@ float biome_layers(vec3 p, int octaves, int used, int field) {
 	}
 	float total = 0.0;
 	strength = 1.0;
-	for (int octave = 0; octave < used; octave++) {
+	for (int octave = 0; octave < octaves; octave++) {
+		float share = octave == 0 ? 1.0 : biome_share(size, detail);
+		if (share <= 0.0) {
+			break;
+		}
 		float o = float(octave);
 		uint salt = uint(biome_salts[field * MOST_OCTAVES + octave]);
-		total += strength * biome_noise(p + vec3(o * 31.7, -o * 17.3, o * 11.1), salt);
+		total += share * strength * biome_noise(p + vec3(o * 31.7, -o * 17.3, o * 11.1), salt);
 		strength *= 0.5;
+		size *= 0.5;
 		p *= 2.0;
 	}
 	return total / all;
 }
 
 // Octaves of ridged noise, as biome_map.gd's _ridges(): from 0 to 1.
-float biome_ridges(vec3 p, int octaves, int used) {
+float biome_ridges(vec3 p, int octaves, float size, float detail) {
 	float total = 0.0;
 	float all = 0.0;
 	float strength = 1.0;
 	float weight = 1.0;
+	float span = sqrt(1.0 + RIDGE_ROUND * RIDGE_ROUND) - RIDGE_ROUND;
 	for (int octave = 0; octave < octaves; octave++) {
 		float n = RIDGE_MEAN;
-		if (octave < used) {
+		float share = octave == 0 ? 1.0 : biome_share(size, detail);
+		if (share > 0.0) {
 			float o = float(octave);
 			uint salt = uint(biome_salts[4 * MOST_OCTAVES + octave]);
-			n = 1.0 - abs(biome_noise(p + vec3(o * 31.7, -o * 17.3, o * 11.1), salt));
-			n *= n;
+			float v = biome_noise(p + vec3(o * 31.7, -o * 17.3, o * 11.1), salt);
+			float m = 1.0 - (sqrt(v * v + RIDGE_ROUND * RIDGE_ROUND) - RIDGE_ROUND) / span;
+			n = RIDGE_MEAN + share * (m * m - RIDGE_MEAN);
 			p *= 2.0;
 		}
+		size *= 0.5;
 		total += strength * weight * n;
 		all += strength;
-		weight = clamp(n * 2.0, 0.0, 1.0);
+		weight = n * (2.0 - n);
 		strength *= 0.5;
 	}
 	return total / all;
@@ -148,12 +156,12 @@ float biome_mountains(vec3 u, float detail) {
 		return 0.0;
 	}
 	float strength = smoothstep(RANGE_FROM, RANGE_FULL, CONTRAST * biome_layers(u * (radius / biome_world[11]),
-			RANGE_OCTAVES, biome_octaves(biome_world[11], detail, RANGE_OCTAVES), 3));
+			RANGE_OCTAVES, biome_world[11], detail, 3));
 	if (strength <= 0.0) {
 		return 0.0;
 	}
 	float ridge = biome_ridges(u * (radius / biome_world[12]), RIDGE_OCTAVES,
-			biome_octaves(biome_world[12], detail, RIDGE_OCTAVES));
+			biome_world[12], detail);
 	return biome_world[10] * strength * (ridge * ridge);
 }
 
@@ -162,14 +170,13 @@ float biome_hills(vec3 u, float detail) {
 		return 0.0;
 	}
 	return biome_world[13] * biome_layers(u * (biome_world[0] / biome_world[14]), HILL_OCTAVES,
-			biome_octaves(biome_world[14], detail, HILL_OCTAVES), 5);
+			biome_world[14], detail, 5);
 }
 
 // The height (m) at a unit direction, as biome_map.gd's _height().
 float biome_unit_height(vec3 u, float detail) {
 	float radius = biome_world[0];
-	int height_octaves = biome_octaves(biome_world[1], detail, OCTAVES);
-	float raised = clamp(CONTRAST * biome_layers(u * (radius / biome_world[1]), OCTAVES, height_octaves, 0)
+	float raised = clamp(CONTRAST * biome_layers(u * (radius / biome_world[1]), OCTAVES, biome_world[1], detail, 0)
 			+ biome_world[5], -1.0, 1.0);
 	float height = raised * (raised >= 0.0 ? biome_world[4] : -biome_world[3]);
 	float inland = smoothstep(0.0, INLAND, raised);
@@ -195,21 +202,20 @@ float biome_ground(vec3 direction, float detail) {
 }
 
 // Height (m), temperature (degrees C) and moisture (0 to 1) in this direction,
-// in the planet's own coordinates; layers finer than `detail` (m) left out.
+// in the planet's own coordinates; layers finer than `detail` (m) faded out.
 vec3 biome_sample(vec3 direction, float detail) {
 	vec3 u = normalize(direction);
 	float radius = biome_world[0];
-	int weather_octaves = biome_octaves(biome_world[2], detail, WEATHER_OCTAVES);
 	float height = biome_unit_height(u, detail);
 	float across = dot(u, biome_axis);
 	float c2 = max(1.0 - across * across, 0.0);
 	float belt = biome_world[9] * (((32.0 * c2 - 48.0) * c2 + 18.0) * c2 - 1.0);
 	vec3 w = u * (radius / biome_world[2]);
 	float moisture = clamp(biome_world[8] + belt
-			+ SPREAD * CONTRAST * biome_layers(w, WEATHER_OCTAVES, weather_octaves, 1), 0.0, 1.0);
+			+ SPREAD * CONTRAST * biome_layers(w, WEATHER_OCTAVES, biome_world[2], detail, 1), 0.0, 1.0);
 	float temperature = biome_world[7] + (biome_world[6] - biome_world[7]) * sqrt(c2)
 			- LAPSE * max(height, 0.0) / 1000.0
-			+ COLD * biome_layers(w, COLD_OCTAVES, min(weather_octaves, COLD_OCTAVES), 2);
+			+ COLD * biome_layers(w, COLD_OCTAVES, biome_world[2], detail, 2);
 	return vec3(height, temperature, moisture);
 }
 

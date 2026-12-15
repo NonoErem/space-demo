@@ -14,7 +14,8 @@ constexpr int HEIGHT_OCTAVES = 7;
 constexpr int RANGE_OCTAVES = 3;
 constexpr int RIDGE_OCTAVES = 9;
 constexpr int HILL_OCTAVES = 10;
-constexpr double RIDGE_MEAN = 0.5;
+constexpr double RIDGE_MEAN = 0.56;
+constexpr double RIDGE_ROUND = 0.08;  // as biome_map.gd
 constexpr double INLAND = 0.3;
 constexpr double RANGE_FROM = 0.2;
 constexpr double RANGE_FULL = 0.6;
@@ -88,12 +89,12 @@ double noise(double px, double py, double pz, uint32_t salt) {
     return lerp(lerp(a, b, sy), lerp(c, d, sy), sz);
 }
 
-int octaves_kept(double size, double detail, int octaves) {
-    int kept = 1;
-    while (kept < octaves && size / std::pow(2.0, kept) >= detail) {
-        kept += 1;
+// As biome_map.gd's _share(): how much a layer `size` m across counts.
+double share_of(double size, double detail) {
+    if (detail <= 0.0) {
+        return 1.0;
     }
-    return kept;
+    return clamp(2.0 * size / detail - 1.0, 0.0, 1.0);
 }
 
 } // namespace
@@ -148,8 +149,7 @@ godot::PackedFloat64Array HeightField::heights(const godot::PackedFloat64Array &
 
 double HeightField::unit_height(double ux, double uy, double uz, double detail) const {
     double k = radius / land;
-    int height_octaves = octaves_kept(land, detail, HEIGHT_OCTAVES);
-    double raised = clamp(CONTRAST * layers(ux * k, uy * k, uz * k, HEIGHT_OCTAVES, height_octaves, HEIGHT_FIELD)
+    double raised = clamp(CONTRAST * layers(ux * k, uy * k, uz * k, HEIGHT_OCTAVES, land, detail, HEIGHT_FIELD)
             + sea, -1.0, 1.0);
     double h = raised * (raised >= 0.0 ? highest : -lowest);
     double inland = smoothstep(0.0, INLAND, raised);
@@ -165,12 +165,12 @@ double HeightField::mountains(double ux, double uy, double uz, double detail) co
     }
     double r = radius / ranges;
     double strength = smoothstep(RANGE_FROM, RANGE_FULL, CONTRAST * layers(ux * r, uy * r, uz * r, RANGE_OCTAVES,
-            octaves_kept(ranges, detail, RANGE_OCTAVES), RANGE_FIELD));
+            ranges, detail, RANGE_FIELD));
     if (strength <= 0.0) {
         return 0.0;
     }
     double k = radius / ridge_spacing;
-    double ridge = ridges(ux * k, uy * k, uz * k, RIDGE_OCTAVES, octaves_kept(ridge_spacing, detail, RIDGE_OCTAVES));
+    double ridge = ridges(ux * k, uy * k, uz * k, RIDGE_OCTAVES, ridge_spacing, detail);
     // Squared by a product, as biome_map.gd: pow() may differ by a last digit.
     return mountain_height * strength * (ridge * ridge);
 }
@@ -180,11 +180,11 @@ double HeightField::hills(double ux, double uy, double uz, double detail) const 
         return 0.0;
     }
     double k = radius / hill_size;
-    return hill_height * layers(ux * k, uy * k, uz * k, HILL_OCTAVES, octaves_kept(hill_size, detail, HILL_OCTAVES),
-            HILL_FIELD);
+    return hill_height * layers(ux * k, uy * k, uz * k, HILL_OCTAVES, hill_size, detail, HILL_FIELD);
 }
 
-double HeightField::layers(double px, double py, double pz, int octaves, int used, int field) const {
+double HeightField::layers(double px, double py, double pz, int octaves, double size, double detail,
+        int field) const {
     double total = 0.0;
     double strength = 1.0;
     double all = 0.0;
@@ -193,10 +193,15 @@ double HeightField::layers(double px, double py, double pz, int octaves, int use
         strength *= 0.5;
     }
     strength = 1.0;
-    for (int octave = 0; octave < used; octave++) {
-        total += strength * noise(px + octave * 31.7, py - octave * 17.3, pz + octave * 11.1,
+    for (int octave = 0; octave < octaves; octave++) {
+        double share = octave == 0 ? 1.0 : share_of(size, detail);
+        if (share <= 0.0) {
+            break;
+        }
+        total += share * strength * noise(px + octave * 31.7, py - octave * 17.3, pz + octave * 11.1,
                 salt[field * MOST_OCTAVES + octave]);
         strength *= 0.5;
+        size *= 0.5;
         px *= 2.0;
         py *= 2.0;
         pz *= 2.0;
@@ -204,24 +209,29 @@ double HeightField::layers(double px, double py, double pz, int octaves, int use
     return total / all;
 }
 
-double HeightField::ridges(double px, double py, double pz, int octaves, int used) const {
+double HeightField::ridges(double px, double py, double pz, int octaves, double size, double detail) const {
     double total = 0.0;
     double all = 0.0;
     double strength = 1.0;
     double weight = 1.0;
+    double span = std::sqrt(1.0 + RIDGE_ROUND * RIDGE_ROUND) - RIDGE_ROUND;
     for (int octave = 0; octave < octaves; octave++) {
         double n = RIDGE_MEAN;
-        if (octave < used) {
-            n = 1.0 - std::fabs(noise(px + octave * 31.7, py - octave * 17.3, pz + octave * 11.1,
-                    salt[RIDGE_FIELD * MOST_OCTAVES + octave]));
-            n *= n;
+        double share = octave == 0 ? 1.0 : share_of(size, detail);
+        if (share > 0.0) {
+            double v = noise(px + octave * 31.7, py - octave * 17.3, pz + octave * 11.1,
+                    salt[RIDGE_FIELD * MOST_OCTAVES + octave]);
+            // Crests rounded, as biome_map.gd's.
+            double m = 1.0 - (std::sqrt(v * v + RIDGE_ROUND * RIDGE_ROUND) - RIDGE_ROUND) / span;
+            n = RIDGE_MEAN + share * (m * m - RIDGE_MEAN);
             px *= 2.0;
             py *= 2.0;
             pz *= 2.0;
         }
+        size *= 0.5;
         total += strength * weight * n;
         all += strength;
-        weight = clamp(n * 2.0, 0.0, 1.0);
+        weight = n * (2.0 - n);
         strength *= 0.5;
     }
     return total / all;

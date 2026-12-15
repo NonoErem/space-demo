@@ -70,9 +70,12 @@ func _land_on_slope(ship: Node3D, planet: RefCounted) -> bool:
 	var r: float = planet.radius
 	for i in 20000:
 		var d := Vector3(sin(i * 1.3), cos(i * 0.7), sin(i * 2.9)).normalized()
-		var dx: float = d.x
-		var dy: float = d.y
-		var dz: float = d.z
+		# Made a unit in doubles: a Vector3's length is 1 to about 1e-7 only, which
+		# times the radius puts the ship up to half a metre off its height.
+		var length := sqrt(float(d.x) * d.x + float(d.y) * d.y + float(d.z) * d.z)
+		var dx: float = d.x / length
+		var dy: float = d.y / length
+		var dz: float = d.z / length
 		var h: float = planet.ground_height(px + dx * r, py + dy * r, pz + dz * r)
 		var slope: float = planet.slope(px + dx * r, py + dy * r, pz + dz * r)
 		if h < 50.0 or slope < deg_to_rad(5.0) or slope > deg_to_rad(12.0):
@@ -136,11 +139,20 @@ func _physics_process(_delta: float) -> bool:
 						worst = maxf(worst, absf((hit["position"] as Vector3).y - y))
 				_check(met == 300 and worst < 0.02, "the shape is height_at(): %d met, %.3f m off at worst"
 						% [met, worst])
+				# From the steepest of 16 points 30 m round the hull, over 4 m.
 				var at := Vector2(30.0, 0.0)
+				var gx := 0.0
+				var gz := 0.0
+				for k in 16:
+					var p := Vector2(30.0, 0.0).rotated(TAU * k / 16.0)
+					var px := ground.height_at(p.x + 2.0, p.y) - ground.height_at(p.x - 2.0, p.y)
+					var pz := ground.height_at(p.x, p.y + 2.0) - ground.height_at(p.x, p.y - 2.0)
+					if px * px + pz * pz > gx * gx + gz * gz:
+						at = p
+						gx = px
+						gz = pz
 				character.position = Vector3(at.x, ground.height_at(at.x, at.y) + 0.05, at.y)
 				character.velocity = Vector3.ZERO
-				var gx := ground.height_at(at.x + 1.0, at.y) - ground.height_at(at.x - 1.0, at.y)
-				var gz := ground.height_at(at.x, at.y + 1.0) - ground.height_at(at.x, at.y - 1.0)
 				character.rotation.y = atan2(-gx, -gz)  # facing -z turned: uphill
 		3:
 			if _after(20):

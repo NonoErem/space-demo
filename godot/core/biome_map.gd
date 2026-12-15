@@ -30,9 +30,14 @@ const RANGE_OCTAVES := 3
 const RIDGE_OCTAVES := 9     # from the ridges' spacing down to a few hundred times finer
 const HILL_OCTAVES := 10
 const MOST_OCTAVES := 10     # salts kept for each field
-# The average of one octave of ridged noise, (1 - |noise|)^2 of value noise:
-# the octaves left out (finer than `detail`) count as it.
-const RIDGE_MEAN := 0.5
+# The average of one octave of ridged noise, (1 - |noise|)^2 of value noise
+# with |noise| rounded as below (measured): the octaves faded out (finer than
+# `detail`) count as it.
+const RIDGE_MEAN := 0.56
+# How round a ridge's crest is: 1 - |noise| with |noise| as sqrt(noise^2 + R^2)
+# - R, scaled back to 0 to 1. Sharp (0), a large layer's crest ran nearly
+# straight for km, a line on the ground under a low sun.
+const RIDGE_ROUND := 0.08
 const INLAND := 0.3          # how far raised above the sea land must be for mountains and hills in full
 const RANGE_FROM := 0.2      # range noise where mountains begin, and where they are full
 const RANGE_FULL := 0.6
@@ -120,7 +125,6 @@ func sample(ux: float, uy: float, uz: float, detail := 0.0) -> PackedFloat64Arra
 	uy /= length
 	uz /= length
 	var weather: float = radius / float(_world["weather"])
-	var weather_octaves := _octaves(float(_world["weather"]), detail, WEATHER_OCTAVES)
 	var height := _height(ux, uy, uz, detail)
 	var across := ux * _axis.x + uy * _axis.y + uz * _axis.z  # sin of the latitude
 	# Belts of wet and dry, as winds make them: wet at the equator, dry about 30
@@ -130,20 +134,20 @@ func sample(ux: float, uy: float, uz: float, detail := 0.0) -> PackedFloat64Arra
 	var c2 := maxf(1.0 - across * across, 0.0)
 	var belt := float(_world["belts"]) * (((32.0 * c2 - 48.0) * c2 + 18.0) * c2 - 1.0)
 	var moisture := clampf(float(_world["wet"]) + belt
-			+ SPREAD * CONTRAST * _layers(ux * weather, uy * weather, uz * weather, WEATHER_OCTAVES, weather_octaves,
-			WEATHER_FIELD),
+			+ SPREAD * CONTRAST * _layers(ux * weather, uy * weather, uz * weather, WEATHER_OCTAVES,
+			float(_world["weather"]), detail, WEATHER_FIELD),
 			0.0, 1.0)
 	var equator: float = _world["equator"]
 	var poles: float = _world["poles"]
 	# Warmest at the equator, by the cosine of the latitude, as the sun's height.
 	var temperature := poles + (equator - poles) * sqrt(c2) - LAPSE * maxf(height, 0.0) / 1000.0 \
 			+ COLD * _layers(ux * weather, uy * weather, uz * weather, COLD_OCTAVES,
-			mini(weather_octaves, COLD_OCTAVES), COLD_FIELD)
+			float(_world["weather"]), detail, COLD_FIELD)
 	return PackedFloat64Array([height, temperature, moisture])
 
 
 # The height (m) alone, as sample()'s: for drawing the ground, which needs no
-# biome. Layers finer than `detail` (m) left out.
+# biome. Layers finer than `detail` (m) faded out.
 func height(ux: float, uy: float, uz: float, detail := 0.0) -> float:
 	var length := sqrt(ux * ux + uy * uy + uz * uz)
 	if length == 0.0 or not is_finite(length):
@@ -189,10 +193,10 @@ func highest() -> float:
 # The height (m) at a unit direction.
 func _height(ux: float, uy: float, uz: float, detail: float) -> float:
 	var land: float = radius / float(_world["land"])
-	var height_octaves := _octaves(float(_world["land"]), detail, HEIGHT_OCTAVES)
 	var lowest: float = _world["height"][0]
 	var highest: float = _world["height"][1]
-	var raised := clampf(CONTRAST * _layers(ux * land, uy * land, uz * land, HEIGHT_OCTAVES, height_octaves, HEIGHT_FIELD)
+	var raised := clampf(CONTRAST * _layers(ux * land, uy * land, uz * land, HEIGHT_OCTAVES, float(_world["land"]), detail,
+			HEIGHT_FIELD)
 			+ float(_world["sea"]), -1.0, 1.0)
 	var height := raised * (highest if raised >= 0.0 else -lowest)
 	var inland := smoothstep(0.0, INLAND, raised)
@@ -212,11 +216,11 @@ func _mountains(ux: float, uy: float, uz: float, detail: float) -> float:
 	var ridges: float = settings["ridges"]
 	var r := radius / ranges
 	var strength := smoothstep(RANGE_FROM, RANGE_FULL, CONTRAST * _layers(ux * r, uy * r, uz * r, RANGE_OCTAVES,
-			_octaves(ranges, detail, RANGE_OCTAVES), RANGE_FIELD))
+			ranges, detail, RANGE_FIELD))
 	if strength <= 0.0:
 		return 0.0
 	var k := radius / ridges
-	var ridge := _ridges(ux * k, uy * k, uz * k, RIDGE_OCTAVES, _octaves(ridges, detail, RIDGE_OCTAVES))
+	var ridge := _ridges(ux * k, uy * k, uz * k, RIDGE_OCTAVES, ridges, detail)
 	# Squared, by a product: the same last digit on every machine, where pow()
 	# may not be. Crests narrow, valleys wide.
 	return tallest * strength * (ridge * ridge)
@@ -230,30 +234,36 @@ func _hills(ux: float, uy: float, uz: float, detail: float) -> float:
 		return 0.0
 	var size: float = settings["size"]
 	var k := radius / size
-	return tallest * _layers(ux * k, uy * k, uz * k, HILL_OCTAVES, _octaves(size, detail, HILL_OCTAVES), HILL_FIELD)
+	return tallest * _layers(ux * k, uy * k, uz * k, HILL_OCTAVES, size, detail, HILL_FIELD)
 
 
 # Octaves of ridged noise, each twice as fine and half as strong, together
 # from 0 to 1. Each octave also counts for as much as the one before it is high
-# ("multifractal"): crests are rugged, valleys smooth. Those after the first
-# `used` count as their average, so weighted.
-func _ridges(px: float, py: float, pz: float, octaves: int, used: int) -> float:
+# ("multifractal"): crests are rugged, valleys smooth. The first is `size` m
+# across; those finer than `detail` fade to their average (_share()).
+func _ridges(px: float, py: float, pz: float, octaves: int, size: float, detail: float) -> float:
 	var total := 0.0
 	var all := 0.0
 	var strength := 1.0
 	var weight := 1.0
 	var salts: PackedInt64Array = _salts[RIDGE_FIELD]
+	var span := sqrt(1.0 + RIDGE_ROUND * RIDGE_ROUND) - RIDGE_ROUND  # the rounded |noise| at 1
 	for octave in octaves:
 		var n := RIDGE_MEAN
-		if octave < used:
-			n = 1.0 - absf(_noise(px + octave * 31.7, py - octave * 17.3, pz + octave * 11.1, salts[octave]))
-			n *= n
+		var share := 1.0 if octave == 0 else _share(size, detail)
+		if share > 0.0:
+			var v := _noise(px + octave * 31.7, py - octave * 17.3, pz + octave * 11.1, salts[octave])
+			var m := 1.0 - (sqrt(v * v + RIDGE_ROUND * RIDGE_ROUND) - RIDGE_ROUND) / span
+			n = RIDGE_MEAN + share * (m * m - RIDGE_MEAN)
 			px *= 2.0
 			py *= 2.0
 			pz *= 2.0
+		size *= 0.5
 		total += strength * weight * n
 		all += strength
-		weight = clampf(n * 2.0, 0.0, 1.0)
+		# 2n - n^2: from 0 to 1 as n is, with no corner (clamp(2n) had one, at
+		# n = 0.5, which drew arcs in the next octave).
+		weight = n * (2.0 - n)
 		strength *= 0.5
 	return total / all
 
@@ -313,18 +323,21 @@ static func _meets(rule: Dictionary, condition: String, value: float) -> bool:
 	return (limits[0] == null or value >= limits[0]) and (limits[1] == null or value <= limits[1])
 
 
-# How many of `octaves` layers, the first `size` m across, are as coarse as
-# `detail` or more. Always the first.
-static func _octaves(size: float, detail: float, octaves: int) -> int:
-	var kept := 1
-	while kept < octaves and size / pow(2.0, kept) >= detail:
-		kept += 1
-	return kept
+# How much a layer `size` m across counts where `detail` m is the finest shown:
+# wholly from `detail` up, nothing from half of it down, along a straight line
+# between. Faded, not cut, so that no line shows where a layer stops counting,
+# and nothing jumps as the detail changes. Plain arithmetic, the same last
+# digit in height_field.cpp.
+static func _share(size: float, detail: float) -> float:
+	if detail <= 0.0:
+		return 1.0
+	return clampf(2.0 * size / detail - 1.0, 0.0, 1.0)
 
 
 # Octaves of noise, each twice as fine and half as strong, together from -1 to
-# 1. Only the first `used` are added: the others count as 0.
-func _layers(px: float, py: float, pz: float, octaves: int, used: int, field: int) -> float:
+# 1. The first is `size` m across and always counts; finer ones by _share(),
+# as 0 where they do not.
+func _layers(px: float, py: float, pz: float, octaves: int, size: float, detail: float, field: int) -> float:
 	var total := 0.0
 	var strength := 1.0
 	var all := 0.0
@@ -333,10 +346,15 @@ func _layers(px: float, py: float, pz: float, octaves: int, used: int, field: in
 		all += strength
 		strength *= 0.5
 	strength = 1.0
-	for octave in used:
+	for octave in octaves:
+		var share := 1.0 if octave == 0 else _share(size, detail)
+		if share <= 0.0:
+			break  # finer ones count for nothing too
 		# Each octave shifted, so that their grids do not line up.
-		total += strength * _noise(px + octave * 31.7, py - octave * 17.3, pz + octave * 11.1, salts[octave])
+		total += share * strength * _noise(px + octave * 31.7, py - octave * 17.3, pz + octave * 11.1,
+				salts[octave])
 		strength *= 0.5
+		size *= 0.5
 		px *= 2.0
 		py *= 2.0
 		pz *= 2.0

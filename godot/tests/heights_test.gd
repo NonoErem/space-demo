@@ -307,14 +307,31 @@ func _test_clear_of_peaks() -> void:
 # A pilot flying level towards rising ground climbs before it gets there, not
 # only over the sphere.
 func _test_pilot_sees_ridge() -> void:
-	var d := _spot(20.0, 40.0)
+	# 40 m before a spot on a slope, 9 m above the pilot's floor (50 m), where
+	# the ground at the spot is 15 m higher at least.
 	_planet.set_ground(_map)
-	var at := d * RADIUS
-	var n := _planet.ground_normal(at.x, at.y, at.z)
-	var uphill := (d - Vector3(n[0], n[1], n[2])).normalized()
-	# 40 m before the spot, 9 m above the pilot's floor (50 m): rising 20 to
-	# 40 degrees, the ground there is 15 m higher at least.
-	var start := (d - uphill * (40.0 / RADIUS)).normalized()
+	var d := Vector3.UP
+	var uphill := Vector3.ZERO
+	var start := Vector3.UP
+	var found := false
+	for i in 50000:
+		d = Vector3(sin(i * 1.3), cos(i * 0.7), sin(i * 2.9)).normalized()
+		var at := d * RADIUS
+		if _planet.ground_height(at.x, at.y, at.z) < 300.0:
+			continue
+		var slope := rad_to_deg(_planet.slope(at.x, at.y, at.z))
+		if slope < 20.0 or slope > 40.0:
+			continue
+		var n := _planet.ground_normal(at.x, at.y, at.z)
+		uphill = (d - Vector3(n[0], n[1], n[2])).normalized()
+		start = (d - uphill * (40.0 / RADIUS)).normalized()
+		var before := start * RADIUS
+		if _planet.ground_height(at.x, at.y, at.z) - _planet.ground_height(before.x, before.y, before.z) >= 15.0:
+			found = true
+			break
+	_check(found, "a slope rising 15 m over 40 m")
+	if not found:
+		return
 	var ship := _ship_over(start, Pilot.FLOOR + 9.0 - _limits.ground_clearance)
 	var pilot := Pilot.new(ship, _limits)
 	_check(pilot.ground_below(_planets) == Vector3.ZERO, "hovering, nothing near enough below")

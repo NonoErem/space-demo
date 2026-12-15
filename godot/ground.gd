@@ -43,7 +43,7 @@ const PLANTS_REBUILD := 20.0  # m moved over the ground; the nearest kinds reach
 const ROCK_MIX := 0.5         # a rock's colour: this share its ground's, the rest its own
 const SHADOWS_FROM := 150.0   # m: kinds drawn nearer than this are small, and cast none
 const EDGE := 0.25            # things shrink to nothing over this last share of their reach
-const RELIEF_FROM := 8.0      # m: the raised mesh's pixels lit by their own slope where coarser than this
+const RELIEF_FROM := 8.0      # m: the raised mesh's pixels lit by their own slope where its points are farther apart
 
 var places: Array[Place] = []  # nothing grows inside them
 var _terraces_shown: Array[PackedFloat64Array] = []  # as the near ground's look has them
@@ -144,7 +144,7 @@ func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
 		_planet = planet
 	var raise := heights and _map != null
 	if _biomes != null:
-		BiomeLook.show_heights(_biomes, false, raise, 1.0, RELIEF_FROM)
+		BiomeLook.show_heights(_biomes, false, raise, 1.0, RELIEF_FROM, Raised.FIRST_STEP, Raised.GROWTH)
 		if planet.terraces != _terraces_shown:
 			_terraces_shown = planet.terraces.duplicate()
 			BiomeLook.show_terraces(_biomes, _terraces_shown)

@@ -32,14 +32,17 @@ static func material(map: BiomeMap, rules: BiomeRules, turn := Basis.IDENTITY, a
 
 
 # Heights shown or not (biome.gdshader): `raise` the mesh's points, `spacing`
-# m apart; light each pixel by the slope under it, where shapes finer than
-# `relief_from` m are not in the mesh already (0: everywhere).
+# m apart; light each pixel by the slope under it, where the mesh's points are
+# more than `relief_from` m apart (0: everywhere): `first` m apart round its
+# anchor, then `growth` times their distance from it.
 static func show_heights(look: ShaderMaterial, raise: bool, relief: bool, spacing := 1.0,
-		relief_from := 0.0) -> void:
+		relief_from := 0.0, first := 2.0, growth := 0.06) -> void:
 	look.set_shader_parameter("raise", 1.0 if raise else 0.0)
 	look.set_shader_parameter("spacing", spacing)
 	look.set_shader_parameter("relief", 1.0 if relief else 0.0)
 	look.set_shader_parameter("relief_from", relief_from)
+	look.set_shader_parameter("mesh_first", first)
+	look.set_shader_parameter("mesh_growth", growth)
 
 
 # Places' terraces (core/terraces.gd), the first MAX_TERRACES of them, for the

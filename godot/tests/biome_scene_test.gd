@@ -185,6 +185,12 @@ func _test_raised_ground() -> void:
 	ground.finish_plants()
 	print("raised ground and plants built in %.1f ms" % ((Time.get_ticks_usec() - started) / 1000.0))
 	_check(ground.update(_cradle, PLAIN, _cradle.x + at.x, _cradle.y + at.y, _cradle.z + at.z), "then shown")
+	# The shader told how far apart the mesh's points are, to light them by
+	# the pixels' slopes where they are far apart (biome.gdshader).
+	var raised_look: ShaderMaterial = ground.get("_biomes")
+	_check(is_equal_approx(raised_look.get_shader_parameter("mesh_first"), Raised.FIRST_STEP)
+			and is_equal_approx(raised_look.get_shader_parameter("mesh_growth"), Raised.GROWTH),
+			"the mesh's spacing, to its look")
 	var surface: Dictionary = ground.get("_shown")
 	var anchor: PackedFloat64Array = surface["anchor"]
 	var rings: PackedFloat64Array = surface["rings"]
@@ -192,7 +198,7 @@ func _test_raised_ground() -> void:
 	var points: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	_check(points.size() == 1 + (rings.size() - 1) * Raised.SEGMENTS, "%d points" % points.size())
 	# Each point at the formula's height, with shapes finer than its ring's
-	# spacing left out; and the drawn height there the same.
+	# spacing faded out; and the drawn height there the same.
 	var worst := 0.0
 	var on_points := true
 	for ring in [1, 10, 40, 80, rings.size() - 1]:

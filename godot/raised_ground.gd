@@ -69,7 +69,7 @@ static func surface(radius: float, rings: PackedFloat64Array, ax: float, ay: flo
 
 
 # How far apart a ring's points are (m), the larger of along and across it:
-# shapes finer than that are left out of its heights.
+# shapes finer than that are faded out of its heights.
 static func spacing(rings: PackedFloat64Array, ring: int, radius: float) -> float:
 	var along := rings[mini(ring + 1, rings.size() - 1)] - rings[ring] if ring + 1 < rings.size() \
 			else rings[ring] - rings[ring - 1]

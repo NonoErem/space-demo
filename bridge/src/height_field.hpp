@@ -29,7 +29,7 @@ public:
     // radius, land, lowest, highest, sea, mountains' height, ranges, ridges,
     // hills' height, hills' size. False, and nothing set, if a size is wrong.
     bool configure(const godot::PackedInt64Array &salts, const godot::PackedFloat64Array &world);
-    // The height (m) in a direction, layers finer than `detail` (m) left out.
+    // The height (m) in a direction, layers finer than `detail` (m) faded out.
     double height(double ux, double uy, double uz, double detail) const;
     // Many at once: `directions` x, y, z by x, y, z; `details` one for each.
     godot::PackedFloat64Array heights(const godot::PackedFloat64Array &directions,
@@ -42,8 +42,8 @@ private:
     double unit_height(double ux, double uy, double uz, double detail) const;
     double mountains(double ux, double uy, double uz, double detail) const;
     double hills(double ux, double uy, double uz, double detail) const;
-    double layers(double px, double py, double pz, int octaves, int used, int field) const;
-    double ridges(double px, double py, double pz, int octaves, int used) const;
+    double layers(double px, double py, double pz, int octaves, double size, double detail, int field) const;
+    double ridges(double px, double py, double pz, int octaves, double size, double detail) const;
 
     bool configured = false;
     std::array<uint32_t, FIELDS * MOST_OCTAVES> salt{};
