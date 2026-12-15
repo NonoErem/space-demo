@@ -12,9 +12,9 @@
 # a worker thread, as that takes tens of milliseconds, and shown when ready.
 #
 # With `heights` on, the ground is raised to the planet's heights instead
-# (raised_ground.gd): a finer mesh, built on worker threads and swapped in when
-# ready, and plants and rocks stand on it. Heights are not solid yet: the ship
-# and towns still stand at 0 m. Off, the ground is the plain sphere, as before.
+# (raised_ground.gd): a finer mesh on a lattice fixed to the planet, built on
+# worker threads and swapped in when ready, and plants and rocks stand on it.
+# Off, the ground is the plain sphere, as before.
 extends Node3D
 
 const Planet := preload("res://core/planet.gd")
@@ -36,13 +36,19 @@ const SHOW_BELOW_OF_RADIUS := 0.01
 const RINGS := 64
 const SEGMENTS := 128
 const FIRST_RING := 2.0      # m
-const MIN_REBUILD := 40.0    # m moved over the ground
+const MIN_REBUILD := 40.0    # m moved over the ground, or...
+const REBUILD_SHARE := 0.1   # ...this share of the height above it if more
+# The raised ground sooner: finer shapes come in under the ship as it is
+# rebuilt, by a few metres moved a kilometre, about 0.02 degrees seen from it.
+const REBUILD_SHARE_RAISED := 0.03
 const PLANTS_BELOW := 1000.0  # m: plants and rocks drawn below this height
 const PLANTS_KEEP := 100.0    # m more before they go, so that hovering there does not flicker
 const PLANTS_REBUILD := 20.0  # m moved over the ground; the nearest kinds reach 80 m
 const ROCK_MIX := 0.5         # a rock's colour: this share its ground's, the rest its own
 const SHADOWS_FROM := 150.0   # m: kinds drawn nearer than this are small, and cast none
 const EDGE := 0.25            # things shrink to nothing over this last share of their reach
+# The raised ground's lattice, for biome.gdshader to blend its levels by.
+const LATTICE := Vector3(Raised.FIRST_STEP, Raised.MORPH_FROM, Raised.MORPH_TO)
 const RELIEF_FROM := 8.0      # m: the raised mesh's pixels lit by their own slope where its points are farther apart
 
 var places: Array[Place] = []  # nothing grows inside them
@@ -83,10 +89,10 @@ var _shown: Dictionary = {}
 var _building: Dictionary = {}
 var _stage := 0
 var _group := -1  # the worker threads' group task, or -1
-var _parts: Array = []  # each ring's vertices, from the workers
+var _parts: Array = []  # each level's vertices, from the workers
 var _pending: ArrayMesh  # built, shown with its plants
-var _rings := PackedFloat64Array()
-var _indices := PackedInt32Array()
+var _levels := 0  # the raised ground's, for this planet
+var _face := -1  # the cube's face its lattice is on (raised_ground.gd), or -1
 
 
 func _init() -> void:
@@ -139,12 +145,15 @@ func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
 			_scatter = BiomeScatter.make(_map, BiomeRules.shared())
 			for kind: String in _scatter.rules.kinds:
 				_kind(kind)  # loaded here: a worker thread may not load files
-			_rings = Raised.layout(planet.radius)
-			_indices = Raised.indices(_rings.size())
+			_levels = Raised.level_count(planet.radius, maxf(SHOW_BELOW, planet.radius * SHOW_BELOW_OF_RADIUS),
+					_map.highest())
+			_face = -1
 		_planet = planet
 	var raise := heights and _map != null
 	if _biomes != null:
-		BiomeLook.show_heights(_biomes, false, raise, 1.0, RELIEF_FROM, Raised.FIRST_STEP, Raised.GROWTH)
+		BiomeLook.show_heights(_biomes, false, raise, 1.0, RELIEF_FROM)
+		# Only once a raised mesh is shown: the plain one has no lattice.
+		_biomes.set_shader_parameter("lattice", LATTICE if raise and not _shown.is_empty() else Vector3.ZERO)
 		if planet.terraces != _terraces_shown:
 			_terraces_shown = planet.terraces.duplicate()
 			BiomeLook.show_terraces(_biomes, _terraces_shown)
@@ -154,7 +163,7 @@ func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
 		height -= Terraces.shaped(planet.terraces, gx, gy, gz, planet.radius, below)
 	var plants := _scatter != null and height < PLANTS_BELOW + (PLANTS_KEEP if _plants_shown else 0.0)
 	_ground_at = PackedFloat64Array([gx, gy, gz])
-	var far_enough := moved > maxf(MIN_REBUILD, height * 0.1)
+	var far_enough := moved > maxf(MIN_REBUILD, height * (REBUILD_SHARE_RAISED if raise else REBUILD_SHARE))
 	if not raise:
 		if _stage != 0 or not _shown.is_empty():
 			# Heights just turned off: the plain ground at once.
@@ -171,7 +180,7 @@ func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
 	else:
 		_advance_building()
 		if _stage == 0 and (_shown.is_empty() or far_enough):
-			_start_building(gx, gy, gz, height)
+			_start_building(gx, gy, gz)
 	if new_planet or plants != _plants_shown:
 		# A task still running is not waited for: its finds are dropped.
 		_discard = _task != -1
@@ -188,6 +197,11 @@ func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
 	if _surface.mesh == null:
 		visible = false  # the raised ground not ready yet: the sphere stands in
 		return false
+	if not _shown.is_empty():
+		# Where the ship is on its lattice, to blend its levels by (raised_ground.gd).
+		var on := Raised.on_lattice(_shown, gx, gy, gz)
+		var built: PackedFloat64Array = _shown["ship"]
+		_biomes.set_shader_parameter("ship_on_lattice", Vector2(on[0] - built[0], on[1] - built[1]))
 	# From the ship to the anchor, turned and subtracted in double precision.
 	var anchor := planet.turned(_ax, _ay, _az, planet.spin_angle)
 	position = Vector3(planet.x + anchor[0] - x, planet.y + anchor[1] - y, planet.z + anchor[2] - z)
@@ -197,12 +211,13 @@ func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
 
 
 # Starts building the raised ground round (gx, gy, gz): its heights first, a
-# ring for each worker task.
-func _start_building(gx: float, gy: float, gz: float, height: float) -> void:
-	_building = Raised.surface(_planet.radius, _rings, gx, gy, gz)
+# level for each worker task.
+func _start_building(gx: float, gy: float, gz: float) -> void:
+	_face = Raised.face_for(gx, gy, gz, _face)
+	_building = Raised.surface(_planet.radius, _face, _levels, gx, gy, gz)
 	_building["terraces"] = _planet.terraces.duplicate()  # places stand on them
 	_stage = 1
-	_group = WorkerThreadPool.add_group_task(Raised.ring_heights.bind(_building, _map), _rings.size())
+	_group = WorkerThreadPool.add_group_task(Raised.level_heights.bind(_building, _map), _levels)
 
 
 # Moves the raised ground's building on when its workers are done: vertices
@@ -216,15 +231,15 @@ func _advance_building(wait := false) -> void:
 		_group = -1
 		if _stage == 1:
 			_parts = []
-			_parts.resize(_rings.size())
+			_parts.resize(_levels)
 			var base := BiomeLook.HALF
 			_stage = 2
 			_group = WorkerThreadPool.add_group_task(
-					Raised.ring_vertices.bind(_building, _shaded.bind(_noise, base), _parts), _rings.size())
+					Raised.level_vertices.bind(_building, _shaded.bind(_noise, base), _parts), _levels)
 			if wait:
 				_advance_building(true)
 			return
-		_pending = Raised.mesh(_parts, _indices)
+		_pending = Raised.mesh(_parts)
 		_parts = []
 		if _plants_shown:
 			_stage = 3
@@ -246,6 +261,10 @@ func _show_building() -> void:
 	_ay = at[1]
 	_az = at[2]
 	_biomes.set_shader_parameter("anchor", Vector3(_ax, _ay, _az))
+	_biomes.set_shader_parameter("lattice", LATTICE)
+	var built: PackedFloat64Array = _building["ship"]
+	var on := Raised.on_lattice(_building, _ground_at[0], _ground_at[1], _ground_at[2])
+	_biomes.set_shader_parameter("ship_on_lattice", Vector2(on[0] - built[0], on[1] - built[1]))
 	_surface.mesh = _pending
 	_shown = _building
 	_pending = null
@@ -432,6 +451,8 @@ static func _buffer(scatter: BiomeScatter, kind: String, values: PackedFloat64Ar
 	var reach: float = scatter.rules.kinds[kind]["reach"]
 	var buffer := PackedFloat32Array()
 	buffer.resize(count * 16)
+	# The raised ground as drawn with the ship where they are found from.
+	var ship := PackedFloat64Array() if surface.is_empty() else Raised.on_lattice(surface, px, py, pz)
 	for n in count:
 		var i := n * S.VALUES
 		var x := values[i + S.X]
@@ -445,7 +466,7 @@ static func _buffer(scatter: BiomeScatter, kind: String, values: PackedFloat64Ar
 		var at := Vector3(x - px, y - py, z - pz)
 		var away := at.length()  # along the ground, before raising it to its height
 		if not surface.is_empty():
-			at += up * Raised.height_on(surface, x, y, z)
+			at += up * Raised.height_on(surface, x, y, z, ship)
 		var basis := Basis(lean_axis, values[i + S.LEAN]) * Basis(up, values[i + S.TURN]) \
 				* Basis(side, up, front) * (values[i + S.SIZE] * edge(away, reach))
 		var shade := values[i + S.SHADE_OF]

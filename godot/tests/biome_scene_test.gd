@@ -185,38 +185,41 @@ func _test_raised_ground() -> void:
 	ground.finish_plants()
 	print("raised ground and plants built in %.1f ms" % ((Time.get_ticks_usec() - started) / 1000.0))
 	_check(ground.update(_cradle, PLAIN, _cradle.x + at.x, _cradle.y + at.y, _cradle.z + at.z), "then shown")
-	# The shader told how far apart the mesh's points are, to light them by
-	# the pixels' slopes where they are far apart (biome.gdshader).
+	# The shader told of the lattice, to blend its levels by (biome.gdshader).
 	var raised_look: ShaderMaterial = ground.get("_biomes")
-	_check(is_equal_approx(raised_look.get_shader_parameter("mesh_first"), Raised.FIRST_STEP)
-			and is_equal_approx(raised_look.get_shader_parameter("mesh_growth"), Raised.GROWTH),
-			"the mesh's spacing, to its look")
+	_check(raised_look.get_shader_parameter("lattice") == Vector3(Raised.FIRST_STEP, Raised.MORPH_FROM, Raised.MORPH_TO),
+			"the lattice, to its look")
 	var surface: Dictionary = ground.get("_shown")
 	var anchor: PackedFloat64Array = surface["anchor"]
-	var rings: PackedFloat64Array = surface["rings"]
+	var levels: Array[Dictionary] = surface["levels"]
 	var mesh := (ground.get("_surface") as MeshInstance3D).mesh
-	var points: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	_check(points.size() == 1 + (rings.size() - 1) * Raised.SEGMENTS, "%d points" % points.size())
-	# Each point at the formula's height, with shapes finer than its ring's
-	# spacing faded out; and the drawn height there the same.
+	var arrays := mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var n := Raised.CELLS + 1
+	var m := Raised.CELLS / 2 + 1
+	_check(points.size() == n * n + (levels.size() - 1) * (n * n - m * m), "%d points, %d levels" % [points.size(), levels.size()])
+	# Each point at the formula's height, shapes finer than its level's spacing
+	# (UV.x) faded out; and drawn as the shader draws it (blended by _drawn()).
+	var spacing: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 	var worst := 0.0
 	var on_points := true
-	for ring in [1, 10, 40, 80, rings.size() - 1]:
-		for segment in [0, 77, 200]:
-			var p := points[1 + (ring - 1) * Raised.SEGMENTS + segment]
-			var x := anchor[0] + p.x
-			var y := anchor[1] + p.y
-			var z := anchor[2] + p.z
-			var away := sqrt(x * x + y * y + z * z)
-			var h := maxf(_map.height(x, y, z, Raised.spacing(rings, ring, _cradle.radius)), 0.0)
-			# Single precision: exact to a few mm near, a metre or so on the far side.
-			worst = maxf(worst, absf(away - _cradle.radius - h) / (0.005 + 1e-7 * p.length()))
-			var drawn := Raised.height_on(surface, x / away * _cradle.radius, y / away * _cradle.radius,
-					z / away * _cradle.radius)
-			on_points = on_points and absf(drawn - h) < 0.01
+	var drawn_points := _drawn(arrays, anchor, Vector2.ZERO)
+	for k in range(0, points.size(), 97):
+		var p := points[k]
+		var x := anchor[0] + p.x
+		var y := anchor[1] + p.y
+		var z := anchor[2] + p.z
+		var away := sqrt(x * x + y * y + z * z)
+		var h := maxf(_map.height(x, y, z, spacing[k].x), 0.0)
+		# Single precision: exact to a few mm near, a metre or so far away.
+		worst = maxf(worst, absf(away - _cradle.radius - h) / (0.005 + 1e-7 * p.length()))
+		var q := drawn_points[k]
+		var drawn := Raised.height_on(surface, x, y, z)
+		var up := Vector3(x, y, z).normalized()
+		on_points = on_points and absf(drawn - (q - p).dot(up) - h) < 0.01 + 1e-7 * p.length()
 	_check(worst < 1.0, "the mesh at the formula's heights, to single precision: %.2f of what it allows" % worst)
-	_check(on_points, "the drawn height at the mesh's points is theirs")
-	_check_on_triangles(surface, mesh)
+	_check(on_points, "the drawn height at the mesh's points is theirs, blended")
+	_check_on_triangles(surface, arrays)
 	# Plants and rocks stand on the drawn ground, near the formula's height.
 	var plants: Dictionary = ground.get("_plants")
 	var root_at: Vector3 = (ground.get("_plant_root") as Node3D).position
@@ -248,6 +251,26 @@ func _test_raised_ground() -> void:
 	_check(held < 30.0 and is_same(ground.get("_shown"), surface), "rebuilt on workers: %.1f ms held, the old one shown" % held)
 	ground.finish_plants()
 	_check(not is_same(ground.get("_shown"), surface), "then the new one shown")
+	# The ground stays as it was drawn: rebuilt 100 m on, with the ship there,
+	# the same where its levels moved less than a few cells (from about 1 km
+	# off); nearer, finer shapes come in, a little.
+	var rebuilt: Dictionary = ground.get("_shown")
+	var before := Raised.on_lattice(surface, further.x, further.y, further.z)
+	var after := Raised.on_lattice(rebuilt, further.x, further.y, further.z)
+	var near_most := 0.0
+	var far_most := 0.0
+	for d: float in [50.0, 300.0, 2000.0, 8000.0, 30000.0, 200000.0]:
+		for k in 16:
+			var turn := TAU * k / 16.0
+			var way := east * cos(turn) + spot.cross(east).normalized() * sin(turn)
+			var p := (further.normalized() + way * (d / _cradle.radius)).normalized() * _cradle.radius
+			var change := absf(Raised.height_on(rebuilt, p.x, p.y, p.z, after) - Raised.height_on(surface, p.x, p.y, p.z, before))
+			if d < 1000.0:
+				near_most = maxf(near_most, change)
+			else:
+				far_most = maxf(far_most, change)
+	_check(far_most < 0.001 and near_most < 0.3,
+			"rebuilt 100 m on, the ground stays: %.3f m at most from 1 km, %.3f nearer" % [far_most, near_most])
 	# A planet changed while building: dropped, and built again on coming back.
 	var nudge := (spot + east * (300.0 / _cradle.radius)).normalized() * (_cradle.radius + below + 50.0)
 	ground.update(_cradle, PLAIN, _cradle.x + nudge.x, _cradle.y + nudge.y, _cradle.z + nudge.z)
@@ -280,42 +303,72 @@ func _test_raised_ground() -> void:
 	ground.free()
 
 
-# The drawn height (Raised.height_on) is the mesh's own: a ray down through
-# its triangles meets them there, between points, by the anchor and across the
-# seam where each ring closes.
-func _check_on_triangles(surface: Dictionary, mesh: Mesh) -> void:
-	var arrays := mesh.surface_get_arrays(0)
+# The mesh's points as the shader draws them with the ship `ship` lattice
+# steps from where it was built (biome.gdshader): blended into the coarser
+# level's ground by their distance from it.
+func _drawn(arrays: Array, anchor: PackedFloat64Array, ship: Vector2) -> PackedVector3Array:
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var triangles: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var spacing: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var places: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+	var colours: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var at := Vector3(anchor[0], anchor[1], anchor[2])
+	var out := PackedVector3Array()
+	out.resize(points.size())
+	for k in points.size():
+		var away := (places[k] - ship).abs() / (spacing[k].x / Raised.FIRST_STEP)
+		var w := 1.0 if colours[k].a < 0.5 else clampf((maxf(away.x, away.y) - Raised.MORPH_FROM)
+				/ (Raised.MORPH_TO - Raised.MORPH_FROM), 0.0, 1.0)
+		out[k] = points[k] + (at + points[k]).normalized() * spacing[k].y * w
+	return out
+
+
+# The drawn height (Raised.height_on) is the mesh's own, as the shader draws
+# it: a ray down through its triangles meets them there, between points, by
+# the anchor, where it blends into the coarser level, where a coarser cell
+# meets a finer square's edge, and far off.
+func _check_on_triangles(surface: Dictionary, arrays: Array) -> void:
+	var levels: Array[Dictionary] = surface["levels"]
+	var ship: PackedFloat64Array = surface["ship"]
+	var finest := levels[0]
+	var second := levels[1]
+	var places: Array[Vector2] = [Vector2(ship[0] + 0.3, ship[1] + 0.7), Vector2(ship[0] + 47.3, ship[1] - 3.6),
+			Vector2(finest["a0"] - 0.6, finest["b0"] + 13.3), Vector2(finest["a0"] + 41.7, finest["b0"] + 64.4),
+			Vector2(second["a0"] + 3.2, second["b0"] + 77.9), Vector2(ship[0] + 61234.5, ship[1] - 20211.2)]
+	_check_rays(surface, arrays, places, Vector2.ZERO)
+	# And with the ship moved on 60 m, the mesh blended for it.
+	_check_rays(surface, arrays, places, Vector2(30.0, 0.0))
+
+
+func _check_rays(surface: Dictionary, arrays: Array, places: Array[Vector2], ship: Vector2) -> void:
 	var anchor: PackedFloat64Array = surface["anchor"]
-	var side: Vector3 = surface["side"]
-	var other: Vector3 = surface["other"]
-	var up: Vector3 = surface["up"]
+	var built: PackedFloat64Array = surface["ship"]
+	var points := _drawn(arrays, anchor, ship)
+	var triangles: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var worst := 0.0
 	var met := 0
-	# (distance m, turn): by the anchor, between points, just short of the seam.
-	for at: Vector2 in [Vector2(0.7, 1.0), Vector2(3.3, 2.0), Vector2(57.0, 0.4), Vector2(211.0, TAU - 0.001),
-			Vector2(1300.0, 4.0)]:
-		var angle := at.x / _cradle.radius
-		var tangent := side * cos(at.y) + other * sin(at.y)
-		var offset := up * (-2.0 * pow(sin(angle / 2.0), 2) * _cradle.radius) + tangent * (sin(angle) * _cradle.radius)
-		var x := anchor[0] + offset.x
-		var y := anchor[1] + offset.y
-		var z := anchor[2] + offset.z
-		var drawn := Raised.height_on(surface, x, y, z)
-		var down := (Vector3(x, y, z)).normalized()
+	for place in places:
+		var at := Raised.lattice_point(surface, place.x, place.y)
+		var drawn := Raised.height_on(surface, at[0], at[1], at[2],
+				PackedFloat64Array([built[0] + ship.x, built[1] + ship.y]))
+		var offset := Vector3(at[0] - anchor[0], at[1] - anchor[1], at[2] - anchor[2])
+		var down := Vector3(at[0], at[1], at[2]).normalized()
 		var from := offset + down * (drawn + 100.0)
+		var reach := 0.1 * offset.length() + 300.0  # a cell is 3 to 6% of its distance across
 		for t in triangles.size() / 3:
 			var a := points[triangles[t * 3]]
-			if a.distance_to(offset + down * drawn) > at.x * 0.2 + 300.0:
+			if a.distance_to(offset + down * drawn) > reach:
 				continue
 			var hit: Variant = Geometry3D.ray_intersects_triangle(from, -down, a, points[triangles[t * 3 + 1]],
 					points[triangles[t * 3 + 2]])
 			if hit != null:
-				worst = maxf(worst, absf((hit as Vector3 - offset).dot(down) - drawn))
+				# Within 5 cm, and the curve of the ground across a cell (6% of
+				# its distance at most), which its flat triangles cut straight.
+				var curve := pow(0.06 * offset.length(), 2) / (8.0 * _cradle.radius)
+				worst = maxf(worst, absf((hit as Vector3 - offset).dot(down) - drawn) / (0.05 + curve))
 				met += 1
 				break
-	_check(met == 5 and worst < 0.05, "the drawn height is the mesh's triangles': %d met, %.3f m off" % [met, worst])
+	_check(met == places.size() and worst < 1.0,
+			"the drawn height is the mesh's triangles': %d of %d met, %.2f of what it allows" % [met, places.size(), worst])
 
 
 func _color(many: MultiMesh, n: int) -> Color:

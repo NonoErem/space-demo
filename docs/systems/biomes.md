@@ -58,19 +58,50 @@ The sea is flat and solid at 0 m; real water is not planned yet.
   product, not pow(), which may differ by a last digit between machines)
   (`tests/height_field_test.gd`), about 2.3 microseconds.
   `BiomeMap.heights()` uses it when it is built, GDScript otherwise.
-- **The ground near the ship** (`raised_ground.gd`): rings round the point
-  under the ship, 256 points round each, 2 m apart at first, then each 6%
-  farther than the last out to 3 km, then 40 more out to the far side: about
-  34,000 points. Each point is at the formula's height, shapes finer than its
-  ring's spacing faded out, the sea flat at 0 m. Built on worker threads (each
-  ring's heights, then its vertices), swapped in when ready, with its plants;
-  rebuilt every 40 m, or a tenth of the height above the ground. A build takes
-  about a quarter of a second of workers' time; the main thread is held at
-  most about 3 ms (putting the mesh together), flying at 120 m/s over a 45
-  degree slope.
+- **The ground near the ship** (`raised_ground.gd`): a lattice fixed to the
+  planet, so that a spot of the ground is drawn the same however the ship
+  moves ("geometry clipmaps"). The planet is seen as a cube; each face's
+  points are at equal angles from its middle, 2 m apart along the ground on
+  its middle lines (down to about half that near its corners). Round the
+  point under the ship, nested squares of 64 x 64 cells, each twice as coarse
+  as the one inside it, out past the horizon from 20 km up and the mountains
+  beyond it (17 squares on Cradle, about 54,000 points). Each point is at the
+  formula's height, shapes finer than its square's spacing faded out, the sea
+  flat at 0 m. As the ship moves, a square moves by whole cells: rows come and
+  go at its edges, the points in between stay as they were.
+  - Over the outer part of each square (from 20 cells from the ship, wholly
+    from 28; its edge is 31 away at least) its heights blend into the coarser
+    square's, so that nothing jumps where one gives way to the other
+    ("geomorphing"). The graphics card blends them every frame by where the
+    ship is (`biome.gdshader`), so that they move smoothly as it flies.
+    More than 3 cells from where a square was built, the blend ahead of the
+    ship is squeezed against its edge until the rebuild (the finest squares
+    only, where the levels differ by centimetres; stopping it there instead
+    made rebuilds jump more, 0.8 m against 0.2 m 100 m on). Normals are each
+    square's own, not blended.
+  - A coarser cell along a finer square's edge takes that edge's middle point
+    into its triangles, so that no gap opens; its halves are cut as every
+    other cell, from corner to corner, so that its ground is the same whether
+    or not a finer square borders it.
+  - The face is kept while the ship is within 50 degrees of its middle (the
+    cube's edges are at 45): only changing face moves every point, every few
+    thousand km.
+  - Built on worker threads (each square's heights, then its vertices),
+    swapped in when ready, with its plants; rebuilt every 40 m, or 3% of the
+    height above the ground. Rebuilt, nothing moves but where finer shapes
+    come in under the ship: from 11 km up (330 m flown), about 3 m half a km
+    off, 0.02 degrees seen from the ship; from 1 km off, nothing
+    (`biome_scene_test`). A build takes about 0.3 s of workers' time; the
+    main thread is held about 5 ms (putting the mesh together).
+  - Before (until 2026-12-15), the mesh was rings round the point under the
+    ship, 6% of their distance apart, built afresh round the ship each time:
+    every point fell somewhere new on the mountains, and their shapes changed
+    at every rebuild, by 20 m 3 km off.
 - **Plants and rocks** stand on the drawn mesh: the height of its triangle
-  under each (`height_on()`), not the formula's, which differs between the
-  mesh's points. They show below 1000 m above the ground, not above 0 m, and
+  under each (`height_on()`, blended for where the ship was when they were
+  found: the ground under them goes on blending, a few cm 40 m off, until
+  they are found again 20 m on), not the formula's, which differs between
+  the mesh's points. They show below 1000 m above the ground, not above 0 m, and
   shrink away with their distance along the ground, not counting their height
   (counted, every plant 580 m up at Hamlet, as it stood then, was shrunk to
   nothing).
@@ -79,10 +110,10 @@ The sea is flat and solid at 0 m; real water is not planned yet.
   (`relief`), from three heights a pixel apart. Mountains show by their light:
   8 km on a planet 6,371 km across hardly changes its outline. The ground near
   the ship takes the pixels' slopes too where its points are more than 8 m
-  apart (from about 130 m from the ship, wholly from about 530 m: `mesh_first`
-  and `mesh_growth` tell the shader its spacing), and its mesh's own nearer,
-  where they hold every shape (single precision makes pixels' slopes across a
-  few metres noisy). It went by how much a pixel covers, at first: seen from
+  apart (from about 160 m from the ship, wholly from about 450 m: each
+  point's spacing is in its UV, blended as its height), and its mesh's own
+  nearer, where they hold every shape (single precision makes pixels' slopes
+  across a few metres noisy). It went by how much a pixel covers, at first: seen from
   above, pixels small but the mesh's points far apart, its long triangles
   showed as streaks, and a ring showed round the middle of the view where
   pixels grew past 8 m.
