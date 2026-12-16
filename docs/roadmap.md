@@ -25,7 +25,6 @@
 21. [x] Space combat, step 1: an enemy ship to shoot down
 22. [x] Aiming help
 23. [x] An enemy that fights
-24. [ ] Damage to engines, thrusters and cannon (put off)
 25. [x] Ship builder, step 1: designs, their rules and figures
 26. [x] Walk inside a design
 27. [x] A build screen
@@ -34,7 +33,6 @@
 30. [x] Crew: villagers who join, then crew who work the ship
 31. [x] A main menu and a pause menu
 32. [x] Quests that the facts move on, with a quest log
-33. [ ] Characters who react to who you are and what you do (`systems/characters.md`)
 34. [x] People from a formula: millions possible, few remembered, content by conditions (`systems/population.md`)
 35. [x] Towns from a formula: streets, districts, buildings with homes and jobs, places to visit; Hamlet becomes a town (`systems/towns.md`)
 36. [x] Biomes from a formula: climate and biomes, colours, plants and rocks, places that follow them (`systems/biomes.md`)
