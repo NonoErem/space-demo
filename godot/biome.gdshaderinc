@@ -241,12 +241,9 @@ float biome_ground(vec3 direction, float detail) {
 	return h;
 }
 
-// Height (m), temperature (degrees C) and moisture (0 to 1) in this direction,
-// in the planet's own coordinates; layers finer than `detail` (m) faded out.
-vec3 biome_sample(vec3 direction, float detail) {
-	vec3 u = normalize(direction);
+// As biome_sample(), at a unit direction whose height is known.
+vec3 biome_sample_at(vec3 u, float height, float detail) {
 	float radius = biome_world[0];
-	float height = biome_unit_height(u, detail);
 	float across = dot(u, biome_axis);
 	float c2 = max(1.0 - across * across, 0.0);
 	float belt = biome_world[9] * (((32.0 * c2 - 48.0) * c2 + 18.0) * c2 - 1.0);
@@ -257,6 +254,13 @@ vec3 biome_sample(vec3 direction, float detail) {
 			- LAPSE * max(height, 0.0) / 1000.0
 			+ COLD * biome_layers(w, COLD_OCTAVES, biome_world[2], detail, 2);
 	return vec3(height, temperature, moisture);
+}
+
+// Height (m), temperature (degrees C) and moisture (0 to 1) in this direction,
+// in the planet's own coordinates; layers finer than `detail` (m) faded out.
+vec3 biome_sample(vec3 direction, float detail) {
+	vec3 u = normalize(direction);
+	return biome_sample_at(u, biome_unit_height(u, detail), detail);
 }
 
 bool biome_in(vec2 limits, float value) {
@@ -276,4 +280,221 @@ int biome_rule(vec3 s) {
 
 vec3 biome_color(vec3 direction, float detail) {
 	return biome_rule_color[biome_rule(biome_sample(direction, detail))];
+}
+
+// Heights with their slopes, for lighting each pixel by the ground under it
+// (biome.gdshader's relief): one pass gives the height and how fast it changes
+// each way, where finding the slope from heights a step apart takes three.
+// Each returns vec4(value, its gradient by the point it was given). The values
+// are those of the functions above, worked out the same way.
+
+// smoothstep()'s slope at x.
+float biome_smoothstep_slope(float from, float to, float x) {
+	float t = clamp((x - from) / (to - from), 0.0, 1.0);
+	return 6.0 * t * (1.0 - t) / (to - from);
+}
+
+// A corner's way up: biome_slope() is its dot product with the offset (each
+// way has two parts of 1 or -1 and one of 0, so the sum is the same, exactly).
+vec3 biome_slope_way(uint h) {
+	uint g = biome_mix(h) & 15u;
+	vec3 way = vec3(0.0);
+	float su = (g & 1u) != 0u ? -1.0 : 1.0;
+	float sv = (g & 2u) != 0u ? -1.0 : 1.0;
+	if (g < 8u) {
+		way.x = su;
+	} else {
+		way.y = su;
+	}
+	if (g < 4u) {
+		way.y = sv;
+	} else if (g == 12u || g == 14u) {
+		way.x = sv;
+	} else {
+		way.z = sv;
+	}
+	return way;
+}
+
+vec4 biome_gradient_slope(vec3 p, uint salt) {
+	vec3 cell = floor(p);
+	vec3 f = p - cell;
+	vec3 s = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	vec3 ds = 30.0 * f * f * (f - 1.0) * (f - 1.0);
+	uint x0 = uint(int(cell.x)) * PRIME_X;
+	uint y0 = uint(int(cell.y)) * PRIME_Y;
+	uint z0 = uint(int(cell.z)) * PRIME_Z;
+	uint x1 = x0 + PRIME_X;
+	uint y1 = y0 + PRIME_Y;
+	uint z1 = z0 + PRIME_Z;
+	vec3 g = f - 1.0;
+	// Each corner's way up, and its value, as biome_gradient()'s.
+	vec3 w000 = biome_slope_way(salt ^ x0 ^ y0 ^ z0);
+	vec3 w100 = biome_slope_way(salt ^ x1 ^ y0 ^ z0);
+	vec3 w010 = biome_slope_way(salt ^ x0 ^ y1 ^ z0);
+	vec3 w110 = biome_slope_way(salt ^ x1 ^ y1 ^ z0);
+	vec3 w001 = biome_slope_way(salt ^ x0 ^ y0 ^ z1);
+	vec3 w101 = biome_slope_way(salt ^ x1 ^ y0 ^ z1);
+	vec3 w011 = biome_slope_way(salt ^ x0 ^ y1 ^ z1);
+	vec3 w111 = biome_slope_way(salt ^ x1 ^ y1 ^ z1);
+	float v000 = dot(w000, f);
+	float v100 = dot(w100, vec3(g.x, f.y, f.z));
+	float v010 = dot(w010, vec3(f.x, g.y, f.z));
+	float v110 = dot(w110, vec3(g.x, g.y, f.z));
+	float v001 = dot(w001, vec3(f.x, f.y, g.z));
+	float v101 = dot(w101, vec3(g.x, f.y, g.z));
+	float v011 = dot(w011, vec3(f.x, g.y, g.z));
+	float v111 = dot(w111, g);
+	float a = mix(v000, v100, s.x);
+	float b = mix(v010, v110, s.x);
+	float c = mix(v001, v101, s.x);
+	float d = mix(v011, v111, s.x);
+	float value = mix(mix(a, b, s.y), mix(c, d, s.y), s.z);
+	// The corners' ways up, blended as their values are...
+	vec3 way = mix(mix(mix(w000, w100, s.x), mix(w010, w110, s.x), s.y),
+			mix(mix(w001, w101, s.x), mix(w011, w111, s.x), s.y), s.z);
+	// ...and the blend's own change across the cell.
+	float by_x = mix(mix(v100 - v000, v110 - v010, s.y), mix(v101 - v001, v111 - v011, s.y), s.z);
+	float by_y = mix(b - a, d - c, s.z);
+	float by_z = mix(c, d, s.y) - mix(a, b, s.y);
+	return vec4(value, way + ds * vec3(by_x, by_y, by_z)) * GRADIENT;
+}
+
+// As biome_layers(), for the gradient noise fields (0 height, 3 range, 5 hill).
+vec4 biome_layers_slope(vec3 p, int octaves, float size, float detail, int field) {
+	float all = 0.0;
+	float strength = 1.0;
+	for (int octave = 0; octave < octaves; octave++) {
+		all += strength;
+		strength *= 0.5;
+	}
+	vec4 total = vec4(0.0);
+	strength = 1.0;
+	// From a slope by this octave's point to one by the first's: the turns
+	// and doublings so far, undone.
+	mat3 back = mat3(1.0);
+	for (int octave = 0; octave < octaves; octave++) {
+		float share = octave == 0 ? 1.0 : biome_share(size, detail);
+		if (share <= 0.0) {
+			break;
+		}
+		float o = float(octave);
+		uint salt = uint(biome_salts[field * MOST_OCTAVES + octave]);
+		vec4 n = biome_gradient_slope(p + vec3(o * 31.7, -o * 17.3, o * 11.1), salt);
+		total += share * strength * vec4(n.x, back * n.yzw);
+		strength *= 0.5;
+		size *= 0.5;
+		p = (p * BIOME_TURN) * 2.0;
+		back = back * BIOME_TURN * 2.0;
+	}
+	return total / all;
+}
+
+// As biome_ridges().
+vec4 biome_ridges_slope(vec3 p, int octaves, float size, float detail) {
+	vec4 total = vec4(0.0);
+	float all = 0.0;
+	float strength = 1.0;
+	vec4 weight = vec4(1.0, 0.0, 0.0, 0.0);
+	float span = sqrt(1.0 + RIDGE_ROUND * RIDGE_ROUND) - RIDGE_ROUND;
+	mat3 back = mat3(1.0);
+	for (int octave = 0; octave < octaves; octave++) {
+		vec4 n = vec4(RIDGE_MEAN, 0.0, 0.0, 0.0);
+		float share = octave == 0 ? 1.0 : biome_share(size, detail);
+		if (share > 0.0) {
+			float o = float(octave);
+			uint salt = uint(biome_salts[4 * MOST_OCTAVES + octave]);
+			vec4 v = biome_gradient_slope(p + vec3(o * 31.7, -o * 17.3, o * 11.1), salt);
+			v.yzw = back * v.yzw;
+			float round = sqrt(v.x * v.x + RIDGE_ROUND * RIDGE_ROUND);
+			float m = 1.0 - (round - RIDGE_ROUND) / span;
+			vec3 dm = m > 0.0 ? -(v.x / round) / span * v.yzw : vec3(0.0);
+			m = max(m, 0.0);
+			n = vec4(RIDGE_MEAN + share * (m * m - RIDGE_MEAN), share * 2.0 * m * dm);
+			p = (p * BIOME_TURN) * 2.0;
+			back = back * BIOME_TURN * 2.0;
+		}
+		size *= 0.5;
+		total += strength * vec4(weight.x * n.x, weight.yzw * n.x + weight.x * n.yzw);
+		all += strength;
+		weight = vec4(n.x * (2.0 - n.x), (2.0 - 2.0 * n.x) * n.yzw);
+		strength *= 0.5;
+	}
+	return total / all;
+}
+
+// As biome_mountains() and biome_hills(), by the unit direction.
+vec4 biome_mountains_slope(vec3 u, float detail) {
+	float radius = biome_world[0];
+	if (biome_world[10] <= 0.0) {
+		return vec4(0.0);
+	}
+	float k = radius / biome_world[11];
+	vec4 range = biome_layers_slope(u * k, RANGE_OCTAVES, biome_world[11], detail, 3);
+	float x = CONTRAST * range.x;
+	float strength = smoothstep(RANGE_FROM, RANGE_FULL, x);
+	if (strength <= 0.0) {
+		return vec4(0.0);
+	}
+	vec3 d_strength = biome_smoothstep_slope(RANGE_FROM, RANGE_FULL, x) * CONTRAST * k * range.yzw;
+	float r = radius / biome_world[12];
+	vec4 ridge = biome_ridges_slope(u * r, RIDGE_OCTAVES, biome_world[12], detail);
+	vec3 d_ridge = r * ridge.yzw;
+	float tallest = biome_world[10];
+	return tallest * vec4(strength * ridge.x * ridge.x,
+			d_strength * ridge.x * ridge.x + strength * 2.0 * ridge.x * d_ridge);
+}
+
+vec4 biome_hills_slope(vec3 u, float detail) {
+	if (biome_world[13] <= 0.0) {
+		return vec4(0.0);
+	}
+	float k = biome_world[0] / biome_world[14];
+	vec4 hills = biome_layers_slope(u * k, HILL_OCTAVES, biome_world[14], detail, 5);
+	return biome_world[13] * vec4(hills.x, k * hills.yzw);
+}
+
+// As biome_unit_height().
+vec4 biome_unit_height_slope(vec3 u, float detail) {
+	float radius = biome_world[0];
+	float k = radius / biome_world[1];
+	vec4 land = biome_layers_slope(u * k, OCTAVES, biome_world[1], detail, 0);
+	float x = CONTRAST * land.x + biome_world[5];
+	float raised = clamp(x, -1.0, 1.0);
+	vec3 d_raised = abs(x) < 1.0 ? CONTRAST * k * land.yzw : vec3(0.0);
+	float scale = raised >= 0.0 ? biome_world[4] : -biome_world[3];
+	vec4 height = vec4(raised * scale, d_raised * scale);
+	float inland = smoothstep(0.0, INLAND, raised);
+	if (inland > 0.0) {
+		vec4 above = biome_mountains_slope(u, detail) + biome_hills_slope(u, detail);
+		vec3 d_inland = biome_smoothstep_slope(0.0, INLAND, raised) * d_raised;
+		height += vec4(inland * above.x, d_inland * above.x + inland * above.yzw);
+	}
+	return height;
+}
+
+// As biome_ground(), from the unit direction u and its height as
+// biome_unit_height_slope() gives it.
+vec4 biome_ground_slope(vec3 u, vec4 unit) {
+	vec4 h = unit.x > 0.0 ? unit : vec4(0.0);
+	for (int i = 0; i < biome_terrace_count; i++) {
+		vec3 off = u - biome_terrace_at[i].xyz;
+		float away = length(off) * biome_world[0];
+		vec2 reach = biome_terrace_reach[i];
+		if (away < reach.y) {
+			float level = biome_terrace_at[i].w;
+			float keep = smoothstep(reach.x, reach.y, away);
+			vec3 d_keep = away > 0.0
+					? biome_smoothstep_slope(reach.x, reach.y, away) * biome_world[0] * off / length(off) : vec3(0.0);
+			h = vec4(mix(level, h.x, keep), keep * h.yzw + (h.x - level) * d_keep);
+		}
+	}
+	return h;
+}
+
+// The ground's way up at the unit direction u, its height and slope by the
+// direction as biome_ground_slope() gives them: tilted by the slope along it.
+vec3 biome_ground_normal(vec3 u, vec4 ground) {
+	vec3 along = (ground.yzw - u * dot(ground.yzw, u)) / biome_world[0];  // m a metre
+	return normalize(u - along);
 }

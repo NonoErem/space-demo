@@ -107,7 +107,7 @@ The sea is flat and solid at 0 m; real water is not planned yet.
   nothing).
 - **From afar** (`biome.gdshader`): the sphere's points are raised on the
   graphics card (`raise`), and each pixel is lit by the slope under it
-  (`relief`), from three heights a pixel apart. Mountains show by their light:
+  (`relief`). Mountains show by their light:
   8 km on a planet 6,371 km across hardly changes its outline. The ground near
   the ship takes the pixels' slopes too where its points are more than 8 m
   apart (from about 160 m from the ship, wholly from about 450 m: each
@@ -117,9 +117,25 @@ The sea is flat and solid at 0 m; real water is not planned yet.
   above, pixels small but the mesh's points far apart, its long triangles
   showed as streaks, and a ring showed round the middle of the view where
   pixels grew past 8 m.
-- **Cost** (RTX 3060, 1280 x 720, vsync off): a frame takes about 1 to 2 ms
-  more with heights on (3.2 to 4.7 ms against 2.5 to 2.8), mostly the pixels'
-  slopes.
+- **A pixel's slope** comes with its height in one pass
+  (`biome_unit_height_slope()`): each layer of noise gives its slope with its
+  value (by the corners' ways up and the blend's own change across the cell),
+  through the octaves' turns, the ridges, the ranges' strength, the sea and the
+  terraces. The same pass gives the pixel's colour, its layers finer than 8 m
+  left out where the pixels' slopes take over wholly, fewer where they start
+  (so the colour does not change there: edges set by height moved by metres). At first the slope came from three heights a step apart:
+  three times the formula, and its colour a fourth.
+  - In the outside view, low over Cradle's mountains (RTX 3060 laptop,
+    2560 x 1080), the graphics card took 21.4 ms a frame, 15 of them for the
+    slopes (45 frames a second); in one pass, 8.9 ms. In the cockpit, which
+    hides most of the ground, about 5 ms either way.
+  - `tests/biome_shader_test.gd` checks the slopes against the CPU's, from its
+    heights a quarter metre either way in double precision, at 23 points of
+    Cradle (plains, hills, mountains, slopes up to 53 degrees, a terrace's
+    ring): about 0.45 degrees off on average with layers to 8 and 40 m, at
+    most 2 (each layer adds as much slope as the next coarser, and the finest
+    are least precise in single precision); 0.05 with layers to 400 m. Three
+    heights a step apart were up to 10 degrees off and more.
 - **Previews**, a range on Cradle in the late afternoon:
   `art/previews/mountains_ground.png` (40 m up), `_low.png` (1.5 km),
   `_high.png` (12 km), `_orbit.png` (150 km).
