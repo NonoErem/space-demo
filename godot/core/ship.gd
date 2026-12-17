@@ -341,6 +341,9 @@ func _fly(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLi
 		_in_ground_frame = true
 		_step_assisted(_input(throttle, 0.0), vertical_input, limits, dt, cruise, planets, stations,
 				before, halfway)
+		# Before turning with the ground: the planet turns only after this step,
+		# so turned first the ship would look at ground one step of spin away.
+		_settle(planets, limits, vertical_input)
 		_in_ground_frame = false
 		if share > 0.0:
 			_turn_about(near, share * near.spin_rate * dt)
@@ -348,7 +351,7 @@ func _fly(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLi
 			_set_velocity(vx + now[0], vy + now[1], vz + now[2])
 	else:
 		_step_newtonian(_input(throttle, 0.0), vertical_input, limits, dt, planets, halfway)
-	_settle(planets, limits, vertical_input)
+		_settle(planets, limits, vertical_input)
 
 
 # As _spun, with the engines also turning the ship at push rad/s^2. Held, or told

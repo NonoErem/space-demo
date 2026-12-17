@@ -53,6 +53,7 @@ func _initialize() -> void:
 	_test_made_solid_under()
 	_test_heights_off_under()
 	_test_spin()
+	_test_spin_slopes()
 	_test_cruise_floor()
 	_test_clear_of_peaks()
 	_test_pilot_sees_ridge()
@@ -264,6 +265,52 @@ func _test_spin() -> void:
 		if i >= 1200:
 			worst = maxf(worst, absf(ship.height_above(spinning, _limits)))
 	_check(ship.landed_on == spinning and worst < 0.1, "landed, and stays on the turning ground: %.3f m" % worst)
+
+
+# Set down just above sloping ground on a planet turning once a day, a ship
+# lands where it is, not on the ground a step of spin away: the planet turns
+# only after the ship's step (TimeWarp), so the ship must look before it turns
+# with it. Assisted.
+func _test_spin_slopes() -> void:
+	var spinning := Planet.new("Spinning", 0.0, 0.0, 0.0, RADIUS, 9.8)
+	spinning.spin_rate = TAU / 86400.0
+	spinning.set_ground(_map)
+	var planets: Array[Planet] = [spinning]
+	var landed := 0
+	var tried := 0
+	var worst := 0.0
+	for i in 4000:
+		if tried == 8:
+			break
+		var d := Vector3(sin(i * 1.7), cos(i * 0.9), sin(i * 3.1)).normalized()
+		# Away from the poles, where the ground moves a few metres a step.
+		if absf(d.y) > 0.7:
+			continue
+		var length := sqrt(float(d.x) * d.x + float(d.y) * d.y + float(d.z) * d.z)
+		var dx: float = d.x / length
+		var dy: float = d.y / length
+		var dz: float = d.z / length
+		var h := spinning.ground_height(dx * RADIUS, dy * RADIUS, dz * RADIUS)
+		var slope := spinning.slope(dx * RADIUS, dy * RADIUS, dz * RADIUS)
+		if h < 50.0 or slope < deg_to_rad(5.0) or slope > deg_to_rad(12.0):
+			continue
+		tried += 1
+		var ship := Ship.new()
+		var r := RADIUS + h + _limits.ground_clearance + 0.02
+		ship.x = dx * r
+		ship.y = dy * r
+		ship.z = dz * r
+		ship.orientation = Quaternion(Vector3.UP, d)
+		ship.match_reference(planets)
+		for k in 60:
+			ship.step(0.0, 0, 0, 0, _limits, DT, false, planets, [], true, 0.0)
+			spinning.advance(DT)
+		if ship.landed_on == spinning:
+			landed += 1
+			worst = maxf(worst, absf(ship.height_above(spinning, _limits)))
+	_check(tried == 8 and landed == tried and worst < 0.05,
+			"set down on turning slopes: %d of %d landed, %.3f m off the ground at worst"
+			% [landed, tried, worst])
 
 
 # Cruise keeps its floor over the mountains, not over the sphere.

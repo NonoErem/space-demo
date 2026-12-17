@@ -49,7 +49,10 @@ is no damage. This also means that the ground no longer lets a fast ship slide.
 ## Landed
 
 The ship is landed when it rests on the ground, slow and level enough, without
-up thrust.
+up thrust. On a spinning body the planet turns after the ship's step, so with
+assist the ship checks this before it turns along with the ground; checked
+after, it would look at ground a step of spin away (a few metres on Cradle),
+and on a slope miss the ground under it by half a metre.
 
 - It stays put: throttle, steering, cruise and down thrust are ignored.
 - It settles flat on its gear.
@@ -92,6 +95,9 @@ Terrain and hills, re-entry, damage.
 ## Open questions
 
 - Should a hard landing damage the ship?
+- With assist off, on a spinning body, the ship near the ground meets ground a
+  step of spin away: on slopes it is thrown up (20 to 57 m in a second, set down
+  2 cm above Cradle-like slopes) instead of landing. With assist on it lands.
 - The ground is rebuilt every 40 m near the surface. At very high unassisted
   speeds that is every few frames, which may stutter.
 - The outside camera can go below the ground when the ship is nose up close to
