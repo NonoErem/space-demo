@@ -49,10 +49,15 @@ is no damage. This also means that the ground no longer lets a fast ship slide.
 ## Landed
 
 The ship is landed when it rests on the ground, slow and level enough, without
-up thrust. On a spinning body the planet turns after the ship's step, so with
-assist the ship checks this before it turns along with the ground; checked
-after, it would look at ground a step of spin away (a few metres on Cradle),
-and on a slope miss the ground under it by half a metre.
+up thrust. On a spinning body the planet turns after the ship's step. With
+assist the ship moves relative to the ground and checks this before it turns
+along with it. Without assist it moves at its own speed, the ground's spin
+included, so it meets the ground turned ahead by that step. Either way it
+never looks at ground a step of spin away (a few metres on Cradle): on slopes
+that missed the ground under it by up to a metre. A good contact takes away
+only the ship's speed into the ground relative to it: on a slope the spinning
+ground's own speed has a part into it (tens of m/s on Cradle), and taking that
+away threw unassisted ships up instead of landing them.
 
 - It stays put: throttle, steering, cruise and down thrust are ignored.
 - It settles flat on its gear.
@@ -95,9 +100,11 @@ Terrain and hills, re-entry, damage.
 ## Open questions
 
 - Should a hard landing damage the ship?
-- With assist off, on a spinning body, the ship near the ground meets ground a
-  step of spin away: on slopes it is thrown up (20 to 57 m in a second, set down
-  2 cm above Cradle-like slopes) instead of landing. With assist on it lands.
+- Unassisted, the rest of a move after touching the ground slides along it
+  without its part into the slope, counted with the ground's spin included,
+  not relative to the ground. Measured on Cradle-like slopes, grazing at up to
+  60 m/s, it lifts the ship at most 8 cm (3 cm without spin): it comes down
+  again and lands.
 - The ground is rebuilt every 40 m near the surface. At very high unassisted
   speeds that is every few frames, which may stutter.
 - The outside camera can go below the ground when the ship is nose up close to

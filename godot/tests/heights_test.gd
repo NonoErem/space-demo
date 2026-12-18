@@ -53,7 +53,14 @@ func _initialize() -> void:
 	_test_made_solid_under()
 	_test_heights_off_under()
 	_test_spin()
-	_test_spin_slopes()
+	_test_spin_slopes(true, 0.02, "set down, assisted")
+	_test_spin_slopes(false, 0.02, "set down, unassisted")
+	_test_spin_slopes(false, 1.0, "dropped 1 m, unassisted")
+	_test_spin_slopes(false, 0.6, "dropped 0.6 m, unassisted")
+	_test_spin_slopes(false, 0.71, "dropped 0.71 m, unassisted")
+	_test_spin_slopes(false, 0.78, "dropped 0.78 m, unassisted")
+	_test_spin_slopes(false, 1.04, "dropped 1.04 m, unassisted")
+	_test_spin_slopes(false, 1.11, "dropped 1.11 m, unassisted")
 	_test_cruise_floor()
 	_test_clear_of_peaks()
 	_test_pilot_sees_ridge()
@@ -267,11 +274,11 @@ func _test_spin() -> void:
 	_check(ship.landed_on == spinning and worst < 0.1, "landed, and stays on the turning ground: %.3f m" % worst)
 
 
-# Set down just above sloping ground on a planet turning once a day, a ship
+# Set down or dropped onto sloping ground on a planet turning once a day, a ship
 # lands where it is, not on the ground a step of spin away: the planet turns
-# only after the ship's step (TimeWarp), so the ship must look before it turns
-# with it. Assisted.
-func _test_spin_slopes() -> void:
+# only after the ship's step (TimeWarp). Assisted, the ship looks before it
+# turns with the ground; unassisted, it meets the ground turned ahead.
+func _test_spin_slopes(assist: bool, height: float, what: String) -> void:
 	var spinning := Planet.new("Spinning", 0.0, 0.0, 0.0, RADIUS, 9.8)
 	spinning.spin_rate = TAU / 86400.0
 	spinning.set_ground(_map)
@@ -296,21 +303,21 @@ func _test_spin_slopes() -> void:
 			continue
 		tried += 1
 		var ship := Ship.new()
-		var r := RADIUS + h + _limits.ground_clearance + 0.02
+		var r := RADIUS + h + _limits.ground_clearance + height
 		ship.x = dx * r
 		ship.y = dy * r
 		ship.z = dz * r
 		ship.orientation = Quaternion(Vector3.UP, d)
 		ship.match_reference(planets)
-		for k in 60:
-			ship.step(0.0, 0, 0, 0, _limits, DT, false, planets, [], true, 0.0)
+		for k in 240:
+			ship.step(0.0, 0, 0, 0, _limits, DT, false, planets, [], assist, 0.0)
 			spinning.advance(DT)
-		if ship.landed_on == spinning:
+		if ship.landed_on == spinning and ship.landing_fault == Ship.Fault.NONE:
 			landed += 1
 			worst = maxf(worst, absf(ship.height_above(spinning, _limits)))
 	_check(tried == 8 and landed == tried and worst < 0.05,
-			"set down on turning slopes: %d of %d landed, %.3f m off the ground at worst"
-			% [landed, tried, worst])
+			"%s on turning slopes: %d of %d landed, %.3f m off the ground at worst"
+			% [what, landed, tried, worst])
 
 
 # Cruise keeps its floor over the mountains, not over the sphere.

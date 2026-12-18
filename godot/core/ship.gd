@@ -350,8 +350,24 @@ func _fly(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLi
 			var now := _frame_velocity(near)
 			_set_velocity(vx + now[0], vy + now[1], vz + now[2])
 	else:
+		# Moved with the spinning ground's own speed, the ship meets the ground
+		# where it will be once the planets turn, after this step.
+		var angles := _turn_ahead(planets, dt)
 		_step_newtonian(_input(throttle, 0.0), vertical_input, limits, dt, planets, halfway)
 		_settle(planets, limits, vertical_input)
+		for i in planets.size():
+			planets[i].spin_angle = angles[i]
+
+
+# Turns each planet's ground ahead by dt of spin, as Planet.advance() will after
+# the ship's step, and returns the angles it had, for the caller to put back
+# once the step is done.
+static func _turn_ahead(planets: Array[Planet], dt: float) -> PackedFloat64Array:
+	var angles := PackedFloat64Array()
+	for planet in planets:
+		angles.append(planet.spin_angle)
+		planet.spin_angle += planet.spin_rate * dt
+	return angles
 
 
 # As _spun, with the engines also turning the ship at push rad/s^2. Held, or told
@@ -929,8 +945,11 @@ func _without_inward(planet: Planet, a: float, b: float, c: float) -> PackedFloa
 
 # A head-on arrival stops the ship; a shallow one keeps its sideways speed.
 func _remove_inward_velocity(planet: Planet) -> void:
-	var kept := _without_inward(planet, vx, vy, vz)
-	_set_velocity(kept[0], kept[1], kept[2])
+	# Relative to the ground: on a slope the spinning ground's own speed has a
+	# part into it, which is no speed of the ship's to take away.
+	var g := _ground_velocity(planet)
+	var kept := _without_inward(planet, vx - g[0], vy - g[1], vz - g[2])
+	_set_velocity(kept[0] + g[0], kept[1] + g[1], kept[2] + g[2])
 
 
 func _set_velocity(new_x: float, new_y: float, new_z: float) -> void:
