@@ -63,11 +63,11 @@ The sea is flat and solid at 0 m; real water is not planned yet.
   ground near the ship (`ground.gd`'s `heights`), every planet's sphere, the
   solid ground and the places' terraces. Off only in tests that want plain
   spheres. (Until step 8 the L key switched them, off by default.)
-- **Heights from C++.** A height costs about 45 microseconds in GDScript, too
+- **Heights from C++.** A height costs 80 to 200 microseconds in GDScript, too
   slow for a fine mesh rebuilt as the ship flies. `bridge/src/height_field.cpp`
   is the same formula in C++, the same bit for bit (ridges squared by a
   product, not pow(), which may differ by a last digit between machines)
-  (`tests/height_field_test.gd`), about 2.3 microseconds.
+  (`tests/height_field_test.gd`), 2 to 4 microseconds ("Cost", below).
   `BiomeMap.heights()` uses it when it is built, GDScript otherwise.
 - **The ground near the ship** (`raised_ground.gd`): a lattice fixed to the
   planet, so that a spot of the ground is drawn the same however the ship
@@ -154,7 +154,7 @@ The sea is flat and solid at 0 m; real water is not planned yet.
   map (`Planet.set_ground()`), and its ground is the formula's height, shapes
   finer than 2 m faded out, the sea at 0 m: within a few cm of the drawn ground
   near the ship, where its points are 2 m apart. `ground_normal()` is its slope,
-  from heights 2 m apart. From C++, about a microsecond a height. The ship stops
+  from heights 2 m apart. From C++, a few microseconds a height ("Cost", below). The ship stops
   and lands on it (`landing.md`), its height and cruise's floor are measured from
   it, and time warp and the orbit guide keep clear of the highest ground anywhere
   (`highest()`: the continents', mountains', hills' and craters' rims' highest
@@ -424,7 +424,9 @@ The C++ heights and the shader have the same craters, and the shader their
 exact slope: within 0.1 degree of the CPU's (`biome_shader_test`, on Thimble's
 walls, rims and floors). They cost about 3 ms more of a 2560 x 1080 frame on
 the graphics card where a world has them (5.5 ms to 8.8 in a test of the
-ground alone), and 2 microseconds a point in C++.
+ground alone). On the CPU they make a height about 1.5 times as costly in C++
+(Thimble 2.4 to 3.8 microseconds, Ember 1.8 to 2.9) and twice as costly in
+GDScript (89 to 201, 73 to 143).
 
 ### What it gives
 
@@ -447,10 +449,23 @@ hectare (step 3, below).
 
 ### Cost
 
-About 54 microseconds a point on the developer's PC, all layers (36 before
-mountains); less with detail, which leaves out the finest ridges and hills. On
-the graphics card, each pixel's sample adds 22 octaves for mountains and hills
-(36 in all): from 400 km up, a frame took 1.70 ms against 1.62 without them. On the graphics card, each pixel works it out for itself (below).
+A height, all layers, on the developer's PC (measured 2026-12-18, over 1,000
+points in GDScript and 20,000 in C++ (`BiomeMap.heights()`), spread evenly;
+less with detail, which leaves out the finest layers):
+
+| World | GDScript (microseconds) | C++ (microseconds) |
+|---|---|---|
+| Cradle | 82 | 2.1 |
+| Ember | 143 | 2.9 |
+| Thimble | 201 | 3.8 |
+
+Craters are most of the difference between worlds ("Craters", above). The
+game uses the C++ heights; GDScript only when the extension is not built.
+
+On the graphics card, each pixel works it out for itself ("Drawing", below).
+Each pixel's sample adds 22 octaves for mountains and hills (36 in all): from
+400 km up, a frame took 1.70 ms against 1.62 without them (measured before
+gravity scaling and craters; craters add about 3 ms more: "Craters", above).
 
 ## Drawing (step 2)
 
