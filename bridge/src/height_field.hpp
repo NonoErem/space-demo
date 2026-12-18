@@ -14,6 +14,7 @@
 
 #include <array>
 #include <cstdint>
+#include <vector>
 
 namespace space {
 
@@ -21,16 +22,18 @@ class HeightField : public godot::RefCounted {
     GDCLASS(HeightField, godot::RefCounted)
 
 public:
-    static constexpr int FIELDS = 7;        // height, weather, cold, range, ridge, hill, crater
+    static constexpr int FIELDS = 8;        // height, weather, cold, range, ridge, hill, crater, volcano
     static constexpr int MOST_OCTAVES = 10;  // salts for each field
     static constexpr int WORLD = 15;         // values configure() takes, below
+    static constexpr int VOLCANO_VALUES = 6;  // numbers for each volcano
 
     // `salts`: FIELDS x MOST_OCTAVES, as BiomeMap.FIELDS orders them. `world`:
     // radius, land, lowest, highest, sea, mountains' height, ranges, ridges,
     // hills' height, hills' size, then the craters' largest, smallest, share,
-    // wear and turn (BiomeMap._crater_values()). False, and nothing set, if a
-    // size is wrong.
-    bool configure(const godot::PackedInt64Array &salts, const godot::PackedFloat64Array &world);
+    // wear and turn (BiomeMap._crater_values()). `volcanoes`: VOLCANO_VALUES
+    // each, as BiomeMap._volcanoes. False, and nothing set, if a size is wrong.
+    bool configure(const godot::PackedInt64Array &salts, const godot::PackedFloat64Array &world,
+            const godot::PackedFloat64Array &volcanoes);
     // The height (m) in a direction, layers finer than `detail` (m) faded out.
     double height(double ux, double uy, double uz, double detail) const;
     // Many at once: `directions` x, y, z by x, y, z; `details` one for each.
@@ -41,6 +44,14 @@ protected:
     static void _bind_methods();
 
 private:
+    // A volcano's dome (m), lava and hills, as BiomeMap._volcano().
+    struct Volcano {
+        double dome = 0.0;
+        double lava = 0.0;
+        double hills = 0.0;
+    };
+
+    Volcano volcano(double ux, double uy, double uz, double detail) const;
     double unit_height(double ux, double uy, double uz, double detail) const;
     double mountains(double ux, double uy, double uz, double detail) const;
     double hills(double ux, double uy, double uz, double detail) const;
@@ -65,6 +76,7 @@ private:
     double crater_share = 0.0;
     double crater_wear = 0.0;
     double crater_turn = 1.0;
+    std::vector<double> volcano_list;  // VOLCANO_VALUES each
 };
 
 } // namespace space

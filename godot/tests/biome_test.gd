@@ -19,7 +19,7 @@ func _initialize() -> void:
 	OS.add_logger(_errors)
 	for test: Callable in [_test_rules, _test_same, _test_smooth, _test_climate, _test_shares, _test_cost,
 			_test_bad_rules, _test_detail, _test_planets, _test_shader_values, _test_mountains,
-			_test_no_creases, _test_no_grid_lines, _test_gravity, _test_craters]:
+			_test_no_creases, _test_no_grid_lines, _test_gravity, _test_craters, _test_volcanoes]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -218,7 +218,7 @@ func _test_same() -> bool:
 	_check(differ > 50, "another seed, another world: %d of 200 differ" % differ)
 	_check(a.sample(0, 2, 0) == a.sample(0, 1, 0), "any length of direction")
 	var errors := _errors.count
-	_check(a.sample(0, 0, 0) == PackedFloat64Array([0.0, 0.0, 0.0]) and _errors.count == errors + 1,
+	_check(a.sample(0, 0, 0) == PackedFloat64Array([0.0, 0.0, 0.0, 0.0]) and _errors.count == errors + 1,
 			"no direction: reported")
 	_expected_errors += 1
 	_check(BiomeMap.make(rules, "cradle", INF, AXIS) == null and BiomeMap.make(rules, "cradle", CRADLE, Vector3.ZERO) == null
@@ -329,7 +329,7 @@ func _test_climate() -> bool:
 			if ember.biome_of(s) != "frost":
 				not_frost += 1
 	_check(frozen > 0 and not_frost == 0, "frost wherever cold: %d of %d not" % [not_frost, frozen])
-	_check(ember.biome_of(PackedFloat64Array([8000.0, -150.0, 0.9])) == "frost", "frost however cold")
+	_check(ember.biome_of(PackedFloat64Array([8000.0, -150.0, 0.9, 0.0])) == "frost", "frost however cold")
 	return true
 
 
@@ -352,7 +352,7 @@ func _test_shares() -> bool:
 	for biome: String in ["ocean", "snow", "forest", "grassland", "desert", "jungle", "tundra", "rock"]:
 		_check(cradle.get(biome, 0) > 15, "Cradle has %s" % biome)
 	_check(cradle.get("ocean", 0) > 600 and cradle.get("ocean", 0) < 2100, "seas, not all sea")
-	_check(shares["ember"].keys().all(func(b: String) -> bool: return b in ["red_sand", "red_rock", "frost"])
+	_check(shares["ember"].keys().all(func(b: String) -> bool: return b in ["red_sand", "red_rock", "frost", "lava"])
 			and shares["thimble"].keys().all(func(b: String) -> bool: return b in ["dust", "dark_rock", "mare"]),
 			"each world its own biomes")
 	return true
@@ -427,7 +427,7 @@ func _test_shader_values() -> bool:
 	var values := map.shader_values()
 	var salts: PackedInt32Array = values["salts"]
 	var fields := BiomeMap.FIELDS
-	var same := salts.size() == fields.size() * BiomeMap.MOST_OCTAVES and fields.size() == 7
+	var same := salts.size() == fields.size() * BiomeMap.MOST_OCTAVES and fields.size() == 8
 	for f in fields.size():
 		for octave in BiomeMap.MOST_OCTAVES:
 			same = same and (salts[f * BiomeMap.MOST_OCTAVES + octave] & 0xFFFFFFFF) == map._salts[fields[f]][octave]
@@ -441,7 +441,8 @@ func _test_shader_values() -> bool:
 	_check(rules.size() == data.size() and rules[0][0] == "ocean"
 			and rules[0][1] == Vector2(-BiomeMap.NO_LIMIT, 0.0)
 			and rules[-1] == ["grassland", Vector2(-BiomeMap.NO_LIMIT, BiomeMap.NO_LIMIT),
-			Vector2(-BiomeMap.NO_LIMIT, BiomeMap.NO_LIMIT), Vector2(-BiomeMap.NO_LIMIT, BiomeMap.NO_LIMIT)],
+			Vector2(-BiomeMap.NO_LIMIT, BiomeMap.NO_LIMIT), Vector2(-BiomeMap.NO_LIMIT, BiomeMap.NO_LIMIT),
+			Vector2(-BiomeMap.NO_LIMIT, BiomeMap.NO_LIMIT)],
 			"the rules, in order")
 	# The graphics card has room for 16 rules a world (biome_look.gd).
 	for name: String in BiomeRules.shared().worlds:
@@ -498,11 +499,19 @@ func _test_bad_rules() -> bool:
 		func(d: Dictionary) -> void: d["worlds"]["cradle"]["wet"] = 1.5,
 		func(d: Dictionary) -> void: d["worlds"]["cradle"]["belts"] = 0.9,
 		func(d: Dictionary) -> void: d["worlds"]["cradle"]["rules"] = [],
-		func(d: Dictionary) -> void: d["worlds"]["cradle"]["rules"][0]["biome"] = "lava",
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["rules"][0]["biome"] = "glass",
 		func(d: Dictionary) -> void: d["worlds"]["cradle"]["rules"][0]["height"] = [0, -10],
 		func(d: Dictionary) -> void: d["worlds"]["cradle"]["rules"][0]["altitude"] = [0, 10],
 		func(d: Dictionary) -> void: d["worlds"]["cradle"]["rules"][-1]["moisture"] = [0, 1],
 		func(d: Dictionary) -> void: d["worlds"]["cradle"]["rivers"] = true,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["volcanoes"]["count"] = 0,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["volcanoes"]["count"] = 1.5,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["volcanoes"]["count"] = 9,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["volcanoes"]["height"] = 0,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["volcanoes"]["height"] = 16000,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["volcanoes"]["width"] = 5000,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["volcanoes"]["cliff"] = 0.5,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["volcanoes"].erase("cliff"),
 		func(d: Dictionary) -> void: d["worlds"]["cradle"]["seed"] = 5000000000,
 		func(d: Dictionary) -> void: d["worlds"]["cradle"]["seed"] = -1,
 		func(d: Dictionary) -> void: d["worlds"]["cradle"]["weather"] = 10,
@@ -574,8 +583,12 @@ func _test_gravity() -> bool:
 			steepest = maxf(steepest, rad_to_deg(atan(absf(map.height(p.x + side.x, p.y + side.y, p.z + side.z) - at) / 100.0)))
 		print("%s: no higher than %.0f m (its gravity's ceiling %.0f m), steepest over 100 m %.1f degrees"
 				% [world[0], map.highest(), ceiling, steepest])
-		# Craters' rims counted apart: highest() stacks every size's tallest.
-		_check(map.highest() - map._crater_rims() < 1.1 * ceiling, "%s: under its gravity's ceiling" % world[0])
+		# Craters' rims counted apart: highest() stacks every size's tallest. And
+		# volcanoes: it has them on the highest land, where none stands
+		# (_test_volcanoes() checks their real tops).
+		var built := float(map._world["height"][1]) + float(map._world["mountains"]["height"]) \
+				+ float(map._world["hills"]["height"]) * 2.0 * BiomeMap.GRADIENT
+		_check(built < 1.1 * ceiling, "%s: under its gravity's ceiling" % world[0])
 		_check(steepest < 70.0, "%s: no cliffs, %.1f degrees" % [world[0], steepest])
 	var ember := BiomeMap.make(rules, "ember", 3390000.0, AXIS, 3.7)
 	_check(ember.highest() > 20000.0, "Ember's peaks as tall as Mars': %.0f m" % ember.highest())
@@ -670,6 +683,141 @@ func _test_craters() -> bool:
 		var errors := _errors.count
 		BiomeRules.from_data(data)
 		_check(_errors.count == errors + 1, "refused: craters %s" % bad)
+		_expected_errors += 1
+	return true
+
+
+# Shield volcanoes (BiomeMap._volcano()): their shape, where they stand, how tall
+# and steep, what their lava covers, and only where a world has them.
+func _test_volcanoes() -> bool:
+	# 1 at the rim, the top sunk by VOLCANO_SUNK and flat, 0 from the foot out,
+	# falling all the way between, with no jump; gentler at the foot.
+	for cliff: float in [0.0, 0.15]:
+		var top := BiomeMap.VOLCANO_TOP
+		_check(is_equal_approx(BiomeMap._dome(top, cliff), 1.0)
+				and is_equal_approx(BiomeMap._dome(0.0, cliff), 1.0 - BiomeMap.VOLCANO_SUNK)
+				and BiomeMap._dome(0.5 * top, cliff) == BiomeMap._dome(0.0, cliff)
+				and BiomeMap._dome(1.0, cliff) == 0.0, "a dome, its top sunk and flat, cliff %.2f" % cliff)
+		var falls := true
+		var jump := 0.0
+		var last := BiomeMap._dome(0.0, cliff)
+		for i in range(1, 11000):
+			var here := BiomeMap._dome(i / 10000.0, cliff)
+			falls = falls and (i / 10000.0 <= top or here <= last)
+			jump = maxf(jump, absf(here - last))
+			last = here
+		_check(falls and jump < 0.002, "falling from the rim to the foot, no jump: %.5f" % jump)
+	_check(BiomeMap._dome(0.98, 0.0) < 0.005 and BiomeMap._dome(0.98, 0.15) > 0.07, "a cliff round the foot")
+	# The least s that counts for nothing, with the noise at its most.
+	_check(BiomeMap.VOLCANO_FAR * (1.0 - BiomeMap.VOLCANO_ROUGH * 2.0 * BiomeMap.GRADIENT) >= BiomeMap.VOLCANO_REACH,
+			"volcanoes not cut off at VOLCANO_FAR")
+	var rules := BiomeRules.shared()
+	var values := BiomeMap.VOLCANO_VALUES
+	for world: Array in [["cradle", CRADLE, 9.8, 2], ["ember", 3390000.0, 3.7, 3]]:
+		var map := BiomeMap.make(rules, world[0], world[1], AXIS, world[2])
+		var list := map._volcanoes
+		_check(list.size() == world[3] * values, "%s: %d volcanoes" % [world[0], world[3]])
+		_check(list == BiomeMap.make(rules, world[0], world[1], AXIS, world[2])._volcanoes, "the same every time")
+		var tallest := 0.0
+		var steepest := 0.0
+		var lava := true
+		for at in range(0, list.size(), values):
+			var centre := Vector3(list[at], list[at + 1], list[at + 2])
+			var reach := list[at + 3]
+			_check(map._raised(list[at], list[at + 1], list[at + 2], 0.0) >= 0.0, "%s: on land" % world[0])
+			for other in range(0, at, values):
+				var apart := centre.distance_to(Vector3(list[other], list[other + 1], list[other + 2])) * map.radius
+				_check(apart > (reach + list[other + 3]) * 1.7, "%s: clear of each other" % world[0])
+			# Down eight ways from the centre, over the whole dome.
+			var east := centre.cross(Vector3.UP).normalized()
+			for way in 8:
+				var side := east.rotated(centre, way * TAU / 8.0)
+				var before := INF
+				for i in 100:
+					var p := centre + side * (reach * i / 100.0 / map.radius)
+					var dome := map._volcano(p.x, p.y, p.z, 0.0)
+					tallest = maxf(tallest, map.height(p.x, p.y, p.z))
+					lava = lava and (i > 70 or dome[1] == 1.0)
+					# The flank's own slope, between the sunken top and the foot.
+					if i > 25 and i < 70 and before != INF:
+						steepest = maxf(steepest, rad_to_deg(atan((before - dome[0]) / (reach / 100.0))))
+					before = dome[0]
+		print("%s's volcanoes: the tallest %.0f m, flanks up to %.1f degrees" % [world[0], tallest, steepest])
+		_check(lava, "%s: lava over the whole dome" % world[0])
+		_check(steepest > 2.0 and steepest < 10.0, "%s: gentle, %.1f degrees" % [world[0], steepest])
+		_check(tallest < map.highest() and tallest < 9000.0 * 9.8 / float(world[2]),
+				"%s: %.0f m, under highest() and its gravity's ceiling" % [world[0], tallest])
+		if world[0] == "ember":
+			_check(tallest > 18000.0, "Ember's as tall as Mars': %.0f m" % tallest)
+			var p := Vector3(list[0], list[1], list[2])
+			_check(map.biome_at(p.x, p.y, p.z) in ["lava", "frost"], "lava on it")
+	# No jump anywhere near one, 1 m apart, where its noise or lava stops.
+	var ember := BiomeMap.make(rules, "ember", 3390000.0, AXIS, 3.7)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var worst := 0.0
+	var v := ember._volcanoes
+	for i in 2000:
+		var centre := Vector3(v[0], v[1], v[2])
+		var u := (centre + Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized()
+				* (rng.randf_range(0.0, 1.8) * v[3] / ember.radius)).normalized()
+		var side := u.cross(Vector3(rng.randfn(), rng.randfn(), rng.randfn())).normalized()
+		var ex := side.x / ember.radius
+		var ey := side.y / ember.radius
+		var ez := side.z / ember.radius
+		var one := ember._volcano(u.x, u.y, u.z, 0.0)
+		var two := ember._volcano(u.x + ex, u.y + ey, u.z + ez, 0.0)
+		worst = maxf(worst, maxf(absf(one[0] - two[0]), 10000.0 * absf(one[1] - two[1])))
+	_check(worst < 1.5, "no jump: %.2f m a metre at most" % worst)
+	# The whole height: under the lava, only the continent, hills and the dome;
+	# at its edge, mountains and craters come back with no jump.
+	var buried := 0.0  # m, how far from that at most
+	var under := 0
+	var edge := 0
+	var jump := 0.0
+	for i in 6000:
+		var at := (i % 3) * values
+		var centre := Vector3(v[at], v[at + 1], v[at + 2])
+		var u := (centre + Vector3(rng.randfn(), rng.randfn(), rng.randfn()).cross(centre).normalized()
+				* (rng.randf_range(0.5, 1.5) * v[at + 3] / ember.radius)).normalized()
+		# As height() makes it a unit, in doubles.
+		var length := sqrt(float(u.x) * u.x + float(u.y) * u.y + float(u.z) * u.z)
+		var ux := u.x / length
+		var uy := u.y / length
+		var uz := u.z / length
+		var volcano := ember._volcano(ux, uy, uz, 0.0)
+		var here := ember.height(ux, uy, uz)
+		if volcano[1] == 1.0:
+			under += 1
+			var raised := ember._raised(ux, uy, uz, 0.0)
+			var land: float = raised * (ember._world["height"][1] if raised >= 0.0 else -ember._world["height"][0])
+			var hilly := smoothstep(0.0, BiomeMap.INLAND, raised)
+			hilly += (1.0 - hilly) * volcano[2]
+			buried = maxf(buried, absf(here - (land + hilly * ember._hills(ux, uy, uz, 0.0) + volcano[0])))
+		elif volcano[1] < 0.02:
+			edge += 1
+			var side := u.cross(Vector3.UP).normalized()
+			jump = maxf(jump, absf(here - ember.height(ux + side.x / ember.radius, uy + side.y / ember.radius,
+					uz + side.z / ember.radius)))
+	_check(buried < 1e-6 and under > 1000, "no mountains or craters under the lava: %f m, %d points" % [buried, under])
+	_check(jump < 2.0 and edge > 500, "no jump at the lava's edge: %.2f m a metre at most, %d points" % [jump, edge])
+	# The rule that gives it: bare lava, then the ground's own biome past it.
+	_check(ember.biome_of(PackedFloat64Array([8000.0, -20.0, 0.2, 1.0])) == "lava"
+			and ember.biome_of(PackedFloat64Array([8000.0, -20.0, 0.2, 0.4])) == "red_rock"
+			and ember.biome_of(PackedFloat64Array([8000.0, -80.0, 0.2, 1.0])) == "frost", "lava where it covers, but frost")
+	# None where a world has none.
+	var thimble := BiomeMap.make(rules, "thimble", 1737000.0, AXIS, 1.6)
+	_check(thimble._volcanoes.is_empty() and thimble._volcano(0.3, 0.4, 0.5, 0.0) == PackedFloat64Array([0.0, 0.0, 0.0]),
+			"none on Thimble")
+	# Wider than the planet's radius, or too many to fit on it: no map.
+	for bad: Array in [[1, 3000000], [8, 2000000]]:
+		var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(BiomeRules.FILE))
+		data["worlds"]["ember"]["volcanoes"]["count"] = bad[0]
+		data["worlds"]["ember"]["volcanoes"]["width"] = bad[1]
+		# At Earth's gravity, on a planet that its mountains and craters fit.
+		var errors := _errors.count
+		_check(BiomeMap.make(BiomeRules.from_data(data), "ember", 2500000.0, AXIS) == null
+				and _errors.count == errors + 1, "no map: no room for volcanoes %s" % [bad])
 		_expected_errors += 1
 	return true
 

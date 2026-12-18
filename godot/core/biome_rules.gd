@@ -20,11 +20,14 @@
 #       above 0 to 1 (1 if left out), the share of what gravity lets stand that
 #       its geology raises; optionally "craters": { "largest", "smallest": m,
 #       the widest of the largest and of the finest size (each size's craters
-#       are half to all of its widest), "share": 0 to 1, of the places one could be that have one,
-#       "fresh": 0 to 1, how little they may be worn }; heights and sizes as
-#       under Earth's gravity
+#       are half to all of its widest), "share": 0 to 1, of the places one
+#       could be that have one, "fresh": 0 to 1, how little they may be worn };
+#       optionally "volcanoes": { "count": how many, "height", "width": m, the
+#       largest's, "cliff": 0 to 0.3, the share of the height that is a cliff
+#       round the foot }; heights and sizes as under Earth's gravity
 #       (BiomeMap.make()), "rules": [ { "biome": biome, optionally "height",
-#       "temperature", "moisture": [from, to], both ends included, null for no
+#       "temperature", "moisture", "lava" (0 to 1, how much a volcano's lava
+#       covers the ground): [from, to], both ends included, null for no
 #       limit }, ... ] } } }
 #
 # A point takes the biome of the first rule it meets. The last rule has no
@@ -38,7 +41,7 @@ extends RefCounted
 
 const BiomeRules := preload("res://core/biome_rules.gd")
 const FILE := "res://data/biomes.json"
-const CONDITIONS: Array[String] = ["height", "temperature", "moisture"]
+const CONDITIONS: Array[String] = ["height", "temperature", "moisture", "lava"]
 const MOST_PER_HECTARE := 2000.0
 const FARTHEST := 2000.0  # m, a kind's reach at most
 const LARGEST_SIZE := 10.0
@@ -57,6 +60,10 @@ const SMALLEST_HILLS := 1000.0
 const SMALLEST_CRATERS := 200.0   # m: "smallest" at least, the finest size's widest (its narrowest half that)
 const LARGEST_CRATERS := 500000.0
 const CRATER_SIZES := 10  # sizes of craters at most: BiomeMap.MOST_OCTAVES, as above
+const MOST_VOLCANOES := 8  # room for them in biome.gdshaderinc
+const SMALLEST_VOLCANOES := 10000.0  # m wide
+const STEEPEST_VOLCANOES := 0.1  # height over width: about 13 degrees on average
+const MOST_CLIFF := 0.3
 const LARGEST_SEED := 4294967295  # seeds are 32-bit
 
 var biomes: Dictionary[String, Dictionary] = {}  # biome -> {"colour": Color, "plants": {kind: per hectare}}
@@ -185,7 +192,7 @@ static func _world_problem(world: Variant, biomes: Dictionary) -> String:
 		return "must be an object"
 	for part: String in world:
 		if not part in ["seed", "land", "weather", "height", "mountains", "hills", "sea", "equator", "poles", "wet",
-				"belts", "built", "craters", "rules"]:
+				"belts", "built", "craters", "volcanoes", "rules"]:
 			return "unknown part, %s" % part
 	if not _is_number(world.get("seed")) or float(world["seed"]) != floorf(float(world["seed"])) \
 			or world["seed"] < 0 or world["seed"] > LARGEST_SEED:
@@ -225,6 +232,20 @@ static func _world_problem(world: Variant, biomes: Dictionary) -> String:
 				or craters["share"] < 0.0 or craters["share"] > 1.0 or craters["fresh"] < 0.0 or craters["fresh"] > 1.0:
 			return ("craters must be {largest: m, at most %d, smallest: m (the finest size's widest), at least %d, at most %d sizes halving "
 					+ "between, share: 0 to 1, fresh: 0 to 1}") % [LARGEST_CRATERS, SMALLEST_CRATERS, CRATER_SIZES]
+	# Volcanoes (BiomeMap._volcano()): gentle, as runny lava makes them.
+	if world.has("volcanoes"):
+		var volcanoes: Variant = world["volcanoes"]
+		if not volcanoes is Dictionary or volcanoes.size() != 4 or not _is_number(volcanoes.get("count")) \
+				or float(volcanoes["count"]) != floorf(float(volcanoes["count"])) or volcanoes["count"] < 1 \
+				or volcanoes["count"] > MOST_VOLCANOES or not _is_number(volcanoes.get("height")) \
+				or volcanoes["height"] <= 0.0 or volcanoes["height"] > TALLEST_MOUNTAINS \
+				or not _is_number(volcanoes.get("width")) or volcanoes["width"] < SMALLEST_VOLCANOES \
+				or volcanoes["height"] > volcanoes["width"] * STEEPEST_VOLCANOES \
+				or not _is_number(volcanoes.get("cliff")) or volcanoes["cliff"] < 0.0 \
+				or volcanoes["cliff"] > MOST_CLIFF:
+			return ("volcanoes must be {count: 1 to %d, height: above 0 to %d m, width: at least %d m and %d times the "
+					+ "height, cliff: 0 to %.1f}") % [MOST_VOLCANOES, TALLEST_MOUNTAINS, SMALLEST_VOLCANOES,
+					roundi(1.0 / STEEPEST_VOLCANOES), MOST_CLIFF]
 	# The share of what its gravity would let stand that a world's geology
 	# builds (BiomeMap.make()).
 	if world.has("built") and (not _is_number(world["built"]) or world["built"] <= 0.0 or world["built"] > 1.0):

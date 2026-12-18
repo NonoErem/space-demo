@@ -15,7 +15,7 @@
 #   and a slanted surface cuts those faces in straight lines: under a low sun,
 #   triangles all over the ground. Unseen in colours, which have no light.
 #
-# Height has three parts:
+# Height has these parts:
 # - continents: seas and lands, thousands of km across ("land", "height");
 # - mountains: ranges a few hundred km across ("mountains"), and in them,
 #   ridges a few km apart. Ridged noise makes them: octaves of (1 - |noise|)^2,
@@ -26,6 +26,9 @@
 # - craters, where a world has them ("craters"): bowls with a rim, debris
 #   around, and when large a flat floor and a peak, at every size from the
 #   largest down, each size halving with four times as many (_craters()).
+# - volcanoes, where a world has them ("volcanoes"): a few wide, gentle domes
+#   with a sunken top, standing on the continents in place of the mountains
+#   and craters their lava buried (_volcano()).
 #
 # A world's heights are written as under Earth's gravity. Rock bears a peak
 # only so high, by its weight, so on a planet with less gravity everything is
@@ -96,8 +99,9 @@ const RANGE_FIELD := 0x7261
 const RIDGE_FIELD := 0x7269
 const HILL_FIELD := 0x6869
 const CRATER_FIELD := 0x6372
+const VOLCANO_FIELD := 0x766f
 const FIELDS: Array[int] = [HEIGHT_FIELD, WEATHER_FIELD, COLD_FIELD, RANGE_FIELD, RIDGE_FIELD, HILL_FIELD,
-		CRATER_FIELD]
+		CRATER_FIELD, VOLCANO_FIELD]
 
 # Craters (_craters()). Each size has a grid of cubes `cell` m across, twice
 # the largest crater's width; a cube holds at most one crater, its radius from
@@ -128,9 +132,40 @@ const CRATER_FLOOR := 0.6
 const CRATER_PEAK := 0.5
 const CRATER_MIX := 0x68E31DA4  # mixed into a cube's hash for each next number
 
+# Shield volcanoes (_volcano()), shaped as Olympus Mons and Mauna Loa: lava so
+# runny that it piles up no steeper than a few degrees. By `s`, the distance
+# from the centre in radii:
+# - the dome starts level at its foot (s = 1) and steepens over the first
+#   VOLCANO_FOOT or so, then rises evenly to the rim of the sunken top;
+# - the top, VOLCANO_TOP of the radius, sank by VOLCANO_SUNK of the height when
+#   the lava under it drained: a flat floor, its wall the outer
+#   VOLCANO_WALL of it;
+# - a share of the height may be a cliff round the foot, VOLCANO_CLIFF wide.
+const VOLCANO_FOOT := 0.15
+const VOLCANO_TOP := 0.13
+const VOLCANO_SUNK := 0.14
+const VOLCANO_WALL := 0.25
+const VOLCANO_CLIFF := 0.04
+# Lava covers all within the foot, and fades out by VOLCANO_REACH: mountains and
+# craters come back as it does. Hills wear it from VOLCANO_HILLS inwards.
+const VOLCANO_REACH := 1.3
+const VOLCANO_HILLS := 0.8
+# `s` is changed by noise by up to about this share, so that no foot is a circle.
+const VOLCANO_ROUGH := 0.08
+const VOLCANO_OCTAVES := 3
+# No volcano counts past this, whatever the noise: at least VOLCANO_REACH /
+# (1 - VOLCANO_ROUGH x 2 x GRADIENT), the noise's most.
+const VOLCANO_FAR := 1.75
+const VOLCANO_SMALLEST := 0.6  # times the largest's height and width
+# They stand on low land: the continents' noise there from 0 to this.
+const VOLCANO_LAND := 0.3
+const VOLCANO_TRIES := 2000
+const VOLCANO_VALUES := 6  # numbers for each in _volcanoes
+
 const HEIGHT := 0
 const TEMPERATURE := 1
 const MOISTURE := 2
+const LAVA := 3
 
 var world := ""
 var radius := 0.0
@@ -139,6 +174,9 @@ var _axis := Vector3.UP  # the spin axis: latitude is measured from it
 var _world: Dictionary  # the world's settings, as make() scaled them for the planet's gravity
 var _lapse := LAPSE  # degrees C colder for each km up, on this planet
 var _crater_turn := CRATER_TURN  # m, where craters become flat-floored, on this planet
+# Each volcano's direction (x, y, z), radius (m), height (m) and the share of it
+# that is a cliff: VOLCANO_VALUES each. Worked out once, by make().
+var _volcanoes := PackedFloat64Array()
 var _rules: Array = []
 var _salts: Dictionary[int, PackedInt64Array] = {}  # field -> each octave's value of the seed with it
 # The same heights from C++ (bridge/src/height_field.cpp), about 40 times
@@ -178,6 +216,9 @@ static func make(rules: BiomeRules, world_id: String, planet_radius: float, axis
 	# the planet's centre).
 	var too_high := map.highest() > maxf(HIGHEST_ALTITUDE, planet_radius * HIGHEST_OF_RADIUS)
 	var too_wide: bool = map._world.has("craters") and map._world["craters"]["largest"] > planet_radius
+	if map._world.has("volcanoes") and map._world["volcanoes"]["width"] > planet_radius:
+		push_error("no biome map for %s: volcanoes wider than its radius" % world_id)
+		return null
 	if map._world["mountains"]["ridges"] < BiomeRules.SMALLEST_RIDGES \
 			or map._world["hills"]["size"] < BiomeRules.SMALLEST_HILLS or too_high or too_wide:
 		push_error("no biome map for %s under %.2f m/s^2 of gravity: %s" % [world_id, gravity,
@@ -189,17 +230,70 @@ static func make(rules: BiomeRules, world_id: String, planet_radius: float, axis
 		for octave in MOST_OCTAVES:
 			salts.append(Seeded.step(Seeded.step(base, field), octave))
 		map._salts[field] = salts
+	if not map._place_volcanoes(base):
+		push_error("no biome map for %s: no room for its volcanoes" % world_id)
+		return null
 	if ClassDB.class_exists(&"HeightField"):
 		map._fast = ClassDB.instantiate(&"HeightField")
 		var all := PackedInt64Array()
 		for field: int in FIELDS:
 			all.append_array(map._salts[field])
 		var settings := map._world
-		map._fast.call(&"configure", all, PackedFloat64Array([planet_radius, settings["land"], settings["height"][0],
+		var set_up: Variant = map._fast.call(&"configure", all, PackedFloat64Array([planet_radius, settings["land"], settings["height"][0],
 				settings["height"][1], settings["sea"], settings["mountains"]["height"], settings["mountains"]["ranges"],
 				settings["mountains"]["ridges"], settings["hills"]["height"], settings["hills"]["size"]])
-				+ map._crater_values())
+				+ map._crater_values(), map._volcanoes)
+		if set_up != true:
+			# Not the same version as this file: its heights would be wrong.
+			push_error("biome map: space_bridge.dll is out of date, build it again (CLAUDE.md)")
+			map._fast = null
 	return map
+
+
+# Chooses where the world's volcanoes stand: directions from its seed, the
+# first on low land and clear of the others. The first volcano is the largest;
+# the others are from VOLCANO_SMALLEST of it up. False if one finds no room.
+func _place_volcanoes(base: int) -> bool:
+	if not _world.has("volcanoes"):
+		return true
+	var settings: Dictionary = _world["volcanoes"]
+	for i in int(settings["count"]):
+		var size := 1.0
+		if i > 0:
+			size = VOLCANO_SMALLEST + (1.0 - VOLCANO_SMALLEST) * Seeded.unit(base, [VOLCANO_FIELD, i, "size"])
+		var reach := 0.5 * float(settings["width"]) * size
+		var placed := false
+		for attempt in VOLCANO_TRIES:
+			# A point in the cube, kept if in the ball: no direction likelier.
+			var x := 2.0 * Seeded.unit(base, [VOLCANO_FIELD, i, attempt, 0]) - 1.0
+			var y := 2.0 * Seeded.unit(base, [VOLCANO_FIELD, i, attempt, 1]) - 1.0
+			var z := 2.0 * Seeded.unit(base, [VOLCANO_FIELD, i, attempt, 2]) - 1.0
+			var length := sqrt(x * x + y * y + z * z)
+			if length > 1.0 or length < 0.1:
+				continue
+			x /= length
+			y /= length
+			z /= length
+			var raised := _raised(x, y, z, 0.0)
+			if raised < 0.0 or raised > VOLCANO_LAND or not _clear_of_volcanoes(x, y, z, reach):
+				continue
+			_volcanoes.append_array([x, y, z, reach, float(settings["height"]) * size, float(settings["cliff"])])
+			placed = true
+			break
+		if not placed:
+			return false
+	return true
+
+
+# Whether one of this radius (m) there would reach into none of the others.
+func _clear_of_volcanoes(x: float, y: float, z: float, reach: float) -> bool:
+	for at in range(0, _volcanoes.size(), VOLCANO_VALUES):
+		var dx := x - _volcanoes[at]
+		var dy := y - _volcanoes[at + 1]
+		var dz := z - _volcanoes[at + 2]
+		if sqrt(dx * dx + dy * dy + dz * dz) * radius < (reach + _volcanoes[at + 3]) * VOLCANO_FAR:
+			return false
+	return true
 
 
 # The craters' settings as plain numbers, for C++ and the shader: the largest
@@ -224,6 +318,9 @@ static func _scaled(settings: Dictionary, gravity: float) -> Dictionary:
 	out["mountains"]["ridges"] = float(settings["mountains"]["ridges"]) * wider
 	out["hills"]["height"] = float(settings["hills"]["height"]) * taller
 	out["hills"]["size"] = float(settings["hills"]["size"]) * wider
+	if settings.has("volcanoes"):
+		out["volcanoes"]["height"] = float(settings["volcanoes"]["height"]) * taller
+		out["volcanoes"]["width"] = float(settings["volcanoes"]["width"]) * wider
 	for rule: Dictionary in out["rules"]:
 		if rule.has("height"):
 			var limits: Array = rule["height"]
@@ -232,10 +329,10 @@ static func _scaled(settings: Dictionary, gravity: float) -> Dictionary:
 	return out
 
 
-# Height (m), temperature (degrees C) and moisture (0 to 1) at the point of the
-# surface in this direction from the centre, in the planet's own turning
+# Height (m), temperature (degrees C), moisture (0 to 1) and how much a
+# volcano's lava covers it (0 to 1) at the point of the surface in this direction from the centre, in the planet's own turning
 # coordinates. Any length but 0: it is made a unit. 0 is reported, and gives
-# 0 m, 0 degrees and dry.
+# 0 m, 0 degrees, dry and no lava.
 #
 # `detail` (m) leaves out the layers of noise finer than it, as if they were
 # their average, 0: cheaper, for points that far apart or seen from that far.
@@ -244,12 +341,13 @@ func sample(ux: float, uy: float, uz: float, detail := 0.0) -> PackedFloat64Arra
 	var length := sqrt(ux * ux + uy * uy + uz * uz)
 	if length == 0.0 or not is_finite(length):
 		push_error("biome map: no direction")
-		return PackedFloat64Array([0.0, 0.0, 0.0])
+		return PackedFloat64Array([0.0, 0.0, 0.0, 0.0])
 	ux /= length
 	uy /= length
 	uz /= length
 	var weather: float = radius / float(_world["weather"])
-	var height := _height(ux, uy, uz, detail)
+	var volcano := _volcano(ux, uy, uz, detail)
+	var height := _height(ux, uy, uz, detail, volcano)
 	var across := ux * _axis.x + uy * _axis.y + uz * _axis.z  # sin of the latitude
 	# Belts of wet and dry, as winds make them: wet at the equator, dry about 30
 	# degrees from it, wet again about 60. cos(6 x latitude), from the cosine c
@@ -267,7 +365,7 @@ func sample(ux: float, uy: float, uz: float, detail := 0.0) -> PackedFloat64Arra
 	var temperature := poles + (equator - poles) * sqrt(c2) - _lapse * maxf(height, 0.0) / 1000.0 \
 			+ COLD * _layers(ux * weather, uy * weather, uz * weather, COLD_OCTAVES,
 			float(_world["weather"]), detail, COLD_FIELD)
-	return PackedFloat64Array([height, temperature, moisture])
+	return PackedFloat64Array([height, temperature, moisture, volcano[1]])
 
 
 # The height (m) alone, as sample()'s: for drawing the ground, which needs no
@@ -277,7 +375,10 @@ func height(ux: float, uy: float, uz: float, detail := 0.0) -> float:
 	if length == 0.0 or not is_finite(length):
 		push_error("biome map: no direction")
 		return 0.0
-	return _height(ux / length, uy / length, uz / length, detail)
+	ux /= length
+	uy /= length
+	uz /= length
+	return _height(ux, uy, uz, detail, _volcano(ux, uy, uz, detail))
 
 
 # Many heights at once, as height() gives them: `directions` x, y, z by x, y,
@@ -309,12 +410,15 @@ func quick_height(ux: float, uy: float, uz: float, detail := 0.0) -> float:
 
 
 # No height in this world is above this (m): the continents' highest, with
-# mountains and hills at their tallest. Hills' noise may pass their height:
+# hills at their tallest, and mountains with craters' rims or a volcano, which
+# stands in their place, whichever is taller. Hills' noise may pass their height:
 # each corner's slope term is at most 2 (two offsets, each at most 1), times
 # GRADIENT.
 func highest() -> float:
-	return float(_world["height"][1]) + float(_world["mountains"]["height"]) \
-			+ float(_world["hills"]["height"]) * 2.0 * GRADIENT + _crater_rims()
+	var above := float(_world["mountains"]["height"]) + _crater_rims()
+	if _world.has("volcanoes"):
+		above = maxf(above, float(_world["volcanoes"]["height"]))
+	return float(_world["height"][1]) + above + float(_world["hills"]["height"]) * 2.0 * GRADIENT
 
 
 # The most craters raise the ground: in each size, overlapping craters keep
@@ -331,19 +435,74 @@ func _crater_rims() -> float:
 	return rims
 
 
-# The height (m) at a unit direction.
-func _height(ux: float, uy: float, uz: float, detail: float) -> float:
+# The continents' noise at a unit direction, from -1 (deepest) to 1 (highest),
+# 0 at the sea.
+func _raised(ux: float, uy: float, uz: float, detail: float) -> float:
 	var land: float = radius / float(_world["land"])
-	var lowest: float = _world["height"][0]
-	var highest: float = _world["height"][1]
-	var raised := clampf(CONTRAST * _layers(ux * land, uy * land, uz * land, HEIGHT_OCTAVES, float(_world["land"]), detail,
+	return clampf(CONTRAST * _layers(ux * land, uy * land, uz * land, HEIGHT_OCTAVES, float(_world["land"]), detail,
 			HEIGHT_FIELD)
 			+ float(_world["sea"]), -1.0, 1.0)
+
+
+# The height (m) at a unit direction, where _volcano() gives `volcano`.
+func _height(ux: float, uy: float, uz: float, detail: float, volcano: PackedFloat64Array) -> float:
+	var lowest: float = _world["height"][0]
+	var highest: float = _world["height"][1]
+	var raised := _raised(ux, uy, uz, detail)
 	var height := raised * (highest if raised >= 0.0 else -lowest)
 	var inland := smoothstep(0.0, INLAND, raised)
-	if inland > 0.0:
-		height += inland * (_mountains(ux, uy, uz, detail) + _hills(ux, uy, uz, detail))
-	return height + _craters(ux, uy, uz, detail)
+	var lava := volcano[1]
+	if lava <= 0.0:
+		if inland > 0.0:
+			height += inland * (_mountains(ux, uy, uz, detail) + _hills(ux, uy, uz, detail))
+		return height + _craters(ux, uy, uz, detail)
+	# On and around a volcano: its dome, hills on it as on any land, and what
+	# its lava left of the mountains and craters.
+	var hilly := inland + (1.0 - inland) * volcano[2]
+	if hilly > 0.0:
+		height += hilly * _hills(ux, uy, uz, detail)
+	if lava < 1.0:
+		var left := _craters(ux, uy, uz, detail)
+		if inland > 0.0:
+			left += inland * _mountains(ux, uy, uz, detail)
+		height += (1.0 - lava) * left
+	return height + volcano[0]
+
+
+# What a volcano makes of the ground at this unit direction: the height of its
+# dome (m), how much its lava covers the rest, and how much of hills' height it
+# wears where the land has none (both 0 to 1). All 0 away from every volcano;
+# no two reach the same point (_place_volcanoes()).
+func _volcano(ux: float, uy: float, uz: float, detail: float) -> PackedFloat64Array:
+	for at in range(0, _volcanoes.size(), VOLCANO_VALUES):
+		var dx := ux - _volcanoes[at]
+		var dy := uy - _volcanoes[at + 1]
+		var dz := uz - _volcanoes[at + 2]
+		var reach := _volcanoes[at + 3]
+		var s := sqrt(dx * dx + dy * dy + dz * dz) * radius / reach
+		if s >= VOLCANO_FAR:
+			continue
+		var size := 0.5 * reach
+		var k := radius / size
+		s *= 1.0 + VOLCANO_ROUGH * _layers(ux * k, uy * k, uz * k, VOLCANO_OCTAVES, size, detail, VOLCANO_FIELD)
+		return PackedFloat64Array([_volcanoes[at + 4] * _dome(s, _volcanoes[at + 5]),
+				1.0 - smoothstep(1.0, VOLCANO_REACH, s), 1.0 - smoothstep(VOLCANO_HILLS, 1.0, s)])
+	return PackedFloat64Array([0.0, 0.0, 0.0])
+
+
+# A volcano's height at `s` of its radius from its centre, 1 at the rim of its
+# sunken top, `cliff` of it (0 to 1) a cliff round its foot.
+static func _dome(s: float, cliff: float) -> float:
+	if s >= 1.0:
+		return 0.0
+	var t := minf((1.0 - s) / (1.0 - VOLCANO_TOP), 1.0)
+	var h := (1.0 - cliff) * (t * t * (1.0 + VOLCANO_FOOT) / (t + VOLCANO_FOOT)) \
+			+ cliff * (1.0 - smoothstep(1.0 - VOLCANO_CLIFF, 1.0, s))
+	if s < VOLCANO_TOP:
+		var flat := VOLCANO_TOP * (1.0 - VOLCANO_WALL)
+		var w := clampf((s - flat) / (VOLCANO_TOP - flat), 0.0, 1.0)
+		h -= VOLCANO_SUNK * (1.0 - w * w)
+	return h
 
 
 # Craters' height (m) at this unit direction: each size, from the largest
@@ -524,15 +683,17 @@ func _ridges(px: float, py: float, pz: float, octaves: int, size: float, detail:
 # What a drawing on the graphics card needs to work out the same biomes
 # (biome.gdshaderinc), as plain numbers:
 #   "salts": PackedInt32Array, MOST_OCTAVES per field (FIELDS: height, weather,
-#       cold, range, ridge, hill, crater), each the low 32 bits of its value;
+#       cold, range, ridge, hill, crater, volcano), each the low 32 bits of
+#       its value;
 #   "world": PackedFloat32Array [radius, land, weather, lowest, highest, sea,
 #       equator, poles, wet, belts, mountains' height, ranges, ridges, hills'
 #       height, size, lapse, then the craters' largest, smallest, share, wear
 #       and turn (_crater_values())], as make() scaled them for the planet's
 #       gravity;
+#   "volcanoes": PackedFloat32Array, VOLCANO_VALUES each, as _volcanoes;
 #   "axis": Vector3;
 #   "rules": [[biome, height [from, to], temperature [from, to], moisture
-#       [from, to]], ...], each range as Vector2, with no limit as +-NO_LIMIT.
+#       [from, to], lava [from, to]], ...], each range as Vector2, with no limit as +-NO_LIMIT.
 const NO_LIMIT := 1e30
 
 
@@ -548,12 +709,13 @@ func shader_values() -> Dictionary:
 	var rules: Array = []
 	for rule: Dictionary in _rules:
 		var entry: Array = [rule["biome"]]
-		for condition: String in ["height", "temperature", "moisture"]:
+		for condition: String in BiomeRules.CONDITIONS:
 			var limits: Array = rule.get(condition, [null, null])
 			entry.append(Vector2(-NO_LIMIT if limits[0] == null else limits[0],
 					NO_LIMIT if limits[1] == null else limits[1]))
 		rules.append(entry)
-	return {"salts": salts, "world": world, "axis": _axis, "rules": rules}
+	return {"salts": salts, "world": world, "volcanoes": PackedFloat32Array(Array(_volcanoes)), "axis": _axis,
+			"rules": rules}
 
 
 # The biome there: the first rule the sample meets, its ranges taken with both
@@ -562,7 +724,7 @@ func biome_of(sample: PackedFloat64Array) -> String:
 	for rule: Dictionary in _rules:
 		# Not a number (only from bad input) meets no rule but the last.
 		if _meets(rule, "height", sample[HEIGHT]) and _meets(rule, "temperature", sample[TEMPERATURE]) \
-				and _meets(rule, "moisture", sample[MOISTURE]):
+				and _meets(rule, "moisture", sample[MOISTURE]) and _meets(rule, "lava", sample[LAVA]):
 			return rule["biome"]
 	return _rules[-1]["biome"]  # not reached: the last rule has no conditions
 

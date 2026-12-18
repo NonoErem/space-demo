@@ -36,7 +36,7 @@ const uint PRIME_X = 73856093u;
 const uint PRIME_Y = 19349663u;
 const uint PRIME_Z = 83492791u;
 
-uniform int biome_salts[70];  // MOST_OCTAVES each: height, weather, cold, range, ridge, hill, crater
+uniform int biome_salts[80];  // MOST_OCTAVES each: height, weather, cold, range, ridge, hill, crater, volcano
 // radius, land, weather, lowest, highest, sea, equator, poles, wet, belts,
 // mountains' height, ranges, ridges, hills' height, size, lapse (degrees C
 // colder a km up), then the craters' largest, smallest, share, wear and turn
@@ -44,6 +44,12 @@ uniform int biome_salts[70];  // MOST_OCTAVES each: height, weather, cold, range
 // planet's gravity
 uniform float biome_world[21];
 uniform vec3 biome_axis = vec3(0.0, 1.0, 0.0);
+// Volcanoes: unit direction and radius (m), then height (m) and the share of it
+// that is a cliff (BiomeMap._volcanoes).
+const int MAX_VOLCANOES = 8;  // BiomeRules.MOST_VOLCANOES
+uniform int biome_volcano_count = 0;
+uniform vec4 biome_volcano_at[MAX_VOLCANOES];
+uniform vec2 biome_volcano_shape[MAX_VOLCANOES];
 // Places' terraces (core/terraces.gd): unit direction and level (m), then the
 // radius flat within and the one its own heights come back from (m).
 const int MAX_TERRACES = 8;
@@ -54,6 +60,7 @@ uniform int biome_rule_count = 0;
 uniform vec2 biome_rule_height[MAX_RULES];
 uniform vec2 biome_rule_temperature[MAX_RULES];
 uniform vec2 biome_rule_moisture[MAX_RULES];
+uniform vec2 biome_rule_lava[MAX_RULES];
 uniform vec3 biome_rule_color[MAX_RULES];  // linear
 
 // From the mesh's own coordinates to the planet's: own = turn x VERTEX + anchor,
@@ -135,7 +142,7 @@ float biome_share(float size, float detail) {
 	return detail <= 0.0 ? 1.0 : clamp(2.0 * size / detail - 1.0, 0.0, 1.0);
 }
 
-// field: 0 height, 1 weather, 2 cold, 3 range, 5 hill. The first layer is
+// field: 0 height, 1 weather, 2 cold, 3 range, 5 hill, 7 volcano. The first layer is
 // `size` m across. Gradient noise, turned, but for the weather and the cold,
 // value noise.
 float biome_layers(vec3 p, int octaves, float size, float detail, int field) {
@@ -311,6 +318,51 @@ float biome_craters(vec3 u, float detail) {
 	return biome_craters_slope(u, detail).x;
 }
 
+// Volcanoes, as biome_map.gd's (VOLCANO_...).
+const float VOLCANO_FOOT = 0.15;
+const float VOLCANO_TOP = 0.13;
+const float VOLCANO_SUNK = 0.14;
+const float VOLCANO_WALL = 0.25;
+const float VOLCANO_CLIFF = 0.04;
+const float VOLCANO_REACH = 1.3;
+const float VOLCANO_HILLS = 0.8;
+const float VOLCANO_ROUGH = 0.08;
+const int VOLCANO_OCTAVES = 3;
+const float VOLCANO_FAR = 1.75;
+
+// A volcano's height at `s` of its radius, 1 at its rim, as biome_map.gd's
+// _dome().
+float biome_dome(float s, float cliff) {
+	if (s >= 1.0) {
+		return 0.0;
+	}
+	float t = min((1.0 - s) / (1.0 - VOLCANO_TOP), 1.0);
+	float h = (1.0 - cliff) * (t * t * (1.0 + VOLCANO_FOOT) / (t + VOLCANO_FOOT))
+			+ cliff * (1.0 - smoothstep(1.0 - VOLCANO_CLIFF, 1.0, s));
+	if (s < VOLCANO_TOP) {
+		float floor_to = VOLCANO_TOP * (1.0 - VOLCANO_WALL);
+		float w = clamp((s - floor_to) / (VOLCANO_TOP - floor_to), 0.0, 1.0);
+		h -= VOLCANO_SUNK * (1.0 - w * w);
+	}
+	return h;
+}
+
+// As biome_map.gd's _volcano(): the dome's height (m), how much its lava covers
+// the rest, and how much of hills' height it wears.
+vec3 biome_volcano(vec3 u, float detail) {
+	for (int i = 0; i < biome_volcano_count; i++) {
+		float reach = biome_volcano_at[i].w;
+		float s = length(u - biome_volcano_at[i].xyz) * biome_world[0] / reach;
+		if (s < VOLCANO_FAR) {
+			float size = 0.5 * reach;
+			s *= 1.0 + VOLCANO_ROUGH * biome_layers(u * (biome_world[0] / size), VOLCANO_OCTAVES, size, detail, 7);
+			return vec3(biome_volcano_shape[i].x * biome_dome(s, biome_volcano_shape[i].y),
+					1.0 - smoothstep(1.0, VOLCANO_REACH, s), 1.0 - smoothstep(VOLCANO_HILLS, 1.0, s));
+		}
+	}
+	return vec3(0.0);
+}
+
 // Mountains and hills (m) at a unit direction, as biome_map.gd's.
 float biome_mountains(vec3 u, float detail) {
 	float radius = biome_world[0];
@@ -342,10 +394,19 @@ float biome_unit_height(vec3 u, float detail) {
 			+ biome_world[5], -1.0, 1.0);
 	float height = raised * (raised >= 0.0 ? biome_world[4] : -biome_world[3]);
 	float inland = smoothstep(0.0, INLAND, raised);
-	if (inland > 0.0) {
-		height += inland * (biome_mountains(u, detail) + biome_hills(u, detail));
+	vec3 volcano = biome_volcano(u, detail);
+	float hilly = inland + (1.0 - inland) * volcano.z;
+	if (hilly > 0.0) {
+		height += hilly * biome_hills(u, detail);
 	}
-	return height + biome_craters(u, detail);
+	if (volcano.y < 1.0) {
+		float left = biome_craters(u, detail);
+		if (inland > 0.0) {
+			left += inland * biome_mountains(u, detail);
+		}
+		height += (1.0 - volcano.y) * left;
+	}
+	return height + volcano.x;
 }
 
 // The ground's height (m) as drawn, the sea flat at 0 m, places on their
@@ -364,7 +425,7 @@ float biome_ground(vec3 direction, float detail) {
 }
 
 // As biome_sample(), at a unit direction whose height is known.
-vec3 biome_sample_at(vec3 u, float height, float detail) {
+vec4 biome_sample_at(vec3 u, float height, float detail) {
 	float radius = biome_world[0];
 	float across = dot(u, biome_axis);
 	float c2 = max(1.0 - across * across, 0.0);
@@ -375,12 +436,12 @@ vec3 biome_sample_at(vec3 u, float height, float detail) {
 	float temperature = biome_world[7] + (biome_world[6] - biome_world[7]) * sqrt(c2)
 			- biome_world[15] * max(height, 0.0) / 1000.0
 			+ COLD * biome_layers(w, COLD_OCTAVES, biome_world[2], detail, 2);
-	return vec3(height, temperature, moisture);
+	return vec4(height, temperature, moisture, biome_volcano(u, detail).y);
 }
 
-// Height (m), temperature (degrees C) and moisture (0 to 1) in this direction,
+// Height (m), temperature (degrees C), moisture and lava (0 to 1) in this direction,
 // in the planet's own coordinates; layers finer than `detail` (m) faded out.
-vec3 biome_sample(vec3 direction, float detail) {
+vec4 biome_sample(vec3 direction, float detail) {
 	vec3 u = normalize(direction);
 	return biome_sample_at(u, biome_unit_height(u, detail), detail);
 }
@@ -390,10 +451,10 @@ bool biome_in(vec2 limits, float value) {
 }
 
 // The first rule the sample meets, as an index.
-int biome_rule(vec3 s) {
+int biome_rule(vec4 s) {
 	for (int i = 0; i < biome_rule_count; i++) {
 		if (biome_in(biome_rule_height[i], s.x) && biome_in(biome_rule_temperature[i], s.y)
-				&& biome_in(biome_rule_moisture[i], s.z)) {
+				&& biome_in(biome_rule_moisture[i], s.z) && biome_in(biome_rule_lava[i], s.w)) {
 			return i;
 		}
 	}
@@ -482,7 +543,8 @@ vec4 biome_gradient_slope(vec3 p, uint salt) {
 	return vec4(value, way + ds * vec3(by_x, by_y, by_z)) * GRADIENT;
 }
 
-// As biome_layers(), for the gradient noise fields (0 height, 3 range, 5 hill).
+// As biome_layers(), for the gradient noise fields (0 height, 3 range, 5 hill,
+// 7 volcano).
 vec4 biome_layers_slope(vec3 p, int octaves, float size, float detail, int field) {
 	float all = 0.0;
 	float strength = 1.0;
@@ -576,6 +638,51 @@ vec4 biome_hills_slope(vec3 u, float detail) {
 	return biome_world[13] * vec4(hills.x, k * hills.yzw);
 }
 
+// biome_dome()'s slope by s.
+float biome_dome_slope(float s, float cliff) {
+	if (s >= 1.0) {
+		return 0.0;
+	}
+	float slope = -cliff * biome_smoothstep_slope(1.0 - VOLCANO_CLIFF, 1.0, s);
+	if (s >= VOLCANO_TOP) {
+		float t = (1.0 - s) / (1.0 - VOLCANO_TOP);
+		float foot = t + VOLCANO_FOOT;
+		slope -= (1.0 - cliff) * (1.0 + VOLCANO_FOOT) * t * (t + 2.0 * VOLCANO_FOOT) / (foot * foot)
+				/ (1.0 - VOLCANO_TOP);
+	} else {
+		float floor_to = VOLCANO_TOP * (1.0 - VOLCANO_WALL);
+		float w = clamp((s - floor_to) / (VOLCANO_TOP - floor_to), 0.0, 1.0);
+		slope += VOLCANO_SUNK * 2.0 * w / (VOLCANO_TOP - floor_to);
+	}
+	return slope;
+}
+
+// As biome_volcano(), each with its slope by the unit direction.
+void biome_volcano_slope(vec3 u, float detail, out vec4 dome, out vec4 lava, out vec4 hills) {
+	dome = vec4(0.0);
+	lava = vec4(0.0);
+	hills = vec4(0.0);
+	for (int i = 0; i < biome_volcano_count; i++) {
+		float reach = biome_volcano_at[i].w;
+		float scale = biome_world[0] / reach;
+		vec3 off = u - biome_volcano_at[i].xyz;
+		float away = length(off);
+		float s = away * scale;
+		if (s < VOLCANO_FAR) {
+			float size = 0.5 * reach;
+			float k = biome_world[0] / size;
+			vec4 rough = VOLCANO_ROUGH * biome_layers_slope(u * k, VOLCANO_OCTAVES, size, detail, 7);
+			vec3 d_s = (away > 0.0 ? off * (scale / away) : vec3(0.0)) * (1.0 + rough.x) + s * k * rough.yzw;
+			s *= 1.0 + rough.x;
+			vec2 shape = biome_volcano_shape[i];
+			dome = shape.x * vec4(biome_dome(s, shape.y), biome_dome_slope(s, shape.y) * d_s);
+			lava = vec4(1.0 - smoothstep(1.0, VOLCANO_REACH, s), -biome_smoothstep_slope(1.0, VOLCANO_REACH, s) * d_s);
+			hills = vec4(1.0 - smoothstep(VOLCANO_HILLS, 1.0, s), -biome_smoothstep_slope(VOLCANO_HILLS, 1.0, s) * d_s);
+			return;
+		}
+	}
+}
+
 // As biome_unit_height().
 vec4 biome_unit_height_slope(vec3 u, float detail) {
 	float radius = biome_world[0];
@@ -587,12 +694,26 @@ vec4 biome_unit_height_slope(vec3 u, float detail) {
 	float scale = raised >= 0.0 ? biome_world[4] : -biome_world[3];
 	vec4 height = vec4(raised * scale, d_raised * scale);
 	float inland = smoothstep(0.0, INLAND, raised);
-	if (inland > 0.0) {
-		vec4 above = biome_mountains_slope(u, detail) + biome_hills_slope(u, detail);
-		vec3 d_inland = biome_smoothstep_slope(0.0, INLAND, raised) * d_raised;
-		height += vec4(inland * above.x, d_inland * above.x + inland * above.yzw);
+	vec3 d_inland = biome_smoothstep_slope(0.0, INLAND, raised) * d_raised;
+	vec4 dome;
+	vec4 lava;
+	vec4 worn;
+	biome_volcano_slope(u, detail, dome, lava, worn);
+	float hilly = inland + (1.0 - inland) * worn.x;
+	if (hilly > 0.0) {
+		vec4 hills = biome_hills_slope(u, detail);
+		vec3 d_hilly = (1.0 - worn.x) * d_inland + (1.0 - inland) * worn.yzw;
+		height += vec4(hilly * hills.x, d_hilly * hills.x + hilly * hills.yzw);
 	}
-	return height + biome_craters_slope(u, detail);
+	if (lava.x < 1.0) {
+		vec4 left = biome_craters_slope(u, detail);
+		if (inland > 0.0) {
+			vec4 mountains = biome_mountains_slope(u, detail);
+			left += vec4(inland * mountains.x, d_inland * mountains.x + inland * mountains.yzw);
+		}
+		height += vec4((1.0 - lava.x) * left.x, (1.0 - lava.x) * left.yzw - left.x * lava.yzw);
+	}
+	return height + dome;
 }
 
 // As biome_ground(), from the unit direction u and its height as

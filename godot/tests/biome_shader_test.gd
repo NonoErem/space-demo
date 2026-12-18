@@ -43,6 +43,8 @@ var _slope_points: Array[Dictionary] = []  # by detail: "points", "expected", "k
 var _terraces: Array[PackedFloat64Array] = []
 var _crater_slopes: Array[SubViewport] = []  # by detail, on Thimble
 var _crater_points: Array[Dictionary] = []
+var _volcano_slopes: Array[SubViewport] = []  # by CRATER_DETAILS, on Ember
+var _volcano_points: Array[Dictionary] = []
 var _frames := 0
 
 
@@ -61,6 +63,7 @@ func _initialize() -> void:
 		_slopes.append(_slope_view(detail))
 	for detail in CRATER_DETAILS:
 		_crater_slopes.append(_crater_view(detail))
+		_volcano_slopes.append(_volcano_view(detail))
 
 
 func _map(world: String, axis := AXIS) -> BiomeMap:
@@ -122,7 +125,8 @@ func _turn() -> Basis:
 func _process(_delta: float) -> bool:
 	_frames += 1
 	if _maps.size() != WORLDS.size() * DETAILS.size() or _spheres.size() != ANCHORS.size() \
-			or _slopes.size() != SLOPE_DETAILS.size() or _crater_slopes.size() != CRATER_DETAILS.size():
+			or _slopes.size() != SLOPE_DETAILS.size() or _crater_slopes.size() != CRATER_DETAILS.size() \
+			or _volcano_slopes.size() != CRATER_DETAILS.size() or _volcano_points.size() != CRATER_DETAILS.size():
 		_check(false, "set up")
 		quit(1)
 		return true
@@ -137,6 +141,7 @@ func _process(_delta: float) -> bool:
 		_compare_slopes(SLOPE_DETAILS[i], _slope_points[i], _slopes[i].get_texture().get_image())
 	for i in CRATER_DETAILS.size():
 		_compare_slopes(CRATER_DETAILS[i], _crater_points[i], _crater_slopes[i].get_texture().get_image(), 3)
+		_compare_slopes(CRATER_DETAILS[i], _volcano_points[i], _volcano_slopes[i].get_texture().get_image(), 4, 10.0)
 	_check(_errors.count == 0, "%d engine error(s)" % _errors.count)
 	print("OK" if _failures == 0 else "FAIL: %d check(s)" % _failures)
 	quit(0 if _failures == 0 else 1)
@@ -321,6 +326,55 @@ func _crater_view(detail: float) -> SubViewport:
 	for u in points:
 		expected.append(_cpu_normal(map, u, detail, none))
 	_crater_points.append({"points": points, "expected": expected, "kinds": names})
+	return _slopes_at(map, points, expected, detail)
+
+
+# Points on Ember's volcanoes, as _crater_view()'s: the wall of the sunken top,
+# the flanks, the cliff round the foot, and past it, where the lava ends.
+func _volcano_view(detail: float) -> SubViewport:
+	var map := _map("ember")
+	var none: Array[PackedFloat64Array] = []
+	var kinds: Dictionary[String, int] = {"top": 0, "flank": 0, "cliff": 0, "edge": 0}
+	var points := PackedVector3Array()
+	var expected := PackedVector3Array()
+	var names: Array[String] = []
+	var list := map._volcanoes
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	for i in 40000:
+		if points.size() >= 20:
+			break
+		var at := (i % (list.size() / BiomeMap.VOLCANO_VALUES)) * BiomeMap.VOLCANO_VALUES
+		var centre := Vector3(list[at], list[at + 1], list[at + 2])
+		var away := rng.randf_range(0.0, 1.4)
+		var u := (centre + Vector3(rng.randfn(), rng.randfn(), rng.randfn()).cross(centre).normalized()
+				* (away * list[at + 3] / map.radius)).normalized()
+		if map.height(u.x, u.y, u.z, detail) < 200.0:
+			continue
+		var volcano := map._volcano(u.x, u.y, u.z, detail)
+		var tilt := rad_to_deg(acos(_cpu_normal(map, u, detail, none).dot(u)))
+		var kind := ""
+		if away < 0.16 and tilt > 8.0:
+			kind = "top"
+		elif away > 0.2 and away < 0.8:
+			kind = "flank"
+		elif volcano[1] == 1.0 and volcano[0] > 100.0 and away > 0.85 and tilt > 8.0:
+			kind = "cliff"
+		elif volcano[1] > 0.2 and volcano[1] < 0.8:
+			kind = "edge"
+		if kind == "" or kinds[kind] >= 5:
+			continue
+		kinds[kind] += 1
+		points.append(u)
+		names.append(kind)
+	for u in points:
+		expected.append(_cpu_normal(map, u, detail, none))
+	_volcano_points.append({"points": points, "expected": expected, "kinds": names})
+	return _slopes_at(map, points, expected, detail)
+
+
+# A view of the graphics card's slopes at these points, against `expected`.
+func _slopes_at(map: BiomeMap, points: PackedVector3Array, expected: PackedVector3Array, detail: float) -> SubViewport:
 	var view := SubViewport.new()
 	view.size = Vector2i(maxi(points.size(), 1) * SLOPE_PIXELS, 2)
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -378,7 +432,8 @@ func _cpu_normal(map: BiomeMap, u32: Vector3, detail: float, terraces: Array[Pac
 
 
 # Each point's normals, the graphics card's against the CPU's.
-func _compare_slopes(detail: float, at: Dictionary, image: Image, every := 5) -> void:
+func _compare_slopes(detail: float, at: Dictionary, image: Image, every := 5,
+		steep := 30.0) -> void:
 	var kinds: Array[String] = at["kinds"]
 	var worst := 0.0
 	var all := 0.0
@@ -401,5 +456,5 @@ func _compare_slopes(detail: float, at: Dictionary, image: Image, every := 5) ->
 	print("slopes, %d m of detail: %d points, %s, %.2f degrees off on average, at most %.2f, the steepest %.0f" % [
 			detail, kinds.size(), ", ".join(seen.keys()), mean, worst, steepest])
 	_check(mean < 0.6, "slopes, %d m: on average near the CPU's" % detail)
-	_check(steepest > 30.0, "slopes, %d m: steep ground among them" % detail)
+	_check(steepest > steep, "slopes, %d m: steep ground among them" % detail)
 	_check(seen.size() == every, "slopes, %d m: every kind of ground" % detail)

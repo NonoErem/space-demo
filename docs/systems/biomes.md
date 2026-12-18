@@ -51,8 +51,10 @@ Realistic worlds (agreed 2026-12-18):
    wider for it, as much as its geology builds.
 10. [x] **Craters** ("Craters", below): impacts of every size, bowls when
    small, flat floors and central peaks when large, worn or fresh.
+11. [x] **Shield volcanoes** ("Volcanoes", below): a few wide, gentle domes
+   with a sunken top, and the lava around them.
 
-Next, landforms by geology (volcanoes, canyons), a climate from
+Next, landforms by geology (canyons, mesas), a climate from
 latitude, rain shadows and the sea, with more biomes; then their plants.
 
 The sea is flat and solid at 0 m; real water is not planned yet.
@@ -157,8 +159,8 @@ The sea is flat and solid at 0 m; real water is not planned yet.
   from heights 2 m apart. From C++, a few microseconds a height ("Cost", below). The ship stops
   and lands on it (`landing.md`), its height and cruise's floor are measured from
   it, and time warp and the orbit guide keep clear of the highest ground anywhere
-  (`highest()`: the continents', mountains', hills' and craters' rims' highest
-together).
+  (`highest()`: the continents' and hills' highest, with mountains' and craters'
+  rims' or a volcano's, whichever is taller).
   Above that, nothing is looked up.
 - AI pilots look ahead for rising ground (`combat.md`), shells end in
   mountainsides (`weapons.md`), and on foot the ground has the heights
@@ -258,7 +260,8 @@ A direction of zero length has no point: it is reported, and gives 0 m,
 Two parts are added to the continents' height, only on land: each grows from
 nothing at the coast to full where the continents' noise is 0.3 above the sea
 (`INLAND`). So the sea, its floor and its shores are the continents' alone,
-but for craters, which are added everywhere ("Craters", below).
+but for craters, which are added everywhere ("Craters", below), and volcanoes,
+whose flanks may reach into it ("Volcanoes").
 
 - **Mountains** (`mountains`: `height`, `ranges`, `ridges`, in m):
   - where: noise at the size of `ranges`, from 0.2 to 0.6 of it (after the
@@ -343,8 +346,7 @@ points (`biome_test`), craters included. Ember's lowest is about -9,000 m
 (Mars' Hellas basin, -8,200) before craters. The ceiling is for what geology
 builds: craters' rims are impacts, and stand on top of it (`biome_test` leaves
 them out when checking it). For now the shapes are
-the same everywhere, ridges and hills: Ember's giants are tall ranges, where
-Mars' are volcanoes (the next step).
+the same everywhere, ridges and hills, but for craters and volcanoes.
 
 On Cradle's land, over 100 m: half the slopes are under 1 degree, one in a
 hundred over 44, the steepest about 69: steep, no cliffs (value noise's flat
@@ -375,8 +377,10 @@ Cradle's, in order:
 | forest | moisture 0.52 or more |
 | grassland | anything else |
 
-Ember: frost at -65 degrees or colder, red rock high up (2,000 m as written,
-5,300 m on Ember) or where wet, red sand elsewhere. Thimble: dark rock high up
+Cradle also has lava high on its volcanoes, after snow ("Volcanoes", below).
+
+Ember: frost at -65 degrees or colder, lava on volcanoes, red rock high up
+(2,000 m as written, 5,300 m on Ember) or where wet, red sand elsewhere. Thimble: dark rock high up
 (2,500 m as written, 4,600 m on Thimble) or where wet, dust elsewhere, and
 mare below 0 m, where its ground is flat.
 
@@ -428,6 +432,55 @@ ground alone). On the CPU they make a height about 1.5 times as costly in C++
 (Thimble 2.4 to 3.8 microseconds, Ember 1.8 to 2.9) and twice as costly in
 GDScript (89 to 201, 73 to 143).
 
+### Volcanoes
+
+A shield volcano is built by lava so runny that it spreads for hundreds of km
+before it sets: a dome of a few degrees' slope, like Mauna Loa, or Olympus Mons
+(21.9 km tall, 600 km wide, under Mars' gravity). Its top sinks when the lava
+under it drains (a caldera).
+
+By `s`, the distance from the centre in radii (`_dome()`):
+
+- the foot starts level and steepens (`VOLCANO_FOOT`), then the flank rises
+  almost evenly to the rim of the sunken top, at 0.13 (`VOLCANO_TOP`);
+- the top is a flat floor, 0.14 of the height below its rim (`VOLCANO_SUNK`);
+- `cliff` of the height may be a cliff round the foot, as Olympus Mons has.
+
+`s` is first changed by up to a few percent by noise (`VOLCANO_ROUGH`), so that
+no foot is a circle.
+
+Lava buried what was there: within the foot no mountains and no craters, and
+they come back by 1.3 radii (`VOLCANO_REACH`). The continent and the hills
+stay, the dome on top of them.
+
+Where they are: there are only a few, so unlike craters they need no grid.
+`make()` works them out once, a list of at most 8, from the world's seed: a
+direction on low land (the continents' noise from 0 to `VOLCANO_LAND`), clear of
+the others. The first is the largest, the others 0.6 of it or more. C++ and the
+shader are given the list. With no room for one, or one wider than the planet's
+radius, there is no map (reported).
+
+| World | Volcanoes | Largest, as written | On its planet | Tops, over 0 m |
+|---|---|---|---|---|
+| Cradle | 2 | 4,000 m, 150 km | the same | 4.9 and 3.1 km |
+| Ember | 3, with a cliff | 7,000 m, 230 km | 18,500 m, 610 km | 21.0, 19.7 and 14.9 km |
+| Thimble | none, as the Moon | | | |
+
+Flanks are at most about 5 degrees (`biome_test`). Ember's largest is 9 degrees
+from its pole, so under frost; the other two are bare lava.
+
+Lava is a fourth thing a biome's rule may ask for, beside height, temperature
+and moisture: 1 on a volcano, falling to 0 at 1.3 radii. Ember's is `lava`
+where over half, after frost. Cradle's is so old that life covers its lower
+slopes: `lava` only above 1,500 m, snow higher up.
+
+`art/previews/volcano_<world>.png` shows each world's largest from above. The
+shader's slopes are within 0.1 degree of the CPU's (`biome_shader_test`, on the
+wall of the top, flanks, cliff and edge of the lava). They cost up to 0.15 ms of
+a 2560 x 1080 frame away from one (6.2 ms to 6.3 in a test of the ground
+alone), and the ground on one is cheaper than without it, mountains and craters
+being skipped (Ember 7.7 ms to 6.2).
+
 ### What it gives
 
 Shares of each world, over 3,000 points spread evenly (`biome_test.gd`):
@@ -435,14 +488,16 @@ Shares of each world, over 3,000 points spread evenly (`biome_test.gd`):
 | World | Biomes |
 |---|---|
 | Cradle | ocean 37%, grassland 18%, snow 13%, forest 12%, rock 8%, desert 5%, tundra 4%, jungle 1%, savanna 1%, beach under 1% |
-| Ember | red sand 76%, red rock 18%, frost 6% |
+| Ember | red sand 76%, red rock 18%, frost 6%, lava under 1% |
 | Thimble | dust 42%, dark rock 42%, mare 16% |
 
 `godot/tools/biome_maps.gd` draws each world on a whole-planet map,
 `art/previews/biomes_<world>.png`, its heights shaded
 (`heights_<world>.png`), side views across its highest mountains
 (`profile_<world>_200km.png`, heights 5 times taller, and `_20km.png`, to
-scale), and 600 km of it from above (`closeup_<world>.png`).
+scale), 600 km of it from above (`closeup_<world>.png`) and its largest volcano
+(`volcano_<world>.png`). Its maps spin about another axis than the game's
+planets, so their frost, snow and belts lie elsewhere.
 
 Each biome also says which plants and rocks stand on it, and how many on a
 hectare (step 3, below).
@@ -604,8 +659,12 @@ Previews: `art/previews/plants_desert.png`, `plants_savanna.png`,
   crater of the largest size and of the finest, each size's craters half to
   all as wide as its widest: `smallest` at least 200, `largest` at most
   500,000 and the planet's radius, at most 10 sizes halving from one to the
-  other), `share` (0 to 1, of cubes holding one), `fresh` (0 to 1)}, and
-  `rules`. Heights and sizes are as under Earth's gravity ("Gravity").
+  other), `share` (0 to 1, of cubes holding one), `fresh` (0 to 1)}, optionally
+  `volcanoes` {`count` (1 to 8), `height` (above 0 to 20,000 m) and `width` (at
+  least 10 km and 10 times the height), the largest's, `cliff` (0 to 0.3, the
+  share of the height that is a cliff round the foot)}, and `rules`, each with
+  a `biome` and optionally `height`, `temperature`, `moisture` and `lava`.
+  Heights and sizes are as under Earth's gravity ("Gravity").
 
 Each world's seed is 0 to 4294967295. A biome named twice is read once (JSON
 keeps the last). The rules keep their own copy of the data.

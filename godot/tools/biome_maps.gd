@@ -4,7 +4,8 @@
 # the ground into profile_<world>_<km>km.png: the highest of a world's sample
 # lines, across a mountain range, at two lengths; and a close-up from above,
 # closeup_<world>.png, 600 km across, lit from the north-west, where craters
-# and ridges show. Run by hand:
+# and ridges show, and one of its largest volcano, volcano_<world>.png. Run by
+# hand:
 # godot --headless --path godot --script res://tools/biome_maps.gd
 extends SceneTree
 
@@ -55,22 +56,26 @@ func _initialize() -> void:
 		print("%s: from %.0f to %.0f m" % [world, lowest, highest])
 		for km: float in [200.0, 20.0]:
 			_profile(map, rules, world, km)
-		_close_up(map, rules, world)
+		var centre := Vector3(0.3, 0.5, 0.8).normalized()
+		for i in 400:
+			var d := Vector3(sin(i * 1.37), cos(i * 0.71), sin(i * 2.93 + 0.4)).normalized()
+			if map.height(d.x, d.y, d.z) > 1000.0:
+				centre = d
+				break
+		_close_up(map, rules, centre, CLOSE_UP_KM, "closeup_%s.png" % world)
+		# Its largest volcano, the first, with the land around it.
+		if not map._volcanoes.is_empty():
+			var v := map._volcanoes
+			_close_up(map, rules, Vector3(v[0], v[1], v[2]), 3.0 * v[3] / 1000.0, "volcano_%s.png" % world)
 	quit()
 
 
-# The ground seen from above, CLOSE_UP_KM across, at a point of land: its
-# biomes' colours, lit from the north-west by its slopes.
-func _close_up(map: BiomeMap, rules: BiomeRules, world: String) -> void:
-	var centre := Vector3(0.3, 0.5, 0.8).normalized()
-	for i in 400:
-		var d := Vector3(sin(i * 1.37), cos(i * 0.71), sin(i * 2.93 + 0.4)).normalized()
-		if map.height(d.x, d.y, d.z) > 1000.0:
-			centre = d
-			break
+# The ground seen from above, `km` across, around a point: its biomes'
+# colours, lit from the north-west by its slopes.
+func _close_up(map: BiomeMap, rules: BiomeRules, centre: Vector3, km: float, name: String) -> void:
 	var east := centre.cross(Vector3.UP).normalized()
 	var north := east.cross(centre).normalized()
-	var step := CLOSE_UP_KM * 1000.0 / CLOSE_UP / map.radius
+	var step := km * 1000.0 / CLOSE_UP / map.radius
 	var directions := PackedFloat64Array()
 	var details := PackedFloat64Array()
 	for row in CLOSE_UP:
@@ -80,7 +85,7 @@ func _close_up(map: BiomeMap, rules: BiomeRules, world: String) -> void:
 			details.append(0.0)
 	var heights := map.heights(directions, details)
 	var image := Image.create(CLOSE_UP, CLOSE_UP, false, Image.FORMAT_RGB8)
-	var metres := CLOSE_UP_KM * 1000.0 / CLOSE_UP
+	var metres := km * 1000.0 / CLOSE_UP
 	for row in CLOSE_UP:
 		for column in CLOSE_UP:
 			var i := row * CLOSE_UP + column
@@ -90,7 +95,7 @@ func _close_up(map: BiomeMap, rules: BiomeRules, world: String) -> void:
 			var light := clampf(1.0 + (h - west + h - up) / metres * 1.5, 0.35, 1.65)
 			var sample := map.sample(directions[3 * i], directions[3 * i + 1], directions[3 * i + 2])
 			image.set_pixel(column, row, Color(rules.biomes[map.biome_of(sample)]["colour"]) * light)
-	_save(image, "closeup_%s.png" % world)
+	_save(image, name)
 
 
 # A side view along a great circle `km` long, through the highest point found

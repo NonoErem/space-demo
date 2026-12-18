@@ -49,6 +49,23 @@ func _test_same(world: String, radius: float, gravity: float) -> void:
 			d = Vector3(0.3, 0.8, -0.5) + Vector3(rng.randfn(), rng.randfn(), rng.randfn()) * (3000.0 / radius)
 		directions.append_array([d.x, d.y, d.z])
 		details.append([0.0, 2.0, 30.0, 1000.0, 50000.0][i % 5])
+	# And on each volcano: its sunken top, its foot, the edge of its lava, and
+	# all over it. They cover too little for the others to find.
+	var volcanoes := map._volcanoes
+	var edge := 0
+	for at in range(0, volcanoes.size(), BiomeMap.VOLCANO_VALUES):
+		var centre := Vector3(volcanoes[at], volcanoes[at + 1], volcanoes[at + 2])
+		for i in 800:
+			var band: Vector2 = [Vector2(0.0, 0.16), Vector2(0.85, 1.1), Vector2(1.0, 1.4), Vector2(0.0, 1.8)][i % 4]
+			var away := rng.randf_range(band.x, band.y) * volcanoes[at + 3] / radius
+			var d := centre + Vector3(rng.randfn(), rng.randfn(), rng.randfn()).cross(centre).normalized() * away
+			directions.append_array([d.x, d.y, d.z])
+			details.append([0.0, 2.0, 30.0, 1000.0, 50000.0][(i / 4) % 5])
+			var u := d.normalized()
+			var lava := map._volcano(u.x, u.y, u.z, 0.0)[1]
+			if lava > 0.0 and lava < 1.0:
+				edge += 1
+	_check(volcanoes.is_empty() or edge > 100, "%s: %d points on the edge of the lava" % [world, edge])
 	var fast := map.heights(directions, details)
 	var differ := 0
 	for i in details.size():

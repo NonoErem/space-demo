@@ -48,6 +48,17 @@ constexpr double CRATER_RIM = 0.04;
 constexpr double CRATER_FLOOR = 0.6;
 constexpr double CRATER_PEAK = 0.5;
 constexpr uint32_t CRATER_MIX = 0x68E31DA4u;
+constexpr int VOLCANO_FIELD = 7;
+constexpr double VOLCANO_FOOT = 0.15;  // volcanoes, as biome_map.gd's
+constexpr double VOLCANO_TOP = 0.13;
+constexpr double VOLCANO_SUNK = 0.14;
+constexpr double VOLCANO_WALL = 0.25;
+constexpr double VOLCANO_CLIFF = 0.04;
+constexpr double VOLCANO_REACH = 1.3;
+constexpr double VOLCANO_HILLS = 0.8;
+constexpr double VOLCANO_ROUGH = 0.08;
+constexpr int VOLCANO_OCTAVES = 3;
+constexpr double VOLCANO_FAR = 1.75;
 
 // As Godot's own, which GDScript calls.
 double clamp(double value, double low, double high) {
@@ -108,6 +119,23 @@ double crater(double s, double diameter, double turn, double kept) {
         if (bump > 0.0) {
             h += peak * (bump * bump);
         }
+    }
+    return h;
+}
+
+// A volcano's height, 1 at its rim, as biome_map.gd's _dome().
+double dome(double s, double cliff) {
+    if (s >= 1.0) {
+        return 0.0;
+    }
+    double t = (1.0 - s) / (1.0 - VOLCANO_TOP);
+    t = t < 1.0 ? t : 1.0;
+    double h = (1.0 - cliff) * (t * t * (1.0 + VOLCANO_FOOT) / (t + VOLCANO_FOOT))
+            + cliff * (1.0 - smoothstep(1.0 - VOLCANO_CLIFF, 1.0, s));
+    if (s < VOLCANO_TOP) {
+        double flat = VOLCANO_TOP * (1.0 - VOLCANO_WALL);
+        double w = clamp((s - flat) / (VOLCANO_TOP - flat), 0.0, 1.0);
+        h -= VOLCANO_SUNK * (1.0 - w * w);
     }
     return h;
 }
@@ -185,9 +213,10 @@ double share_of(double size, double detail) {
 
 } // namespace
 
-bool HeightField::configure(const godot::PackedInt64Array &salts, const godot::PackedFloat64Array &world) {
-    if (salts.size() != FIELDS * MOST_OCTAVES || world.size() != WORLD) {
-        godot::UtilityFunctions::push_error("HeightField: wrong number of salts or world values");
+bool HeightField::configure(const godot::PackedInt64Array &salts, const godot::PackedFloat64Array &world,
+        const godot::PackedFloat64Array &volcanoes) {
+    if (salts.size() != FIELDS * MOST_OCTAVES || world.size() != WORLD || volcanoes.size() % VOLCANO_VALUES != 0) {
+        godot::UtilityFunctions::push_error("HeightField: wrong number of salts, world or volcano values");
         return false;
     }
     for (int i = 0; i < FIELDS * MOST_OCTAVES; i++) {
@@ -208,6 +237,7 @@ bool HeightField::configure(const godot::PackedInt64Array &salts, const godot::P
     crater_share = world[12];
     crater_wear = world[13];
     crater_turn = world[14];
+    volcano_list.assign(volcanoes.ptr(), volcanoes.ptr() + volcanoes.size());
     configured = true;
     return true;
 }
@@ -244,10 +274,48 @@ double HeightField::unit_height(double ux, double uy, double uz, double detail) 
             + sea, -1.0, 1.0);
     double h = raised * (raised >= 0.0 ? highest : -lowest);
     double inland = smoothstep(0.0, INLAND, raised);
-    if (inland > 0.0) {
-        h += inland * (mountains(ux, uy, uz, detail) + hills(ux, uy, uz, detail));
+    Volcano v = volcano(ux, uy, uz, detail);
+    if (v.lava <= 0.0) {
+        if (inland > 0.0) {
+            h += inland * (mountains(ux, uy, uz, detail) + hills(ux, uy, uz, detail));
+        }
+        return h + craters(ux, uy, uz, detail);
     }
-    return h + craters(ux, uy, uz, detail);
+    double hilly = inland + (1.0 - inland) * v.hills;
+    if (hilly > 0.0) {
+        h += hilly * hills(ux, uy, uz, detail);
+    }
+    if (v.lava < 1.0) {
+        double left = craters(ux, uy, uz, detail);
+        if (inland > 0.0) {
+            left += inland * mountains(ux, uy, uz, detail);
+        }
+        h += (1.0 - v.lava) * left;
+    }
+    return h + v.dome;
+}
+
+HeightField::Volcano HeightField::volcano(double ux, double uy, double uz, double detail) const {
+    Volcano out;
+    for (size_t at = 0; at < volcano_list.size(); at += VOLCANO_VALUES) {
+        const double *v = volcano_list.data() + at;
+        double dx = ux - v[0];
+        double dy = uy - v[1];
+        double dz = uz - v[2];
+        double reach = v[3];
+        double s = std::sqrt(dx * dx + dy * dy + dz * dz) * radius / reach;
+        if (s >= VOLCANO_FAR) {
+            continue;
+        }
+        double size = 0.5 * reach;
+        double k = radius / size;
+        s *= 1.0 + VOLCANO_ROUGH * layers(ux * k, uy * k, uz * k, VOLCANO_OCTAVES, size, detail, VOLCANO_FIELD);
+        out.dome = v[4] * dome(s, v[5]);
+        out.lava = 1.0 - smoothstep(1.0, VOLCANO_REACH, s);
+        out.hills = 1.0 - smoothstep(VOLCANO_HILLS, 1.0, s);
+        return out;
+    }
+    return out;
 }
 
 double HeightField::craters(double ux, double uy, double uz, double detail) const {
@@ -393,7 +461,7 @@ double HeightField::ridges(double px, double py, double pz, int octaves, double 
 }
 
 void HeightField::_bind_methods() {
-    godot::ClassDB::bind_method(godot::D_METHOD("configure", "salts", "world"), &HeightField::configure);
+    godot::ClassDB::bind_method(godot::D_METHOD("configure", "salts", "world", "volcanoes"), &HeightField::configure);
     godot::ClassDB::bind_method(godot::D_METHOD("height", "ux", "uy", "uz", "detail"), &HeightField::height);
     godot::ClassDB::bind_method(godot::D_METHOD("heights", "directions", "details"), &HeightField::heights);
 }
