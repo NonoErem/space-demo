@@ -18,7 +18,11 @@
 #       the usual moisture, "belts": 0 to 0.5, how much wetter the equator and
 #       60 degrees, and drier 30 degrees and the poles, optionally "built":
 #       above 0 to 1 (1 if left out), the share of what gravity lets stand that
-#       its geology raises; heights and sizes as under Earth's gravity
+#       its geology raises; optionally "craters": { "largest", "smallest": m,
+#       the widest of the largest and of the finest size (each size's craters
+#       are half to all of its widest), "share": 0 to 1, of the places one could be that have one,
+#       "fresh": 0 to 1, how little they may be worn }; heights and sizes as
+#       under Earth's gravity
 #       (BiomeMap.make()), "rules": [ { "biome": biome, optionally "height",
 #       "temperature", "moisture": [from, to], both ends included, null for no
 #       limit }, ... ] } } }
@@ -50,6 +54,9 @@ const HILLS_REACH := 2.0 * 1.49
 const SMALLEST_RANGES := 10000.0
 const SMALLEST_RIDGES := 5000.0
 const SMALLEST_HILLS := 1000.0
+const SMALLEST_CRATERS := 200.0   # m: "smallest" at least, the finest size's widest (its narrowest half that)
+const LARGEST_CRATERS := 500000.0
+const CRATER_SIZES := 10  # sizes of craters at most: BiomeMap.MOST_OCTAVES, as above
 const LARGEST_SEED := 4294967295  # seeds are 32-bit
 
 var biomes: Dictionary[String, Dictionary] = {}  # biome -> {"colour": Color, "plants": {kind: per hectare}}
@@ -178,7 +185,7 @@ static func _world_problem(world: Variant, biomes: Dictionary) -> String:
 		return "must be an object"
 	for part: String in world:
 		if not part in ["seed", "land", "weather", "height", "mountains", "hills", "sea", "equator", "poles", "wet",
-				"belts", "built", "rules"]:
+				"belts", "built", "craters", "rules"]:
 			return "unknown part, %s" % part
 	if not _is_number(world.get("seed")) or float(world["seed"]) != floorf(float(world["seed"])) \
 			or world["seed"] < 0 or world["seed"] > LARGEST_SEED:
@@ -205,6 +212,19 @@ static func _world_problem(world: Variant, biomes: Dictionary) -> String:
 	# highest).
 	if hills["height"] > 0.0 and hills["height"] * 3.75 * HILLS_REACH > float(world["height"][1]):
 		return "hills' height must be at most the highest / %.1f" % (3.75 * HILLS_REACH)
+	# Craters (BiomeMap._craters()): sizes halving from the largest, at most
+	# MOST_OCTAVES of them, none finer than the graphics card's single
+	# precision draws.
+	if world.has("craters"):
+		var craters: Variant = world["craters"]
+		if not craters is Dictionary or craters.size() != 4 or not _is_number(craters.get("largest")) \
+				or not _is_number(craters.get("smallest")) or not _is_number(craters.get("share")) \
+				or not _is_number(craters.get("fresh")) or craters["smallest"] < SMALLEST_CRATERS \
+				or craters["largest"] < craters["smallest"] or craters["largest"] > LARGEST_CRATERS \
+				or craters["largest"] >= craters["smallest"] * pow(2.0, CRATER_SIZES) \
+				or craters["share"] < 0.0 or craters["share"] > 1.0 or craters["fresh"] < 0.0 or craters["fresh"] > 1.0:
+			return ("craters must be {largest: m, at most %d, smallest: m (the finest size's widest), at least %d, at most %d sizes halving "
+					+ "between, share: 0 to 1, fresh: 0 to 1}") % [LARGEST_CRATERS, SMALLEST_CRATERS, CRATER_SIZES]
 	# The share of what its gravity would let stand that a world's geology
 	# builds (BiomeMap.make()).
 	if world.has("built") and (not _is_number(world["built"]) or world["built"] <= 0.0 or world["built"] > 1.0):

@@ -36,11 +36,13 @@ const uint PRIME_X = 73856093u;
 const uint PRIME_Y = 19349663u;
 const uint PRIME_Z = 83492791u;
 
-uniform int biome_salts[60];  // MOST_OCTAVES each: height, weather, cold, range, ridge, hill
+uniform int biome_salts[70];  // MOST_OCTAVES each: height, weather, cold, range, ridge, hill, crater
 // radius, land, weather, lowest, highest, sea, equator, poles, wet, belts,
 // mountains' height, ranges, ridges, hills' height, size, lapse (degrees C
-// colder a km up): as BiomeMap.make() scaled them for the planet's gravity
-uniform float biome_world[16];
+// colder a km up), then the craters' largest, smallest, share, wear and turn
+// (m, where they turn flat-floored): as BiomeMap.make() scaled them for the
+// planet's gravity
+uniform float biome_world[21];
 uniform vec3 biome_axis = vec3(0.0, 1.0, 0.0);
 // Places' terraces (core/terraces.gd): unit direction and level (m), then the
 // radius flat within and the one its own heights come back from (m).
@@ -189,6 +191,126 @@ float biome_ridges(vec3 p, int octaves, float size, float detail) {
 	return total / all;
 }
 
+// Craters, as biome_map.gd's (CRATER_...).
+const float CRATER_SMALLEST = 0.125;
+const float CRATER_LARGEST = 0.25;
+const float CRATER_SHELL = 0.125;
+const float CRATER_FADE = 0.25;
+const float CRATER_REACH = 1.5;
+const float CRATER_DEPTH = 0.2;
+const float CRATER_RIM = 0.04;
+const float CRATER_FLOOR = 0.6;
+const float CRATER_PEAK = 0.5;
+const uint CRATER_MIX = 0x68E31DA4u;
+
+// A crater's height (m) at `s` of its radius from its centre, as biome_map.gd's
+// _crater(), and its slope by s.
+vec2 biome_crater(float s, float diameter, float kept) {
+	float slumps = biome_world[20];  // the width past which it turns flat-floored
+	float depth = CRATER_DEPTH * diameter;
+	float rim = CRATER_RIM * diameter;
+	float floor_share = 0.0;
+	float peak = 0.0;
+	if (diameter > slumps) {
+		float x = diameter / slumps;
+		depth = CRATER_DEPTH * slumps * sqrt(sqrt(sqrt(x)));
+		rim = CRATER_RIM / CRATER_DEPTH * depth;
+		floor_share = CRATER_FLOOR * (1.0 - 1.0 / x);
+		peak = CRATER_PEAK * depth * (1.0 - 1.0 / x);
+	}
+	depth *= kept;
+	rim *= kept;
+	peak *= kept;
+	if (s >= CRATER_REACH) {
+		return vec2(0.0);
+	}
+	if (s >= 1.0) {
+		float t = (s - 1.0) / (CRATER_REACH - 1.0);
+		return vec2(rim * (1.0 - t * t * (3.0 - 2.0 * t)), -rim * 6.0 * t * (1.0 - t) / (CRATER_REACH - 1.0));
+	}
+	if (s > floor_share) {
+		float t = (s - floor_share) / (1.0 - floor_share);
+		return vec2(-depth + (depth + rim) * (t * t), (depth + rim) * 2.0 * t / (1.0 - floor_share));
+	}
+	vec2 h = vec2(-depth, 0.0);
+	if (peak > 0.0) {
+		float w = s / (0.5 * floor_share);
+		float bump = 1.0 - w * w;
+		if (bump > 0.0) {
+			h += vec2(peak * (bump * bump), peak * 2.0 * bump * (-2.0 * w) / (0.5 * floor_share));
+		}
+	}
+	return h;
+}
+
+// Craters' height (m) at a unit direction, as biome_map.gd's _craters(), and
+// its slope by the direction.
+vec4 biome_craters_slope(vec3 u, float detail) {
+	if (biome_world[16] <= 0.0) {
+		return vec4(0.0);
+	}
+	float cell = 2.0 * biome_world[16];
+	float radius = biome_world[0];
+	vec4 total = vec4(0.0);
+	for (int layer = 0; layer < MOST_OCTAVES; layer++) {
+		if (0.5 * cell < biome_world[17]) {
+			break;
+		}
+		float share = biome_share(0.5 * cell, detail);
+		if (share <= 0.0) {
+			break;
+		}
+		float rho = radius / cell;
+		vec3 p = u * rho;
+		vec3 base = floor(p - 0.5);
+		vec4 high = vec4(0.0);
+		vec4 low = vec4(0.0);
+		uint salt = uint(biome_salts[6 * MOST_OCTAVES + layer]);
+		for (int k = 0; k < 8; k++) {
+			vec3 i = base + vec3(float(k & 1), float((k >> 1) & 1), float((k >> 2) & 1));
+			uint h = biome_mix(salt ^ (uint(int(i.x)) * PRIME_X) ^ (uint(int(i.y)) * PRIME_Y)
+					^ (uint(int(i.z)) * PRIME_Z));
+			if (float(h & 0xFFFFu) >= biome_world[18] * 65536.0) {
+				continue;
+			}
+			uint hx = biome_mix(h ^ CRATER_MIX);
+			uint hy = biome_mix(hx ^ CRATER_MIX);
+			uint hz = biome_mix(hy ^ CRATER_MIX);
+			vec3 c = i + vec3(float(hx), float(hy), float(hz)) / 4294967296.0;
+			float centre = length(c);
+			if (abs(centre - rho) > CRATER_SHELL) {
+				continue;
+			}
+			vec3 off = p - c * (rho / centre);
+			float size = CRATER_SMALLEST + (CRATER_LARGEST - CRATER_SMALLEST) * (float((h >> 16u) & 0xFFFFu) / 65536.0);
+			float away = length(off);
+			float s = away / size;
+			if (s >= CRATER_REACH) {
+				continue;
+			}
+			float kept = 1.0 - biome_world[19] * (float(biome_mix(hz ^ CRATER_MIX)) / 4294967296.0);
+			kept *= min((CRATER_SHELL - abs(centre - rho)) / (CRATER_FADE * CRATER_SHELL), 1.0);
+			vec2 here = biome_crater(s, 2.0 * size * cell, kept);
+			// By the direction: s grows along off, rho / size per unit of it.
+			vec3 d_s = away > 0.0 ? off * (rho / (away * size)) : vec3(0.0);
+			vec4 crater = vec4(here.x, here.y * d_s);
+			if (crater.x > high.x) {
+				high = crater;
+			}
+			if (crater.x < low.x) {
+				low = crater;
+			}
+		}
+		total += share * (high + low);
+		cell *= 0.5;
+	}
+	return total;
+}
+
+float biome_craters(vec3 u, float detail) {
+	return biome_craters_slope(u, detail).x;
+}
+
 // Mountains and hills (m) at a unit direction, as biome_map.gd's.
 float biome_mountains(vec3 u, float detail) {
 	float radius = biome_world[0];
@@ -223,7 +345,7 @@ float biome_unit_height(vec3 u, float detail) {
 	if (inland > 0.0) {
 		height += inland * (biome_mountains(u, detail) + biome_hills(u, detail));
 	}
-	return height;
+	return height + biome_craters(u, detail);
 }
 
 // The ground's height (m) as drawn, the sea flat at 0 m, places on their
@@ -470,7 +592,7 @@ vec4 biome_unit_height_slope(vec3 u, float detail) {
 		vec3 d_inland = biome_smoothstep_slope(0.0, INLAND, raised) * d_raised;
 		height += vec4(inland * above.x, d_inland * above.x + inland * above.yzw);
 	}
-	return height;
+	return height + biome_craters_slope(u, detail);
 }
 
 // As biome_ground(), from the unit direction u and its height as

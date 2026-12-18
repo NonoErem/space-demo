@@ -49,8 +49,10 @@ Realistic worlds (agreed 2026-12-18):
 9. [x] **Heights set by gravity** ("Gravity", below): a world's settings are
    written as under Earth's gravity, and a planet with less is taller and
    wider for it, as much as its geology builds.
+10. [x] **Craters** ("Craters", below): impacts of every size, bowls when
+   small, flat floors and central peaks when large, worn or fresh.
 
-Next, landforms by geology (volcanoes, craters, canyons), a climate from
+Next, landforms by geology (volcanoes, canyons), a climate from
 latitude, rain shadows and the sea, with more biomes; then their plants.
 
 The sea is flat and solid at 0 m; real water is not planned yet.
@@ -155,7 +157,8 @@ The sea is flat and solid at 0 m; real water is not planned yet.
   from heights 2 m apart. From C++, about a microsecond a height. The ship stops
   and lands on it (`landing.md`), its height and cruise's floor are measured from
   it, and time warp and the orbit guide keep clear of the highest ground anywhere
-  (`highest()`: the continents', mountains' and hills' highest together).
+  (`highest()`: the continents', mountains', hills' and craters' rims' highest
+together).
   Above that, nothing is looked up.
 - AI pilots look ahead for rising ground (`combat.md`), shells end in
   mountainsides (`weapons.md`), and on foot the ground has the heights
@@ -254,7 +257,8 @@ A direction of zero length has no point: it is reported, and gives 0 m,
 
 Two parts are added to the continents' height, only on land: each grows from
 nothing at the coast to full where the continents' noise is 0.3 above the sea
-(`INLAND`). So the sea, its floor and its shores are the continents' alone.
+(`INLAND`). So the sea, its floor and its shores are the continents' alone,
+but for craters, which are added everywhere ("Craters", below).
 
 - **Mountains** (`mountains`: `height`, `ranges`, `ridges`, in m):
   - where: noise at the size of `ranges`, from 0.2 to 0.6 of it (after the
@@ -287,6 +291,9 @@ The settings, as written (under Earth's gravity: "Gravity", below):
 | Cradle | -5,000 to 4,500 m | 5,000 m, 600 km, 20 km | 60 m, 3 km | 1 |
 | Ember | -3,400 to 4,550 m | 4,550 m, 500 km, 30 km | 45 m, 4 km | 1 |
 | Thimble | -4,000 to 4,000 m | 3,000 m, 200 km, 15 km | 40 m, 2 km | 0.3 |
+
+Thimble's `sea` is 0.4, so that a sixth of it is below 0 m, where the ground
+is flat: its maria (dark, `mare`), as the Moon's 16%.
 
 ### Gravity
 
@@ -328,11 +335,14 @@ otherwise).
 |---|---|---|---|---|---|
 | Cradle | 9.8 | 9,000 m | 1 | about 8,700 m | 58 degrees |
 | Ember | 3.7 | 23,800 m | 2.65 | about 22,400 m | 41 |
-| Thimble | 1.6 | 55,100 m | 1.84 | about 12,100 m | 28 |
+| Thimble | 1.6 | 55,100 m | 1.84 | about 12,100 m | 43 (crater walls) |
 
 Highest found: climbing from the highest of 100,000 points, every layer
-counted. Steepest: over 2,000 points (`biome_test`). Ember's lowest is about
--9,000 m (Mars' Hellas basin, -8,200), Thimble's -7,400. For now the shapes are
+counted but craters (with them: "Craters", below). Steepest: over 2,000
+points (`biome_test`), craters included. Ember's lowest is about -9,000 m
+(Mars' Hellas basin, -8,200) before craters. The ceiling is for what geology
+builds: craters' rims are impacts, and stand on top of it (`biome_test` leaves
+them out when checking it). For now the shapes are
 the same everywhere, ridges and hills: Ember's giants are tall ranges, where
 Mars' are volcanoes (the next step).
 
@@ -367,7 +377,54 @@ Cradle's, in order:
 
 Ember: frost at -65 degrees or colder, red rock high up (2,000 m as written,
 5,300 m on Ember) or where wet, red sand elsewhere. Thimble: dark rock high up
-(800 m as written, 1,470 m on Thimble) or where wet, dust elsewhere.
+(2,500 m as written, 4,600 m on Thimble) or where wet, dust elsewhere, and
+mare below 0 m, where its ground is flat.
+
+### Craters
+
+An impact digs a bowl and throws up a rim. Small craters are simple bowls
+about a fifth as deep as they are wide (`CRATER_DEPTH`), their rim a
+twenty-fifth as high (`CRATER_RIM`), their thrown-out debris thinning to
+nothing at 1.5 radii (`CRATER_REACH`). Past a width the walls cannot hold
+(`CRATER_TURN`, 3 km under Earth's gravity, as 1 / gravity: 18 km on the
+Moon, as measured), they slump: the crater grows deeper only as the eighth
+root of how far past that width it is (close to the Moon's measured depths,
+4.7 km at 150 km wide), with a flat floor up to `CRATER_FLOOR` (0.6) of its
+radius and a peak in the middle up to `CRATER_PEAK` (half) of its depth.
+
+Where they are: one grid of cubes in space for each size, from the largest
+down, each cube half as wide as the last; each cube holds at most one crater,
+by its hash, at a point in it, kept if near the surface and moved onto it.
+So each size halving has four times as many, and they take about as much
+ground at every size (`biome_test`), as the Moon's. A point looks in the 8
+cubes nearest it. Where craters of one size overlap, the highest rim and the
+deepest bowl count, so that none is cut off. Sizes finer than the detail
+fade out, as noise's layers.
+
+Each crater is worn by its hash: the youngest stand as dug, the oldest keep
+`fresh` of their depth and rim, the rest in between. Craters whose centre is
+near the edge of the shell kept around the surface (the outer quarter,
+`CRATER_FADE`) are shallower, down to nothing at its edge: so the graphics
+card's single precision, which places them a little differently, shifts a
+crater's depth slightly instead of leaving it out where the CPU has it.
+
+| World | Craters: largest, smallest | Share of cubes | Fresh |
+|---|---|---|---|
+| Cradle | none (weather and life wear them away) | | |
+| Ember | 100 km, 1 km | 0.5 | 0.3 |
+| Thimble | 150 km, 300 m | 1 | 0.8 |
+
+They are added to the ground everywhere, sea floor included (Thimble's maria
+are flat: their craters show only above 0 m). `highest()` counts each size's
+tallest rim on top. Over a whole-planet map (`biome_maps.gd`), Ember goes
+from about -11,000 to 20,800 m, Thimble from -9,200 to 12,200 m.
+`art/previews/closeup_<world>.png` shows 600 km of each from above.
+
+The C++ heights and the shader have the same craters, and the shader their
+exact slope: within 0.1 degree of the CPU's (`biome_shader_test`, on Thimble's
+walls, rims and floors). They cost about 3 ms more of a 2560 x 1080 frame on
+the graphics card where a world has them (5.5 ms to 8.8 in a test of the
+ground alone), and 2 microseconds a point in C++.
 
 ### What it gives
 
@@ -377,13 +434,13 @@ Shares of each world, over 3,000 points spread evenly (`biome_test.gd`):
 |---|---|
 | Cradle | ocean 37%, grassland 18%, snow 13%, forest 12%, rock 8%, desert 5%, tundra 4%, jungle 1%, savanna 1%, beach under 1% |
 | Ember | red sand 76%, red rock 18%, frost 6% |
-| Thimble | dust 54%, dark rock 46% |
+| Thimble | dust 42%, dark rock 42%, mare 16% |
 
 `godot/tools/biome_maps.gd` draws each world on a whole-planet map,
 `art/previews/biomes_<world>.png`, its heights shaded
-(`heights_<world>.png`), and side views across its highest mountains
+(`heights_<world>.png`), side views across its highest mountains
 (`profile_<world>_200km.png`, heights 5 times taller, and `_20km.png`, to
-scale).
+scale), and 600 km of it from above (`closeup_<world>.png`).
 
 Each biome also says which plants and rocks stand on it, and how many on a
 hectare (step 3, below).
@@ -528,8 +585,12 @@ Previews: `art/previews/plants_desert.png`, `plants_savanna.png`,
   graphics card's single precision can draw,
   `sea` (-1 to 1, raises the land), `equator` and `poles` (degrees C at 0 m),
   `wet` (0 to 1), `belts` (0 to 0.5), optionally `built` (above 0 to 1, 1 if
-  left out), and `rules`. Heights and sizes are as under Earth's gravity
-  ("Gravity").
+  left out), optionally `craters` {`largest` and `smallest` (m, the widest
+  crater of the largest size and of the finest, each size's craters half to
+  all as wide as its widest: `smallest` at least 200, `largest` at most
+  500,000 and the planet's radius, at most 10 sizes halving from one to the
+  other), `share` (0 to 1, of cubes holding one), `fresh` (0 to 1)}, and
+  `rules`. Heights and sizes are as under Earth's gravity ("Gravity").
 
 Each world's seed is 0 to 4294967295. A biome named twice is read once (JSON
 keeps the last). The rules keep their own copy of the data.

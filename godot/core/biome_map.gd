@@ -23,6 +23,9 @@
 # - hills: small bumps down to a few metres ("hills").
 # Mountains and hills only stand on land, growing from nothing at the coast,
 # so that the sea and its shores are the continents' alone.
+# - craters, where a world has them ("craters"): bowls with a rim, debris
+#   around, and when large a flat floor and a peak, at every size from the
+#   largest down, each size halving with four times as many (_craters()).
 #
 # A world's heights are written as under Earth's gravity. Rock bears a peak
 # only so high, by its weight, so on a planet with less gravity everything is
@@ -92,7 +95,38 @@ const COLD_FIELD := 0x636f
 const RANGE_FIELD := 0x7261
 const RIDGE_FIELD := 0x7269
 const HILL_FIELD := 0x6869
-const FIELDS: Array[int] = [HEIGHT_FIELD, WEATHER_FIELD, COLD_FIELD, RANGE_FIELD, RIDGE_FIELD, HILL_FIELD]
+const CRATER_FIELD := 0x6372
+const FIELDS: Array[int] = [HEIGHT_FIELD, WEATHER_FIELD, COLD_FIELD, RANGE_FIELD, RIDGE_FIELD, HILL_FIELD,
+		CRATER_FIELD]
+
+# Craters (_craters()). Each size has a grid of cubes `cell` m across, twice
+# the largest crater's width; a cube holds at most one crater, its radius from
+# CRATER_SMALLEST to CRATER_LARGEST of the cube, its centre anywhere in it but
+# no further than CRATER_SHELL cubes off the planet's surface, its debris out
+# to CRATER_REACH radii. So all of a crater is within half a cube of its own
+# cube, and a point need only look in the eight cubes nearest it.
+const CRATER_SMALLEST := 0.125
+const CRATER_LARGEST := 0.25
+const CRATER_SHELL := 0.125
+# Craters fade out over the shell's outer CRATER_FADE, rather than stop at its
+# edge: the graphics card's single precision then shifts one a little, never
+# turns it on or off.
+const CRATER_FADE := 0.25
+const CRATER_REACH := 1.5
+# A crater's shape, from what the Moon's and Mars' show: a small one is a bowl
+# a fifth as deep as it is wide, its rim a twenty-fifth as high. Past a width
+# that goes as 1 / gravity (about 3 km under Earth's, 8 under Mars', 18 under
+# the Moon's: CRATER_TURN x 9.8 / g), its walls slump: it grows deeper only
+# slowly, as the eighth root of how far past that width it is (close to the
+# Moon's measured depths: 4.7 km at 150 km wide), with a flat floor up to
+# CRATER_FLOOR of its radius and a peak in the middle up to CRATER_PEAK of its
+# depth.
+const CRATER_DEPTH := 0.2
+const CRATER_RIM := 0.04
+const CRATER_TURN := 3000.0
+const CRATER_FLOOR := 0.6
+const CRATER_PEAK := 0.5
+const CRATER_MIX := 0x68E31DA4  # mixed into a cube's hash for each next number
 
 const HEIGHT := 0
 const TEMPERATURE := 1
@@ -104,6 +138,7 @@ var seed := 0  # the world's, from the data
 var _axis := Vector3.UP  # the spin axis: latitude is measured from it
 var _world: Dictionary  # the world's settings, as make() scaled them for the planet's gravity
 var _lapse := LAPSE  # degrees C colder for each km up, on this planet
+var _crater_turn := CRATER_TURN  # m, where craters become flat-floored, on this planet
 var _rules: Array = []
 var _salts: Dictionary[int, PackedInt64Array] = {}  # field -> each octave's value of the seed with it
 # The same heights from C++ (bridge/src/height_field.cpp), about 40 times
@@ -136,13 +171,17 @@ static func make(rules: BiomeRules, world_id: String, planet_radius: float, axis
 	map._world = _scaled(rules.worlds[world_id], gravity)
 	map._rules = map._world["rules"]
 	map._lapse = LAPSE * gravity / EARTH_GRAVITY
+	map._crater_turn = CRATER_TURN * EARTH_GRAVITY / gravity
 	# Scaled, the settings must still be what the data allows: no finer than
 	# the graphics card draws, and no peak above where the ground is drawn.
+	# Nor craters wider than the planet's radius (their grid's cubes would hold
+	# the planet's centre).
 	var too_high := map.highest() > maxf(HIGHEST_ALTITUDE, planet_radius * HIGHEST_OF_RADIUS)
+	var too_wide: bool = map._world.has("craters") and map._world["craters"]["largest"] > planet_radius
 	if map._world["mountains"]["ridges"] < BiomeRules.SMALLEST_RIDGES \
-			or map._world["hills"]["size"] < BiomeRules.SMALLEST_HILLS or too_high:
+			or map._world["hills"]["size"] < BiomeRules.SMALLEST_HILLS or too_high or too_wide:
 		push_error("no biome map for %s under %.2f m/s^2 of gravity: %s" % [world_id, gravity,
-				"too high" if too_high else "too fine"])
+				"too high" if too_high else ("craters too wide" if too_wide else "too fine")])
 		return null
 	var base := Seeded.value(int(map._world["seed"]), [world_id, "biomes"])
 	for field: int in FIELDS:
@@ -158,8 +197,21 @@ static func make(rules: BiomeRules, world_id: String, planet_radius: float, axis
 		var settings := map._world
 		map._fast.call(&"configure", all, PackedFloat64Array([planet_radius, settings["land"], settings["height"][0],
 				settings["height"][1], settings["sea"], settings["mountains"]["height"], settings["mountains"]["ranges"],
-				settings["mountains"]["ridges"], settings["hills"]["height"], settings["hills"]["size"]]))
+				settings["mountains"]["ridges"], settings["hills"]["height"], settings["hills"]["size"]])
+				+ map._crater_values())
 	return map
+
+
+# The craters' settings as plain numbers, for C++ and the shader: the largest
+# crater's width (m, 0 for none), the smallest's, the share of cubes that hold
+# one, how worn they may be (1 - fresh), and the width where they turn
+# flat-floored (m).
+func _crater_values() -> PackedFloat64Array:
+	if not _world.has("craters"):
+		return PackedFloat64Array([0.0, 1.0, 0.0, 0.0, _crater_turn])
+	var craters: Dictionary = _world["craters"]
+	return PackedFloat64Array([craters["largest"], craters["smallest"], craters["share"],
+			1.0 - float(craters["fresh"]), _crater_turn])
 
 
 # A copy of a world's settings, for a planet with this gravity (make()).
@@ -262,7 +314,21 @@ func quick_height(ux: float, uy: float, uz: float, detail := 0.0) -> float:
 # GRADIENT.
 func highest() -> float:
 	return float(_world["height"][1]) + float(_world["mountains"]["height"]) \
-			+ float(_world["hills"]["height"]) * 2.0 * GRADIENT
+			+ float(_world["hills"]["height"]) * 2.0 * GRADIENT + _crater_rims()
+
+
+# The most craters raise the ground: in each size, overlapping craters keep
+# the highest rim (_craters()), at most the largest crater's.
+func _crater_rims() -> float:
+	var values := _crater_values()
+	var rims := 0.0
+	var cell := 2.0 * values[0]
+	for layer in MOST_OCTAVES:
+		if values[0] <= 0.0 or 0.5 * cell < values[1]:
+			break
+		rims += _crater(0.0, 2.0 * CRATER_LARGEST * cell, _crater_turn, 1.0, true)
+		cell *= 0.5
+	return rims
 
 
 # The height (m) at a unit direction.
@@ -277,7 +343,114 @@ func _height(ux: float, uy: float, uz: float, detail: float) -> float:
 	var inland := smoothstep(0.0, INLAND, raised)
 	if inland > 0.0:
 		height += inland * (_mountains(ux, uy, uz, detail) + _hills(ux, uy, uz, detail))
-	return height
+	return height + _craters(ux, uy, uz, detail)
+
+
+# Craters' height (m) at this unit direction: each size, from the largest
+# down, halving, as long as it is no smaller than the smallest; sizes finer
+# than `detail` fade out (_share()). In a size, where craters overlap the
+# highest rim and the deepest bowl are kept (a newer crater digs through an
+# older one's rim), so no ground rises above one rim a size (highest()), and
+# none jumps.
+func _craters(ux: float, uy: float, uz: float, detail: float) -> float:
+	if not _world.has("craters"):
+		return 0.0
+	var settings: Dictionary = _world["craters"]
+	var cell: float = 2.0 * float(settings["largest"])
+	var smallest: float = settings["smallest"]
+	var chance: float = settings["share"]
+	var wear := 1.0 - float(settings["fresh"])
+	var salts: PackedInt64Array = _salts[CRATER_FIELD]
+	var total := 0.0
+	for layer in MOST_OCTAVES:
+		if 0.5 * cell < smallest:
+			break
+		var share := _share(0.5 * cell, detail)
+		if share <= 0.0:
+			break
+		var rho := radius / cell  # the planet's radius, in cubes
+		var px := ux * rho
+		var py := uy * rho
+		var pz := uz * rho
+		# The two cubes nearest along each axis.
+		var bx := floori(px - 0.5)
+		var by := floori(py - 0.5)
+		var bz := floori(pz - 0.5)
+		var high := 0.0
+		var low := 0.0
+		for k in 8:
+			var ix := bx + (k & 1)
+			var iy := by + ((k >> 1) & 1)
+			var iz := bz + ((k >> 2) & 1)
+			var h := _mix(salts[layer] ^ (ix * PRIME_X) ^ (iy * PRIME_Y) ^ (iz * PRIME_Z))
+			if (h & 0xFFFF) >= chance * 65536.0:
+				continue
+			var hx := _mix(h ^ CRATER_MIX)
+			var hy := _mix(hx ^ CRATER_MIX)
+			var hz := _mix(hy ^ CRATER_MIX)
+			var cx := ix + hx / 4294967296.0
+			var cy := iy + hy / 4294967296.0
+			var cz := iz + hz / 4294967296.0
+			var centre := sqrt(cx * cx + cy * cy + cz * cz)
+			if absf(centre - rho) > CRATER_SHELL:
+				continue
+			# Its centre, brought onto the surface.
+			var onto := rho / centre
+			var dx := px - cx * onto
+			var dy := py - cy * onto
+			var dz := pz - cz * onto
+			var size := CRATER_SMALLEST + (CRATER_LARGEST - CRATER_SMALLEST) * (((h >> 16) & 0xFFFF) / 65536.0)
+			var s := sqrt(dx * dx + dy * dy + dz * dz) / size
+			if s >= CRATER_REACH:
+				continue
+			var kept := 1.0 - wear * (_mix(hz ^ CRATER_MIX) / 4294967296.0)
+			var fade := (CRATER_SHELL - absf(centre - rho)) / (CRATER_FADE * CRATER_SHELL)
+			if fade < 1.0:
+				kept *= fade
+			var here := _crater(s, 2.0 * size * cell, _crater_turn, kept, false)
+			high = maxf(high, here)
+			low = minf(low, here)
+		total += share * (high + low)
+		cell *= 0.5
+	return total
+
+
+# A crater's height (m) at `s` of its radius from its centre, `diameter` m
+# wide, turning flat-floored past `turn` m, `kept` (0 to 1) of its depth, rim
+# and peak left by wear. `rim_only`: its rim's height.
+static func _crater(s: float, diameter: float, turn: float, kept: float, rim_only: bool) -> float:
+	var depth := CRATER_DEPTH * diameter
+	var rim := CRATER_RIM * diameter
+	var flat := 0.0
+	var peak := 0.0
+	if diameter > turn:
+		var x := diameter / turn
+		depth = CRATER_DEPTH * turn * sqrt(sqrt(sqrt(x)))
+		rim = CRATER_RIM / CRATER_DEPTH * depth
+		flat = CRATER_FLOOR * (1.0 - 1.0 / x)
+		peak = CRATER_PEAK * depth * (1.0 - 1.0 / x)
+	depth *= kept
+	rim *= kept
+	peak *= kept
+	if rim_only:
+		return rim
+	if s >= CRATER_REACH:
+		return 0.0
+	if s >= 1.0:
+		# Debris, falling smoothly to nothing.
+		var t := (s - 1.0) / (CRATER_REACH - 1.0)
+		return rim * (1.0 - t * t * (3.0 - 2.0 * t))
+	if s > flat:
+		# The wall, from the floor up to the rim.
+		var t := (s - flat) / (1.0 - flat)
+		return -depth + (depth + rim) * (t * t)
+	var h := -depth
+	if peak > 0.0:
+		var w := s / (0.5 * flat)
+		var bump := 1.0 - w * w
+		if bump > 0.0:
+			h += peak * (bump * bump)
+	return h
 
 
 # Mountains' height (m) at this unit direction: a range's strength times its
@@ -351,10 +524,12 @@ func _ridges(px: float, py: float, pz: float, octaves: int, size: float, detail:
 # What a drawing on the graphics card needs to work out the same biomes
 # (biome.gdshaderinc), as plain numbers:
 #   "salts": PackedInt32Array, MOST_OCTAVES per field (FIELDS: height, weather,
-#       cold, range, ridge, hill), each the low 32 bits of its value;
+#       cold, range, ridge, hill, crater), each the low 32 bits of its value;
 #   "world": PackedFloat32Array [radius, land, weather, lowest, highest, sea,
 #       equator, poles, wet, belts, mountains' height, ranges, ridges, hills'
-#       height, size, lapse], as make() scaled them for the planet's gravity;
+#       height, size, lapse, then the craters' largest, smallest, share, wear
+#       and turn (_crater_values())], as make() scaled them for the planet's
+#       gravity;
 #   "axis": Vector3;
 #   "rules": [[biome, height [from, to], temperature [from, to], moisture
 #       [from, to]], ...], each range as Vector2, with no limit as +-NO_LIMIT.
@@ -369,7 +544,7 @@ func shader_values() -> Dictionary:
 	var world := PackedFloat32Array([radius, _world["land"], _world["weather"], _world["height"][0],
 			_world["height"][1], _world["sea"], _world["equator"], _world["poles"], _world["wet"], _world["belts"],
 			_world["mountains"]["height"], _world["mountains"]["ranges"], _world["mountains"]["ridges"],
-			_world["hills"]["height"], _world["hills"]["size"], _lapse])
+			_world["hills"]["height"], _world["hills"]["size"], _lapse] + Array(_crater_values()))
 	var rules: Array = []
 	for rule: Dictionary in _rules:
 		var entry: Array = [rule["biome"]]
@@ -575,6 +750,18 @@ func _gradient(px: float, py: float, pz: float, salt: int) -> float:
 	var c := lerpf(c4, c5, sx)
 	var d := lerpf(c6, c7, sx)
 	return lerpf(lerpf(a, b, sy), lerpf(c, d, sy), sz) * GRADIENT
+
+
+# lowbias32 of the low 32 bits of `h` (as _noise() writes out): the 32-bit
+# products wrap as the masks make them, the same as C++'s and the shader's.
+static func _mix(h: int) -> int:
+	h &= 0xFFFFFFFF
+	h ^= h >> 16
+	h = (h * 0x352D + (((h * 0x7FEB) & 0xFFFF) << 16)) & 0xFFFFFFFF
+	h ^= h >> 15
+	h = (h * 0xA68B + (((h * 0x846C) & 0xFFFF) << 16)) & 0xFFFFFFFF
+	h ^= h >> 16
+	return h
 
 
 # A corner's slope, from its hash (lowbias32 of `h`, as _noise()), at the

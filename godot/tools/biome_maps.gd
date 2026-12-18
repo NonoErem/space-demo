@@ -2,7 +2,9 @@
 # across the middle, into art/previews/biomes_<world>.png; its heights, shaded
 # as if lit from the north-west, into heights_<world>.png; and side views of
 # the ground into profile_<world>_<km>km.png: the highest of a world's sample
-# lines, across a mountain range, at two lengths. Run by hand:
+# lines, across a mountain range, at two lengths; and a close-up from above,
+# closeup_<world>.png, 600 km across, lit from the north-west, where craters
+# and ridges show. Run by hand:
 # godot --headless --path godot --script res://tools/biome_maps.gd
 extends SceneTree
 
@@ -13,6 +15,8 @@ const WORLDS: Dictionary[String, float] = {"cradle": 6371000.0, "ember": 3390000
 const GRAVITY: Dictionary[String, float] = {"cradle": 9.8, "ember": 3.7, "thimble": 1.6}  # data/planets_full.json
 const PROFILE_WIDTH := 1000
 const PROFILE_HEIGHT := 250
+const CLOSE_UP := 400   # pixels across
+const CLOSE_UP_KM := 600.0
 const LOW := Color("#1d3a5c")   # height colours: deepest, 0 m, highest
 const SHORE := Color("#c9bf8f")
 const HIGH := Color("#f4f1ea")
@@ -51,7 +55,42 @@ func _initialize() -> void:
 		print("%s: from %.0f to %.0f m" % [world, lowest, highest])
 		for km: float in [200.0, 20.0]:
 			_profile(map, rules, world, km)
+		_close_up(map, rules, world)
 	quit()
+
+
+# The ground seen from above, CLOSE_UP_KM across, at a point of land: its
+# biomes' colours, lit from the north-west by its slopes.
+func _close_up(map: BiomeMap, rules: BiomeRules, world: String) -> void:
+	var centre := Vector3(0.3, 0.5, 0.8).normalized()
+	for i in 400:
+		var d := Vector3(sin(i * 1.37), cos(i * 0.71), sin(i * 2.93 + 0.4)).normalized()
+		if map.height(d.x, d.y, d.z) > 1000.0:
+			centre = d
+			break
+	var east := centre.cross(Vector3.UP).normalized()
+	var north := east.cross(centre).normalized()
+	var step := CLOSE_UP_KM * 1000.0 / CLOSE_UP / map.radius
+	var directions := PackedFloat64Array()
+	var details := PackedFloat64Array()
+	for row in CLOSE_UP:
+		for column in CLOSE_UP:
+			var d := centre + east * ((column - CLOSE_UP / 2.0) * step) + north * ((CLOSE_UP / 2.0 - row) * step)
+			directions.append_array([d.x, d.y, d.z])
+			details.append(0.0)
+	var heights := map.heights(directions, details)
+	var image := Image.create(CLOSE_UP, CLOSE_UP, false, Image.FORMAT_RGB8)
+	var metres := CLOSE_UP_KM * 1000.0 / CLOSE_UP
+	for row in CLOSE_UP:
+		for column in CLOSE_UP:
+			var i := row * CLOSE_UP + column
+			var h := maxf(heights[i], 0.0)
+			var west := maxf(heights[row * CLOSE_UP + maxi(column - 1, 0)], 0.0)
+			var up := maxf(heights[maxi(row - 1, 0) * CLOSE_UP + column], 0.0)
+			var light := clampf(1.0 + (h - west + h - up) / metres * 1.5, 0.35, 1.65)
+			var sample := map.sample(directions[3 * i], directions[3 * i + 1], directions[3 * i + 2])
+			image.set_pixel(column, row, Color(rules.biomes[map.biome_of(sample)]["colour"]) * light)
+	_save(image, "closeup_%s.png" % world)
 
 
 # A side view along a great circle `km` long, through the highest point found

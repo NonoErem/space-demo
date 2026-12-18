@@ -29,6 +29,7 @@ const AXIS := Vector3(0.3, 0.4, 0.866)
 const SIDE := 200  # the sphere's view, in pixels
 const SPAN := 2.2  # and in the sphere's units
 const ANCHORS: Array[Vector3] = [Vector3.ZERO, Vector3(0.3, -0.2, 0.1)]
+const CRATER_DETAILS: Array[float] = [40.0, 400.0]  # m, on Thimble's craters
 const SLOPE_DETAILS: Array[float] = [8.0, 40.0, 400.0]  # m: from biome.gdshader's least (ground.gd's RELIEF_FROM)
 const SLOPE_STEP := 0.25  # m either way, for the CPU's slope
 const SLOPE_PIXELS := 4  # across, for each point
@@ -40,6 +41,8 @@ var _spheres: Array[SubViewport] = []  # by anchor
 var _slopes: Array[SubViewport] = []  # by detail
 var _slope_points: Array[Dictionary] = []  # by detail: "points", "expected", "kinds"
 var _terraces: Array[PackedFloat64Array] = []
+var _crater_slopes: Array[SubViewport] = []  # by detail, on Thimble
+var _crater_points: Array[Dictionary] = []
 var _frames := 0
 
 
@@ -56,6 +59,8 @@ func _initialize() -> void:
 		_spheres.append(_sphere_view(anchor))
 	for detail in SLOPE_DETAILS:
 		_slopes.append(_slope_view(detail))
+	for detail in CRATER_DETAILS:
+		_crater_slopes.append(_crater_view(detail))
 
 
 func _map(world: String, axis := AXIS) -> BiomeMap:
@@ -117,7 +122,7 @@ func _turn() -> Basis:
 func _process(_delta: float) -> bool:
 	_frames += 1
 	if _maps.size() != WORLDS.size() * DETAILS.size() or _spheres.size() != ANCHORS.size() \
-			or _slopes.size() != SLOPE_DETAILS.size():
+			or _slopes.size() != SLOPE_DETAILS.size() or _crater_slopes.size() != CRATER_DETAILS.size():
 		_check(false, "set up")
 		quit(1)
 		return true
@@ -130,6 +135,8 @@ func _process(_delta: float) -> bool:
 		_compare_sphere(ANCHORS[i], _spheres[i].get_texture().get_image())
 	for i in SLOPE_DETAILS.size():
 		_compare_slopes(SLOPE_DETAILS[i], _slope_points[i], _slopes[i].get_texture().get_image())
+	for i in CRATER_DETAILS.size():
+		_compare_slopes(CRATER_DETAILS[i], _crater_points[i], _crater_slopes[i].get_texture().get_image(), 3)
 	_check(_errors.count == 0, "%d engine error(s)" % _errors.count)
 	print("OK" if _failures == 0 else "FAIL: %d check(s)" % _failures)
 	quit(0 if _failures == 0 else 1)
@@ -243,7 +250,7 @@ func _slope_view(detail: float) -> SubViewport:
 			break
 		var u := Vector3(sin(i * 1.7 + 0.3), cos(i * 0.9), sin(i * 3.1 + 1.0)).normalized()
 		var h := maxf(map.height(u.x, u.y, u.z, detail), 0.0)
-		var tilt := rad_to_deg(acos(_cpu_normal(map, u, detail).dot(u)))
+		var tilt := rad_to_deg(acos(_cpu_normal(map, u, detail, _terraces).dot(u)))
 		var kind := ""
 		if h > 3000.0 and tilt > 3.0:
 			kind = "mountain"
@@ -259,7 +266,7 @@ func _slope_view(detail: float) -> SubViewport:
 		points.append(u)
 		names.append(kind)
 	for u in points:
-		expected.append(_cpu_normal(map, u, detail))
+		expected.append(_cpu_normal(map, u, detail, _terraces))
 	_slope_points.append({"points": points, "expected": expected, "kinds": names})
 
 	var view := SubViewport.new()
@@ -281,24 +288,76 @@ func _slope_view(detail: float) -> SubViewport:
 	return view
 
 
+# Points on Thimble's craters, above 0 m (below, the ground is flat): their
+# walls, rims and floors, with the graphics card's slopes to be checked
+# against the CPU's, as _slope_view()'s.
+func _crater_view(detail: float) -> SubViewport:
+	var map := _map("thimble")
+	var none: Array[PackedFloat64Array] = []
+	var kinds: Dictionary[String, int] = {"wall": 0, "rim": 0, "floor": 0}
+	var points := PackedVector3Array()
+	var expected := PackedVector3Array()
+	var names: Array[String] = []
+	for i in 40000:
+		if points.size() >= 18:
+			break
+		var u := Vector3(sin(i * 1.7 + 0.3), cos(i * 0.9), sin(i * 3.1 + 1.0)).normalized()
+		var crater := map._craters(u.x, u.y, u.z, detail)
+		if map.height(u.x, u.y, u.z, detail) < 200.0 or crater == 0.0:
+			continue
+		var tilt := rad_to_deg(acos(_cpu_normal(map, u, detail, none).dot(u)))
+		var kind := ""
+		if crater < 0.0 and tilt > 15.0:
+			kind = "wall"
+		elif crater > 0.0 and tilt > 2.0:
+			kind = "rim"
+		elif crater < -300.0 and tilt < 3.0:
+			kind = "floor"
+		if kind == "" or kinds[kind] >= 6:
+			continue
+		kinds[kind] += 1
+		points.append(u)
+		names.append(kind)
+	for u in points:
+		expected.append(_cpu_normal(map, u, detail, none))
+	_crater_points.append({"points": points, "expected": expected, "kinds": names})
+	var view := SubViewport.new()
+	view.size = Vector2i(maxi(points.size(), 1) * SLOPE_PIXELS, 2)
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var rect := ColorRect.new()
+	rect.size = Vector2(view.size)
+	var look := ShaderMaterial.new()
+	look.shader = SlopeShader
+	BiomeLook.fill(look, map, BiomeRules.shared())
+	look.set_shader_parameter("count", points.size())
+	look.set_shader_parameter("points", points)
+	look.set_shader_parameter("expected", expected)
+	look.set_shader_parameter("detail", detail)
+	rect.material = look
+	view.add_child(rect)
+	root.add_child(view)
+	return view
+
+
 # A place's terrace on a hillside: level 40 m above the ground at its centre.
 func _terrace(map: BiomeMap) -> PackedFloat64Array:
 	for i in 20000:
 		var u := Vector3(cos(i * 2.3), sin(i * 1.1 + 0.5), cos(i * 0.7 + 2.0)).normalized()
 		var h := map.height(u.x, u.y, u.z, 40.0)
-		if h > 300.0 and h < 1500.0 and rad_to_deg(acos(_cpu_normal(map, u, 40.0).dot(u))) > 6.0:
+		if h > 300.0 and h < 1500.0 and rad_to_deg(acos(_cpu_normal(map, u, 40.0, []).dot(u))) > 6.0:
 			return PackedFloat64Array([u.x, u.y, u.z, h + 40.0, 300.0, 300.0 + Terraces.blend(300.0)])
 	return PackedFloat64Array()
 
 
 # The ground's height as biome_ground() gives it, in double precision.
-func _ground(map: BiomeMap, x: float, y: float, z: float, detail: float) -> float:
-	return Terraces.shaped(_terraces, x, y, z, map.radius, maxf(map.height(x, y, z, detail), 0.0))
+func _ground(map: BiomeMap, x: float, y: float, z: float, detail: float,
+		terraces: Array[PackedFloat64Array]) -> float:
+	return Terraces.shaped(terraces, x, y, z, map.radius, maxf(map.height(x, y, z, detail), 0.0))
 
 
 # The ground's way up at u (as the graphics card has it, in single precision),
 # from its heights SLOPE_STEP either way, east and north.
-func _cpu_normal(map: BiomeMap, u32: Vector3, detail: float) -> Vector3:
+func _cpu_normal(map: BiomeMap, u32: Vector3, detail: float, terraces: Array[PackedFloat64Array]) -> Vector3:
 	var ux := float(u32.x)
 	var uy := float(u32.y)
 	var uz := float(u32.z)
@@ -312,14 +371,14 @@ func _cpu_normal(map: BiomeMap, u32: Vector3, detail: float) -> Vector3:
 	var a := SLOPE_STEP / map.radius
 	var slopes: Array[float] = []
 	for way: Vector3 in [east, north]:
-		var up := _ground(map, ux + way.x * a, uy + way.y * a, uz + way.z * a, detail)
-		var down := _ground(map, ux - way.x * a, uy - way.y * a, uz - way.z * a, detail)
+		var up := _ground(map, ux + way.x * a, uy + way.y * a, uz + way.z * a, detail, terraces)
+		var down := _ground(map, ux - way.x * a, uy - way.y * a, uz - way.z * a, detail, terraces)
 		slopes.append((up - down) / (2.0 * SLOPE_STEP))
 	return (u - east * slopes[0] - north * slopes[1]).normalized()
 
 
 # Each point's normals, the graphics card's against the CPU's.
-func _compare_slopes(detail: float, at: Dictionary, image: Image) -> void:
+func _compare_slopes(detail: float, at: Dictionary, image: Image, every := 5) -> void:
 	var kinds: Array[String] = at["kinds"]
 	var worst := 0.0
 	var all := 0.0
@@ -343,4 +402,4 @@ func _compare_slopes(detail: float, at: Dictionary, image: Image) -> void:
 			detail, kinds.size(), ", ".join(seen.keys()), mean, worst, steepest])
 	_check(mean < 0.6, "slopes, %d m: on average near the CPU's" % detail)
 	_check(steepest > 30.0, "slopes, %d m: steep ground among them" % detail)
-	_check(seen.size() == 5, "slopes, %d m: every kind of ground" % detail)
+	_check(seen.size() == every, "slopes, %d m: every kind of ground" % detail)

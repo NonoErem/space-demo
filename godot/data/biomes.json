@@ -14,6 +14,7 @@
 		"red_rock": {"colour": "#7d4434", "plants": {"boulder": 35, "slab": 30, "spire": 12, "pebbles": 25}},
 		"frost": {"colour": "#d9c7bd", "plants": {"boulder": 6, "pebbles": 10}},
 		"dust": {"colour": "#9a9792", "plants": {"boulder": 6, "pebbles": 15}},
+		"mare": {"colour": "#3f4044", "plants": {"boulder": 2, "pebbles": 10}},
 		"dark_rock": {"colour": "#5e5c59", "plants": {"boulder": 30, "slab": 20, "spire": 6, "pebbles": 25}}
 	},
 	"kinds": {
@@ -52,6 +53,7 @@
 			"seed": 2, "land": 2000000, "weather": 1000000, "height": [-3400, 4550], "sea": 0.0,
 			"mountains": {"height": 4550, "ranges": 500000, "ridges": 30000}, "hills": {"height": 45, "size": 4000},
 			"equator": 0, "poles": -90, "wet": 0.2, "belts": 0,
+			"craters": {"largest": 100000, "smallest": 1000, "share": 0.5, "fresh": 0.3},
 			"rules": [
 				{"biome": "frost", "temperature": [null, -65]},
 				{"biome": "red_rock", "height": [2000, null]},
@@ -60,11 +62,13 @@
 			]
 		},
 		"thimble": {
-			"seed": 3, "land": 600000, "weather": 300000, "height": [-4000, 4000], "sea": 0.0,
+			"seed": 3, "land": 600000, "weather": 300000, "height": [-4000, 4000], "sea": 0.4,
 			"mountains": {"height": 3000, "ranges": 200000, "ridges": 15000}, "hills": {"height": 40, "size": 2000},
 			"equator": 0, "poles": 0, "wet": 0.5, "belts": 0, "built": 0.3,
+			"craters": {"largest": 150000, "smallest": 300, "share": 1, "fresh": 0.8},
 			"rules": [
-				{"biome": "dark_rock", "height": [800, null]},
+				{"biome": "mare", "height": [null, 0]},
+				{"biome": "dark_rock", "height": [2500, null]},
 				{"biome": "dark_rock", "moisture": [0.7, null]},
 				{"biome": "dust"}
 			]

@@ -37,6 +37,17 @@ constexpr int HEIGHT_FIELD = 0;
 constexpr int RANGE_FIELD = 3;
 constexpr int RIDGE_FIELD = 4;
 constexpr int HILL_FIELD = 5;
+constexpr int CRATER_FIELD = 6;
+constexpr double CRATER_SMALLEST = 0.125;  // craters, as biome_map.gd's
+constexpr double CRATER_LARGEST = 0.25;
+constexpr double CRATER_SHELL = 0.125;
+constexpr double CRATER_FADE = 0.25;
+constexpr double CRATER_REACH = 1.5;
+constexpr double CRATER_DEPTH = 0.2;
+constexpr double CRATER_RIM = 0.04;
+constexpr double CRATER_FLOOR = 0.6;
+constexpr double CRATER_PEAK = 0.5;
+constexpr uint32_t CRATER_MIX = 0x68E31DA4u;
 
 // As Godot's own, which GDScript calls.
 double clamp(double value, double low, double high) {
@@ -51,6 +62,54 @@ double smoothstep(double from, double to, double s) {
     // Godot first checks for equal edges; ours never are.
     double t = clamp((s - from) / (to - from), 0.0, 1.0);
     return t * t * (3.0 - 2.0 * t);
+}
+
+// lowbias32, as biome_map.gd's _mix().
+uint32_t mix(uint32_t h) {
+    h ^= h >> 16;
+    h *= 0x7FEB352Du;
+    h ^= h >> 15;
+    h *= 0x846CA68Bu;
+    h ^= h >> 16;
+    return h;
+}
+
+// A crater's height, as biome_map.gd's _crater().
+double crater(double s, double diameter, double turn, double kept) {
+    double depth = CRATER_DEPTH * diameter;
+    double rim = CRATER_RIM * diameter;
+    double flat = 0.0;
+    double peak = 0.0;
+    if (diameter > turn) {
+        double x = diameter / turn;
+        depth = CRATER_DEPTH * turn * std::sqrt(std::sqrt(std::sqrt(x)));
+        rim = CRATER_RIM / CRATER_DEPTH * depth;
+        flat = CRATER_FLOOR * (1.0 - 1.0 / x);
+        peak = CRATER_PEAK * depth * (1.0 - 1.0 / x);
+    }
+    depth *= kept;
+    rim *= kept;
+    peak *= kept;
+    if (s >= CRATER_REACH) {
+        return 0.0;
+    }
+    if (s >= 1.0) {
+        double t = (s - 1.0) / (CRATER_REACH - 1.0);
+        return rim * (1.0 - t * t * (3.0 - 2.0 * t));
+    }
+    if (s > flat) {
+        double t = (s - flat) / (1.0 - flat);
+        return -depth + (depth + rim) * (t * t);
+    }
+    double h = -depth;
+    if (peak > 0.0) {
+        double w = s / (0.5 * flat);
+        double bump = 1.0 - w * w;
+        if (bump > 0.0) {
+            h += peak * (bump * bump);
+        }
+    }
+    return h;
 }
 
 // A corner's slope at the offset (x, y, z) from it, as biome_map.gd's
@@ -144,6 +203,11 @@ bool HeightField::configure(const godot::PackedInt64Array &salts, const godot::P
     ridge_spacing = world[7];
     hill_height = world[8];
     hill_size = world[9];
+    crater_largest = world[10];
+    crater_smallest = world[11];
+    crater_share = world[12];
+    crater_wear = world[13];
+    crater_turn = world[14];
     configured = true;
     return true;
 }
@@ -183,7 +247,74 @@ double HeightField::unit_height(double ux, double uy, double uz, double detail) 
     if (inland > 0.0) {
         h += inland * (mountains(ux, uy, uz, detail) + hills(ux, uy, uz, detail));
     }
-    return h;
+    return h + craters(ux, uy, uz, detail);
+}
+
+double HeightField::craters(double ux, double uy, double uz, double detail) const {
+    if (crater_largest <= 0.0) {
+        return 0.0;
+    }
+    double cell = 2.0 * crater_largest;
+    double total = 0.0;
+    for (int layer = 0; layer < MOST_OCTAVES; layer++) {
+        if (0.5 * cell < crater_smallest) {
+            break;
+        }
+        double share = share_of(0.5 * cell, detail);
+        if (share <= 0.0) {
+            break;
+        }
+        double rho = radius / cell;
+        double px = ux * rho;
+        double py = uy * rho;
+        double pz = uz * rho;
+        int64_t bx = static_cast<int64_t>(std::floor(px - 0.5));
+        int64_t by = static_cast<int64_t>(std::floor(py - 0.5));
+        int64_t bz = static_cast<int64_t>(std::floor(pz - 0.5));
+        double high = 0.0;
+        double low = 0.0;
+        for (int k = 0; k < 8; k++) {
+            int64_t ix = bx + (k & 1);
+            int64_t iy = by + ((k >> 1) & 1);
+            int64_t iz = bz + ((k >> 2) & 1);
+            uint32_t h = mix(salt[CRATER_FIELD * MOST_OCTAVES + layer] ^ (static_cast<uint32_t>(ix) * PRIME_X)
+                    ^ (static_cast<uint32_t>(iy) * PRIME_Y) ^ (static_cast<uint32_t>(iz) * PRIME_Z));
+            if (static_cast<double>(h & 0xFFFFu) >= crater_share * 65536.0) {
+                continue;
+            }
+            uint32_t hx = mix(h ^ CRATER_MIX);
+            uint32_t hy = mix(hx ^ CRATER_MIX);
+            uint32_t hz = mix(hy ^ CRATER_MIX);
+            double cx = static_cast<double>(ix) + static_cast<double>(hx) / 4294967296.0;
+            double cy = static_cast<double>(iy) + static_cast<double>(hy) / 4294967296.0;
+            double cz = static_cast<double>(iz) + static_cast<double>(hz) / 4294967296.0;
+            double centre = std::sqrt(cx * cx + cy * cy + cz * cz);
+            if (std::fabs(centre - rho) > CRATER_SHELL) {
+                continue;
+            }
+            double onto = rho / centre;
+            double dx = px - cx * onto;
+            double dy = py - cy * onto;
+            double dz = pz - cz * onto;
+            double size = CRATER_SMALLEST + (CRATER_LARGEST - CRATER_SMALLEST)
+                    * (static_cast<double>((h >> 16) & 0xFFFFu) / 65536.0);
+            double s = std::sqrt(dx * dx + dy * dy + dz * dz) / size;
+            if (s >= CRATER_REACH) {
+                continue;
+            }
+            double kept = 1.0 - crater_wear * (static_cast<double>(mix(hz ^ CRATER_MIX)) / 4294967296.0);
+            double fade = (CRATER_SHELL - std::fabs(centre - rho)) / (CRATER_FADE * CRATER_SHELL);
+            if (fade < 1.0) {
+                kept *= fade;
+            }
+            double here = crater(s, 2.0 * size * cell, crater_turn, kept);
+            high = high > here ? high : here;
+            low = low < here ? low : here;
+        }
+        total += share * (high + low);
+        cell *= 0.5;
+    }
+    return total;
 }
 
 double HeightField::mountains(double ux, double uy, double uz, double detail) const {

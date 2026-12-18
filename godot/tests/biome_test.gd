@@ -19,7 +19,7 @@ func _initialize() -> void:
 	OS.add_logger(_errors)
 	for test: Callable in [_test_rules, _test_same, _test_smooth, _test_climate, _test_shares, _test_cost,
 			_test_bad_rules, _test_detail, _test_planets, _test_shader_values, _test_mountains,
-			_test_no_creases, _test_no_grid_lines, _test_gravity]:
+			_test_no_creases, _test_no_grid_lines, _test_gravity, _test_craters]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -353,7 +353,7 @@ func _test_shares() -> bool:
 		_check(cradle.get(biome, 0) > 15, "Cradle has %s" % biome)
 	_check(cradle.get("ocean", 0) > 600 and cradle.get("ocean", 0) < 2100, "seas, not all sea")
 	_check(shares["ember"].keys().all(func(b: String) -> bool: return b in ["red_sand", "red_rock", "frost"])
-			and shares["thimble"].keys().all(func(b: String) -> bool: return b in ["dust", "dark_rock"]),
+			and shares["thimble"].keys().all(func(b: String) -> bool: return b in ["dust", "dark_rock", "mare"]),
 			"each world its own biomes")
 	return true
 
@@ -427,13 +427,13 @@ func _test_shader_values() -> bool:
 	var values := map.shader_values()
 	var salts: PackedInt32Array = values["salts"]
 	var fields := BiomeMap.FIELDS
-	var same := salts.size() == fields.size() * BiomeMap.MOST_OCTAVES and fields.size() == 6
+	var same := salts.size() == fields.size() * BiomeMap.MOST_OCTAVES and fields.size() == 7
 	for f in fields.size():
 		for octave in BiomeMap.MOST_OCTAVES:
 			same = same and (salts[f * BiomeMap.MOST_OCTAVES + octave] & 0xFFFFFFFF) == map._salts[fields[f]][octave]
 	_check(same, "the seed's values, bit for bit")
 	var world: PackedFloat32Array = values["world"]
-	_check(world.size() == 16 and world[0] == float(CRADLE) and world[1] == 3000000.0 and world[10] == 5000.0
+	_check(world.size() == 21 and world[0] == float(CRADLE) and world[1] == 3000000.0 and world[10] == 5000.0
 			and world[12] == 20000.0 and world[14] == 3000.0, "the world's settings, mountains and hills")
 	_check(values["axis"] == AXIS, "the spin axis")
 	var rules: Array = values["rules"]
@@ -574,7 +574,8 @@ func _test_gravity() -> bool:
 			steepest = maxf(steepest, rad_to_deg(atan(absf(map.height(p.x + side.x, p.y + side.y, p.z + side.z) - at) / 100.0)))
 		print("%s: no higher than %.0f m (its gravity's ceiling %.0f m), steepest over 100 m %.1f degrees"
 				% [world[0], map.highest(), ceiling, steepest])
-		_check(map.highest() < 1.1 * ceiling, "%s: under its gravity's ceiling" % world[0])
+		# Craters' rims counted apart: highest() stacks every size's tallest.
+		_check(map.highest() - map._crater_rims() < 1.1 * ceiling, "%s: under its gravity's ceiling" % world[0])
 		_check(steepest < 70.0, "%s: no cliffs, %.1f degrees" % [world[0], steepest])
 	var ember := BiomeMap.make(rules, "ember", 3390000.0, AXIS, 3.7)
 	_check(ember.highest() > 20000.0, "Ember's peaks as tall as Mars': %.0f m" % ember.highest())
@@ -586,3 +587,114 @@ func _test_gravity() -> bool:
 			"no map too fine or too high")
 	_expected_errors += 2
 	return true
+
+
+# Craters (BiomeMap._craters()): their shape by size and gravity, how many,
+# none cut off where their grid's cubes meet, and only where a world has them.
+func _test_craters() -> bool:
+	# A small crater is a bowl a fifth as deep as wide, its rim a twenty-fifth
+	# as high, its debris gone by 1.5 radii, with no step at the rim.
+	var turn := 3000.0
+	var small := 1000.0
+	_check(is_equal_approx(BiomeMap._crater(0.0, small, turn, 1.0, false), -200.0)
+			and is_equal_approx(BiomeMap._crater(1.0, small, turn, 1.0, false), 40.0)
+			and BiomeMap._crater(1.5, small, turn, 1.0, false) == 0.0
+			and absf(BiomeMap._crater(0.9999, small, turn, 1.0, false) - 40.0) < 0.1,
+			"a small crater: a bowl 0.2 as deep as wide, its rim 0.04 as high")
+	# Large, its walls slump: shallower for its width, a flat floor, a peak.
+	var large := 30.0 * turn
+	var depth := -BiomeMap._crater(0.5, large, turn, 1.0, false)
+	_check(depth > 0.2 * turn and depth < 0.05 * large, "a large crater: shallow for its width, %.0f m deep" % depth)
+	_check(BiomeMap._crater(0.4, large, turn, 1.0, false) == -depth
+			and BiomeMap._crater(0.0, large, turn, 1.0, false) > -depth + 0.4 * depth,
+			"a flat floor, and a peak in the middle")
+	_check(BiomeMap._crater(0.0, small, turn, 0.5, false) == -100.0, "worn: half as deep")
+	# Where they slump goes as 1 / gravity: 18 km wide on Thimble, as the Moon.
+	var rules := BiomeRules.shared()
+	var thimble := BiomeMap.make(rules, "thimble", 1737000.0, AXIS, 1.6)
+	_check(is_equal_approx(thimble._crater_turn, 3000.0 * 9.8 / 1.6), "slumping from %.0f m wide" % thimble._crater_turn)
+	# On Thimble: bowls and rims, no higher than highest() counts, and no step
+	# anywhere 1 m apart, so none cut off where cubes meet.
+	var bowls := 0
+	var highest := 0.0
+	var worst := 0.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	for i in 3000:
+		var u := Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized()
+		var here := thimble._craters(u.x, u.y, u.z, 0.0)
+		var side := u.cross(Vector3(rng.randfn(), rng.randfn(), rng.randfn())).normalized() * (1.0 / thimble.radius)
+		var there := thimble._craters(u.x + side.x, u.y + side.y, u.z + side.z, 0.0)
+		worst = maxf(worst, absf(there - here))
+		highest = maxf(highest, here)
+		if here < 0.0:
+			bowls += 1
+	print("Thimble's craters: %d of 3000 points in a bowl, rims up to %.0f m (at most %.0f), steepest %.2f m a metre"
+			% [bowls, highest, thimble._crater_rims(), worst])
+	_check(bowls > 200 and bowls < 1500, "craters over much of Thimble")
+	_check(highest <= thimble._crater_rims(), "no rim above what highest() counts")
+	_check(worst < 1.5, "no crater cut off: at most %.2f m a metre" % worst)
+	# Each size halving has about four times as many: the share of ground they
+	# take stays about the same from size to size.
+	var counts: Array[int] = []
+	var settings: Dictionary = rules.worlds["thimble"]["craters"]
+	var cell: float = 2.0 * float(settings["largest"])
+	for layer in 4:
+		var found := 0
+		for i in 4000:
+			var u := Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized()
+			if _in_crater(thimble, u, cell, layer):
+				found += 1
+		counts.append(found)
+		cell *= 0.5
+	print("ground in a crater, by size from the largest: %s of 4000" % [counts])
+	_check(counts.all(func(c: int) -> bool: return c > counts[0] / 3.0 and c < counts[0] * 3 and c > 20),
+			"about as much ground in each size")
+	# None where a world has none; its settings for C++ and the shader.
+	var cradle := _cradle()
+	_check(cradle._craters(0.3, 0.4, 0.5, 0.0) == 0.0 and cradle._crater_rims() == 0.0, "none on Cradle")
+	var world: PackedFloat32Array = thimble.shader_values()["world"]
+	_check(world[16] == 150000.0 and world[17] == 300.0 and world[18] == 1.0 and is_equal_approx(world[19], 0.2),
+			"the craters' settings for the graphics card")
+	# Craters wider than a small planet's radius: no map.
+	var errors_before := _errors.count
+	_check(BiomeMap.make(rules, "thimble", 100000.0, AXIS, 1.6) == null and _errors.count == errors_before + 1,
+			"no map: craters wider than the planet's radius")
+	_expected_errors += 1
+	# Craters finer than the graphics card draws, or too many sizes: refused.
+	for bad: Dictionary in [{"largest": 1000, "smallest": 100, "share": 1, "fresh": 1},
+			{"largest": 400000, "smallest": 300, "share": 1, "fresh": 1},
+			{"largest": 1000, "smallest": 500, "share": 2, "fresh": 1}]:
+		var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(BiomeRules.FILE))
+		data["worlds"]["thimble"]["craters"] = bad
+		var errors := _errors.count
+		BiomeRules.from_data(data)
+		_check(_errors.count == errors + 1, "refused: craters %s" % bad)
+		_expected_errors += 1
+	return true
+
+
+# Whether u is inside a crater of this size (its cubes `cell` m across), by
+# the same cubes _craters() looks in.
+func _in_crater(map: BiomeMap, u: Vector3, cell: float, layer: int) -> bool:
+	var settings: Dictionary = map._world["craters"]
+	var rho := map.radius / cell
+	var p := u * rho
+	var base := Vector3i(floori(p.x - 0.5), floori(p.y - 0.5), floori(p.z - 0.5))
+	for k in 8:
+		var i := base + Vector3i(k & 1, (k >> 1) & 1, (k >> 2) & 1)
+		var h := BiomeMap._mix(map._salts[BiomeMap.CRATER_FIELD][layer] ^ (i.x * BiomeMap.PRIME_X)
+				^ (i.y * BiomeMap.PRIME_Y) ^ (i.z * BiomeMap.PRIME_Z))
+		if (h & 0xFFFF) >= float(settings["share"]) * 65536.0:
+			continue
+		var hx := BiomeMap._mix(h ^ BiomeMap.CRATER_MIX)
+		var hy := BiomeMap._mix(hx ^ BiomeMap.CRATER_MIX)
+		var hz := BiomeMap._mix(hy ^ BiomeMap.CRATER_MIX)
+		var c := Vector3(i.x + hx / 4294967296.0, i.y + hy / 4294967296.0, i.z + hz / 4294967296.0)
+		if absf(c.length() - rho) > BiomeMap.CRATER_SHELL:
+			continue
+		var size := BiomeMap.CRATER_SMALLEST + (BiomeMap.CRATER_LARGEST - BiomeMap.CRATER_SMALLEST) \
+				* (((h >> 16) & 0xFFFF) / 65536.0)
+		if (p - c * (rho / c.length())).length() < size:
+			return true
+	return false
