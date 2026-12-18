@@ -23,6 +23,10 @@
 # - hills: small bumps down to a few metres ("hills").
 # Mountains and hills only stand on land, growing from nothing at the coast,
 # so that the sea and its shores are the continents' alone.
+#
+# A world's heights are written as under Earth's gravity. Rock bears a peak
+# only so high, by its weight, so on a planet with less gravity everything is
+# taller (see make()): heights, and the cold that comes with them.
 extends RefCounted
 
 const BiomeMap := preload("res://core/biome_map.gd")
@@ -48,7 +52,14 @@ const INLAND := 0.3          # how far raised above the sea land must be for mou
 const RANGE_FROM := 0.2      # range noise where mountains begin, and where they are full
 const RANGE_FULL := 0.6
 const COLD := 4.0            # degrees C either way, so that cold edges are not exact circles
-const LAPSE := 6.5           # degrees C colder for each km above 0 m
+const LAPSE := 6.5           # degrees C colder for each km above 0 m, under Earth's gravity
+const EARTH_GRAVITY := 9.8   # m/s^2: the gravity a world's settings are written for
+# No ground above this altitude, or this share of the radius if more: the
+# ground near the ship is drawn only below it (ground.gd, SHOW_BELOW), so a
+# peak above would stand in nothing. Gravity scales heights past what the data
+# was checked for.
+const HIGHEST_ALTITUDE := 20000.0
+const HIGHEST_OF_RADIUS := 0.01
 const SPREAD := 0.55         # how far moisture strays from the usual, either way
 # Layers of noise added together mostly stay near the middle: this stretches
 # them, so that the extremes (deep seas, peaks, deserts) are seen.
@@ -91,7 +102,8 @@ var world := ""
 var radius := 0.0
 var seed := 0  # the world's, from the data
 var _axis := Vector3.UP  # the spin axis: latitude is measured from it
-var _world: Dictionary
+var _world: Dictionary  # the world's settings, as make() scaled them for the planet's gravity
+var _lapse := LAPSE  # degrees C colder for each km up, on this planet
 var _rules: Array = []
 var _salts: Dictionary[int, PackedInt64Array] = {}  # field -> each octave's value of the seed with it
 # The same heights from C++ (bridge/src/height_field.cpp), about 40 times
@@ -100,10 +112,20 @@ var _fast: RefCounted
 
 
 # The map of `world` (one of rules.worlds) on a planet of this radius, turning
-# about this axis.
-static func make(rules: BiomeRules, world_id: String, planet_radius: float, axis: Vector3) -> BiomeMap:
+# about this axis, with this surface gravity (m/s^2).
+#
+# The world's settings are written as under Earth's gravity. The tallest a
+# peak can stand is as much as its rock bears, its weight (height x gravity)
+# being the limit: so with gravity g, heights are 9.8 / g times taller, times
+# the world's "built", the share of that its geology reaches (an old world of
+# craters, little). Ridges and hills are as much wider, 9.8 / g, so that slopes
+# stay as steep (less where built is under 1). The heights in the biomes'
+# rules scale as the ground's. And the air cools with height by gravity over
+# its heat (g / c, the lapse rate), so by g / 9.8 as much.
+static func make(rules: BiomeRules, world_id: String, planet_radius: float, axis: Vector3,
+		gravity := EARTH_GRAVITY) -> BiomeMap:
 	if not rules.worlds.has(world_id) or not is_finite(planet_radius) or planet_radius <= 0.0 \
-			or axis.length() == 0.0 or not axis.is_finite():
+			or axis.length() == 0.0 or not axis.is_finite() or not is_finite(gravity) or gravity <= 0.0:
 		push_error("no biome map for %s" % world_id)
 		return null
 	var map := BiomeMap.new()
@@ -111,8 +133,17 @@ static func make(rules: BiomeRules, world_id: String, planet_radius: float, axis
 	map.radius = planet_radius
 	map.seed = int(rules.worlds[world_id]["seed"])
 	map._axis = axis.normalized()
-	map._world = rules.worlds[world_id]
+	map._world = _scaled(rules.worlds[world_id], gravity)
 	map._rules = map._world["rules"]
+	map._lapse = LAPSE * gravity / EARTH_GRAVITY
+	# Scaled, the settings must still be what the data allows: no finer than
+	# the graphics card draws, and no peak above where the ground is drawn.
+	var too_high := map.highest() > maxf(HIGHEST_ALTITUDE, planet_radius * HIGHEST_OF_RADIUS)
+	if map._world["mountains"]["ridges"] < BiomeRules.SMALLEST_RIDGES \
+			or map._world["hills"]["size"] < BiomeRules.SMALLEST_HILLS or too_high:
+		push_error("no biome map for %s under %.2f m/s^2 of gravity: %s" % [world_id, gravity,
+				"too high" if too_high else "too fine"])
+		return null
 	var base := Seeded.value(int(map._world["seed"]), [world_id, "biomes"])
 	for field: int in FIELDS:
 		var salts := PackedInt64Array()
@@ -129,6 +160,24 @@ static func make(rules: BiomeRules, world_id: String, planet_radius: float, axis
 				settings["height"][1], settings["sea"], settings["mountains"]["height"], settings["mountains"]["ranges"],
 				settings["mountains"]["ridges"], settings["hills"]["height"], settings["hills"]["size"]]))
 	return map
+
+
+# A copy of a world's settings, for a planet with this gravity (make()).
+static func _scaled(settings: Dictionary, gravity: float) -> Dictionary:
+	var wider := EARTH_GRAVITY / gravity
+	var taller := wider * float(settings.get("built", 1.0))
+	var out := settings.duplicate(true)
+	out["height"] = [float(settings["height"][0]) * taller, float(settings["height"][1]) * taller]
+	out["mountains"]["height"] = float(settings["mountains"]["height"]) * taller
+	out["mountains"]["ridges"] = float(settings["mountains"]["ridges"]) * wider
+	out["hills"]["height"] = float(settings["hills"]["height"]) * taller
+	out["hills"]["size"] = float(settings["hills"]["size"]) * wider
+	for rule: Dictionary in out["rules"]:
+		if rule.has("height"):
+			var limits: Array = rule["height"]
+			rule["height"] = [null if limits[0] == null else float(limits[0]) * taller,
+					null if limits[1] == null else float(limits[1]) * taller]
+	return out
 
 
 # Height (m), temperature (degrees C) and moisture (0 to 1) at the point of the
@@ -163,7 +212,7 @@ func sample(ux: float, uy: float, uz: float, detail := 0.0) -> PackedFloat64Arra
 	var equator: float = _world["equator"]
 	var poles: float = _world["poles"]
 	# Warmest at the equator, by the cosine of the latitude, as the sun's height.
-	var temperature := poles + (equator - poles) * sqrt(c2) - LAPSE * maxf(height, 0.0) / 1000.0 \
+	var temperature := poles + (equator - poles) * sqrt(c2) - _lapse * maxf(height, 0.0) / 1000.0 \
 			+ COLD * _layers(ux * weather, uy * weather, uz * weather, COLD_OCTAVES,
 			float(_world["weather"]), detail, COLD_FIELD)
 	return PackedFloat64Array([height, temperature, moisture])
@@ -305,7 +354,7 @@ func _ridges(px: float, py: float, pz: float, octaves: int, size: float, detail:
 #       cold, range, ridge, hill), each the low 32 bits of its value;
 #   "world": PackedFloat32Array [radius, land, weather, lowest, highest, sea,
 #       equator, poles, wet, belts, mountains' height, ranges, ridges, hills'
-#       height, size];
+#       height, size, lapse], as make() scaled them for the planet's gravity;
 #   "axis": Vector3;
 #   "rules": [[biome, height [from, to], temperature [from, to], moisture
 #       [from, to]], ...], each range as Vector2, with no limit as +-NO_LIMIT.
@@ -320,7 +369,7 @@ func shader_values() -> Dictionary:
 	var world := PackedFloat32Array([radius, _world["land"], _world["weather"], _world["height"][0],
 			_world["height"][1], _world["sea"], _world["equator"], _world["poles"], _world["wet"], _world["belts"],
 			_world["mountains"]["height"], _world["mountains"]["ranges"], _world["mountains"]["ridges"],
-			_world["hills"]["height"], _world["hills"]["size"]])
+			_world["hills"]["height"], _world["hills"]["size"], _lapse])
 	var rules: Array = []
 	for rule: Dictionary in _rules:
 		var entry: Array = [rule["biome"]]

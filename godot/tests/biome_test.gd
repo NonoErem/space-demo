@@ -19,7 +19,7 @@ func _initialize() -> void:
 	OS.add_logger(_errors)
 	for test: Callable in [_test_rules, _test_same, _test_smooth, _test_climate, _test_shares, _test_cost,
 			_test_bad_rules, _test_detail, _test_planets, _test_shader_values, _test_mountains,
-			_test_no_creases, _test_no_grid_lines]:
+			_test_no_creases, _test_no_grid_lines, _test_gravity]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -221,9 +221,10 @@ func _test_same() -> bool:
 	_check(a.sample(0, 0, 0) == PackedFloat64Array([0.0, 0.0, 0.0]) and _errors.count == errors + 1,
 			"no direction: reported")
 	_expected_errors += 1
-	_check(BiomeMap.make(rules, "cradle", INF, AXIS) == null and BiomeMap.make(rules, "cradle", CRADLE, Vector3.ZERO) == null,
-			"no map without a radius or an axis")
-	_expected_errors += 2
+	_check(BiomeMap.make(rules, "cradle", INF, AXIS) == null and BiomeMap.make(rules, "cradle", CRADLE, Vector3.ZERO) == null
+			and BiomeMap.make(rules, "cradle", CRADLE, AXIS, 0.0) == null,
+			"no map without a radius, an axis or gravity")
+	_expected_errors += 3
 	# The rules keep their own copy of the data.
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(BiomeRules.FILE))
 	var copied := BiomeRules.from_data(data)
@@ -318,7 +319,7 @@ func _test_climate() -> bool:
 	_check(is_equal_approx(high[BiomeMap.TEMPERATURE] - low[BiomeMap.TEMPERATURE], expected),
 			"6.5 degrees colder each km higher")
 	# The coldest ground of Ember, high at its poles, is frost however cold.
-	var ember := BiomeMap.make(rules, "ember", 3390000.0, AXIS)
+	var ember := BiomeMap.make(rules, "ember", 3390000.0, AXIS, 3.7)
 	var frozen := 0
 	var not_frost := 0
 	for q in _points(3000):
@@ -336,8 +337,8 @@ func _test_climate() -> bool:
 func _test_shares() -> bool:
 	var rules := BiomeRules.shared()
 	var shares: Dictionary[String, Dictionary] = {}
-	for world: Array in [["cradle", CRADLE], ["ember", 3390000.0], ["thimble", 1737000.0]]:
-		var map := BiomeMap.make(rules, world[0], world[1], AXIS)
+	for world: Array in [["cradle", CRADLE, 9.8], ["ember", 3390000.0, 3.7], ["thimble", 1737000.0, 1.6]]:
+		var map := BiomeMap.make(rules, world[0], world[1], AXIS, world[2])
 		var counts: Dictionary = {}
 		for p in _points(3000):
 			var biome := map.biome_at(p.x, p.y, p.z)
@@ -408,7 +409,7 @@ func _test_planets() -> bool:
 	_check(worlds == {"Sun": "", "Cradle": "cradle", "Ember": "ember", "Thimble": "thimble"},
 			"each planet its world: %s" % worlds)
 	var path := "user://bad_biomes.json"
-	for bad: String in ['"elves"', '3']:
+	for bad: String in ['"elves", "gravity": 9.8', '3, "gravity": 9.8', '"cradle"']:
 		var file := FileAccess.open(path, FileAccess.WRITE)
 		file.store_string('[{ "name": "Sun", "position": [0.0, 0.0, 0.0], "radius": 1000.0, "biomes": %s }]' % bad)
 		file.close()
@@ -432,7 +433,7 @@ func _test_shader_values() -> bool:
 			same = same and (salts[f * BiomeMap.MOST_OCTAVES + octave] & 0xFFFFFFFF) == map._salts[fields[f]][octave]
 	_check(same, "the seed's values, bit for bit")
 	var world: PackedFloat32Array = values["world"]
-	_check(world.size() == 15 and world[0] == float(CRADLE) and world[1] == 3000000.0 and world[10] == 5000.0
+	_check(world.size() == 16 and world[0] == float(CRADLE) and world[1] == 3000000.0 and world[10] == 5000.0
 			and world[12] == 20000.0 and world[14] == 3000.0, "the world's settings, mountains and hills")
 	_check(values["axis"] == AXIS, "the spin axis")
 	var rules: Array = values["rules"]
@@ -518,4 +519,70 @@ func _test_bad_rules() -> bool:
 		change.call(data)
 		_expected_errors += 1
 		_check(BiomeRules.from_data(data) == null, "refused: change %d" % changes.find(change))
+	return true
+
+
+# Gravity sets how tall: a world's settings, written as under Earth's gravity,
+# scaled for the planet's (BiomeMap.make()): heights by 9.8 / g times "built",
+# ridges and hills as much wider by 9.8 / g, the rules' heights as the
+# ground's, and the air's cooling with height by g / 9.8.
+func _test_gravity() -> bool:
+	var rules := BiomeRules.shared()
+	var earth := _cradle()
+	var same := BiomeMap.make(rules, "cradle", CRADLE, AXIS, 9.8)
+	var half := BiomeMap.make(rules, "cradle", CRADLE, AXIS, 4.9)
+	var unchanged := true
+	for p in _points(100):
+		unchanged = unchanged and earth.sample(p.x, p.y, p.z) == same.sample(p.x, p.y, p.z)
+	_check(unchanged, "Earth's gravity: the world as written")
+	var e: PackedFloat32Array = earth.shader_values()["world"]
+	var h: PackedFloat32Array = half.shader_values()["world"]
+	_check(h[3] == 2.0 * e[3] and h[4] == 2.0 * e[4] and h[10] == 2.0 * e[10] and h[13] == 2.0 * e[13],
+			"half the gravity: twice as high and deep")
+	_check(h[12] == 2.0 * e[12] and h[14] == 2.0 * e[14] and h[1] == e[1] and h[11] == e[11],
+			"ridges and hills twice as wide, continents and ranges as large")
+	_check(e[15] == 6.5 and h[15] == 3.25, "the air cools half as fast with height: %.2f" % h[15])
+	_check(half.highest() == 2.0 * earth.highest(), "the highest twice as high")
+	var rock: Array = half.shader_values()["rules"].filter(func(r: Array) -> bool: return r[0] == "rock")[0]
+	_check(rock[1] == Vector2(5200.0, BiomeMap.NO_LIMIT), "rock twice as high up: %s" % rock[1])
+	_check(float(rules.worlds["cradle"]["height"][1]) == 4500.0
+			and float(rules.worlds["cradle"]["mountains"]["ridges"]) == 20000.0,
+			"the data left as written")
+	# A world that builds half of what its gravity lets stand: no taller, as wide.
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(BiomeRules.FILE))
+	data["worlds"]["cradle"]["built"] = 0.5
+	var halfway := BiomeMap.make(BiomeRules.from_data(data), "cradle", CRADLE, AXIS, 4.9)
+	var b: PackedFloat32Array = halfway.shader_values()["world"]
+	_check(b[4] == e[4] and b[10] == e[10] and b[12] == 2.0 * e[12], "built 0.5: as high, twice as wide")
+	data["worlds"]["cradle"]["built"] = 1.5
+	var errors := _errors.count
+	BiomeRules.from_data(data)
+	_check(_errors.count == errors + 1, "built above 1: refused")
+	_expected_errors += 1
+	# Each world's highest under what its gravity lets rock bear: about 9 km at
+	# Earth's (Everest 8.8), 9.8 / g times that elsewhere (Olympus Mons, 22 km at
+	# Mars' 3.7). Slopes no steeper for it: no cliffs.
+	for world: Array in [["cradle", CRADLE, 9.8], ["ember", 3390000.0, 3.7], ["thimble", 1737000.0, 1.6]]:
+		var map := BiomeMap.make(rules, world[0], world[1], AXIS, world[2])
+		var ceiling := 9000.0 * 9.8 / float(world[2])
+		var steepest := 0.0
+		for p in _points(2000):
+			var at := map.height(p.x, p.y, p.z)
+			if at < 100.0:
+				continue
+			var side := p.cross(Vector3(0.3, 0.9, 0.1)).normalized() * (100.0 / float(world[1]))
+			steepest = maxf(steepest, rad_to_deg(atan(absf(map.height(p.x + side.x, p.y + side.y, p.z + side.z) - at) / 100.0)))
+		print("%s: no higher than %.0f m (its gravity's ceiling %.0f m), steepest over 100 m %.1f degrees"
+				% [world[0], map.highest(), ceiling, steepest])
+		_check(map.highest() < 1.1 * ceiling, "%s: under its gravity's ceiling" % world[0])
+		_check(steepest < 70.0, "%s: no cliffs, %.1f degrees" % [world[0], steepest])
+	var ember := BiomeMap.make(rules, "ember", 3390000.0, AXIS, 3.7)
+	_check(ember.highest() > 20000.0, "Ember's peaks as tall as Mars': %.0f m" % ember.highest())
+	# Scaled past what the data allows: ridges finer than the graphics card
+	# draws under heavy gravity, peaks above the drawn ground under very little.
+	errors = _errors.count
+	_check(BiomeMap.make(rules, "cradle", CRADLE, AXIS, 40.0) == null
+			and BiomeMap.make(rules, "cradle", CRADLE, AXIS, 0.5) == null and _errors.count == errors + 2,
+			"no map too fine or too high")
+	_expected_errors += 2
 	return true

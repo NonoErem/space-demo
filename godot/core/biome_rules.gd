@@ -16,7 +16,10 @@
 #       the largest }, "sea": -1 to 1, raises the land (0: about
 #       half is below 0 m), "equator", "poles": degrees C at 0 m, "wet": 0 to 1,
 #       the usual moisture, "belts": 0 to 0.5, how much wetter the equator and
-#       60 degrees, and drier 30 degrees and the poles, "rules": [ { "biome": biome, optionally "height",
+#       60 degrees, and drier 30 degrees and the poles, optionally "built":
+#       above 0 to 1 (1 if left out), the share of what gravity lets stand that
+#       its geology raises; heights and sizes as under Earth's gravity
+#       (BiomeMap.make()), "rules": [ { "biome": biome, optionally "height",
 #       "temperature", "moisture": [from, to], both ends included, null for no
 #       limit }, ... ] } } }
 #
@@ -175,7 +178,7 @@ static func _world_problem(world: Variant, biomes: Dictionary) -> String:
 		return "must be an object"
 	for part: String in world:
 		if not part in ["seed", "land", "weather", "height", "mountains", "hills", "sea", "equator", "poles", "wet",
-				"belts", "rules"]:
+				"belts", "built", "rules"]:
 			return "unknown part, %s" % part
 	if not _is_number(world.get("seed")) or float(world["seed"]) != floorf(float(world["seed"])) \
 			or world["seed"] < 0 or world["seed"] > LARGEST_SEED:
@@ -202,6 +205,10 @@ static func _world_problem(world: Variant, biomes: Dictionary) -> String:
 	# highest).
 	if hills["height"] > 0.0 and hills["height"] * 3.75 * HILLS_REACH > float(world["height"][1]):
 		return "hills' height must be at most the highest / %.1f" % (3.75 * HILLS_REACH)
+	# The share of what its gravity would let stand that a world's geology
+	# builds (BiomeMap.make()).
+	if world.has("built") and (not _is_number(world["built"]) or world["built"] <= 0.0 or world["built"] > 1.0):
+		return "built must be above 0, at most 1"
 	if not _is_number(world.get("sea")) or absf(world["sea"]) > 1.0:
 		return "sea must be from -1 to 1"
 	for part: String in ["equator", "poles"]:

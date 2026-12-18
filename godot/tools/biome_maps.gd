@@ -10,6 +10,7 @@ const BiomeMap := preload("res://core/biome_map.gd")
 const BiomeRules := preload("res://core/biome_rules.gd")
 
 const WORLDS: Dictionary[String, float] = {"cradle": 6371000.0, "ember": 3390000.0, "thimble": 1737000.0}
+const GRAVITY: Dictionary[String, float] = {"cradle": 9.8, "ember": 3.7, "thimble": 1.6}  # data/planets_full.json
 const PROFILE_WIDTH := 1000
 const PROFILE_HEIGHT := 250
 const LOW := Color("#1d3a5c")   # height colours: deepest, 0 m, highest
@@ -20,7 +21,7 @@ const HIGH := Color("#f4f1ea")
 func _initialize() -> void:
 	var rules := BiomeRules.shared()
 	for world: String in WORLDS:
-		var map := BiomeMap.make(rules, world, WORLDS[world], Vector3(0, 0, 1))
+		var map := BiomeMap.make(rules, world, WORLDS[world], Vector3(0, 0, 1), GRAVITY[world])
 		var biomes := Image.create(360, 180, false, Image.FORMAT_RGB8)
 		var heights := Image.create(360, 180, false, Image.FORMAT_RGB8)
 		var grid := PackedFloat64Array()

@@ -49,12 +49,12 @@
 			]
 		},
 		"ember": {
-			"seed": 2, "land": 2000000, "weather": 1000000, "height": [-6000, 8000], "sea": 0.0,
-			"mountains": {"height": 8000, "ranges": 500000, "ridges": 30000}, "hills": {"height": 80, "size": 4000},
+			"seed": 2, "land": 2000000, "weather": 1000000, "height": [-3400, 4550], "sea": 0.0,
+			"mountains": {"height": 4550, "ranges": 500000, "ridges": 30000}, "hills": {"height": 45, "size": 4000},
 			"equator": 0, "poles": -90, "wet": 0.2, "belts": 0,
 			"rules": [
 				{"biome": "frost", "temperature": [null, -65]},
-				{"biome": "red_rock", "height": [3500, null]},
+				{"biome": "red_rock", "height": [2000, null]},
 				{"biome": "red_rock", "moisture": [0.55, null]},
 				{"biome": "red_sand"}
 			]
@@ -62,7 +62,7 @@
 		"thimble": {
 			"seed": 3, "land": 600000, "weather": 300000, "height": [-4000, 4000], "sea": 0.0,
 			"mountains": {"height": 3000, "ranges": 200000, "ridges": 15000}, "hills": {"height": 40, "size": 2000},
-			"equator": 0, "poles": 0, "wet": 0.5, "belts": 0,
+			"equator": 0, "poles": 0, "wet": 0.5, "belts": 0, "built": 0.3,
 			"rules": [
 				{"biome": "dark_rock", "height": [800, null]},
 				{"biome": "dark_rock", "moisture": [0.7, null]},

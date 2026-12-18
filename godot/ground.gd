@@ -139,7 +139,7 @@ func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
 			# Biomes worked out for each pixel (biome.gdshader); the
 			# vertex colours only lighten and darken them in patches.
 			_map = BiomeMap.make(BiomeRules.shared(), planet.biomes, planet.radius,
-					Vector3(planet.axis_x, planet.axis_y, planet.axis_z))
+					Vector3(planet.axis_x, planet.axis_y, planet.axis_z), planet.surface_gravity)
 			_biomes = BiomeLook.material(_map, BiomeRules.shared())
 			_surface.material_override = _biomes
 			_scatter = BiomeScatter.make(_map, BiomeRules.shared())

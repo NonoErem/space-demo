@@ -32,6 +32,10 @@ static func load_file(path: String) -> Array[Planet]:
 		elif entry is Dictionary and entry.has("biomes") \
 				and not BiomeRules.shared().worlds.has(entry["biomes"] if entry["biomes"] is String else ""):
 			push_error("%s: unknown biomes in %s" % [path, entry])
+		elif entry is Dictionary and entry.has("biomes") \
+				and not (entry.get("gravity", 0.0) is float and entry.get("gravity", 0.0) > 0.0):
+			# Its heights are set by its gravity (BiomeMap.make()).
+			push_error("%s: biomes need gravity in %s" % [path, entry])
 		elif parent != null and _is_valid_orbit(entry, parent):
 			var body := Planet.new(entry["name"], 0.0, 0.0, 0.0, entry["radius"], entry.get("gravity", 0.0))
 			_give_air(body, entry)

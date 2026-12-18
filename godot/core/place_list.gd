@@ -117,7 +117,7 @@ static func _place(entry: Variant, planets: Array[Planet]) -> Place:
 		place.pad_radius = pad
 		if body.biomes != "":
 			var map := BiomeMap.make(BiomeRules.shared(), body.biomes, body.radius,
-					Vector3(body.axis_x, body.axis_y, body.axis_z))
+					Vector3(body.axis_x, body.axis_y, body.axis_z), body.surface_gravity)
 			if map != null:
 				place.biome = map.biome_at(a, b, c)
 		if entry.has("town"):

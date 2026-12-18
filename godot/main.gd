@@ -1215,7 +1215,7 @@ func _add_planets(built: SystemMeshes, planets: Array[Planet]) -> void:
 		if planets[i].parent != null and planets[i].biomes != "":
 			# Biomes, worked out for each pixel, with weak patches over them.
 			var map := BiomeMap.make(BiomeRules.shared(), planets[i].biomes, planets[i].radius,
-					Vector3(planets[i].axis_x, planets[i].axis_y, planets[i].axis_z))
+					Vector3(planets[i].axis_x, planets[i].axis_y, planets[i].axis_z), planets[i].surface_gravity)
 			_height_maps[planets[i]] = map
 			mesh.mesh = BiomeLook.patched(own, BiomeLook.HALF, 0.6)
 			mesh.material_override = BiomeLook.material(map, BiomeRules.shared(), _pole_turn(planets[i]),
@@ -1277,7 +1277,7 @@ func show_heights(on: bool) -> void:
 			continue
 		if on and not _height_maps.has(planet):
 			_height_maps[planet] = BiomeMap.make(BiomeRules.shared(), planet.biomes, planet.radius,
-					Vector3(planet.axis_x, planet.axis_y, planet.axis_z))
+					Vector3(planet.axis_x, planet.axis_y, planet.axis_z), planet.surface_gravity)
 		planet.set_ground(_height_maps[planet] if on else null)
 	for planet in _planets:
 		Place.lay_terraces(planet, _places)  # its places stand on their terraces, or at 0 m

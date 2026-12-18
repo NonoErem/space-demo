@@ -25,7 +25,6 @@ const float INLAND = 0.3;
 const float RANGE_FROM = 0.2;
 const float RANGE_FULL = 0.6;
 const float COLD = 4.0;
-const float LAPSE = 6.5;
 const float SPREAD = 0.55;
 const float CONTRAST = 1.7;
 const float GRADIENT = 1.49;
@@ -39,8 +38,9 @@ const uint PRIME_Z = 83492791u;
 
 uniform int biome_salts[60];  // MOST_OCTAVES each: height, weather, cold, range, ridge, hill
 // radius, land, weather, lowest, highest, sea, equator, poles, wet, belts,
-// mountains' height, ranges, ridges, hills' height, size
-uniform float biome_world[15];
+// mountains' height, ranges, ridges, hills' height, size, lapse (degrees C
+// colder a km up): as BiomeMap.make() scaled them for the planet's gravity
+uniform float biome_world[16];
 uniform vec3 biome_axis = vec3(0.0, 1.0, 0.0);
 // Places' terraces (core/terraces.gd): unit direction and level (m), then the
 // radius flat within and the one its own heights come back from (m).
@@ -251,7 +251,7 @@ vec3 biome_sample_at(vec3 u, float height, float detail) {
 	float moisture = clamp(biome_world[8] + belt
 			+ SPREAD * CONTRAST * biome_layers(w, WEATHER_OCTAVES, biome_world[2], detail, 1), 0.0, 1.0);
 	float temperature = biome_world[7] + (biome_world[6] - biome_world[7]) * sqrt(c2)
-			- LAPSE * max(height, 0.0) / 1000.0
+			- biome_world[15] * max(height, 0.0) / 1000.0
 			+ COLD * biome_layers(w, COLD_OCTAVES, biome_world[2], detail, 2);
 	return vec3(height, temperature, moisture);
 }

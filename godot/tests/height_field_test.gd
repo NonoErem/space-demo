@@ -17,8 +17,8 @@ func _initialize() -> void:
 		print("FAIL the C++ extension is not built (see CLAUDE.md)")
 		quit(1)
 		return
-	for world: Array in [["cradle", 6371000.0], ["ember", 3390000.0], ["thimble", 1737000.0]]:
-		_test_same(world[0], world[1])
+	for world: Array in [["cradle", 6371000.0, 9.8], ["ember", 3390000.0, 3.7], ["thimble", 1737000.0, 1.6]]:
+		_test_same(world[0], world[1], world[2])
 	_test_cost()
 	_test_bad_input()
 	_test_without()
@@ -36,8 +36,8 @@ func _check(ok: bool, what: String) -> void:
 
 
 # Points spread over the planet and bunched near one, at every detail.
-func _test_same(world: String, radius: float) -> void:
-	var map := BiomeMap.make(BiomeRules.shared(), world, radius, Vector3(0.2, 1.0, 0.1))
+func _test_same(world: String, radius: float, gravity: float) -> void:
+	var map := BiomeMap.make(BiomeRules.shared(), world, radius, Vector3(0.2, 1.0, 0.1), gravity)
 	_check(map.has_fast(), "%s: the C++ heights in use" % world)
 	var directions := PackedFloat64Array()
 	var details := PackedFloat64Array()
@@ -73,7 +73,7 @@ func _test_cost() -> void:
 
 # Without the extension, heights() gives the same, from GDScript.
 func _test_without() -> void:
-	var map := BiomeMap.make(BiomeRules.shared(), "ember", 3390000.0, Vector3.UP)
+	var map := BiomeMap.make(BiomeRules.shared(), "ember", 3390000.0, Vector3.UP, 3.7)
 	var directions := PackedFloat64Array([0.3, 0.4, 0.5, -0.9, 0.1, 0.2])
 	var details := PackedFloat64Array([0.0, 500.0])
 	var fast := map.heights(directions, details)

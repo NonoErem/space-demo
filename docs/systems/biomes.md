@@ -1,9 +1,9 @@
 # Biomes
 
-Status: all 8 steps built: the formula, planets coloured by it near the ship
+Status: all 9 steps built: the formula, planets coloured by it near the ship
 and from afar, plants and rocks by biome near the ship, places that follow
-their biome, mountains in the formula, heights drawn and solid, and places on
-terraces among them. Heights are always on.
+their biome, mountains in the formula, heights drawn and solid, places on
+terraces among them, and heights set by gravity. Heights are always on.
 
 ## The idea
 
@@ -43,6 +43,15 @@ Heights, made real (agreed 2026-12-13):
    ones), height above the ground, AI pilots, shots and shells, walking.
 8. [x] **Places on the slopes**: a flat terrace at each place's height,
    blending into the ground around it ("Terraces", below).
+
+Realistic worlds (agreed 2026-12-18):
+
+9. [x] **Heights set by gravity** ("Gravity", below): a world's settings are
+   written as under Earth's gravity, and a planet with less is taller and
+   wider for it, as much as its geology builds.
+
+Next, landforms by geology (volcanoes, craters, canyons), a climate from
+latitude, rain shadows and the sea, with more biomes; then their plants.
 
 The sea is flat and solid at 0 m; real water is not planned yet.
 
@@ -229,7 +238,7 @@ field that looks random, the same every time for the same inputs.
 | | From |
 |---|---|
 | Height (m) | noise at the size of continents (`land`), raised by `sea`, then from -1 to 1 onto `height` [lowest, highest], with 0 m at 0; plus mountains and hills on land (below) |
-| Temperature (degrees C) | `poles` + (`equator` - `poles`) x cos(latitude), 6.5 colder each km above 0 m, and up to 4 either way from noise |
+| Temperature (degrees C) | `poles` + (`equator` - `poles`) x cos(latitude), 6.5 x g / 9.8 colder each km above 0 m ("Gravity"), and up to 4 either way from noise |
 | Moisture (0 to 1) | `wet`, plus `belts` x cos(6 x latitude) (wet at the equator and 60 degrees, dry at 30 and the poles, as winds make them), plus noise at the size of `weather` up to 0.935 either way, cut to 0 to 1 |
 
 Latitude is measured from the planet's spin axis. Both the cosine of the
@@ -271,19 +280,68 @@ nothing at the coast to full where the continents' noise is 0.3 above the sea
 Octaves faded out (finer than `detail`) fade towards their average: 0 for
 plain noise, 0.565 for ridged (measured).
 
-| World | Continents | Mountains: height, ranges, ridges | Hills | Highest found |
+The settings, as written (under Earth's gravity: "Gravity", below):
+
+| World | Continents | Mountains: height, ranges, ridges | Hills | Built |
 |---|---|---|---|---|
-| Cradle | -5,000 to 4,500 m | 5,000 m, 600 km, 20 km | 60 m, 3 km | about 9,100 m |
-| Ember | -6,000 to 8,000 m | 8,000 m, 500 km, 30 km | 80 m, 4 km | about 14,600 m |
-| Thimble | -4,000 to 4,000 m | 3,000 m, 200 km, 15 km | 40 m, 2 km | about 6,100 m |
+| Cradle | -5,000 to 4,500 m | 5,000 m, 600 km, 20 km | 60 m, 3 km | 1 |
+| Ember | -3,400 to 4,550 m | 4,550 m, 500 km, 30 km | 45 m, 4 km | 1 |
+| Thimble | -4,000 to 4,000 m | 3,000 m, 200 km, 15 km | 40 m, 2 km | 0.3 |
+
+### Gravity
+
+Rock bears a peak only so high: the weight of the rock above presses on its
+base, as height x density x gravity, until it gives. So the tallest a
+mountain can stand goes as 1 / gravity: about 9 km under Earth's (Everest
+8.8 km), 9.8 / 3.7 = 2.6 times that under Mars' (Olympus Mons, 22 km). Gravity
+sets the ceiling; geology decides how much of it is built: Mars' volcanoes
+stood over the same hot spot for billions of years, while the Moon, with no
+tectonics, has only its impacts (about 11 km).
+
+So a world's settings are written as under Earth's gravity (9.8 m/s^2), and
+`BiomeMap.make()` scales a copy for its planet's (`surface_gravity`):
+
+- heights (continents, mountains, hills) by 9.8 / g x `built`, the share of
+  the ceiling the world's geology raises (1 if left out);
+- ridges and hills as much wider, by 9.8 / g: on a planet with less gravity
+  everything is larger, and slopes stay as steep (gentler where `built` is
+  under 1);
+- the heights in the biomes' rules as the ground's, so that "high up" stays
+  the upper part of the relief;
+- the air's cooling with height, 6.5 degrees a km under Earth's gravity, by
+  g / 9.8: it is gravity over the air's heat (the lapse rate), and Mars'
+  measured 2.5 is what that gives.
+
+Continents and ranges keep their size. The C++ heights and the shader are
+given the scaled settings, so nothing else changes. At Earth's gravity a world
+is as written, bit for bit.
+
+Scaled, the settings must still be what the data allows, or there is no map
+(reported): ridges and hills no finer than 5 and 1 km (heavy gravity shrinks
+them; finer, the graphics card's single precision cannot draw them), and no
+peak above 20 km or 1% of the radius if more, where the ground near the ship
+stops being drawn (`ground.gd`; very little gravity raises them without end).
+A planet with biomes must have gravity (`planet_list.gd` refuses it
+otherwise).
+
+| World | Gravity | Ceiling (9 km x 9.8 / g) | Heights x | Highest found | Steepest over 100 m |
+|---|---|---|---|---|---|
+| Cradle | 9.8 | 9,000 m | 1 | about 8,700 m | 58 degrees |
+| Ember | 3.7 | 23,800 m | 2.65 | about 22,400 m | 41 |
+| Thimble | 1.6 | 55,100 m | 1.84 | about 12,100 m | 28 |
 
 Highest found: climbing from the highest of 100,000 points, every layer
-counted.
+counted. Steepest: over 2,000 points (`biome_test`). Ember's lowest is about
+-9,000 m (Mars' Hellas basin, -8,200), Thimble's -7,400. For now the shapes are
+the same everywhere, ridges and hills: Ember's giants are tall ranges, where
+Mars' are volcanoes (the next step).
 
 On Cradle's land, over 100 m: half the slopes are under 1 degree, one in a
 hundred over 44, the steepest about 69: steep, no cliffs (value noise's flat
 faces made them gentler: 33 and 55). Mountains make
 it colder (6.5 degrees a km), so peaks are snow and their slopes rock.
+Ember's air cools 2.5 degrees a km: its peaks are red rock, frost only where
+the poles are cold already.
 
 ### Biomes
 
@@ -307,8 +365,9 @@ Cradle's, in order:
 | forest | moisture 0.52 or more |
 | grassland | anything else |
 
-Ember: frost at -65 degrees or colder, red rock high up or where wet, red sand
-elsewhere. Thimble: dark rock high up or where wet, dust elsewhere.
+Ember: frost at -65 degrees or colder, red rock high up (2,000 m as written,
+5,300 m on Ember) or where wet, red sand elsewhere. Thimble: dark rock high up
+(800 m as written, 1,470 m on Thimble) or where wet, dust elsewhere.
 
 ### What it gives
 
@@ -316,9 +375,9 @@ Shares of each world, over 3,000 points spread evenly (`biome_test.gd`):
 
 | World | Biomes |
 |---|---|
-| Cradle | ocean 37%, grassland 19%, forest 14%, rock 11%, snow 10%, desert 3%, tundra 3%, jungle 1%, savanna 1%, beach under 1% |
-| Ember | red sand 76%, red rock 15%, frost 9% |
-| Thimble | dust 46%, dark rock 54% |
+| Cradle | ocean 37%, grassland 18%, snow 13%, forest 12%, rock 8%, desert 5%, tundra 4%, jungle 1%, savanna 1%, beach under 1% |
+| Ember | red sand 76%, red rock 18%, frost 6% |
+| Thimble | dust 54%, dark rock 46% |
 
 `godot/tools/biome_maps.gd` draws each world on a whole-planet map,
 `art/previews/biomes_<world>.png`, its heights shaded
@@ -468,7 +527,9 @@ Previews: `art/previews/plants_desert.png`, `plants_savanna.png`,
   of the highest), `size` (at least 1 km)}. Finer sizes would be past what the
   graphics card's single precision can draw,
   `sea` (-1 to 1, raises the land), `equator` and `poles` (degrees C at 0 m),
-  `wet` (0 to 1), `belts` (0 to 0.5), and `rules`.
+  `wet` (0 to 1), `belts` (0 to 0.5), optionally `built` (above 0 to 1, 1 if
+  left out), and `rules`. Heights and sizes are as under Earth's gravity
+  ("Gravity").
 
 Each world's seed is 0 to 4294967295. A biome named twice is read once (JSON
 keeps the last). The rules keep their own copy of the data.

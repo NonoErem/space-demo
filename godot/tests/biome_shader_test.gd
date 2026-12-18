@@ -23,6 +23,7 @@ const Terraces := preload("res://core/terraces.gd")
 const WIDTH := 360
 const HEIGHT := 180
 const WORLDS: Dictionary[String, float] = {"cradle": 6371000.0, "ember": 3390000.0, "thimble": 1737000.0}
+const GRAVITY: Dictionary[String, float] = {"cradle": 9.8, "ember": 3.7, "thimble": 1.6}
 const DETAILS: Array[float] = [0.0, 100000.0, 400000.0]
 const AXIS := Vector3(0.3, 0.4, 0.866)
 const SIDE := 200  # the sphere's view, in pixels
@@ -58,7 +59,7 @@ func _initialize() -> void:
 
 
 func _map(world: String, axis := AXIS) -> BiomeMap:
-	return BiomeMap.make(BiomeRules.shared(), world, WORLDS[world], axis)
+	return BiomeMap.make(BiomeRules.shared(), world, WORLDS[world], axis, GRAVITY[world])
 
 
 func _map_view(world: String, detail: float) -> SubViewport:
