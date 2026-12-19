@@ -65,6 +65,27 @@ func _test_same(world: String, radius: float, gravity: float) -> void:
 			var lava := map._volcano(u.x, u.y, u.z, 0.0)[1]
 			if lava > 0.0 and lava < 1.0:
 				edge += 1
+	# And in canyon country: walls, floors and mesas, found by looking.
+	var walls := 0
+	var floors := 0
+	var mesas := 0
+	for i in 40000:
+		if walls >= 300 and floors >= 100 and mesas >= 200 or map._badland_values()[0] == 0.0:
+			break
+		var d := Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized()
+		var b := map._badlands(d.x, d.y, d.z, smoothstep(0.0, BiomeMap.INLAND, map._raised(d.x, d.y, d.z, 0.0)), 0.0)
+		if b[1] > 0.0 and b[1] < 1.0:
+			walls += 1
+		elif b[0] > 0.0 and b[1] == 1.0:
+			floors += 1
+		elif b[2] > 0.0:
+			mesas += 1
+		else:
+			continue
+		directions.append_array([d.x, d.y, d.z])
+		details.append([0.0, 2.0, 1000.0, 5000.0, 20000.0][i % 5])
+	_check(map._badland_values()[0] == 0.0 or (walls >= 300 and floors >= 100 and mesas >= 200),
+			"%s: %d points on canyons' walls, %d on floors, %d on mesas" % [world, walls, floors, mesas])
 	_check(volcanoes.is_empty() or edge > 100, "%s: %d points on the edge of the lava" % [world, edge])
 	var fast := map.heights(directions, details)
 	var differ := 0

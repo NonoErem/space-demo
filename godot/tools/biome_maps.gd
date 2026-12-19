@@ -4,8 +4,8 @@
 # the ground into profile_<world>_<km>km.png: the highest of a world's sample
 # lines, across a mountain range, at two lengths; and a close-up from above,
 # closeup_<world>.png, 600 km across, lit from the north-west, where craters
-# and ridges show, and one of its largest volcano, volcano_<world>.png. Run by
-# hand:
+# and ridges show, and one of its largest volcano, volcano_<world>.png, and
+# of its deepest canyon, canyon_<world>.png. Run by hand:
 # godot --headless --path godot --script res://tools/biome_maps.gd
 extends SceneTree
 
@@ -67,6 +67,19 @@ func _initialize() -> void:
 		if not map._volcanoes.is_empty():
 			var v := map._volcanoes
 			_close_up(map, rules, Vector3(v[0], v[1], v[2]), 3.0 * v[3] / 1000.0, "volcano_%s.png" % world)
+		# And its deepest canyon, of those found among some thousands of points,
+		# where its rock is bare.
+		var deepest := 0.0
+		for i in 20000:
+			var d := Vector3(sin(i * 1.37), cos(i * 0.71), sin(i * 2.93 + 0.4)).normalized()
+			var raised := map._raised(d.x, d.y, d.z, 0.0)
+			var canyon := map._badlands(d.x, d.y, d.z, smoothstep(0.0, BiomeMap.INLAND, raised), 0.0)
+			if raised * canyon[0] * canyon[1] > deepest \
+					and map.biome_at(d.x, d.y, d.z) in ["canyon_rock", "pale_rock"]:
+				deepest = raised * canyon[0] * canyon[1]
+				centre = d
+		if deepest > 0.0:
+			_close_up(map, rules, centre, 12.0 * map._badland_values()[2] / 1000.0, "canyon_%s.png" % world)
 	quit()
 
 

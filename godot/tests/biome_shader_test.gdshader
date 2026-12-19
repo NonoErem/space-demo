@@ -10,6 +10,6 @@ void fragment() {
 	float latitude = PI * (0.5 - UV.y);
 	float longitude = TAU * UV.x - PI;
 	vec3 direction = vec3(cos(latitude) * cos(longitude), cos(latitude) * sin(longitude), sin(latitude));
-	int rule = biome_rule(biome_sample(direction, detail));
+	int rule = biome_rule_at(direction, detail);
 	COLOR = vec4(float(rule) / 255.0, 0.0, 0.0, 1.0);
 }

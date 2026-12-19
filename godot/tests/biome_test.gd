@@ -19,7 +19,8 @@ func _initialize() -> void:
 	OS.add_logger(_errors)
 	for test: Callable in [_test_rules, _test_same, _test_smooth, _test_climate, _test_shares, _test_cost,
 			_test_bad_rules, _test_detail, _test_planets, _test_shader_values, _test_mountains,
-			_test_no_creases, _test_no_grid_lines, _test_gravity, _test_craters, _test_volcanoes]:
+			_test_no_creases, _test_no_grid_lines, _test_gravity, _test_craters, _test_volcanoes,
+			_test_badlands]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -218,7 +219,7 @@ func _test_same() -> bool:
 	_check(differ > 50, "another seed, another world: %d of 200 differ" % differ)
 	_check(a.sample(0, 2, 0) == a.sample(0, 1, 0), "any length of direction")
 	var errors := _errors.count
-	_check(a.sample(0, 0, 0) == PackedFloat64Array([0.0, 0.0, 0.0, 0.0]) and _errors.count == errors + 1,
+	_check(a.sample(0, 0, 0) == PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0]) and _errors.count == errors + 1,
 			"no direction: reported")
 	_expected_errors += 1
 	_check(BiomeMap.make(rules, "cradle", INF, AXIS) == null and BiomeMap.make(rules, "cradle", CRADLE, Vector3.ZERO) == null
@@ -329,7 +330,7 @@ func _test_climate() -> bool:
 			if ember.biome_of(s) != "frost":
 				not_frost += 1
 	_check(frozen > 0 and not_frost == 0, "frost wherever cold: %d of %d not" % [not_frost, frozen])
-	_check(ember.biome_of(PackedFloat64Array([8000.0, -150.0, 0.9, 0.0])) == "frost", "frost however cold")
+	_check(ember.biome_of(PackedFloat64Array([8000.0, -150.0, 0.9, 0.0, 0.0])) == "frost", "frost however cold")
 	return true
 
 
@@ -352,7 +353,8 @@ func _test_shares() -> bool:
 	for biome: String in ["ocean", "snow", "forest", "grassland", "desert", "jungle", "tundra", "rock"]:
 		_check(cradle.get(biome, 0) > 15, "Cradle has %s" % biome)
 	_check(cradle.get("ocean", 0) > 600 and cradle.get("ocean", 0) < 2100, "seas, not all sea")
-	_check(shares["ember"].keys().all(func(b: String) -> bool: return b in ["red_sand", "red_rock", "frost", "lava"])
+	_check(shares["ember"].keys().all(func(b: String) -> bool: return b in ["red_sand", "red_rock", "frost", "lava",
+			"pale_rock"])
 			and shares["thimble"].keys().all(func(b: String) -> bool: return b in ["dust", "dark_rock", "mare"]),
 			"each world its own biomes")
 	return true
@@ -427,14 +429,15 @@ func _test_shader_values() -> bool:
 	var values := map.shader_values()
 	var salts: PackedInt32Array = values["salts"]
 	var fields := BiomeMap.FIELDS
-	var same := salts.size() == fields.size() * BiomeMap.MOST_OCTAVES and fields.size() == 8
+	var same := salts.size() == fields.size() * BiomeMap.MOST_OCTAVES and fields.size() == 11
 	for f in fields.size():
 		for octave in BiomeMap.MOST_OCTAVES:
 			same = same and (salts[f * BiomeMap.MOST_OCTAVES + octave] & 0xFFFFFFFF) == map._salts[fields[f]][octave]
 	_check(same, "the seed's values, bit for bit")
 	var world: PackedFloat32Array = values["world"]
-	_check(world.size() == 21 and world[0] == float(CRADLE) and world[1] == 3000000.0 and world[10] == 5000.0
+	_check(world.size() == 26 and world[0] == float(CRADLE) and world[1] == 3000000.0 and world[10] == 5000.0
 			and world[12] == 20000.0 and world[14] == 3000.0, "the world's settings, mountains and hills")
+	_check(world.slice(21) == PackedFloat32Array([800000.0, 2200.0, 16000.0, 300.0, 20000.0]), "and its badlands")
 	_check(values["axis"] == AXIS, "the spin axis")
 	var rules: Array = values["rules"]
 	var data: Array = BiomeRules.shared().worlds["cradle"]["rules"]
@@ -442,7 +445,7 @@ func _test_shader_values() -> bool:
 			and rules[0][1] == Vector2(-BiomeMap.NO_LIMIT, 0.0)
 			and rules[-1] == ["grassland", Vector2(-BiomeMap.NO_LIMIT, BiomeMap.NO_LIMIT),
 			Vector2(-BiomeMap.NO_LIMIT, BiomeMap.NO_LIMIT), Vector2(-BiomeMap.NO_LIMIT, BiomeMap.NO_LIMIT),
-			Vector2(-BiomeMap.NO_LIMIT, BiomeMap.NO_LIMIT)],
+			Vector2(-BiomeMap.NO_LIMIT, BiomeMap.NO_LIMIT), Vector2(-BiomeMap.NO_LIMIT, BiomeMap.NO_LIMIT)],
 			"the rules, in order")
 	# The graphics card has room for 16 rules a world (biome_look.gd).
 	for name: String in BiomeRules.shared().worlds:
@@ -504,6 +507,15 @@ func _test_bad_rules() -> bool:
 		func(d: Dictionary) -> void: d["worlds"]["cradle"]["rules"][0]["altitude"] = [0, 10],
 		func(d: Dictionary) -> void: d["worlds"]["cradle"]["rules"][-1]["moisture"] = [0, 1],
 		func(d: Dictionary) -> void: d["worlds"]["cradle"]["rivers"] = true,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["badlands"] = 3,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["badlands"].erase("mesas"),
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["badlands"]["rivers"] = 3,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["badlands"]["regions"] = 100,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["badlands"]["depth"] = 0,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["badlands"]["depth"] = 5000,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["badlands"]["width"] = 1000,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["badlands"]["mesas"] = 900,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["badlands"]["spread"] = "wide",
 		func(d: Dictionary) -> void: d["worlds"]["cradle"]["volcanoes"]["count"] = 0,
 		func(d: Dictionary) -> void: d["worlds"]["cradle"]["volcanoes"]["count"] = 1.5,
 		func(d: Dictionary) -> void: d["worlds"]["cradle"]["volcanoes"]["count"] = 9,
@@ -550,6 +562,8 @@ func _test_gravity() -> bool:
 			"half the gravity: twice as high and deep")
 	_check(h[12] == 2.0 * e[12] and h[14] == 2.0 * e[14] and h[1] == e[1] and h[11] == e[11],
 			"ridges and hills twice as wide, continents and ranges as large")
+	_check(h[21] == e[21] and h[22] == 2.0 * e[22] and h[23] == 2.0 * e[23] and h[24] == 2.0 * e[24]
+			and h[25] == 2.0 * e[25], "canyons and mesas twice as large, their regions as large")
 	_check(e[15] == 6.5 and h[15] == 3.25, "the air cools half as fast with height: %.2f" % h[15])
 	_check(half.highest() == 2.0 * earth.highest(), "the highest twice as high")
 	var rock: Array = half.shader_values()["rules"].filter(func(r: Array) -> bool: return r[0] == "rock")[0]
@@ -802,9 +816,9 @@ func _test_volcanoes() -> bool:
 	_check(buried < 1e-6 and under > 1000, "no mountains or craters under the lava: %f m, %d points" % [buried, under])
 	_check(jump < 2.0 and edge > 500, "no jump at the lava's edge: %.2f m a metre at most, %d points" % [jump, edge])
 	# The rule that gives it: bare lava, then the ground's own biome past it.
-	_check(ember.biome_of(PackedFloat64Array([8000.0, -20.0, 0.2, 1.0])) == "lava"
-			and ember.biome_of(PackedFloat64Array([8000.0, -20.0, 0.2, 0.4])) == "red_rock"
-			and ember.biome_of(PackedFloat64Array([8000.0, -80.0, 0.2, 1.0])) == "frost", "lava where it covers, but frost")
+	_check(ember.biome_of(PackedFloat64Array([8000.0, -20.0, 0.2, 1.0, 0.0])) == "lava"
+			and ember.biome_of(PackedFloat64Array([8000.0, -20.0, 0.2, 0.4, 0.4])) == "red_rock"
+			and ember.biome_of(PackedFloat64Array([8000.0, -80.0, 0.2, 1.0, 1.0])) == "frost", "lava where it covers, but frost")
 	# None where a world has none.
 	var thimble := BiomeMap.make(rules, "thimble", 1737000.0, AXIS, 1.6)
 	_check(thimble._volcanoes.is_empty() and thimble._volcano(0.3, 0.4, 0.5, 0.0) == PackedFloat64Array([0.0, 0.0, 0.0]),
@@ -819,6 +833,131 @@ func _test_volcanoes() -> bool:
 		_check(BiomeMap.make(BiomeRules.from_data(data), "ember", 2500000.0, AXIS) == null
 				and _errors.count == errors + 1, "no map: no room for volcanoes %s" % [bad])
 		_expected_errors += 1
+	return true
+
+
+# Canyons and mesas (BiomeMap._badlands()): their shape, where they are, how deep
+# and steep, dry floors, no jumps, and only where a world has them.
+func _test_badlands() -> bool:
+	# A wall falls all the way from the rim to a flat floor, in STRATA steps,
+	# with no jump; plain or stepped, the same at the ends of each step.
+	var floor_at := BiomeMap.CANYON_FLOOR
+	var falls := true
+	var jump := 0.0
+	for steps: float in [0.0, 1.0]:
+		var last := BiomeMap._canyon(0.0, steps)
+		for i in range(1, 11000):
+			var here := BiomeMap._canyon(i / 10000.0, steps)
+			falls = falls and here <= last
+			jump = maxf(jump, last - here)
+			last = here
+	_check(falls and jump < 0.001 and BiomeMap._canyon(floor_at, 1.0) == 1.0 and BiomeMap._canyon(1.0, 1.0) == 0.0,
+			"a canyon's wall, rim to floor, no jump: %.5f" % jump)
+	var same := true
+	for i in int(BiomeMap.STRATA) + 1:
+		var q := floor_at + (1.0 - floor_at) * i / BiomeMap.STRATA
+		same = same and absf(BiomeMap._canyon(q, 1.0) - BiomeMap._canyon(q, 0.0)) < 1e-9
+	var in_step := (1.0 - floor_at) / BiomeMap.STRATA
+	var soft := BiomeMap._canyon(floor_at, 1.0) - BiomeMap._canyon(floor_at + 0.4 * in_step, 1.0)
+	var hard := BiomeMap._canyon(floor_at + 0.55 * in_step, 1.0) - BiomeMap._canyon(floor_at + 0.95 * in_step, 1.0)
+	_check(same and hard > 2.0 * soft, "steps of rock, slopes and cliffs")
+	var rules := BiomeRules.shared()
+	for world: Array in [["cradle", CRADLE, 9.8, 1000.0], ["ember", 3390000.0, 3.7, 4000.0]]:
+		var map := BiomeMap.make(rules, world[0], world[1], AXIS, world[2])
+		var highest: float = map._world["height"][1]
+		var land := 0
+		var country := 0
+		var floors := 0
+		var mesas := 0
+		var between := 0
+		var deepest := 0.0
+		var dry := true
+		var bare := true
+		var plateau := true
+		var steepest := 0.0
+		var worst := 0.0
+		for p in _points(12000):
+			var raised := map._raised(p.x, p.y, p.z, 0.0)
+			var b := map._badlands(p.x, p.y, p.z, smoothstep(0.0, BiomeMap.INLAND, raised), 0.0)
+			if raised <= 0.0:
+				_check(b[0] == 0.0, "%s: none in the sea" % world[0])
+				continue
+			land += 1
+			if b[0] <= 0.0 or map._volcano(p.x, p.y, p.z, 0.0)[1] > 0.0:
+				continue
+			country += 1
+			var side := p.cross(Vector3(0.3, 0.9, 0.1)).normalized()
+			var ex := side.x / map.radius
+			var ey := side.y / map.radius
+			var ez := side.z / map.radius
+			var c := map._badlands(p.x + ex, p.y + ey, p.z + ez, smoothstep(0.0, BiomeMap.INLAND, raised), 0.0)
+			# A step of 1 m of ground: by the depth and height they stand for.
+			worst = maxf(worst, maxf(absf(b[0] * b[1] - c[0] * c[1]) * float(map._world["badlands"]["depth"]),
+					absf(b[0] * b[2] - c[0] * c[2]) * float(map._world["badlands"]["mesas"])))
+			if b[1] == 1.0 and b[0] > 0.9:
+				floors += 1
+				var here := map.height(p.x, p.y, p.z) - map._craters(p.x, p.y, p.z, 0.0)
+				deepest = maxf(deepest, raised * highest - here)
+				dry = dry and here > 0.0
+				bare = bare and map.sample(p.x, p.y, p.z)[BiomeMap.STRATA_SHOWN] > 0.9
+			elif b[2] > 0.99:
+				mesas += 1
+			if b[0] == 1.0 and b[1] == 0.0 and b[2] == 0.0:
+				# On the plateau between: the continent, hills and craters alone.
+				between += 1
+				var here := map.height(p.x, p.y, p.z)
+				plateau = plateau and absf(here - raised * highest - map._hills(p.x, p.y, p.z, 0.0)
+						- map._craters(p.x, p.y, p.z, 0.0)) < 1.0
+			if (b[1] > 0.0 and b[1] < 1.0) or (b[2] > 0.0 and b[2] < 1.0):
+				# A canyon's wall or a mesa's side.
+				var at := map.height(p.x, p.y, p.z)
+				steepest = maxf(steepest, rad_to_deg(atan(absf(map.height(p.x + 100.0 * ex, p.y + 100.0 * ey,
+						p.z + 100.0 * ez) - at) / 100.0)))
+		print("%s's badlands: %.0f%% of the land, %d points on canyons' floors, %d on mesas, %.0f m at the deepest, %.0f degrees"
+				% [world[0], 100.0 * country / land, floors, mesas, deepest, steepest])
+		_check(country > 0.05 * land and country < 0.4 * land, "%s: canyon country, not everywhere" % world[0])
+		_check(floors > 10 and mesas > 20 and dry and bare, "%s: canyons with dry floors of bare rock, and mesas" % world[0])
+		_check(deepest > float(world[3]), "%s: %.0f m deep" % [world[0], deepest])
+		_check(plateau and between > 20, "%s: no mountains among them" % world[0])
+		_check(steepest > 20.0 and steepest < 70.0, "%s: steep, no sheer walls: %.1f degrees" % [world[0], steepest])
+		_check(worst < 4.0, "%s: no jump: %.2f m a metre" % [world[0], worst])
+	# Seen from far, narrower than the detail, they fade out.
+	var cradle := _cradle()
+	var seen := 0
+	for p in _points(3000):
+		var b := cradle._badlands(p.x, p.y, p.z, 1.0, 100000.0)
+		seen += int(b[0] > 0.0)
+		if b[0] > 0.0 and (b[1] != 0.0 or b[2] != 0.0 or b[3] != 0.0):
+			_check(false, "none finer than the detail")
+			break
+	_check(seen > 100, "regions still there from far: %d" % seen)
+	_check(cradle.biome_of(PackedFloat64Array([900.0, 15.0, 0.4, 0.0, 1.0])) == "canyon_rock"
+			and cradle.biome_of(PackedFloat64Array([900.0, 15.0, 0.4, 0.0, 0.4])) == "grassland", "bare rock where it shows")
+	var thimble := BiomeMap.make(rules, "thimble", 1737000.0, AXIS, 1.6)
+	_check(thimble._badlands(0.3, 0.4, 0.5, 1.0, 0.0) == PackedFloat64Array([0.0, 0.0, 0.0, 0.0]), "none on Thimble")
+	# Canyons with no mesas: no bare rock but at them.
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(BiomeRules.FILE))
+	data["worlds"]["cradle"]["badlands"]["mesas"] = 0
+	var bald := BiomeMap.make(BiomeRules.from_data(data), "cradle", CRADLE, AXIS)
+	var rocky := 0
+	var far_off := true
+	for p in _points(6000):
+		var b := bald._badlands(p.x, p.y, p.z, 1.0, 0.0)
+		rocky += int(b[3] > 0.0)
+		far_off = far_off and b[2] == 0.0 and (b[3] == 0.0 or b[1] > 0.0
+				or cradle._badlands(p.x, p.y, p.z, 1.0, 0.0)[2] == 0.0 or b[3] < b[0])
+	_check(rocky > 50 and far_off, "no mesas, no rock of theirs")
+	# Scaled finer than the graphics card draws, or too wide for the planet.
+	data["worlds"]["cradle"]["badlands"] = {"regions": 800000, "depth": 1000, "width": 5000, "mesas": 50, "spread": 20000}
+	var fine := BiomeRules.from_data(data)
+	_check(BiomeMap.make(fine, "cradle", CRADLE, AXIS) != null, "as fine as may be")
+	data["worlds"]["cradle"]["badlands"]["width"] = 400000
+	data["worlds"]["cradle"].erase("volcanoes")
+	var wide := BiomeRules.from_data(data)
+	var errors := _errors.count
+	_check(BiomeMap.make(fine, "cradle", CRADLE, AXIS, 9.9) == null and BiomeMap.make(wide, "cradle", 3000000.0, AXIS) == null
+			and _errors.count == errors + 2, "no map: canyons too fine, or too wide for the planet")
+	_expected_errors += 2
 	return true
 
 

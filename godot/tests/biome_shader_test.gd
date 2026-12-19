@@ -45,6 +45,8 @@ var _crater_slopes: Array[SubViewport] = []  # by detail, on Thimble
 var _crater_points: Array[Dictionary] = []
 var _volcano_slopes: Array[SubViewport] = []  # by CRATER_DETAILS, on Ember
 var _volcano_points: Array[Dictionary] = []
+var _canyon_slopes: Array[SubViewport] = []  # by CRATER_DETAILS, on Cradle
+var _canyon_points: Array[Dictionary] = []
 var _frames := 0
 
 
@@ -64,6 +66,7 @@ func _initialize() -> void:
 	for detail in CRATER_DETAILS:
 		_crater_slopes.append(_crater_view(detail))
 		_volcano_slopes.append(_volcano_view(detail))
+		_canyon_slopes.append(_canyon_view(detail))
 
 
 func _map(world: String, axis := AXIS) -> BiomeMap:
@@ -126,7 +129,8 @@ func _process(_delta: float) -> bool:
 	_frames += 1
 	if _maps.size() != WORLDS.size() * DETAILS.size() or _spheres.size() != ANCHORS.size() \
 			or _slopes.size() != SLOPE_DETAILS.size() or _crater_slopes.size() != CRATER_DETAILS.size() \
-			or _volcano_slopes.size() != CRATER_DETAILS.size() or _volcano_points.size() != CRATER_DETAILS.size():
+			or _volcano_slopes.size() != CRATER_DETAILS.size() or _volcano_points.size() != CRATER_DETAILS.size() \
+			or _canyon_slopes.size() != CRATER_DETAILS.size() or _canyon_points.size() != CRATER_DETAILS.size():
 		_check(false, "set up")
 		quit(1)
 		return true
@@ -142,6 +146,7 @@ func _process(_delta: float) -> bool:
 	for i in CRATER_DETAILS.size():
 		_compare_slopes(CRATER_DETAILS[i], _crater_points[i], _crater_slopes[i].get_texture().get_image(), 3)
 		_compare_slopes(CRATER_DETAILS[i], _volcano_points[i], _volcano_slopes[i].get_texture().get_image(), 4, 10.0)
+		_compare_slopes(CRATER_DETAILS[i], _canyon_points[i], _canyon_slopes[i].get_texture().get_image(), 4, 20.0)
 	_check(_errors.count == 0, "%d engine error(s)" % _errors.count)
 	print("OK" if _failures == 0 else "FAIL: %d check(s)" % _failures)
 	quit(0 if _failures == 0 else 1)
@@ -370,6 +375,42 @@ func _volcano_view(detail: float) -> SubViewport:
 	for u in points:
 		expected.append(_cpu_normal(map, u, detail, none))
 	_volcano_points.append({"points": points, "expected": expected, "kinds": names})
+	return _slopes_at(map, points, expected, detail)
+
+
+# Points in Cradle's canyon country, as _crater_view()'s: canyons' walls and
+# floors, mesas' sides, and where mountains give way to the plateau.
+func _canyon_view(detail: float) -> SubViewport:
+	var map := _map("cradle")
+	var none: Array[PackedFloat64Array] = []
+	var kinds: Dictionary[String, int] = {"wall": 0, "floor": 0, "mesa": 0, "edge": 0}
+	var points := PackedVector3Array()
+	var expected := PackedVector3Array()
+	var names: Array[String] = []
+	for i in 60000:
+		if points.size() >= 24:
+			break
+		var u := Vector3(sin(i * 1.7 + 0.3), cos(i * 0.9), sin(i * 3.1 + 1.0)).normalized()
+		var b := map._badlands(u.x, u.y, u.z, smoothstep(0.0, BiomeMap.INLAND, map._raised(u.x, u.y, u.z, detail)), detail)
+		if b[0] <= 0.0:
+			continue
+		var kind := ""
+		if b[1] > 0.1 and b[1] < 0.9:
+			kind = "wall"
+		elif b[1] == 1.0:
+			kind = "floor"
+		elif b[2] > 0.1 and b[2] < 0.9:
+			kind = "mesa"
+		elif b[0] > 0.2 and b[0] < 0.8 and b[1] == 0.0 and b[2] == 0.0:
+			kind = "edge"
+		if kind == "" or kinds[kind] >= 6:
+			continue
+		kinds[kind] += 1
+		points.append(u)
+		names.append(kind)
+	for u in points:
+		expected.append(_cpu_normal(map, u, detail, none))
+	_canyon_points.append({"points": points, "expected": expected, "kinds": names})
 	return _slopes_at(map, points, expected, detail)
 
 

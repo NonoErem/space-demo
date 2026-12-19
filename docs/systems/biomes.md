@@ -1,9 +1,10 @@
 # Biomes
 
-Status: all 9 steps built: the formula, planets coloured by it near the ship
+Status: all 12 steps built: the formula, planets coloured by it near the ship
 and from afar, plants and rocks by biome near the ship, places that follow
 their biome, mountains in the formula, heights drawn and solid, places on
-terraces among them, and heights set by gravity. Heights are always on.
+terraces among them, heights set by gravity, and craters, volcanoes, canyons
+and mesas on them. Heights are always on.
 
 ## The idea
 
@@ -53,9 +54,10 @@ Realistic worlds (agreed 2026-12-18):
    small, flat floors and central peaks when large, worn or fresh.
 11. [x] **Shield volcanoes** ("Volcanoes", below): a few wide, gentle domes
    with a sunken top, and the lava around them.
+12. [x] **Canyons and mesas** ("Canyons and mesas", below): regions of plateau
+    cut by long, winding canyons with stepped walls, with flat-topped hills.
 
-Next, landforms by geology (canyons, mesas), a climate from
-latitude, rain shadows and the sea, with more biomes; then their plants.
+Next, a climate from latitude, rain shadows and the sea, with more biomes; then their plants.
 
 The sea is flat and solid at 0 m; real water is not planned yet.
 
@@ -159,8 +161,8 @@ The sea is flat and solid at 0 m; real water is not planned yet.
   from heights 2 m apart. From C++, a few microseconds a height ("Cost", below). The ship stops
   and lands on it (`landing.md`), its height and cruise's floor are measured from
   it, and time warp and the orbit guide keep clear of the highest ground anywhere
-  (`highest()`: the continents' and hills' highest, with mountains' and craters'
-  rims' or a volcano's, whichever is taller).
+  (`highest()`: the continents' and hills' highest, with mountains' or
+  mesas' and craters' rims', or a volcano's, whichever is taller).
   Above that, nothing is looked up.
 - AI pilots look ahead for rising ground (`combat.md`), shells end in
   mountainsides (`weapons.md`), and on foot the ground has the heights
@@ -253,7 +255,7 @@ every machine; sin and cos may not. So the same seed gives the same planet
 everywhere, down to points on a rule's edge.
 
 A direction of zero length has no point: it is reported, and gives 0 m,
-0 degrees and dry.
+0 degrees, dry, with no lava and no layered rock.
 
 ### Mountains and hills
 
@@ -261,7 +263,8 @@ Two parts are added to the continents' height, only on land: each grows from
 nothing at the coast to full where the continents' noise is 0.3 above the sea
 (`INLAND`). So the sea, its floor and its shores are the continents' alone,
 but for craters, which are added everywhere ("Craters", below), and volcanoes,
-whose flanks may reach into it ("Volcanoes").
+whose flanks may reach into it ("Volcanoes"). Mountains give way to plateau in
+canyon country ("Canyons and mesas").
 
 - **Mountains** (`mountains`: `height`, `ranges`, `ridges`, in m):
   - where: noise at the size of `ranges`, from 0.2 to 0.6 of it (after the
@@ -316,6 +319,8 @@ So a world's settings are written as under Earth's gravity (9.8 m/s^2), and
 - ridges and hills as much wider, by 9.8 / g: on a planet with less gravity
   everything is larger, and slopes stay as steep (gentler where `built` is
   under 1);
+- canyons' depth and mesas' height as heights, canyons' width and mesas'
+  `spread` as ridges; their regions keep their size;
 - the heights in the biomes' rules as the ground's, so that "high up" stays
   the upper part of the relief;
 - the air's cooling with height, 6.5 degrees a km under Earth's gravity, by
@@ -327,8 +332,8 @@ given the scaled settings, so nothing else changes. At Earth's gravity a world
 is as written, bit for bit.
 
 Scaled, the settings must still be what the data allows, or there is no map
-(reported): ridges and hills no finer than 5 and 1 km (heavy gravity shrinks
-them; finer, the graphics card's single precision cannot draw them), and no
+(reported): ridges, canyons and mesas' `spread` no finer than 5 km, hills than
+1 km (heavy gravity shrinks them; finer, the graphics card's single precision cannot draw them), and no
 peak above 20 km or 1% of the radius if more, where the ground near the ship
 stops being drawn (`ground.gd`; very little gravity raises them without end).
 A planet with biomes must have gravity (`planet_list.gd` refuses it
@@ -336,17 +341,19 @@ otherwise).
 
 | World | Gravity | Ceiling (9 km x 9.8 / g) | Heights x | Highest found | Steepest over 100 m |
 |---|---|---|---|---|---|
-| Cradle | 9.8 | 9,000 m | 1 | about 8,700 m | 58 degrees |
-| Ember | 3.7 | 23,800 m | 2.65 | about 22,400 m | 41 |
-| Thimble | 1.6 | 55,100 m | 1.84 | about 12,100 m | 43 (crater walls) |
+| Cradle | 9.8 | 9,000 m | 1 | about 9,400 m | 57 degrees |
+| Ember | 3.7 | 23,800 m | 2.65 | about 23,800 m | 41 |
+| Thimble | 1.6 | 55,100 m | 1.84 | about 12,800 m | 43 (crater walls) |
 
-Highest found: climbing from the highest of 100,000 points, every layer
+Highest found: climbing from the 60 highest of 100,000 points, every layer
 counted but craters (with them: "Craters", below). Steepest: over 2,000
 points (`biome_test`), craters included. Ember's lowest is about -9,000 m
-(Mars' Hellas basin, -8,200) before craters. The ceiling is for what geology
+(Mars' Hellas basin, -8,200) before craters. The ceiling is a rough one, which
+Cradle's tallest pass a little (`biome_test` allows a tenth). It is for what geology
 builds: craters' rims are impacts, and stand on top of it (`biome_test` leaves
 them out when checking it). For now the shapes are
-the same everywhere, ridges and hills, but for craters and volcanoes.
+the same everywhere, ridges and hills, but for craters, volcanoes, canyons and
+mesas.
 
 On Cradle's land, over 100 m: half the slopes are under 1 degree, one in a
 hundred over 44, the steepest about 69: steep, no cliffs (value noise's flat
@@ -358,8 +365,8 @@ the poles are cold already.
 ### Biomes
 
 Each world lists rules in order. A point takes the biome of the first rule it
-meets. A rule may give a range for height, temperature and moisture, both ends
-included, and `null` for an end with no limit; the last gives none, so every
+meets. A rule may give a range for height, temperature, moisture, lava
+("Volcanoes") and strata ("Canyons and mesas"), both ends included, and `null` for an end with no limit; the last gives none, so every
 point has a biome.
 
 Cradle's, in order:
@@ -369,6 +376,7 @@ Cradle's, in order:
 | ocean | below 0 m |
 | beach | 0 to 30 m, above 2 degrees |
 | snow | -6 degrees or colder |
+| canyon rock | strata 0.5 or more |
 | rock | above 2,600 m |
 | tundra | 1 degree or colder |
 | desert | moisture 0.28 or less, 16 degrees or warmer |
@@ -379,7 +387,8 @@ Cradle's, in order:
 
 Cradle also has lava high on its volcanoes, after snow ("Volcanoes", below).
 
-Ember: frost at -65 degrees or colder, lava on volcanoes, red rock high up
+Ember: frost at -65 degrees or colder, lava on volcanoes, pale rock in
+canyons and on mesas (strata 0.5 or more), red rock high up
 (2,000 m as written, 5,300 m on Ember) or where wet, red sand elsewhere. Thimble: dark rock high up
 (2,500 m as written, 4,600 m on Thimble) or where wet, dust elsewhere, and
 mare below 0 m, where its ground is flat.
@@ -481,22 +490,76 @@ a 2560 x 1080 frame away from one (6.2 ms to 6.3 in a test of the ground
 alone), and the ground on one is cheaper than without it, mountains and craters
 being skipped (Ember 7.7 ms to 6.2).
 
+### Canyons and mesas
+
+Where rivers, or the ground pulling apart, cut a plateau of layered rock, hard
+layers stand as cliffs and soft ones crumble to slopes: the Grand Canyon (1.8 km
+deep, up to 29 km wide), or Valles Marineris on Mars (7 km, 200 km). What is
+left standing of an upper layer is a mesa.
+
+- **Where** (`regions`): a noise of that size, after the contrast, makes a
+  region from nothing at 0.25 to full at 0.55 (`REGION_FROM`, `REGION_FULL`),
+  on land only, as mountains. In a region the mountains fade out: it is a
+  plateau, with its hills and craters.
+- **Canyons** (`depth`, `width`) follow the lines where a noise 8 widths across
+  (`CANYON_SPAN`), 5 octaves, crosses 0: such lines wind, branch round islands
+  and never end but at the region's edge. |noise| / 0.06 (`CANYON_HALF`) is `q`,
+  how far across a point is: a flat floor up to 0.35, then the wall, to the rim
+  at 1. The wall climbs in 4 steps (`STRATA`), half of each an even slope and
+  half a cliff (`STRATA_SLOPE`).
+- **Dry floors.** A canyon never cuts more than 0.8 (`CANYON_DEEPEST`) of the
+  land's height above 0 m, the continents' alone: near the lesser of that and
+  `depth`, and under both (d x m / sqrt(d^2 + m^2)). Hills on its floor are
+  lower by as much. So no floor is sea, but for craters.
+- **Mesas** (`mesas`: their height, `spread`: the size of groups of them) stand
+  where another noise, 4 octaves, passes 0.4, with one step of rock as their
+  side. Canyons cut through them.
+- A canyon's noise may be no larger than the planet's radius (8 widths), or
+  there is no map (reported): it would hardly leave 0.
+- **Lava** fills canyons and buries mesas, as it does mountains.
+
+| World | Canyons, as written | On its planet | Deepest found | Widths, most | Mesas |
+|---|---|---|---|---|---|
+| Cradle | 2,200 m, 16 km | the same | 1,900 m | 8 to 22 km | 300 m |
+| Ember | 4,000 m, 40 km | 10,600 m, 106 km | 6,600 m | 45 to 147 km | 800 m |
+| Thimble | none, as the Moon | | | | |
+
+About an eighth of the land is well inside a region, and there a fifth (Cradle)
+or a seventh (Ember) is canyon and a sixth mesa. Walls: half are under 13
+degrees on Cradle and 8 on Ember, one in a hundred over 55 and 39, the steepest
+63 and 46; mesas' sides reach 63 and 46 (craters and hills included).
+
+Strata is a fifth thing a biome's rule may ask for: 1 in a canyon, falling to 0
+a little past its rim (`CANYON_EDGE`), and on mesas; 0 elsewhere. It is as much
+less as the region is fading out: below half, canyons keep the biome around. Cradle's is
+`canyon_rock`, after snow, Ember's `pale_rock`, after frost and lava. The
+nearest to Hamlet is about 200 km off.
+
+The C++ heights and the shader have the same canyons (`height_field_test`,
+`biome_shader_test`: slopes within 0.3 degrees of the CPU's on walls, floors,
+mesas and regions' edges). On the graphics card they cost 2.3 to 3 ms more of a
+2560 x 1080 frame in canyon country (Cradle 6 ms to 9, Ember 8.5 to 11, the
+ground alone) and about 1 ms away from it; the dearest view measured, in
+Cradle's mountains, went from 11.4 ms to 12.7. `art/previews/canyon_<world>.png`
+shows one of each world's deepest from above.
+
 ### What it gives
 
 Shares of each world, over 3,000 points spread evenly (`biome_test.gd`):
 
 | World | Biomes |
 |---|---|
-| Cradle | ocean 37%, grassland 18%, snow 13%, forest 12%, rock 8%, desert 5%, tundra 4%, jungle 1%, savanna 1%, beach under 1% |
-| Ember | red sand 76%, red rock 18%, frost 6%, lava under 1% |
+| Cradle | ocean 37%, grassland 18%, snow 12%, forest 11%, rock 8%, desert 5%, tundra 4%, canyon rock 2%, jungle 1%, savanna 1%, beach under 1% |
+| Ember | red sand 75%, red rock 16%, frost 6%, pale rock 2%, lava under 1% |
 | Thimble | dust 42%, dark rock 42%, mare 16% |
 
 `godot/tools/biome_maps.gd` draws each world on a whole-planet map,
 `art/previews/biomes_<world>.png`, its heights shaded
 (`heights_<world>.png`), side views across its highest mountains
 (`profile_<world>_200km.png`, heights 5 times taller, and `_20km.png`, to
-scale), 600 km of it from above (`closeup_<world>.png`) and its largest volcano
-(`volcano_<world>.png`). Its maps spin about another axis than the game's
+scale), 600 km of it from above (`closeup_<world>.png`), its largest volcano
+(`volcano_<world>.png`) and one of its deepest canyons
+(`canyon_<world>.png`). Its maps spin about another axis than the game's
 planets, so their frost, snow and belts lie elsewhere.
 
 Each biome also says which plants and rocks stand on it, and how many on a
@@ -504,15 +567,15 @@ hectare (step 3, below).
 
 ### Cost
 
-A height, all layers, on the developer's PC (measured 2026-12-18, over 1,000
-points in GDScript and 20,000 in C++ (`BiomeMap.heights()`), spread evenly;
+A height, all layers, on the developer's PC (measured 2026-12-19, over 3,000
+points in GDScript and 100,000 in C++ (`BiomeMap.heights()`), spread evenly;
 less with detail, which leaves out the finest layers):
 
 | World | GDScript (microseconds) | C++ (microseconds) |
 |---|---|---|
-| Cradle | 82 | 2.1 |
-| Ember | 143 | 2.9 |
-| Thimble | 201 | 3.8 |
+| Cradle | 105 | 2.5 |
+| Ember | 143 | 3.1 |
+| Thimble | 201 | 3.6 |
 
 Craters are most of the difference between worlds ("Craters", above). The
 game uses the C++ heights; GDScript only when the extension is not built.
@@ -520,7 +583,7 @@ game uses the C++ heights; GDScript only when the extension is not built.
 On the graphics card, each pixel works it out for itself ("Drawing", below).
 Each pixel's sample adds 22 octaves for mountains and hills (36 in all): from
 400 km up, a frame took 1.70 ms against 1.62 without them (measured before
-gravity scaling and craters; craters add about 3 ms more: "Craters", above).
+gravity scaling and craters; craters add about 3 ms more, and canyons and mesas 1 to 3: above).
 
 ## Drawing (step 2)
 
@@ -662,8 +725,12 @@ Previews: `art/previews/plants_desert.png`, `plants_savanna.png`,
   other), `share` (0 to 1, of cubes holding one), `fresh` (0 to 1)}, optionally
   `volcanoes` {`count` (1 to 8), `height` (above 0 to 20,000 m) and `width` (at
   least 10 km and 10 times the height), the largest's, `cliff` (0 to 0.3, the
-  share of the height that is a cliff round the foot)}, and `rules`, each with
-  a `biome` and optionally `height`, `temperature`, `moisture` and `lava`.
+  share of the height that is a cliff round the foot)}, optionally `badlands`
+  {`regions` (m, the size of canyon country, at least 10 km), canyons' `depth`
+  (above 0 to a quarter of their width) and `width` (at least 5 km), `mesas`
+  (m, their height, 0 to 0.015 of `spread`) and `spread` (at least 5 km)},
+  and `rules`, each with a `biome` and optionally `height`, `temperature`,
+  `moisture`, `lava` and `strata`.
   Heights and sizes are as under Earth's gravity ("Gravity").
 
 Each world's seed is 0 to 4294967295. A biome named twice is read once (JSON

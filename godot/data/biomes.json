@@ -14,6 +14,8 @@
 		"red_rock": {"colour": "#7d4434", "plants": {"boulder": 35, "slab": 30, "spire": 12, "pebbles": 25}},
 		"frost": {"colour": "#d9c7bd", "plants": {"boulder": 6, "pebbles": 10}},
 		"lava": {"colour": "#4a403c", "plants": {"boulder": 12, "slab": 10, "pebbles": 20}},
+		"canyon_rock": {"colour": "#b0714a", "plants": {"bush": 8, "boulder": 25, "slab": 30, "spire": 8, "pebbles": 30}},
+		"pale_rock": {"colour": "#d3a074", "plants": {"boulder": 25, "slab": 30, "spire": 8, "pebbles": 25}},
 		"dust": {"colour": "#9a9792", "plants": {"boulder": 6, "pebbles": 15}},
 		"mare": {"colour": "#3f4044", "plants": {"boulder": 2, "pebbles": 10}},
 		"dark_rock": {"colour": "#5e5c59", "plants": {"boulder": 30, "slab": 20, "spire": 6, "pebbles": 25}}
@@ -38,11 +40,13 @@
 			"mountains": {"height": 5000, "ranges": 600000, "ridges": 20000}, "hills": {"height": 60, "size": 3000},
 			"equator": 27, "poles": -20, "wet": 0.45, "belts": 0.25,
 			"volcanoes": {"count": 2, "height": 4000, "width": 150000, "cliff": 0},
+			"badlands": {"regions": 800000, "depth": 2200, "width": 16000, "mesas": 300, "spread": 20000},
 			"rules": [
 				{"biome": "ocean", "height": [null, 0]},
 				{"biome": "beach", "height": [0, 30], "temperature": [2, null]},
 				{"biome": "snow", "temperature": [null, -6]},
 				{"biome": "lava", "lava": [0.9, null], "height": [1500, null]},
+				{"biome": "canyon_rock", "strata": [0.5, null]},
 				{"biome": "rock", "height": [2600, null]},
 				{"biome": "tundra", "temperature": [null, 1]},
 				{"biome": "desert", "moisture": [null, 0.28], "temperature": [16, null]},
@@ -58,9 +62,11 @@
 			"equator": 0, "poles": -90, "wet": 0.2, "belts": 0,
 			"craters": {"largest": 100000, "smallest": 1000, "share": 0.5, "fresh": 0.3},
 			"volcanoes": {"count": 3, "height": 7000, "width": 230000, "cliff": 0.15},
+			"badlands": {"regions": 900000, "depth": 4000, "width": 40000, "mesas": 300, "spread": 28000},
 			"rules": [
 				{"biome": "frost", "temperature": [null, -65]},
 				{"biome": "lava", "lava": [0.5, null]},
+				{"biome": "pale_rock", "strata": [0.5, null]},
 				{"biome": "red_rock", "height": [2000, null]},
 				{"biome": "red_rock", "moisture": [0.55, null]},
 				{"biome": "red_sand"}

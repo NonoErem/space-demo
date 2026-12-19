@@ -22,15 +22,16 @@ class HeightField : public godot::RefCounted {
     GDCLASS(HeightField, godot::RefCounted)
 
 public:
-    static constexpr int FIELDS = 8;        // height, weather, cold, range, ridge, hill, crater, volcano
+    static constexpr int FIELDS = 11;  // height, weather, cold, range, ridge, hill, crater, volcano, region, canyon, mesa
     static constexpr int MOST_OCTAVES = 10;  // salts for each field
-    static constexpr int WORLD = 15;         // values configure() takes, below
+    static constexpr int WORLD = 20;         // values configure() takes, below
     static constexpr int VOLCANO_VALUES = 6;  // numbers for each volcano
 
     // `salts`: FIELDS x MOST_OCTAVES, as BiomeMap.FIELDS orders them. `world`:
     // radius, land, lowest, highest, sea, mountains' height, ranges, ridges,
     // hills' height, hills' size, then the craters' largest, smallest, share,
-    // wear and turn (BiomeMap._crater_values()). `volcanoes`: VOLCANO_VALUES
+    // wear and turn (BiomeMap._crater_values()), then the badlands' regions,
+    // depth, width, mesas and spread (_badland_values()). `volcanoes`: VOLCANO_VALUES
     // each, as BiomeMap._volcanoes. False, and nothing set, if a size is wrong.
     bool configure(const godot::PackedInt64Array &salts, const godot::PackedFloat64Array &world,
             const godot::PackedFloat64Array &volcanoes);
@@ -51,6 +52,14 @@ private:
         double hills = 0.0;
     };
 
+    // Canyon country, as BiomeMap._badlands().
+    struct Badlands {
+        double region = 0.0;
+        double cut = 0.0;
+        double mesa = 0.0;
+    };
+
+    Badlands badlands(double ux, double uy, double uz, double inland, double detail) const;
     Volcano volcano(double ux, double uy, double uz, double detail) const;
     double unit_height(double ux, double uy, double uz, double detail) const;
     double mountains(double ux, double uy, double uz, double detail) const;
@@ -76,6 +85,11 @@ private:
     double crater_share = 0.0;
     double crater_wear = 0.0;
     double crater_turn = 1.0;
+    double badland_regions = 0.0;
+    double canyon_depth = 0.0;
+    double canyon_width = 1.0;
+    double mesa_height = 0.0;
+    double mesa_spread = 1.0;
     std::vector<double> volcano_list;  // VOLCANO_VALUES each
 };
 

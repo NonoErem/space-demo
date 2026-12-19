@@ -95,6 +95,7 @@ static func fill(look: ShaderMaterial, map: BiomeMap, rules: BiomeRules) -> void
 	var temperature := PackedVector2Array()
 	var moisture := PackedVector2Array()
 	var lava := PackedVector2Array()
+	var strata := PackedVector2Array()
 	var colors := PackedVector3Array()
 	var kept := all if all.size() <= MAX_RULES else all.slice(0, MAX_RULES - 1) + [all[-1]]
 	for rule: Array in kept:
@@ -102,6 +103,7 @@ static func fill(look: ShaderMaterial, map: BiomeMap, rules: BiomeRules) -> void
 		temperature.append(rule[2])
 		moisture.append(rule[3])
 		lava.append(rule[4])
+		strata.append(rule[5])
 		var color: Color = rules.biomes[rule[0]]["colour"].srgb_to_linear()
 		colors.append(Vector3(color.r, color.g, color.b))
 	look.set_shader_parameter("biome_salts", values["salts"])
@@ -121,4 +123,5 @@ static func fill(look: ShaderMaterial, map: BiomeMap, rules: BiomeRules) -> void
 	look.set_shader_parameter("biome_rule_temperature", temperature)
 	look.set_shader_parameter("biome_rule_moisture", moisture)
 	look.set_shader_parameter("biome_rule_lava", lava)
+	look.set_shader_parameter("biome_rule_strata", strata)
 	look.set_shader_parameter("biome_rule_color", colors)

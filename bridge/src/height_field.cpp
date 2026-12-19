@@ -59,6 +59,23 @@ constexpr double VOLCANO_HILLS = 0.8;
 constexpr double VOLCANO_ROUGH = 0.08;
 constexpr int VOLCANO_OCTAVES = 3;
 constexpr double VOLCANO_FAR = 1.75;
+constexpr int REGION_FIELD = 8;
+constexpr int CANYON_FIELD = 9;
+constexpr int MESA_FIELD = 10;
+constexpr double REGION_FROM = 0.25;  // canyons and mesas, as biome_map.gd's
+constexpr double REGION_FULL = 0.55;
+constexpr double CANYON_SPAN = 8.0;
+constexpr double CANYON_HALF = 0.06;
+constexpr int CANYON_OCTAVES = 5;
+constexpr double CANYON_FLOOR = 0.35;
+constexpr double STRATA = 4.0;
+constexpr double STRATA_SLOPE = 0.5;
+constexpr double CANYON_STEP = 0.08;
+constexpr double CANYON_DEEPEST = 0.8;
+constexpr int MESA_OCTAVES = 4;
+constexpr double MESA_FROM = 0.4;
+constexpr double MESA_SIDE = 0.09;
+constexpr double MESA_SHARE = 0.25;
 
 // As Godot's own, which GDScript calls.
 double clamp(double value, double low, double high) {
@@ -121,6 +138,27 @@ double crater(double s, double diameter, double turn, double kept) {
         }
     }
     return h;
+}
+
+// One layer of rock, as biome_map.gd's _step_up().
+double step_up(double t) {
+    return STRATA_SLOPE * t + (1.0 - STRATA_SLOPE) * smoothstep(0.5, 1.0, t);
+}
+
+// How far down a canyon is, as biome_map.gd's _canyon().
+double canyon(double q, double steps) {
+    if (q >= 1.0) {
+        return 0.0;
+    }
+    if (q <= CANYON_FLOOR) {
+        return 1.0;
+    }
+    double t = (q - CANYON_FLOOR) / (1.0 - CANYON_FLOOR);
+    double x = t * STRATA;
+    double step = std::floor(x);
+    step = step < STRATA - 1.0 ? step : STRATA - 1.0;
+    double stepped = (step + step_up(x - step)) / STRATA;
+    return 1.0 - (t + steps * (stepped - t));
 }
 
 // A volcano's height, 1 at its rim, as biome_map.gd's _dome().
@@ -237,6 +275,11 @@ bool HeightField::configure(const godot::PackedInt64Array &salts, const godot::P
     crater_share = world[12];
     crater_wear = world[13];
     crater_turn = world[14];
+    badland_regions = world[15];
+    canyon_depth = world[16];
+    canyon_width = world[17];
+    mesa_height = world[18];
+    mesa_spread = world[19];
     volcano_list.assign(volcanoes.ptr(), volcanoes.ptr() + volcanoes.size());
     configured = true;
     return true;
@@ -275,24 +318,55 @@ double HeightField::unit_height(double ux, double uy, double uz, double detail) 
     double h = raised * (raised >= 0.0 ? highest : -lowest);
     double inland = smoothstep(0.0, INLAND, raised);
     Volcano v = volcano(ux, uy, uz, detail);
-    if (v.lava <= 0.0) {
-        if (inland > 0.0) {
-            h += inland * (mountains(ux, uy, uz, detail) + hills(ux, uy, uz, detail));
-        }
-        return h + craters(ux, uy, uz, detail);
+    Badlands b;
+    if (v.lava < 1.0) {
+        b = badlands(ux, uy, uz, inland, detail);
     }
-    double hilly = inland + (1.0 - inland) * v.hills;
+    double hilly = (inland + (1.0 - inland) * v.hills) * (1.0 - CANYON_DEEPEST * (1.0 - v.lava) * b.region * b.cut);
     if (hilly > 0.0) {
         h += hilly * hills(ux, uy, uz, detail);
     }
     if (v.lava < 1.0) {
         double left = craters(ux, uy, uz, detail);
-        if (inland > 0.0) {
-            left += inland * mountains(ux, uy, uz, detail);
+        if (inland > 0.0 && b.region < 1.0) {
+            left += inland * (1.0 - b.region) * mountains(ux, uy, uz, detail);
+        }
+        if (b.region > 0.0) {
+            double most = CANYON_DEEPEST * raised * highest;
+            left += b.region * (mesa_height * b.mesa
+                    - b.cut * (canyon_depth * most / std::sqrt(canyon_depth * canyon_depth + most * most)));
         }
         h += (1.0 - v.lava) * left;
     }
     return h + v.dome;
+}
+
+HeightField::Badlands HeightField::badlands(double ux, double uy, double uz, double inland, double detail) const {
+    Badlands out;
+    if (inland <= 0.0 || badland_regions <= 0.0) {
+        return out;
+    }
+    double r = radius / badland_regions;
+    out.region = inland * smoothstep(REGION_FROM, REGION_FULL, CONTRAST * layers(ux * r, uy * r, uz * r, RANGE_OCTAVES,
+            badland_regions, detail, REGION_FIELD));
+    if (out.region <= 0.0) {
+        return out;
+    }
+    double share = share_of(canyon_width, detail);
+    if (share > 0.0) {
+        double span = CANYON_SPAN * canyon_width;
+        double k = radius / span;
+        double q = std::fabs(layers(ux * k, uy * k, uz * k, CANYON_OCTAVES, span, detail, CANYON_FIELD)) / CANYON_HALF;
+        out.cut = share * canyon(q, share_of(CANYON_STEP * canyon_width, detail));
+    }
+    share = share_of(MESA_SHARE * mesa_spread, detail);
+    if (share > 0.0 && mesa_height > 0.0) {
+        double k = radius / mesa_spread;
+        double t = clamp((CONTRAST * layers(ux * k, uy * k, uz * k, MESA_OCTAVES, mesa_spread, detail, MESA_FIELD)
+                - MESA_FROM) / MESA_SIDE, 0.0, 1.0);
+        out.mesa = share * step_up(t) * (1.0 - out.cut);
+    }
+    return out;
 }
 
 HeightField::Volcano HeightField::volcano(double ux, double uy, double uz, double detail) const {

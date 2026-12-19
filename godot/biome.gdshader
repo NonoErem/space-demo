@@ -69,8 +69,9 @@ void fragment() {
 		// does not change there (as it did, by metres, on edges set by height).
 		vec3 u = normalize(own);
 		float step = max(detail, relief_from * share);
-		vec4 unit = biome_unit_height_slope(u, step);
-		ALBEDO = biome_rule_color[biome_rule(biome_sample_at(u, unit.x, step))] * COLOR.rgb * 2.0;
+		vec2 cover;
+		vec4 unit = biome_unit_height_slope(u, step, cover);
+		ALBEDO = biome_rule_color[biome_rule(biome_sample_at(u, unit.x, step), cover)] * COLOR.rgb * 2.0;
 		vec3 slope = biome_ground_normal(u, biome_ground_slope(u, unit));
 		// From the planet's coordinates to the mesh's, then to the view's.
 		vec3 mesh_normal = transpose(turn) * slope;

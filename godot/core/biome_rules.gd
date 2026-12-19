@@ -24,10 +24,14 @@
 #       could be that have one, "fresh": 0 to 1, how little they may be worn };
 #       optionally "volcanoes": { "count": how many, "height", "width": m, the
 #       largest's, "cliff": 0 to 0.3, the share of the height that is a cliff
-#       round the foot }; heights and sizes as under Earth's gravity
+#       round the foot }; optionally "badlands": { "regions": m, the size of
+#       canyon country, "depth", "width": m, of its canyons, "mesas": m, the
+#       height of its mesas, "spread": m, the size of groups of them };
+#       heights and sizes as under Earth's gravity
 #       (BiomeMap.make()), "rules": [ { "biome": biome, optionally "height",
 #       "temperature", "moisture", "lava" (0 to 1, how much a volcano's lava
-#       covers the ground): [from, to], both ends included, null for no
+#       covers the ground), "strata" (0 to 1, how much a canyon's or mesa's
+#       layers of rock show): [from, to], both ends included, null for no
 #       limit }, ... ] } } }
 #
 # A point takes the biome of the first rule it meets. The last rule has no
@@ -41,7 +45,7 @@ extends RefCounted
 
 const BiomeRules := preload("res://core/biome_rules.gd")
 const FILE := "res://data/biomes.json"
-const CONDITIONS: Array[String] = ["height", "temperature", "moisture", "lava"]
+const CONDITIONS: Array[String] = ["height", "temperature", "moisture", "lava", "strata"]
 const MOST_PER_HECTARE := 2000.0
 const FARTHEST := 2000.0  # m, a kind's reach at most
 const LARGEST_SIZE := 10.0
@@ -64,6 +68,8 @@ const MOST_VOLCANOES := 8  # room for them in biome.gdshaderinc
 const SMALLEST_VOLCANOES := 10000.0  # m wide
 const STEEPEST_VOLCANOES := 0.1  # height over width: about 13 degrees on average
 const MOST_CLIFF := 0.3
+const STEEPEST_CANYONS := 0.25  # depth over width
+const STEEPEST_MESAS := 0.015  # height over spread: a side is a small part of the spread
 const LARGEST_SEED := 4294967295  # seeds are 32-bit
 
 var biomes: Dictionary[String, Dictionary] = {}  # biome -> {"colour": Color, "plants": {kind: per hectare}}
@@ -192,7 +198,8 @@ static func _world_problem(world: Variant, biomes: Dictionary) -> String:
 		return "must be an object"
 	for part: String in world:
 		if not part in ["seed", "land", "weather", "height", "mountains", "hills", "sea", "equator", "poles", "wet",
-				"belts", "built", "craters", "volcanoes", "rules"]:
+				"belts", "built", "craters", "volcanoes",
+				"badlands", "rules"]:
 			return "unknown part, %s" % part
 	if not _is_number(world.get("seed")) or float(world["seed"]) != floorf(float(world["seed"])) \
 			or world["seed"] < 0 or world["seed"] > LARGEST_SEED:
@@ -246,6 +253,20 @@ static func _world_problem(world: Variant, biomes: Dictionary) -> String:
 			return ("volcanoes must be {count: 1 to %d, height: above 0 to %d m, width: at least %d m and %d times the "
 					+ "height, cliff: 0 to %.1f}") % [MOST_VOLCANOES, TALLEST_MOUNTAINS, SMALLEST_VOLCANOES,
 					roundi(1.0 / STEEPEST_VOLCANOES), MOST_CLIFF]
+	# Canyons and mesas (BiomeMap._badlands()), no steeper than the ground can
+	# be drawn and walked.
+	if world.has("badlands"):
+		var badlands: Variant = world["badlands"]
+		var wrong: bool = not badlands is Dictionary or badlands.size() != 5
+		for part: String in ["regions", "depth", "width", "mesas", "spread"]:
+			wrong = wrong or not _is_number(badlands.get(part)) or badlands[part] < 0.0
+		if wrong or badlands["regions"] < SMALLEST_RANGES or badlands["width"] < SMALLEST_RIDGES \
+				or badlands["spread"] < SMALLEST_RIDGES or badlands["depth"] <= 0.0 \
+				or badlands["depth"] > badlands["width"] * STEEPEST_CANYONS \
+				or badlands["mesas"] > badlands["spread"] * STEEPEST_MESAS:
+			return ("badlands must be {regions: at least %d m, depth: above 0 to %.2f of the width, width: at least %d m, "
+					+ "mesas: 0 to %.3f of the spread, spread: at least %d m}") % [SMALLEST_RANGES, STEEPEST_CANYONS,
+					SMALLEST_RIDGES, STEEPEST_MESAS, SMALLEST_RIDGES]
 	# The share of what its gravity would let stand that a world's geology
 	# builds (BiomeMap.make()).
 	if world.has("built") and (not _is_number(world["built"]) or world["built"] <= 0.0 or world["built"] > 1.0):

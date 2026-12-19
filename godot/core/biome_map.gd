@@ -29,6 +29,9 @@
 # - volcanoes, where a world has them ("volcanoes"): a few wide, gentle domes
 #   with a sunken top, standing on the continents in place of the mountains
 #   and craters their lava buried (_volcano()).
+# - canyons and mesas, where a world has them ("badlands"): regions of plateau
+#   in place of mountains, cut by long winding canyons with stepped walls, and
+#   flat-topped hills on it (_badlands()).
 #
 # A world's heights are written as under Earth's gravity. Rock bears a peak
 # only so high, by its weight, so on a planet with less gravity everything is
@@ -100,8 +103,11 @@ const RIDGE_FIELD := 0x7269
 const HILL_FIELD := 0x6869
 const CRATER_FIELD := 0x6372
 const VOLCANO_FIELD := 0x766f
+const REGION_FIELD := 0x7265
+const CANYON_FIELD := 0x6361
+const MESA_FIELD := 0x6d65
 const FIELDS: Array[int] = [HEIGHT_FIELD, WEATHER_FIELD, COLD_FIELD, RANGE_FIELD, RIDGE_FIELD, HILL_FIELD,
-		CRATER_FIELD, VOLCANO_FIELD]
+		CRATER_FIELD, VOLCANO_FIELD, REGION_FIELD, CANYON_FIELD, MESA_FIELD]
 
 # Craters (_craters()). Each size has a grid of cubes `cell` m across, twice
 # the largest crater's width; a cube holds at most one crater, its radius from
@@ -162,10 +168,41 @@ const VOLCANO_LAND := 0.3
 const VOLCANO_TRIES := 2000
 const VOLCANO_VALUES := 6  # numbers for each in _volcanoes
 
+# Canyons and mesas (_badlands()). Their regions are chosen as mountain ranges
+# are: where a coarse noise is above REGION_FROM, in full from REGION_FULL.
+const REGION_FROM := 0.25
+const REGION_FULL := 0.55
+# A canyon follows the line where a noise crosses 0: such lines wind on for
+# hundreds of km and end only at the region's edge. How far the noise is from
+# 0, over CANYON_HALF, is how far across it a point is (`q`: 0 on the line, 1 at
+# the rim). The noise's first octave is CANYON_SPAN widths across, and
+# CANYON_HALF is about how much it changes over half a width.
+const CANYON_SPAN := 8.0
+const CANYON_HALF := 0.06
+const CANYON_OCTAVES := 5
+const CANYON_FLOOR := 0.35   # q where the flat floor ends and the wall starts
+const CANYON_EDGE := 1.3     # q where layered rock has given way to the plateau's own ground
+# A wall climbs in STRATA steps, as hard layers of rock stand and soft ones
+# crumble: in each, STRATA_SLOPE of it rises evenly, the rest in a cliff over
+# its second half. Each step is about CANYON_STEP of the canyon's width across.
+const STRATA := 4.0
+const STRATA_SLOPE := 0.5
+const CANYON_STEP := 0.08
+# A canyon cuts at most this share of the land's height above 0 m, so that its
+# floor is never sea; and hills on its floor are lower by as much.
+const CANYON_DEEPEST := 0.8
+# A mesa stands where its noise passes MESA_FROM, its side MESA_SIDE wide, in
+# the noise's values: one step of rock, a slope with a cliff above.
+const MESA_OCTAVES := 4
+const MESA_FROM := 0.4
+const MESA_SIDE := 0.09
+const MESA_SHARE := 0.25     # of their spread: about a mesa's width, for `detail`
+
 const HEIGHT := 0
 const TEMPERATURE := 1
 const MOISTURE := 2
 const LAVA := 3
+const STRATA_SHOWN := 4
 
 var world := ""
 var radius := 0.0
@@ -192,7 +229,8 @@ var _fast: RefCounted
 # being the limit: so with gravity g, heights are 9.8 / g times taller, times
 # the world's "built", the share of that its geology reaches (an old world of
 # craters, little). Ridges and hills are as much wider, 9.8 / g, so that slopes
-# stay as steep (less where built is under 1). The heights in the biomes'
+# stay as steep (less where built is under 1); canyons' and mesas' depth,
+# height and widths likewise. The heights in the biomes'
 # rules scale as the ground's. And the air cools with height by gravity over
 # its heat (g / c, the lapse rate), so by g / 9.8 as much.
 static func make(rules: BiomeRules, world_id: String, planet_radius: float, axis: Vector3,
@@ -219,8 +257,15 @@ static func make(rules: BiomeRules, world_id: String, planet_radius: float, axis
 	if map._world.has("volcanoes") and map._world["volcanoes"]["width"] > planet_radius:
 		push_error("no biome map for %s: volcanoes wider than its radius" % world_id)
 		return null
+	# Nor canyons whose noise is wider than the planet's radius: it would hardly
+	# leave 0, and whole regions would be canyon floor.
+	if map._world.has("badlands") and CANYON_SPAN * float(map._world["badlands"]["width"]) > planet_radius:
+		push_error("no biome map for %s: canyons too wide for its radius" % world_id)
+		return null
 	if map._world["mountains"]["ridges"] < BiomeRules.SMALLEST_RIDGES \
-			or map._world["hills"]["size"] < BiomeRules.SMALLEST_HILLS or too_high or too_wide:
+			or map._world["hills"]["size"] < BiomeRules.SMALLEST_HILLS or too_high or too_wide \
+			or (map._world.has("badlands") and (map._world["badlands"]["width"] < BiomeRules.SMALLEST_RIDGES
+			or map._world["badlands"]["spread"] < BiomeRules.SMALLEST_RIDGES)):
 		push_error("no biome map for %s under %.2f m/s^2 of gravity: %s" % [world_id, gravity,
 				"too high" if too_high else ("craters too wide" if too_wide else "too fine")])
 		return null
@@ -242,7 +287,7 @@ static func make(rules: BiomeRules, world_id: String, planet_radius: float, axis
 		var set_up: Variant = map._fast.call(&"configure", all, PackedFloat64Array([planet_radius, settings["land"], settings["height"][0],
 				settings["height"][1], settings["sea"], settings["mountains"]["height"], settings["mountains"]["ranges"],
 				settings["mountains"]["ridges"], settings["hills"]["height"], settings["hills"]["size"]])
-				+ map._crater_values(), map._volcanoes)
+				+ map._crater_values() + map._badland_values(), map._volcanoes)
 		if set_up != true:
 			# Not the same version as this file: its heights would be wrong.
 			push_error("biome map: space_bridge.dll is out of date, build it again (CLAUDE.md)")
@@ -308,6 +353,17 @@ func _crater_values() -> PackedFloat64Array:
 			1.0 - float(craters["fresh"]), _crater_turn])
 
 
+# The canyons' and mesas' settings as plain numbers, for C++ and the shader:
+# their regions' size (m, 0 for none), canyons' depth and width, mesas' height
+# and spread (m).
+func _badland_values() -> PackedFloat64Array:
+	if not _world.has("badlands"):
+		return PackedFloat64Array([0.0, 0.0, 1.0, 0.0, 1.0])
+	var badlands: Dictionary = _world["badlands"]
+	return PackedFloat64Array([badlands["regions"], badlands["depth"], badlands["width"], badlands["mesas"],
+			badlands["spread"]])
+
+
 # A copy of a world's settings, for a planet with this gravity (make()).
 static func _scaled(settings: Dictionary, gravity: float) -> Dictionary:
 	var wider := EARTH_GRAVITY / gravity
@@ -321,6 +377,11 @@ static func _scaled(settings: Dictionary, gravity: float) -> Dictionary:
 	if settings.has("volcanoes"):
 		out["volcanoes"]["height"] = float(settings["volcanoes"]["height"]) * taller
 		out["volcanoes"]["width"] = float(settings["volcanoes"]["width"]) * wider
+	if settings.has("badlands"):
+		for part: String in ["depth", "mesas"]:
+			out["badlands"][part] = float(settings["badlands"][part]) * taller
+		for part: String in ["width", "spread"]:
+			out["badlands"][part] = float(settings["badlands"][part]) * wider
 	for rule: Dictionary in out["rules"]:
 		if rule.has("height"):
 			var limits: Array = rule["height"]
@@ -329,10 +390,11 @@ static func _scaled(settings: Dictionary, gravity: float) -> Dictionary:
 	return out
 
 
-# Height (m), temperature (degrees C), moisture (0 to 1) and how much a
-# volcano's lava covers it (0 to 1) at the point of the surface in this direction from the centre, in the planet's own turning
+# Height (m), temperature (degrees C), moisture (0 to 1), how much a volcano's
+# lava covers it and how much a canyon's or mesa's layers of rock show (both 0
+# to 1) at the point of the surface in this direction from the centre, in the planet's own turning
 # coordinates. Any length but 0: it is made a unit. 0 is reported, and gives
-# 0 m, 0 degrees, dry and no lava.
+# 0 m, 0 degrees, dry, no lava and no layers.
 #
 # `detail` (m) leaves out the layers of noise finer than it, as if they were
 # their average, 0: cheaper, for points that far apart or seen from that far.
@@ -341,13 +403,13 @@ func sample(ux: float, uy: float, uz: float, detail := 0.0) -> PackedFloat64Arra
 	var length := sqrt(ux * ux + uy * uy + uz * uz)
 	if length == 0.0 or not is_finite(length):
 		push_error("biome map: no direction")
-		return PackedFloat64Array([0.0, 0.0, 0.0, 0.0])
+		return PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0])
 	ux /= length
 	uy /= length
 	uz /= length
 	var weather: float = radius / float(_world["weather"])
-	var volcano := _volcano(ux, uy, uz, detail)
-	var height := _height(ux, uy, uz, detail, volcano)
+	var ground := _ground(ux, uy, uz, detail)
+	var height := ground[0]
 	var across := ux * _axis.x + uy * _axis.y + uz * _axis.z  # sin of the latitude
 	# Belts of wet and dry, as winds make them: wet at the equator, dry about 30
 	# degrees from it, wet again about 60. cos(6 x latitude), from the cosine c
@@ -365,7 +427,7 @@ func sample(ux: float, uy: float, uz: float, detail := 0.0) -> PackedFloat64Arra
 	var temperature := poles + (equator - poles) * sqrt(c2) - _lapse * maxf(height, 0.0) / 1000.0 \
 			+ COLD * _layers(ux * weather, uy * weather, uz * weather, COLD_OCTAVES,
 			float(_world["weather"]), detail, COLD_FIELD)
-	return PackedFloat64Array([height, temperature, moisture, volcano[1]])
+	return PackedFloat64Array([height, temperature, moisture, ground[1], ground[2]])
 
 
 # The height (m) alone, as sample()'s: for drawing the ground, which needs no
@@ -375,10 +437,7 @@ func height(ux: float, uy: float, uz: float, detail := 0.0) -> float:
 	if length == 0.0 or not is_finite(length):
 		push_error("biome map: no direction")
 		return 0.0
-	ux /= length
-	uy /= length
-	uz /= length
-	return _height(ux, uy, uz, detail, _volcano(ux, uy, uz, detail))
+	return _ground(ux / length, uy / length, uz / length, detail)[0]
 
 
 # Many heights at once, as height() gives them: `directions` x, y, z by x, y,
@@ -410,12 +469,12 @@ func quick_height(ux: float, uy: float, uz: float, detail := 0.0) -> float:
 
 
 # No height in this world is above this (m): the continents' highest, with
-# hills at their tallest, and mountains with craters' rims or a volcano, which
-# stands in their place, whichever is taller. Hills' noise may pass their height:
+# hills at their tallest, and the tallest of what stands in each other's place:
+# mountains or mesas, with craters' rims, or a volcano. Hills' noise may pass their height:
 # each corner's slope term is at most 2 (two offsets, each at most 1), times
 # GRADIENT.
 func highest() -> float:
-	var above := float(_world["mountains"]["height"]) + _crater_rims()
+	var above := maxf(float(_world["mountains"]["height"]), _badland_values()[3]) + _crater_rims()
 	if _world.has("volcanoes"):
 		above = maxf(above, float(_world["volcanoes"]["height"]))
 	return float(_world["height"][1]) + above + float(_world["hills"]["height"]) * 2.0 * GRADIENT
@@ -444,29 +503,96 @@ func _raised(ux: float, uy: float, uz: float, detail: float) -> float:
 			+ float(_world["sea"]), -1.0, 1.0)
 
 
-# The height (m) at a unit direction, where _volcano() gives `volcano`.
-func _height(ux: float, uy: float, uz: float, detail: float, volcano: PackedFloat64Array) -> float:
+# At a unit direction: the height (m), how much a volcano's lava covers it, and
+# how much layered rock shows (both 0 to 1).
+func _ground(ux: float, uy: float, uz: float, detail: float) -> PackedFloat64Array:
 	var lowest: float = _world["height"][0]
 	var highest: float = _world["height"][1]
 	var raised := _raised(ux, uy, uz, detail)
 	var height := raised * (highest if raised >= 0.0 else -lowest)
 	var inland := smoothstep(0.0, INLAND, raised)
+	var volcano := _volcano(ux, uy, uz, detail)
 	var lava := volcano[1]
-	if lava <= 0.0:
-		if inland > 0.0:
-			height += inland * (_mountains(ux, uy, uz, detail) + _hills(ux, uy, uz, detail))
-		return height + _craters(ux, uy, uz, detail)
-	# On and around a volcano: its dome, hills on it as on any land, and what
-	# its lava left of the mountains and craters.
-	var hilly := inland + (1.0 - inland) * volcano[2]
+	var badlands := PackedFloat64Array([0.0, 0.0, 0.0, 0.0]) if lava >= 1.0 \
+			else _badlands(ux, uy, uz, inland, detail)
+	var region := badlands[0]
+	var cut := badlands[1]
+	# Hills, on a volcano as on any land, and lower in a canyon.
+	var hilly := (inland + (1.0 - inland) * volcano[2]) * (1.0 - CANYON_DEEPEST * (1.0 - lava) * region * cut)
 	if hilly > 0.0:
 		height += hilly * _hills(ux, uy, uz, detail)
+	# What lava buries: craters, mountains, and where those give way to
+	# badlands, canyons and mesas.
 	if lava < 1.0:
 		var left := _craters(ux, uy, uz, detail)
-		if inland > 0.0:
-			left += inland * _mountains(ux, uy, uz, detail)
+		if inland > 0.0 and region < 1.0:
+			left += inland * (1.0 - region) * _mountains(ux, uy, uz, detail)
+		if region > 0.0:
+			# As deep as the world's canyons are, but no more than the land here
+			# allows: near the lesser of the two, and under both.
+			var depth: float = _world["badlands"]["depth"]
+			var most := CANYON_DEEPEST * raised * highest
+			left += region * (float(_world["badlands"]["mesas"]) * badlands[2]
+					- cut * (depth * most / sqrt(depth * depth + most * most)))
 		height += (1.0 - lava) * left
-	return height + volcano[0]
+	return PackedFloat64Array([height + volcano[0], lava, (1.0 - lava) * badlands[3]])
+
+
+# Canyon country at this unit direction, `inland` (0 to 1) of the sea: how far
+# into a region of it, how far down a canyon cuts (of its depth), how high a
+# mesa stands (of its height), and how much layered rock shows. All 0 to 1.
+func _badlands(ux: float, uy: float, uz: float, inland: float, detail: float) -> PackedFloat64Array:
+	var none := PackedFloat64Array([0.0, 0.0, 0.0, 0.0])
+	if inland <= 0.0 or not _world.has("badlands"):
+		return none
+	var settings: Dictionary = _world["badlands"]
+	var regions: float = settings["regions"]
+	var r := radius / regions
+	var region := inland * smoothstep(REGION_FROM, REGION_FULL, CONTRAST * _layers(ux * r, uy * r, uz * r, RANGE_OCTAVES,
+			regions, detail, REGION_FIELD))
+	if region <= 0.0:
+		return none
+	var cut := 0.0
+	var mesa := 0.0
+	var strata := 0.0
+	var width: float = settings["width"]
+	var share := _share(width, detail)
+	if share > 0.0:
+		var span := CANYON_SPAN * width
+		var k := radius / span
+		var q := absf(_layers(ux * k, uy * k, uz * k, CANYON_OCTAVES, span, detail, CANYON_FIELD)) / CANYON_HALF
+		cut = share * _canyon(q, _share(CANYON_STEP * width, detail))
+		strata = share * (1.0 - smoothstep(1.0, CANYON_EDGE, q))
+	var spread: float = settings["spread"]
+	share = _share(MESA_SHARE * spread, detail)
+	if share > 0.0 and float(settings["mesas"]) > 0.0:
+		var k := radius / spread
+		var t := clampf((CONTRAST * _layers(ux * k, uy * k, uz * k, MESA_OCTAVES, spread, detail, MESA_FIELD)
+				- MESA_FROM) / MESA_SIDE, 0.0, 1.0)
+		mesa = share * _step_up(t)
+		strata = maxf(strata, share * t)
+	# A canyon cuts through the mesas it meets.
+	return PackedFloat64Array([region, cut, mesa * (1.0 - cut), region * strata])
+
+
+# How far down a canyon is at `q` across it, 1 on its floor, 0 from its rim
+# out; `steps` (0 to 1) of the way from a plain wall to a stepped one.
+static func _canyon(q: float, steps: float) -> float:
+	if q >= 1.0:
+		return 0.0
+	if q <= CANYON_FLOOR:
+		return 1.0
+	var t := (q - CANYON_FLOOR) / (1.0 - CANYON_FLOOR)
+	var x := t * STRATA
+	var step := minf(floorf(x), STRATA - 1.0)
+	var stepped := (step + _step_up(x - step)) / STRATA
+	return 1.0 - (t + steps * (stepped - t))
+
+
+# One layer of rock, from 0 to 1 as t is: an even slope, and a cliff over the
+# second half.
+static func _step_up(t: float) -> float:
+	return STRATA_SLOPE * t + (1.0 - STRATA_SLOPE) * smoothstep(0.5, 1.0, t)
 
 
 # What a volcano makes of the ground at this unit direction: the height of its
@@ -683,17 +809,18 @@ func _ridges(px: float, py: float, pz: float, octaves: int, size: float, detail:
 # What a drawing on the graphics card needs to work out the same biomes
 # (biome.gdshaderinc), as plain numbers:
 #   "salts": PackedInt32Array, MOST_OCTAVES per field (FIELDS: height, weather,
-#       cold, range, ridge, hill, crater, volcano), each the low 32 bits of
+#       cold, range, ridge, hill, crater, volcano, region, canyon, mesa), each the low 32 bits of
 #       its value;
 #   "world": PackedFloat32Array [radius, land, weather, lowest, highest, sea,
 #       equator, poles, wet, belts, mountains' height, ranges, ridges, hills'
 #       height, size, lapse, then the craters' largest, smallest, share, wear
-#       and turn (_crater_values())], as make() scaled them for the planet's
-#       gravity;
+#       and turn (_crater_values()), then the badlands' regions, depth, width,
+#       mesas and spread (_badland_values())], as make() scaled them for the
+#       planet's gravity;
 #   "volcanoes": PackedFloat32Array, VOLCANO_VALUES each, as _volcanoes;
 #   "axis": Vector3;
 #   "rules": [[biome, height [from, to], temperature [from, to], moisture
-#       [from, to], lava [from, to]], ...], each range as Vector2, with no limit as +-NO_LIMIT.
+#       [from, to], lava [from, to], strata [from, to]], ...], each range as Vector2, with no limit as +-NO_LIMIT.
 const NO_LIMIT := 1e30
 
 
@@ -705,7 +832,8 @@ func shader_values() -> Dictionary:
 	var world := PackedFloat32Array([radius, _world["land"], _world["weather"], _world["height"][0],
 			_world["height"][1], _world["sea"], _world["equator"], _world["poles"], _world["wet"], _world["belts"],
 			_world["mountains"]["height"], _world["mountains"]["ranges"], _world["mountains"]["ridges"],
-			_world["hills"]["height"], _world["hills"]["size"], _lapse] + Array(_crater_values()))
+			_world["hills"]["height"], _world["hills"]["size"], _lapse] + Array(_crater_values())
+			+ Array(_badland_values()))
 	var rules: Array = []
 	for rule: Dictionary in _rules:
 		var entry: Array = [rule["biome"]]
@@ -724,7 +852,8 @@ func biome_of(sample: PackedFloat64Array) -> String:
 	for rule: Dictionary in _rules:
 		# Not a number (only from bad input) meets no rule but the last.
 		if _meets(rule, "height", sample[HEIGHT]) and _meets(rule, "temperature", sample[TEMPERATURE]) \
-				and _meets(rule, "moisture", sample[MOISTURE]) and _meets(rule, "lava", sample[LAVA]):
+				and _meets(rule, "moisture", sample[MOISTURE]) and _meets(rule, "lava", sample[LAVA]) \
+				and _meets(rule, "strata", sample[STRATA_SHOWN]):
 			return rule["biome"]
 	return _rules[-1]["biome"]  # not reached: the last rule has no conditions
 

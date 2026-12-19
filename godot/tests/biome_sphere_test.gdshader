@@ -13,6 +13,6 @@ void vertex() {
 }
 
 void fragment() {
-	int rule = biome_rule(biome_sample(own, biome_detail(own)));
+	int rule = biome_rule_at(own, biome_detail(own));
 	ALBEDO = vec3(float(rule) * 16.0 / 255.0, 0.0, 0.0);
 }
