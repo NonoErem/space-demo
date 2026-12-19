@@ -69,6 +69,9 @@ uniform vec2 biome_rule_moisture[MAX_RULES];
 uniform vec2 biome_rule_lava[MAX_RULES];
 uniform vec2 biome_rule_strata[MAX_RULES];
 uniform vec3 biome_rule_color[MAX_RULES];  // linear
+// Its trees seen from afar: their colour (linear), and how much of the ground
+// their crowns cover, as a sum of areas, so more than 1 where they overlap.
+uniform vec4 biome_rule_canopy[MAX_RULES];
 
 // From the mesh's own coordinates to the planet's: own = turn x VERTEX + anchor,
 // and the mesh's units in metres (the unit sphere's: the planet's radius).
@@ -573,10 +576,6 @@ int biome_rule_at(vec3 direction, float detail) {
 	vec3 cover;
 	float height = biome_unit_height(u, detail, cover);
 	return biome_rule(biome_sample_at(u, height, cover.z, detail), cover);
-}
-
-vec3 biome_color(vec3 direction, float detail) {
-	return biome_rule_color[biome_rule_at(direction, detail)];
 }
 
 // Heights with their slopes, for lighting each pixel by the ground under it

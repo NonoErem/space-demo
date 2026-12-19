@@ -344,7 +344,11 @@ models, let Godot import them, or the tests fail on loading them:
 & "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --fixed-fps 60 --path godot --script res://tests/walk_heights_scene_test.gd
 ```
 
-This one needs a graphics card, so it runs in a window:
+These need a graphics card, so they run in a window:
+
+```powershell
+& "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --path godot --resolution 400x300 --script res://tests/far_trees_shader_test.gd
+```
 
 ```powershell
 & "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --path godot --resolution 400x300 --script res://tests/biome_shader_test.gd

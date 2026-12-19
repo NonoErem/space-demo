@@ -32,6 +32,17 @@ uniform float relief_from = 0.0;  // m between the mesh's points (UV.x): closer,
 uniform vec3 lattice = vec3(0.0);
 uniform vec2 ship_on_lattice = vec2(0.0);
 
+// Ground too far for trees to be drawn (far_trees.gd) is coloured as they
+// would look: from x to y metres along the ground from the point canopy_at (the planet's own
+// coordinates), and everywhere by canopy_all, 0 to 1.
+uniform vec3 canopy_at = vec3(0.0);
+uniform vec2 canopy_from = vec2(1.0, 2.0);
+uniform float canopy_all = 1.0;
+
+// A tree's area seen from the side, times its area from above: about half the
+// true one, as far_trees.gd's farthest trees, so that no edge shows past them.
+const float CANOPY_TALL = 0.6;
+
 const float RELIEF_FULL = 4.0;  // times relief_from where the pixels' slopes take over wholly
 
 varying vec3 own;
@@ -56,6 +67,26 @@ void vertex() {
 	}
 }
 
+// The colour of a rule's ground at a point, looked at from the way `view`
+// (both the normal and it in the view's space): all trees at a slant, more of
+// the ground between them from above.
+vec3 ground_color(int rule, vec3 at, vec3 normal, vec3 view) {
+	vec3 color = biome_rule_color[rule];
+	vec4 canopy = biome_rule_canopy[rule];
+	if (canopy.a <= 0.0) {
+		return color;
+	}
+	float far = canopy_all;
+	if (far < 1.0) {
+		vec3 up = normalize(canopy_at);
+		vec3 off = at - canopy_at;
+		far = max(far, smoothstep(canopy_from.x, canopy_from.y, length(off - up * dot(off, up))));
+	}
+	float down = clamp(dot(normal, view), 0.02, 1.0);
+	float aslant = sqrt(1.0 - down * down) / down;
+	return mix(color, canopy.rgb, far * (1.0 - exp(-canopy.a * (1.0 + CANOPY_TALL * aslant))));
+}
+
 void fragment() {
 	float detail = biome_detail(own);
 	float share = 0.0;
@@ -71,14 +102,14 @@ void fragment() {
 		float step = max(detail, relief_from * share);
 		vec3 cover;
 		vec4 unit = biome_unit_height_slope(u, step, cover);
-		ALBEDO = biome_rule_color[biome_rule(biome_sample_at(u, unit.x, cover.z, step), cover)] * COLOR.rgb * 2.0;
+		ALBEDO = ground_color(biome_rule(biome_sample_at(u, unit.x, cover.z, step), cover), own, NORMAL, VIEW) * COLOR.rgb * 2.0;
 		vec3 slope = biome_ground_normal(u, biome_ground_slope(u, unit));
 		// From the planet's coordinates to the mesh's, then to the view's.
 		vec3 mesh_normal = transpose(turn) * slope;
 		vec3 view = normalize((VIEW_MATRIX * vec4(MODEL_NORMAL_MATRIX * mesh_normal, 0.0)).xyz);
 		NORMAL = normalize(mix(NORMAL, view, share));
 	} else {
-		ALBEDO = biome_color(own, detail) * COLOR.rgb * 2.0;
+		ALBEDO = ground_color(biome_rule_at(own, detail), own, NORMAL, VIEW) * COLOR.rgb * 2.0;
 	}
 	ROUGHNESS = 1.0;
 }

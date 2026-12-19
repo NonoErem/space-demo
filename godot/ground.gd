@@ -11,6 +11,8 @@
 # copies of one mesh at once, each placed by its own transform. They are found on
 # a worker thread, as that takes tens of milliseconds, and shown when ready.
 #
+# Past their reach, trees are drawn out to 3 km by far_trees.gd.
+#
 # With `heights` on, the ground is raised to the planet's heights instead
 # (raised_ground.gd): a finer mesh on a lattice fixed to the planet, built on
 # worker threads and swapped in when ready, and plants and rocks stand on it.
@@ -26,6 +28,7 @@ const BiomeLook := preload("res://biome_look.gd")
 const BiomeScatter := preload("res://core/biome_scatter.gd")
 const PlantLooks := preload("res://plant_looks.gd")
 const Raised := preload("res://raised_ground.gd")
+const FarTrees := preload("res://far_trees.gd")
 
 # Below this altitude, or this part of the radius if more, the plain sphere's
 # flat faces would show. Higher up it is fine. It must stay low: the ground is
@@ -57,6 +60,7 @@ var heights := true  # the ground raised to its heights, on a planet with biomes
 
 var _surface := MeshInstance3D.new()
 var _plant_root := Node3D.new()  # at the plants' own anchor
+var _far := FarTrees.new()
 var _plants: Dictionary[String, MultiMeshInstance3D] = {}  # kind -> its copies
 var _scatter: BiomeScatter  # null for plain ground
 var _noise := FastNoiseLite.new()
@@ -102,6 +106,7 @@ func _init() -> void:
 	add_child(_surface)
 
 	add_child(_plant_root)
+	add_child(_far)
 	_noise.frequency = 1.0
 	visible = false
 
@@ -148,6 +153,7 @@ func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
 			_levels = Raised.level_count(planet.radius, maxf(SHOW_BELOW, planet.radius * SHOW_BELOW_OF_RADIUS),
 					_map.highest())
 			_face = -1
+		_far.set_world(_scatter)
 		_planet = planet
 	var raise := heights and _map != null
 	if _biomes != null:
@@ -206,6 +212,11 @@ func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
 	var anchor := planet.turned(_ax, _ay, _az, planet.spin_angle)
 	position = Vector3(planet.x + anchor[0] - x, planet.y + anchor[1] - y, planet.z + anchor[2] - z)
 	basis = Basis(Vector3(planet.axis_x, planet.axis_y, planet.axis_z).normalized(), planet.spin_angle)
+	if not raise or not _shown.is_empty():
+		if _biomes != null:
+			var band: Vector4 = FarTrees.RINGS[-1]["band"]
+			BiomeLook.show_canopy(_biomes, Vector3(gx, gy, gz), band.z, band.w, 1.0 - FarTrees.grown(height))
+		_far.update(gx, gy, gz, height, _plants_shown, _shown, _avoided(), PackedFloat64Array([_ax, _ay, _az]), basis)
 	visible = true
 	return true
 
@@ -364,6 +375,7 @@ func finish_plants() -> void:
 	if _wanted:
 		_find_plants(_ground_at[0], _ground_at[1], _ground_at[2], _shown)
 		_take_plants(true)
+	_far.finish()
 
 
 func _notification(what: int) -> void:
@@ -373,10 +385,8 @@ func _notification(what: int) -> void:
 		_take_plants(true)  # every task must be waited for
 
 
-# Starts finding the plants and rocks near a point of the ground, outside
-# places, standing on the raised `surface` (raised_ground.gd), or at 0 m if it
-# is empty.
-func _find_plants(gx: float, gy: float, gz: float, surface: Dictionary) -> void:
+# Where nothing grows: each place on this planet, as BiomeScatter.near() wants.
+func _avoided() -> Array[PackedFloat64Array]:
 	var avoid: Array[PackedFloat64Array] = []
 	for place in places:
 		if place.body == _planet:
@@ -384,13 +394,20 @@ func _find_plants(gx: float, gy: float, gz: float, surface: Dictionary) -> void:
 			var way := place.own_direction()
 			var r := _planet.radius
 			avoid.append(PackedFloat64Array([way[0] * r, way[1] * r, way[2] * r, place.radius]))
+	return avoid
+
+
+# Starts finding the plants and rocks near a point of the ground, outside
+# places, standing on the raised `surface` (raised_ground.gd), or at 0 m if it
+# is empty.
+func _find_plants(gx: float, gy: float, gz: float, surface: Dictionary) -> void:
 	_wanted = false
 	_task_from = PackedFloat64Array([gx, gy, gz])
 	_task_surface = surface
 	# The worker has its own copies, and an array of its own to put its finds
 	# in: it touches nothing of this node, which may be freed before it ends.
 	_task_out = []
-	_task = WorkerThreadPool.add_task(_find.bind(_scatter, gx, gy, gz, avoid, _owns.duplicate(), surface, _task_out))
+	_task = WorkerThreadPool.add_task(_find.bind(_scatter, gx, gy, gz, _avoided(), _owns.duplicate(), surface, _task_out))
 
 
 # When the worker is done (or now, waiting for it, if `wait`), shows what it

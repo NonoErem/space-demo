@@ -14,7 +14,7 @@ var _failed := false
 
 func _initialize() -> void:
 	for test: Callable in [_test_same, _test_counts, _test_values, _test_nothing, _test_seams, _test_avoid,
-			_test_blend, _test_cost]:
+			_test_blend, _test_far, _test_cost]:
 		test.call()
 	print("FAIL" if _failed else "OK")
 	quit(1 if _failed else 0)
@@ -203,6 +203,72 @@ func _test_blend() -> void:
 			found_bare = true
 			_check(close == 0, "no trees right round a point of %s" % biome)
 	_check(found_forest and found_bare, "Cradle has forest, and ocean or snow")
+
+
+# The trees' cells for drawing them from afar.
+func _test_far() -> void:
+	var none: Array[PackedFloat64Array] = []
+	var scatter := _one_biome({"conifer": 100, "acacia": 10, "cactus": 20, "dead_tree": 30, "grass": 50})
+	_check(scatter.far_kinds() == {"conifer": 100.0, "acacia": 10.0}, "tall, living trees only: %s" % [scatter.far_kinds()])
+	for direction: Vector3 in [Vector3(0.3, 0.8, -0.2), Vector3(1, 1, 0.99999), Vector3(-0.2, 1, 1)]:
+		var at := _on_ground(direction)
+		for stride: int in [1, 2]:
+			var corners: Dictionary[Vector3i, String] = {}
+			var found := scatter.far(at[0], at[1], at[2], 300.0, 1200.0, stride, none, corners)
+			_check(found == scatter.far(at[0], at[1], at[2], 300.0, 1200.0, stride, none, corners), "the same again")
+			# As many trees as the biome says, on the ground they cover.
+			var half := S.CELL * stride * 0.71
+			var ground := PI * (pow(1200.0 + half, 2) - pow(300.0 - half, 2)) / S.HECTARE
+			for kind: String in ["conifer", "acacia"]:
+				var values: PackedFloat64Array = found["cells"][kind]
+				var trees := 0.0
+				for i in range(0, values.size(), S.FAR_VALUES):
+					var share := (values[i + 4] + values[i + 5] + values[i + 6] + values[i + 7]) / 4.0
+					trees += share * scatter.far_kinds()[kind] * pow(S.CELL * stride, 2) / S.HECTARE
+				var expected := ground * scatter.far_kinds()[kind]
+				_check(absf(trees / expected - 1.0) < 0.05, "stride %d at %s: %.0f %ss for %.0f" % [stride, direction, trees, kind,
+						expected])
+	# On Cradle, each corner as full as its own biome; none near a place.
+	var cradle := _cradle()
+	var mixed := 0
+	var right := true
+	for i in 400:
+		var direction := Vector3(sin(i * 0.37) * cos(i * 0.11), sin(i * 0.11), cos(i * 0.37) * cos(i * 0.11))
+		var at := _on_ground(direction)
+		if not cradle.map.biome_at(at[0], at[1], at[2]) in ["forest", "taiga", "savanna"]:
+			continue
+		var corners: Dictionary[Vector3i, String] = {}
+		var found := cradle.far(at[0], at[1], at[2], 0.0, 400.0, 2, none, corners)
+		var points: PackedFloat64Array = found["points"]
+		for kind: String in found["cells"]:
+			var values: PackedFloat64Array = found["cells"][kind]
+			for k in range(0, values.size(), S.FAR_VALUES):
+				var empty := 0
+				for c in 4:
+					var p := int(values[k + c]) * 3
+					var biome := cradle.map.biome_of(cradle.map.sample(points[p], points[p + 1], points[p + 2], S.CELL))
+					var share: float = cradle.rules.biomes[biome]["plants"].get(kind, 0.0) / cradle.far_kinds()[kind]
+					empty += int(share == 0.0)
+					right = right and values[k + 4 + c] <= share * 1.001 and values[k + 4 + c] >= share * 0.7
+				mixed += int(empty > 0)
+				right = right and empty < 4
+		if mixed > 5:
+			break
+	_check(right and mixed > 5, "each corner as full as its biome; %d cells where biomes meet" % mixed)
+	var here := _on_ground(Vector3(0.3, 0.8, -0.2))
+	var zone: Array[PackedFloat64Array] = [PackedFloat64Array([here[0], here[1], here[2], 500.0])]
+	var known: Dictionary[Vector3i, String] = {}
+	var round_place := scatter.far(here[0], here[1], here[2], 0.0, 800.0, 1, zone, known)
+	var clear := true
+	for i in range(0, round_place["points"].size(), 3):
+		clear = clear and _distance(round_place["points"], i, here) > 500.0
+	_check(clear and not round_place["cells"].is_empty(), "none in a place, some round it")
+	# Worlds without trees.
+	var rules := BiomeRules.shared()
+	for world: String in ["ember", "thimble"]:
+		var bare := BiomeScatter.make(BiomeMap.make(rules, world, RADIUS, Vector3.UP), rules)
+		_check(bare.far_kinds().is_empty() and bare.far(here[0], here[1], here[2], 0.0, 500.0, 1, none, known)["cells"].is_empty(),
+				"no trees on %s" % world)
 
 
 func _test_cost() -> void:

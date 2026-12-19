@@ -33,6 +33,15 @@ const LEAN_TOWARD := 6  # rad, about its up, the way it leans
 const SHADE_OF := 7    # times its colour
 const BIOME := 8       # the biome it stands in, as its index in biome_names
 const VALUES := 9
+# Trees seen from afar (far()): the kinds with a trunk, at least this tall (m).
+const FAR_TALLEST := 5.0
+# A far cell's values, in order: its corners, as places in the list of points
+# (as _corner_at() numbers them); how full of its kind each corner is, 0 to 1;
+# two numbers of its own, from 0 to 1, so that no two cells look the same.
+const FAR_CORNERS := 0
+const FAR_SHARES := 4
+const FAR_OWN := 8
+const FAR_VALUES := 10
 
 var map: BiomeMap
 var rules: BiomeRules
@@ -42,6 +51,8 @@ var _step := 0.0         # rad, a cell's angle
 var _base := 0
 var _hashes: Dictionary[String, int] = {}  # biome or kind -> its text hash
 var _reach := 0.0        # the farthest kind's reach
+var _most: Dictionary[String, float] = {}  # a far kind -> the most on a hectare, in any of this world's biomes
+var _shares: Dictionary[String, Dictionary] = {}  # a biome with far trees -> each kind -> its share of that
 
 
 static func make(biome_map: BiomeMap, biome_rules: BiomeRules) -> BiomeScatter:
@@ -57,7 +68,93 @@ static func make(biome_map: BiomeMap, biome_rules: BiomeRules) -> BiomeScatter:
 	for name: String in biome_rules.kinds:
 		scatter._hashes[name] = Seeded.text_hash(name)
 		scatter._reach = maxf(scatter._reach, biome_rules.kinds[name]["reach"])
+	var trees: Dictionary[String, Dictionary] = {}
+	for rule: Dictionary in biome_rules.worlds[biome_map.world]["rules"]:
+		var grown := biome_rules.trees_of(rule["biome"])
+		for kind: String in grown.keys():
+			if biome_rules.kinds[kind]["height"] < FAR_TALLEST:
+				grown.erase(kind)
+			else:
+				scatter._most[kind] = maxf(scatter._most.get(kind, 0.0), grown[kind])
+		if not grown.is_empty():
+			trees[rule["biome"]] = grown
+	for biome: String in trees:
+		var shares := {}
+		for kind: String in trees[biome]:
+			shares[kind] = trees[biome][kind] / scatter._most[kind]
+		scatter._shares[biome] = shares
 	return scatter
+
+
+# The kinds of trees seen from afar on this world, and the most of each on a
+# hectare of any of its biomes; empty where no trees grow.
+func far_kinds() -> Dictionary[String, float]:
+	return _most
+
+
+# The cells with trees `from` to `to` m along the ground from the point under
+# (x, y, z), for drawing their trees from afar: only how full each cell is, at
+# each of its corners, as finding every tree out to kilometres would take
+# seconds. Where two biomes meet, the share between the corners says how many
+# stand there, as _corner_at() does by chance: the same trees in number, not
+# each where near() has it. `stride` joins that many cells each way into one.
+# None in a cell that touches one of `avoid`. `corners` keeps the biomes found,
+# for the next call; anything put in `stop` ends it early, unfinished, as it may
+# run on a worker thread for over a second. Returns "points", each corner's x, y, z on the sphere, and
+# "cells", kind -> FAR_VALUES numbers for each cell.
+func far(x: float, y: float, z: float, from: float, to: float, stride: int, avoid: Array[PackedFloat64Array],
+		corners: Dictionary[Vector3i, String], stop: Array = []) -> Dictionary:
+	var points := PackedFloat64Array()
+	var cells: Dictionary[String, PackedFloat64Array] = {}
+	var out := {"points": points, "cells": cells}
+	var length := sqrt(x * x + y * y + z * z)
+	if length == 0.0 or _shares.is_empty():
+		return out
+	var radius := map.radius
+	var cx := x / length * radius
+	var cy := y / length * radius
+	var cz := z / length * radius
+	var half := CELL * stride * 0.71  # from a cell's middle to its corner, at most
+	var zones: Array[PackedFloat64Array] = []
+	for zone in avoid:
+		zones.append(PackedFloat64Array([zone[0], zone[1], zone[2], zone[3] + half]))
+	var places: Dictionary[Vector3i, int] = {}  # a corner -> its place in points
+	for cell: Vector3i in _cells_near(Vector3(cx, cy, cz) / radius, to + half, stride):
+		if not stop.is_empty():
+			break
+		var middle := _point(cell.x, cell.y + 0.5 * stride, cell.z + 0.5 * stride)
+		var away := sqrt(pow(middle[0] - cx, 2) + pow(middle[1] - cy, 2) + pow(middle[2] - cz, 2))
+		if away < from - half or away > to + half:
+			continue
+		# The last cells of a face may have fewer to join.
+		var wide := mini(stride, _cells - cell.y)
+		var deep := mini(stride, _cells - cell.z)
+		var keys: Array[Vector3i] = [cell, cell + Vector3i(0, wide, 0), cell + Vector3i(0, 0, deep),
+				cell + Vector3i(0, wide, deep)]
+		var full: Array[Dictionary] = []
+		var kinds := {}
+		for key in keys:
+			full.append(_shares.get(_corner_biome(key.x, key.y, key.z, corners), {}))
+			kinds.merge(full[-1])
+		if kinds.is_empty() or _avoided(middle, zones):
+			continue
+		var at: Array[int] = []
+		for key in keys:
+			if not places.has(key):
+				places[key] = points.size() / 3
+				points.append_array(_point(key.x, key.y, key.z))
+			at.append(places[key])
+		# Cells are smaller towards a face's corners.
+		var thin := _area(cell, stride) / (CELL * CELL * stride * stride) * (wide * deep) / (stride * stride)
+		var own := Seeded.step(Seeded.step(Seeded.step(_base, cell.x), cell.y), cell.z)
+		for kind: String in kinds:
+			if not cells.has(kind):
+				cells[kind] = PackedFloat64Array()
+			cells[kind].append_array([at[0], at[1], at[2], at[3],
+					full[0].get(kind, 0.0) * thin, full[1].get(kind, 0.0) * thin,
+					full[2].get(kind, 0.0) * thin, full[3].get(kind, 0.0) * thin,
+					(own & 0xFFFF) / 65536.0, (own >> 16) / 65536.0])
+	return out
 
 
 # Everything within its kind's reach of the point of the ground under (x, y, z),
@@ -80,18 +177,21 @@ func near(x: float, y: float, z: float, avoid: Array[PackedFloat64Array] = []) \
 
 
 # The cells within `reach` of a direction: found by probing points round it,
-# half a cell apart, so that cells across a face's edge are found too.
-func _cells_near(up: Vector3, reach: float) -> Array[Vector3i]:
+# half a cell apart, so that cells across a face's edge are found too. With a
+# `stride`, every so many cells only: the first of each square of them.
+func _cells_near(up: Vector3, reach: float, stride := 1) -> Array[Vector3i]:
 	var side := up.cross(Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.FORWARD).normalized()
 	var other := up.cross(side)
 	var seen: Dictionary[Vector3i, bool] = {}
-	var steps := ceili(reach / (CELL / 2.0))
+	var apart := CELL / 2.0 * stride
+	var steps := ceili(reach / apart)
 	for a in range(-steps, steps + 1):
 		for b in range(-steps, steps + 1):
-			if (a * a + b * b) * (CELL / 2.0) * (CELL / 2.0) > reach * reach:
+			if (a * a + b * b) * apart * apart > reach * reach:
 				continue
-			var probe := up + (side * a + other * b) * (CELL / 2.0 / map.radius)
-			seen[_cell_of(probe)] = true
+			var probe := up + (side * a + other * b) * (apart / map.radius)
+			var cell := _cell_of(probe)
+			seen[Vector3i(cell.x, cell.y - cell.y % stride, cell.z - cell.z % stride)] = true
 	var cells: Array[Vector3i] = []
 	cells.assign(seen.keys())
 	return cells
@@ -227,11 +327,11 @@ static func _corner_at(s: float, t: float, pick: float) -> int:
 
 # The cell's area on the ground, from its corners (half the cross product of
 # its diagonals: exact for a flat four-sided shape, and cells are nearly flat).
-func _area(cell: Vector3i) -> float:
+func _area(cell: Vector3i, stride := 1) -> float:
 	var a := _point(cell.x, cell.y, cell.z)
-	var b := _point(cell.x, cell.y + 1, cell.z)
-	var c := _point(cell.x, cell.y, cell.z + 1)
-	var d := _point(cell.x, cell.y + 1, cell.z + 1)
+	var b := _point(cell.x, cell.y + stride, cell.z)
+	var c := _point(cell.x, cell.y, cell.z + stride)
+	var d := _point(cell.x, cell.y + stride, cell.z + stride)
 	var p := Vector3(d[0] - a[0], d[1] - a[1], d[2] - a[2])
 	var q := Vector3(c[0] - b[0], c[1] - b[1], c[2] - b[2])
 	return p.cross(q).length() / 2.0

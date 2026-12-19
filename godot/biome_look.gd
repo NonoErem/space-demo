@@ -10,12 +10,15 @@ extends RefCounted
 const BiomeMap := preload("res://core/biome_map.gd")
 const BiomeRules := preload("res://core/biome_rules.gd")
 const BiomeShader := preload("res://biome.gdshader")
+const BiomeScatter := preload("res://core/biome_scatter.gd")
+const PlantLooks := preload("res://plant_looks.gd")
 
 const MAX_RULES := 24  # as in biome.gdshaderinc
 const MAX_TERRACES := 8  # as in biome.gdshaderinc
 # Patches lighten up to twice; a mesh keeps colours from 0 to 1, so biome
 # planets' patches are stored at half (biome.gdshader doubles them).
 const HALF := Color(0.5, 0.5, 0.5)
+const CANOPY_SHADE := 0.6  # trees' light seen from afar: they shade each other, as flat ground does not
 
 
 # `turn` and `anchor` take the mesh's coordinates into the planet's own, and
@@ -41,6 +44,43 @@ static func show_heights(look: ShaderMaterial, raise: bool, relief: bool, spacin
 	look.set_shader_parameter("spacing", spacing)
 	look.set_shader_parameter("relief", 1.0 if relief else 0.0)
 	look.set_shader_parameter("relief_from", relief_from)
+
+
+# Where the ground is coloured by the trees on it, too far for them to be
+# drawn: from `from` to `to` m from a point in the planet's own coordinates,
+# and by `all`, 0 to 1, everywhere. As made, everywhere: seen from space.
+static func show_canopy(look: ShaderMaterial, at: Vector3, from: float, to: float, all: float) -> void:
+	look.set_shader_parameter("canopy_at", at)
+	look.set_shader_parameter("canopy_from", Vector2(from, to))
+	look.set_shader_parameter("canopy_all", all)
+
+
+# A biome's trees seen from afar, for the shader: their mean colour (linear),
+# and the sum of their crowns' areas as a share of the ground. All 0 for none.
+static func canopy(biome: String, rules: BiomeRules) -> Vector4:
+	var sum := Vector3.ZERO
+	var area := 0.0
+	var trees := rules.trees_of(biome)
+	for kind: String in trees:
+		if rules.kinds[kind]["height"] < BiomeScatter.FAR_TALLEST:
+			continue
+		var model := PlantLooks.mesh(kind + "_far")
+		if model == null:
+			continue
+		var size: Vector2 = rules.kinds[kind]["size"]
+		var box := model.get_aabb().size
+		# Their size squared, on average, from the smallest to the largest.
+		var spread := (size.x * size.x + size.x * size.y + size.y * size.y) / 3.0
+		var covered := trees[kind] / BiomeScatter.HECTARE * PI / 4.0 * box.x * box.z * spread
+		# The crown is the model's last surface, after its trunk.
+		var crown := model.surface_get_material(model.get_surface_count() - 1) as StandardMaterial3D
+		var color := crown.albedo_color.srgb_to_linear()
+		sum += Vector3(color.r, color.g, color.b) * covered
+		area += covered
+	if area == 0.0:
+		return Vector4.ZERO
+	sum *= CANOPY_SHADE / area
+	return Vector4(sum.x, sum.y, sum.z, area)
 
 
 # Places' terraces (core/terraces.gd), the first MAX_TERRACES of them, for the
@@ -97,6 +137,7 @@ static func fill(look: ShaderMaterial, map: BiomeMap, rules: BiomeRules) -> void
 	var lava := PackedVector2Array()
 	var strata := PackedVector2Array()
 	var colors := PackedVector3Array()
+	var canopies := PackedVector4Array()
 	var kept := all if all.size() <= MAX_RULES else all.slice(0, MAX_RULES - 1) + [all[-1]]
 	for rule: Array in kept:
 		height.append(rule[1])
@@ -106,6 +147,7 @@ static func fill(look: ShaderMaterial, map: BiomeMap, rules: BiomeRules) -> void
 		strata.append(rule[5])
 		var color: Color = rules.biomes[rule[0]]["colour"].srgb_to_linear()
 		colors.append(Vector3(color.r, color.g, color.b))
+		canopies.append(canopy(rule[0], rules))
 	look.set_shader_parameter("biome_salts", values["salts"])
 	look.set_shader_parameter("biome_world", values["world"])
 	look.set_shader_parameter("biome_axis", values["axis"])
@@ -125,3 +167,4 @@ static func fill(look: ShaderMaterial, map: BiomeMap, rules: BiomeRules) -> void
 	look.set_shader_parameter("biome_rule_lava", lava)
 	look.set_shader_parameter("biome_rule_strata", strata)
 	look.set_shader_parameter("biome_rule_color", colors)
+	look.set_shader_parameter("biome_rule_canopy", canopies)

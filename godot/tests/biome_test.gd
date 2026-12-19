@@ -2,6 +2,7 @@
 # godot --headless --path godot --script res://tests/biome_test.gd
 extends SceneTree
 
+const PlantLooks := preload("res://plant_looks.gd")
 const BiomeMap := preload("res://core/biome_map.gd")
 const BiomeRules := preload("res://core/biome_rules.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
@@ -190,9 +191,20 @@ func _test_rules() -> bool:
 	_check(rules.trees_of("desert") == {"cactus": 6.0} and rules.trees_of("snow").is_empty()
 			and rules.trees_of("forest").keys() == ["conifer", "broadleaf"] and rules.trees_of("no such").is_empty(),
 			"a biome's trees: the kinds with a trunk")
-	# Each kind is a model of the kit.
+	# Towns plant living trees only: dead ones have no trunk in the data.
+	_check(rules.trees_of("taiga").keys() == ["spruce", "conifer"] and rules.trees_of("swamp").keys() == ["swamp_tree"]
+			and rules.trees_of("savanna").keys() == ["acacia"], "no dead trees in towns")
+	# Each kind is a model of the kit, as tall as the data says, and grows
+	# somewhere.
 	for kind: String in rules.kinds:
-		_check(ResourceLoader.exists("res://assets/models/plants/%s.glb" % kind), "a model for %s" % kind)
+		var model := PlantLooks.mesh(kind)
+		_check(model != null and absf(model.get_aabb().end.y - rules.kinds[kind]["height"]) < 0.25 * rules.kinds[kind]["height"],
+				"%s: a model of its height, %.2f m" % [kind, 0.0 if model == null else model.get_aabb().end.y])
+		_check(rules.biomes.values().any(func(biome: Dictionary) -> bool: return biome["plants"].get(kind, 0.0) > 0.0),
+				"%s grows somewhere" % kind)
+	for pair: Array in [["sea_ice", "ice_block"], ["steppe", "sagebrush"], ["swamp", "reeds"], ["taiga", "spruce"], ["savanna", "dry_grass"],
+			["jungle", "fern"]]:
+		_check(rules.biomes[pair[0]]["plants"].get(pair[1], 0.0) > 0.0, "%s in %s" % [pair[1], pair[0]])
 	var errors := _errors.count
 	_check(BiomeMap.make(rules, "elves", CRADLE, AXIS) == null and _errors.count == errors + 1, "no such world")
 	_expected_errors += 1

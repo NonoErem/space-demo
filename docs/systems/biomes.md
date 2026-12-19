@@ -1,10 +1,11 @@
 # Biomes
 
-Status: all 13 steps built: the formula, planets coloured by it near the ship
+Status: all 15 steps built: the formula, planets coloured by it near the ship
 and from afar, plants and rocks by biome near the ship, places that follow
 their biome, mountains in the formula, heights drawn and solid, places on
 terraces among them, heights set by gravity, and craters, volcanoes, canyons
-and mesas on them, and a climate from the sea and the winds. Heights are always on.
+and mesas on them, a climate from the sea and the winds, plants of their own for its biomes, and
+forests seen from the air. Heights are always on.
 
 ## The idea
 
@@ -63,7 +64,11 @@ Realistic worlds (agreed 2026-12-18):
     continents, rain shadows behind mountains, and five more biomes on Cradle:
     sea ice, shallows, taiga, steppe and swamp.
 
-Next, plants of their own for the new biomes.
+14. [x] **Plants of the new biomes** ("The kit", below): spruces in the taiga,
+    trees on roots, dead trees and reeds in the swamp, sagebrush and dry grass
+    on the steppe, ferns in forests, broken ice on the frozen sea.
+15. [x] **Forests from the air** ("Trees from afar", below): simple trees out
+    to 3 km, and the ground coloured by its trees past them.
 
 The sea is flat and solid at 0 m; real water is not planned yet.
 
@@ -691,17 +696,24 @@ does skipping the craters' empty cubes.
 
 ### The kit (`art/blender/plants/kit.py`)
 
-Twelve kinds, made from numbers in a Blender script, exported as `.glb` to
+Twenty kinds, made from numbers in a Blender script, exported as `.glb` to
 `godot/assets/models/plants/`, with a preview (`art/previews/plants_kit.png`):
 
 - trees: conifer (12 m), broadleaf (10 m), palm (9 m), acacia (6 m), cactus
-  (3.5 m);
-- small plants: shrub, bush (low, for cold ground), grass (a tuft);
-- rocks: boulder, slab, spire, pebbles.
+  (3.5 m), spruce (14 m, narrow, for taiga), swamp tree (11 m, its foot spread
+  on roots, moss hanging from its crown), dead tree (7 m, bare);
+- small plants: shrub, bush (low, for cold ground), grass (a tuft), dry grass
+  (straw-coloured), sagebrush (grey-green), reeds (1.8 m), fern;
+- rocks: boulder, slab, spire, pebbles; and ice block (broken, tilted slabs),
+  which takes half its ground's colour as they do.
 
-Each is low-poly and faceted, 7 to 120 triangles, in flat colours
+Six trees also have a simple model, `<kind>_far` (5 to 16 triangles), for
+"Trees from afar".
+
+Each is low-poly and faceted, 7 to 128 triangles, in flat colours
 (`docs/art.md`): the game draws thousands of each. Materials are named, `bark`,
-`leaves`, `blade` (seen from both sides), `cactus`, `rock`. The origin is at the
+`leaves`, `cactus`, `sage`, `rock`, `ice`, and, seen from both sides, `blade`,
+`straw` and `reed`. The origin is at the
 foot; parts go a little below the ground, so that a leaning copy does not float.
 
 ### The formula (`core/biome_scatter.gd`)
@@ -750,13 +762,44 @@ Nothing is stored: the same things stand in the same places every time.
 - **Known limit**: biomes for plants come from cell corners 50 m apart, while
   the ground is coloured for each pixel: at a coast, a palm or grass may stand
   up to a cell's width into the sea, which is a colour on flat ground today.
-- **Known limit**: from a few hundred metres up, the plants show as a disc
-  round the ship, plain ground beyond. Forests seen from afar would need their
-  own look.
 
-Previews: `art/previews/plants_desert.png`, `plants_savanna.png`,
-`plants_forest.png`, `plants_jungle.png` (6 m up), `plants_forest_high.png`
-(300 m up).
+Previews (6 m up): `art/previews/plants_<biome>.png` for desert, savanna,
+forest, jungle, swamp, taiga, steppe and sea_ice.
+
+### Trees from afar (`godot/far_trees.gd`, step 15)
+
+Trees of 5 m or more are drawn from where the plants end (300 m) out to 3 km.
+Finding each one that far would take seconds, so cells are found instead, and
+the graphics card spreads the trees in them:
+
+- **Cells** (`BiomeScatter.far()`): the plants' own 50 m cells, each with how
+  full of each kind its four corners are, by their biomes. Between the corners
+  the share changes evenly, so forests thin out over a cell, as plants do. Past
+  1 km, cells are 100 m wide. A place's cells, and those touching it, have none.
+- **One copy a cell** (`far_trees.gdshader`): each kind has one mesh holding a
+  full cell of simple trees. The shader moves them about by two numbers of the
+  cell's own, and hides those past how many the spot should have. Cells past 1 km use the
+  same mesh over four times the ground, its trees larger: as much green for a
+  quarter of the trees.
+- **Same number, not same trees**: they do not stand where the true ones do.
+  From 225 to 300 m, and again from 900 to 1100 m, one set shrinks as the next
+  grows, so that their areas add up to one and no ring shows.
+- **Past 3 km**, and everywhere from space, the ground is coloured by its trees
+  (`biome.gdshader`'s `ground_color()`): their mean colour over the share their
+  crowns hide, more at a slant, so forests darken towards the horizon.
+- Found on a worker thread, again after 150 m: 1.1 to 1.6 s the first time,
+  0.3 s plus the new corners after. They shrink from 2.5 km up and are gone at
+  3.5 km. No shadows.
+- **Cost** (RTX 3060 Laptop, 2560x1080): at most 2 ms more a frame, over the
+  jungle 2 km up; often nothing, as trees hide ground that costs more.
+- Above 1000 m, where the plants go, these trees stand right under the ship too.
+- Tested by `tests/far_trees_shader_test.gd` as well, in a window.
+- **Known limit**: flying faster than a few hundred m/s, low, the farthest
+  trees come in late.
+- **Known limit**: from more than 3 km, a place in a forest has no clearing: the
+  ground's colour does not know of it.
+
+Preview: `art/previews/plants_forest_high.png` (400 m up).
 
 ## Data (`data/biomes.json`, checked by `core/biome_rules.gd`)
 
@@ -766,8 +809,9 @@ Previews: `art/previews/plants_desert.png`, `plants_savanna.png`,
   2000), `size` [smallest, largest] (times its model's), `lean` (degrees at
   most, up to 45), `ground` (true: takes its ground's colour, as rocks),
   `height` (m, its model's) and `trunk` (m, its trunk's radius in its model; 0
-  for none). A kind with a trunk is a tree: towns plant it too. Each
-  kind is a model, `godot/assets/models/plants/<kind>.glb`.
+  for none). A kind with a trunk is a tree: towns plant it too (a dead tree is
+  given none, so they do not), and one of 5 m or more needs a `<kind>_far` model
+  as well. Each kind is a model, `godot/assets/models/plants/<kind>.glb`.
 - `worlds`: each world's `seed`, `land` and `weather` (m, the sizes of
   continents and of wet and dry regions), `height` [lowest, highest] (m, of
   the continents), `mountains` {`height` (0 to 20,000 m), `ranges` (at least

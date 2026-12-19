@@ -1,5 +1,5 @@
 # The plants and rocks that stand on a planet's ground by biome
-# (docs/systems/biomes.md, step 3), made from numbers and exported as .glb to
+# (docs/systems/biomes.md, steps 3 and 14), made from numbers and exported as .glb to
 # godot/assets/models/plants/.
 #
 # Run in a background Blender (5.x), from the repository's root:
@@ -15,8 +15,8 @@
 # the foot, on the ground, the ground at y = 0. Parts go a little below it, so
 # that a copy on a slope or leaning does not float.
 #
-# Materials are named: "bark", "leaves", "cactus", "rock", and "blade" (leaves
-# seen from both sides: fronds, grass).
+# Materials are named: "bark", "leaves", "cactus", "sage", "rock", "ice", and
+# those seen from both sides: "blade" (fronds, grass), "straw", "reed".
 import math
 import os
 import random
@@ -36,8 +36,12 @@ COLOURS = {
     "blade": ((0x6f, 0x93, 0x45), 0.8),
     "cactus": ((0x5d, 0x80, 0x52), 0.7),
     "rock": ((0x8a, 0x84, 0x7c), 0.9),
+    "straw": ((0xb8, 0xa1, 0x5c), 0.9),
+    "sage": ((0x83, 0x93, 0x78), 0.9),
+    "reed": ((0x8c, 0x93, 0x4a), 0.8),
+    "ice": ((0xd2, 0xe4, 0xee), 0.4),
 }
-TWO_SIDED = ("blade",)
+TWO_SIDED = ("blade", "straw", "reed")
 
 
 def to_blender(p):
@@ -219,6 +223,92 @@ def cactus():
     return p
 
 
+def spruce():
+    """A taiga spruce of 14 m: six narrow tiers, nearly to the ground."""
+    p = Piece()
+    p.prism((0, -0.3, 0), (0, 1.8, 0), 0.25, 0.18, 6, "bark", cap=False)
+    tiers = [(1.0, 1.9, 4.6), (3.0, 1.65, 6.4), (5.0, 1.4, 8.2), (7.0, 1.1, 10.0), (9.0, 0.85, 11.8), (10.9, 0.6, 14.0)]
+    for i, (base, radius, top) in enumerate(tiers):
+        p.cone((0, base, 0), (0, top, 0), radius, 7, "leaves", turn=i * 0.45)
+    return p
+
+
+def swamp_tree():
+    """A swamp tree of 11 m: a foot spread on roots, and a wide crown with
+    moss hanging from its edge."""
+    rng = random.Random(12)
+    p = Piece()
+    p.prism((0, -0.3, 0), (0, 1.8, 0), 0.75, 0.35, 7, "bark", cap=False)
+    p.prism((0, 1.8, 0), (0.2, 7.6, 0), 0.35, 0.2, 7, "bark", cap=False)
+    for k in range(4):
+        t = math.tau * k / 4 + 0.4
+        p.prism((1.5 * math.cos(t), -0.3, 1.5 * math.sin(t)), (0.2 * math.cos(t), 1.6, 0.2 * math.sin(t)),
+                0.16, 0.2, 4, "bark", cap=False)
+    p.lump((0.2, 8.9, 0), (3.1, 1.7, 2.9), "leaves", rng, flat=0.5)
+    p.lump((-1.9, 7.8, 0.8), (1.7, 0.9, 1.6), "leaves", rng, flat=0.5)
+    p.lump((2.0, 7.6, -0.7), (1.6, 0.9, 1.7), "leaves", rng, flat=0.5)
+    for x, z in ((-2.6, 1.4), (-1.6, -0.2), (-2.7, 0.3), (2.6, -1.4), (2.8, -0.2), (1.5, -1.5), (0.6, 1.7), (-0.5, -1.8)):
+        t = rng.uniform(0, math.tau)
+        across = Vector((math.cos(t), 0, math.sin(t))) * 0.35
+        top = Vector((x, 7.9, z))
+        p.poly([tuple(top - across), tuple(top + across), (x, 7.9 - rng.uniform(1.8, 3.0), z)], "reed")
+    return p
+
+
+def dead_tree():
+    """A dead tree of 7 m: a bent, bare trunk, its top and branches broken."""
+    p = Piece()
+    p.prism((0, -0.3, 0), (0.15, 3.0, 0.1), 0.3, 0.2, 6, "bark", cap=False)
+    p.prism((0.15, 2.9, 0.1), (-0.2, 5.2, 0.3), 0.2, 0.12, 5, "bark", cap=False)
+    p.prism((-0.2, 5.1, 0.3), (0.2, 7.0, 0.1), 0.12, 0.03, 4, "bark")
+    for a, b, r in (((0.1, 2.6, 0.1), (1.7, 4.2, 0.5), 0.12), ((0.0, 3.8, 0.2), (-1.6, 5.3, -0.3), 0.1),
+            ((-0.1, 4.6, 0.2), (0.7, 5.9, 1.2), 0.08), ((1.1, 3.6, 0.35), (1.5, 4.9, -0.4), 0.06),
+            ((-0.9, 4.6, -0.1), (-1.2, 5.1, 1.0), 0.05)):
+        p.prism(a, b, r, r * 0.3, 4, "bark")
+    return p
+
+
+# --- trees seen from afar (300 m to 3 km): their outline in a few triangles,
+# as tall and wide as the full ones
+
+def _far(crowns, trunk=None):
+    """Crowns (middle height, half height down, half height up, radius), each
+    two cones foot to foot, or one if its half down is 0; trunk (height,
+    radius)."""
+    p = Piece()
+    if trunk:
+        p.prism((0, -0.5, 0), (0, trunk[0], 0), trunk[1], trunk[1], 3, "bark", cap=False)
+    for middle, down, up, radius in crowns:
+        p.cone((0, middle, 0), (0, middle + up, 0), radius, 5, "leaves", bottom=False)
+        if down:
+            p.cone((0, middle, 0), (0, middle - down, 0), radius, 5, "leaves", bottom=False)
+    return p
+
+
+def conifer_far():
+    return _far([(1.5, 0, 10.5, 2.6)])
+
+
+def spruce_far():
+    return _far([(0.8, 0, 13.2, 1.7)])
+
+
+def broadleaf_far():
+    return _far([(6.4, 2.8, 3.2, 3.0)])
+
+
+def palm_far():
+    return _far([(8.0, 0.4, 1.0, 2.8)], (8.2, 0.25))
+
+
+def acacia_far():
+    return _far([(5.0, 0.6, 0.7, 3.4)], (4.6, 0.25))
+
+
+def swamp_tree_far():
+    return _far([(8.4, 1.4, 2.2, 3.2)], (7.4, 0.4))
+
+
 # --- small plants
 
 def shrub():
@@ -239,18 +329,72 @@ def bush():
     return p
 
 
+def sagebrush():
+    """A grey-green bush of 0.7 m, of dry ground: a woody foot under two rough
+    lumps."""
+    rng = random.Random(13)
+    p = Piece()
+    p.lump((0, 0.38, 0), (0.55, 0.32, 0.5), "sage", rng, rough=0.3, flat=0.7)
+    p.lump((0.35, 0.3, 0.25), (0.35, 0.28, 0.35), "sage", rng, rough=0.3, flat=0.7)
+    p.prism((0, -0.1, 0), (0, 0.3, 0), 0.07, 0.07, 4, "bark", cap=False)
+    return p
+
+
+def reeds():
+    """A clump of reeds of 1.8 m: tall, narrow blades, some with brown heads."""
+    rng = random.Random(14)
+    p = Piece()
+    for k in range(11):
+        t = math.tau * k / 11 + rng.uniform(-0.3, 0.3)
+        out = Vector((math.cos(t), 0, math.sin(t)))
+        side = Vector((-math.sin(t), 0, math.cos(t)))
+        foot = out * rng.uniform(0.08, 0.35) + Vector((0, -0.05, 0))
+        tip = foot + out * rng.uniform(0.05, 0.3) + Vector((0, rng.uniform(1.2, 1.85), 0))
+        p.poly([tuple(foot - side * 0.05), tuple(foot + side * 0.05), tuple(tip)], "reed")
+        if k % 4 == 0:
+            p.prism(tuple(foot.lerp(tip, 0.8)), tuple(tip), 0.035, 0.035, 4, "bark")
+    return p
+
+
+def fern():
+    """A fern of 0.8 m: fronds arching out from one spot."""
+    rng = random.Random(15)
+    p = Piece()
+    for k in range(7):
+        t = math.tau * k / 7 + rng.uniform(-0.2, 0.2)
+        out = Vector((math.cos(t), 0, math.sin(t)))
+        side = Vector((-math.sin(t), 0, math.cos(t)))
+        length = rng.uniform(0.75, 1.0)
+        foot = Vector((0, -0.05, 0))
+        mid = out * length * 0.5 + Vector((0, rng.uniform(0.6, 0.8), 0))
+        end = out * length + Vector((0, rng.uniform(0.25, 0.4), 0))
+        p.poly([tuple(foot), tuple(mid + side * 0.16), tuple(mid - side * 0.16)], "blade")
+        p.poly([tuple(mid - side * 0.16), tuple(mid + side * 0.16), tuple(end)], "blade")
+    return p
+
+
 def grass():
     """A tuft of grass of 0.6 m: blades leaning out from one spot."""
-    rng = random.Random(7)
+    return _tuft(7, "blade", 0.35)
+
+
+def dry_grass():
+    """A tuft of dry grass of 0.6 m: as grass, straw-coloured and wider."""
+    return _tuft(16, "straw", 0.45)
+
+
+def _tuft(seed, material, widest):
+    """Seven blades leaning out from one spot, by up to `widest` m."""
+    rng = random.Random(seed)
     p = Piece()
     for k in range(7):
         t = math.tau * k / 7 + rng.uniform(-0.3, 0.3)
         out = Vector((math.cos(t), 0, math.sin(t)))
         side = Vector((-math.sin(t), 0, math.cos(t)))
         foot = out * 0.06
-        tip = out * rng.uniform(0.2, 0.35) + Vector((0, rng.uniform(0.45, 0.65), 0))
+        tip = out * rng.uniform(0.2, widest) + Vector((0, rng.uniform(0.45, 0.65), 0))
         p.poly([tuple(foot - side * 0.05 + Vector((0, -0.05, 0))), tuple(foot + side * 0.05 + Vector((0, -0.05, 0))),
-                tuple(tip)], "blade")
+                tuple(tip)], material)
     return p
 
 
@@ -294,10 +438,39 @@ def pebbles():
     return p
 
 
+def ice_block():
+    """Broken ice of 1.5 m: slabs pushed up and tilted, as where floes meet."""
+    rng = random.Random(17)
+    p = Piece()
+    for x, z, turn, tilt, half, tall in ((0.0, 0.0, 0.3, 0.5, 0.85, 1.5), (0.9, 0.5, 1.6, 0.75, 0.6, 0.9),
+            (-0.8, 0.4, 2.7, 0.65, 0.65, 1.1), (0.2, -0.9, 4.2, 0.9, 0.5, 0.7)):
+        wide = Vector((math.cos(turn), 0, math.sin(turn))) * half
+        thick = Vector((-math.sin(turn), 0, math.cos(turn)))
+        low = Vector((x, -0.2, z))
+        high = low + thick * tall * math.tan(tilt) * 0.6 + Vector((0, tall + 0.2, 0))
+        corners = []
+        for at, narrow in ((low, 1.0), (high, 0.7)):
+            drop = Vector((0, rng.uniform(0.0, 0.3) * tall if at is high else 0.0, 0))
+            for s, t in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                corners.append(tuple(at + wide * s * narrow + thick * t * 0.14 - (drop if s > 0 else Vector())))
+        middle = tuple((low + high) / 2)
+        for k in range(4):
+            n = (k + 1) % 4
+            p.poly([corners[k], corners[n], corners[4 + n], corners[4 + k]], "ice", middle)
+        p.poly(corners[4:], "ice", middle)
+    return p
+
+
 PIECES = {
     "conifer": conifer, "broadleaf": broadleaf, "palm": palm, "acacia": acacia, "cactus": cactus,
     "shrub": shrub, "bush": bush, "grass": grass,
     "boulder": boulder, "slab": slab, "spire": spire, "pebbles": pebbles,
+    "spruce": spruce, "swamp_tree": swamp_tree, "dead_tree": dead_tree, "sagebrush": sagebrush, "reeds": reeds,
+    "fern": fern, "dry_grass": dry_grass, "ice_block": ice_block,
+}
+FAR_PIECES = {
+    "conifer_far": conifer_far, "broadleaf_far": broadleaf_far, "palm_far": palm_far, "acacia_far": acacia_far,
+    "spruce_far": spruce_far, "swamp_tree_far": swamp_tree_far,
 }
 
 
@@ -364,7 +537,7 @@ def export(out=OUT):
     scene = bpy.context.scene
     clear(scene)
     made = {}
-    for name, build in PIECES.items():
+    for name, build in (PIECES | FAR_PIECES).items():
         piece = build()
         obj = make(name, piece, scene)
         for other in scene.objects:
@@ -386,7 +559,9 @@ def preview(path):
     clear(scene)
     x = 0.0
     widths = {"conifer": 6.5, "broadleaf": 8, "palm": 8, "acacia": 8, "cactus": 2.5, "shrub": 2.5, "bush": 2,
-              "grass": 1.2, "boulder": 2.6, "slab": 3.6, "spire": 2.4, "pebbles": 2.4}
+              "grass": 1.2, "boulder": 2.6, "slab": 3.6, "spire": 2.4, "pebbles": 2.4,
+              "spruce": 4.5, "swamp_tree": 8, "dead_tree": 4, "sagebrush": 1.8, "reeds": 1.6, "fern": 2.2,
+              "dry_grass": 1.2, "ice_block": 3}
     for name, build in PIECES.items():
         x += widths[name] / 2
         obj = make(name, build(), scene)
@@ -398,7 +573,7 @@ def preview(path):
     ground = bpy.context.active_object
     ground.scale = (x + 20, 40, 1)
     ground.data.materials.append(_plain("ground", (0.55, 0.5, 0.42)))
-    bpy.ops.object.camera_add(location=(x / 2 - 1, -62, 7), rotation=(math.radians(85), 0, 0))
+    bpy.ops.object.camera_add(location=(x / 2 - 1, -x * 0.98, 8), rotation=(math.radians(88), 0, 0))
     scene.camera = bpy.context.active_object
     scene.camera.data.lens = 32
     bpy.ops.object.light_add(type="SUN", rotation=(math.radians(50), math.radians(-20), math.radians(30)))
@@ -408,8 +583,8 @@ def preview(path):
     scene.world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.55, 0.7, 0.9, 1)
     scene.world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.8
     scene.render.engine = "BLENDER_EEVEE"
-    scene.render.resolution_x = 1800
-    scene.render.resolution_y = 450
+    scene.render.resolution_x = 2400
+    scene.render.resolution_y = 480
     scene.render.filepath = path
     bpy.ops.render.render(write_still=True)
 
