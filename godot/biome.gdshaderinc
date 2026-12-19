@@ -566,26 +566,19 @@ float biome_smoothstep_slope(float from, float to, float x) {
 	return 6.0 * t * (1.0 - t) / (to - from);
 }
 
-// A corner's way up: biome_slope() is its dot product with the offset (each
-// way has two parts of 1 or -1 and one of 0, so the sum is the same, exactly).
+// A corner's way up, by the last 4 bits of its hash: biome_slope() is its dot
+// product with the offset (each way has two parts of 1 or -1 and one of 0, so
+// the sum is the same, exactly). A table, not biome_slope()'s choices: that
+// takes a fifth to two fifths off the ground's time on the graphics card.
+const vec3 BIOME_WAYS[16] = {
+	vec3(1.0, 1.0, 0.0), vec3(-1.0, 1.0, 0.0), vec3(1.0, -1.0, 0.0), vec3(-1.0, -1.0, 0.0),
+	vec3(1.0, 0.0, 1.0), vec3(-1.0, 0.0, 1.0), vec3(1.0, 0.0, -1.0), vec3(-1.0, 0.0, -1.0),
+	vec3(0.0, 1.0, 1.0), vec3(0.0, -1.0, 1.0), vec3(0.0, 1.0, -1.0), vec3(0.0, -1.0, -1.0),
+	vec3(1.0, 1.0, 0.0), vec3(0.0, -1.0, 1.0), vec3(-1.0, 1.0, 0.0), vec3(0.0, -1.0, -1.0)
+};
+
 vec3 biome_slope_way(uint h) {
-	uint g = biome_mix(h) & 15u;
-	vec3 way = vec3(0.0);
-	float su = (g & 1u) != 0u ? -1.0 : 1.0;
-	float sv = (g & 2u) != 0u ? -1.0 : 1.0;
-	if (g < 8u) {
-		way.x = su;
-	} else {
-		way.y = su;
-	}
-	if (g < 4u) {
-		way.y = sv;
-	} else if (g == 12u || g == 14u) {
-		way.x = sv;
-	} else {
-		way.z = sv;
-	}
-	return way;
+	return BIOME_WAYS[biome_mix(h) & 15u];
 }
 
 vec4 biome_gradient_slope(vec3 p, uint salt) {

@@ -583,7 +583,26 @@ game uses the C++ heights; GDScript only when the extension is not built.
 On the graphics card, each pixel works it out for itself ("Drawing", below).
 Each pixel's sample adds 22 octaves for mountains and hills (36 in all): from
 400 km up, a frame took 1.70 ms against 1.62 without them (measured before
-gravity scaling and craters; craters add about 3 ms more, and canyons and mesas 1 to 3: above).
+gravity scaling and craters; craters add about 3 ms more, and canyons and mesas
+1 to 3: above).
+
+Nearly all of the ground's time is that formula, for the pixels lit by their own
+slope. Each gradient noise picks a direction at the 8 corners of its cube, up to
+44 noises a pixel (the climate's 7 are value noise and pick none). Reading it
+from a table (`BIOME_WAYS`), not choosing it by `if`s, takes 20 to 40% off the
+ground's time and draws the same picture. The ground alone, 2560 x 1080, 800 m up, on
+the developer's PC (RTX 3060 Laptop, 2026-12-19); this document's other times on
+the graphics card are from before the table:
+
+| View | By `if`s | From the table |
+|---|---|---|
+| Cradle: plain, mountains, canyon | 8.6, 13.4, 10.0 ms | 5.5, 8.9, 6.5 ms |
+| Ember: plain, mountains, canyon | 10.4, 13.3, 13.5 ms | 7.6, 9.6, 9.5 ms |
+| Thimble: plain, mountains | 11.4, 14.7 ms | 9.1, 10.6 ms |
+
+Of what is left, craters take 3 to 5 ms on Ember and Thimble, continents up to 2
+and the climate about 1. Fading fine shapes out sooner saves almost nothing, nor
+does skipping the craters' empty cubes.
 
 ## Drawing (step 2)
 
