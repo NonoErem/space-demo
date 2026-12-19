@@ -20,6 +20,7 @@ const BiomeScatter := preload("res://core/biome_scatter.gd")
 const Seeded := preload("res://core/seeded.gd")
 
 const CELL := 50.0     # m, about, a cell's side
+const SHORE_DETAIL := 2.0  # m: the shore's shape, for what stands by it
 const HECTARE := 10000.0  # m^2
 const SHADE := 0.15    # each thing lighter or darker by up to this share
 # A thing's values, in order, in the lists near() gives.
@@ -183,10 +184,12 @@ func far(x: float, y: float, z: float, from: float, to: float, stride: int, avoi
 				cell + Vector3i(0, wide, deep)]
 		var full: Array[Dictionary] = []
 		var kinds := {}
+		var corner_biomes: Array[String] = []
 		for key in keys:
-			full.append(_shares.get(_corner_biome(key.x, key.y, key.z, corners), {}))
+			corner_biomes.append(_corner_biome(key.x, key.y, key.z, corners))
+			full.append(_shares.get(corner_biomes[-1], {}))
 			kinds.merge(full[-1])
-		if kinds.is_empty() or _avoided(middle, zones):
+		if kinds.is_empty() or _touches_water(corner_biomes) or _avoided(middle, zones):
 			continue
 		var at: Array[int] = []
 		for key in keys:
@@ -318,6 +321,7 @@ func _fill(cell: Vector3i, cx: float, cy: float, cz: float, avoid: Array[PackedF
 	var corner_biomes: Array[String] = [
 		_corner_biome(face, cell.y, cell.z, corners), _corner_biome(face, cell.y + 1, cell.z, corners),
 		_corner_biome(face, cell.y, cell.z + 1, corners), _corner_biome(face, cell.y + 1, cell.z + 1, corners)]
+	var wet := _touches_water(corner_biomes)
 	var area := _area(cell)
 	var middle := _point(face, cell.y + 0.5, cell.z + 0.5)
 	var away := sqrt(pow(middle[0] - cx, 2) + pow(middle[1] - cy, 2) + pow(middle[2] - cz, 2))
@@ -359,13 +363,24 @@ func _fill(cell: Vector3i, cx: float, cy: float, cz: float, avoid: Array[PackedF
 				var dx := at[0] - cx
 				var dy := at[1] - cy
 				var dz := at[2] - cz
-				if dx * dx + dy * dy + dz * dz > reach * reach or _avoided(at, avoid):
+				if dx * dx + dy * dy + dz * dz > reach * reach or _avoided(at, avoid) \
+						or (wet and rules.biomes[map.biome_of(map.sample(at[0], at[1], at[2], SHORE_DETAIL))]["water"]):
 					continue
 				if not found.has(kind):
 					found[kind] = PackedFloat64Array()
 				found[kind].append_array([at[0], at[1], at[2], lerpf(size.x, size.y, grow), turn, tilt, toward,
 						shade, biome_index])
-	_fill_trees(cell, corner_biomes, area, away, cx, cy, cz, avoid, found)
+	if not wet:
+		_fill_trees(cell, corner_biomes, area, away, cx, cy, cz, avoid, found)
+
+
+# Whether one of a cell's corners is in the sea: no trees then, near or far, as
+# the far ones know nothing of the shore between corners.
+func _touches_water(corner_biomes: Array[String]) -> bool:
+	for biome in corner_biomes:
+		if rules.biomes[biome]["water"]:
+			return true
+	return false
 
 
 # A cell's trees of the far kinds: those far_trees.gdshader draws from afar,

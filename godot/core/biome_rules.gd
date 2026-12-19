@@ -1,7 +1,8 @@
 # What planets' ground is like, read from a JSON file and checked when loaded
 # (data/biomes.json). The formula that uses it is biome_map.gd.
 #
-# { "biomes": { biome: { "colour": "#rrggbb", "plants": { kind: per hectare } } },
+# { "biomes": { biome: { "colour": "#rrggbb", "plants": { kind: per hectare },
+#       optionally "water": true for the sea, only below 0 m } },
 #   "kinds": { kind: { "reach": m, how far from the ship it is drawn, "size":
 #       [smallest, largest], times the model's, "lean": degrees at most,
 #       "ground": true to take the ground's colour (rocks), "height": m, its
@@ -76,7 +77,8 @@ const STEEPEST_MESAS := 0.015  # height over spread: a side is a small part of t
 const FARTHEST_SHADOW := 2000000.0  # m upwind, at most
 const LARGEST_SEED := 4294967295  # seeds are 32-bit
 
-var biomes: Dictionary[String, Dictionary] = {}  # biome -> {"colour": Color, "plants": {kind: per hectare}}
+var biomes: Dictionary[String, Dictionary] = {}  # biome -> {"colour": Color, "plants": {kind: per hectare},
+#   "water": bool, drawn as the sea}
 # kind -> {"reach": m, "size": Vector2 (smallest, largest), "lean": rad, "ground": bool,
 #   "height": m, "trunk": m}
 var kinds: Dictionary[String, Dictionary] = {}
@@ -111,7 +113,8 @@ static func from_data(data: Variant, where := "biomes") -> BiomeRules:
 		var plants: Dictionary[String, float] = {}
 		for kind: String in entry["plants"]:
 			plants[kind] = float(entry["plants"][kind])
-		rules.biomes[name] = {"colour": Color.html(entry["colour"]), "plants": plants}
+		rules.biomes[name] = {"colour": Color.html(entry["colour"]), "plants": plants,
+				"water": entry.get("water", false)}
 	for name: String in data["kinds"]:
 		var kind: Dictionary = data["kinds"][name]
 		rules.kinds[name] = {"reach": float(kind["reach"]), "size": Vector2(kind["size"][0], kind["size"][1]),
@@ -133,9 +136,11 @@ static func _problem(data: Variant) -> String:
 			return "kind %s: %s" % [name, problem]
 	for name: Variant in data["biomes"]:
 		var biome: Variant = data["biomes"][name]
-		if not biome is Dictionary or biome.size() != 2 or not biome.get("colour") is String \
+		if not biome is Dictionary or biome.size() != (3 if biome.has("water") else 2) or not biome.get("colour") is String \
 				or not Color.html_is_valid(biome["colour"]) or not biome.get("plants") is Dictionary:
-			return "biome %s needs a colour and plants" % name
+			return "biome %s needs a colour and plants, and may only add water" % name
+		if not biome.get("water", false) is bool:
+			return "biome %s: water must be true or false" % name
 		for kind: Variant in biome["plants"]:
 			if not data["kinds"].has(kind):
 				return "biome %s: no such kind, %s" % [name, kind]
@@ -304,6 +309,9 @@ static func _world_problem(world: Variant, biomes: Dictionary) -> String:
 				return "rule %d has an unknown part, %s" % [i, part]
 			if part in CONDITIONS and not _is_open_range(rule[part]):
 				return "rule %d: %s must be [from, to], null for no limit" % [i, part]
+		if biomes[rule["biome"]].get("water", false) \
+				and (not rule.has("height") or rule["height"][1] == null or rule["height"][1] > 0.0):
+			return "rule %d: %s is water, so its height must end at 0 or below" % [i, rule["biome"]]
 		if i == rules.size() - 1 and rule.size() != 1:
 			return "the last rule must have no conditions"
 	return ""

@@ -83,6 +83,13 @@ static func canopy(biome: String, rules: BiomeRules) -> Vector4:
 	return Vector4(sum.x, sum.y, sum.z, area)
 
 
+# The colour the sea sends back. `look` may be null: a body without biomes.
+static func show_sky(look: ShaderMaterial, sky: Color) -> void:
+	if look != null:
+		var light := sky.srgb_to_linear()
+		look.set_shader_parameter("water_sky", Vector3(light.r, light.g, light.b))
+
+
 # Places' terraces (core/terraces.gd), the first MAX_TERRACES of them, for the
 # ground drawn with heights.
 static func show_terraces(look: ShaderMaterial, terraces: Array[PackedFloat64Array]) -> void:
@@ -137,6 +144,8 @@ static func fill(look: ShaderMaterial, map: BiomeMap, rules: BiomeRules) -> void
 	var lava := PackedVector2Array()
 	var strata := PackedVector2Array()
 	var colors := PackedVector3Array()
+	var waters := PackedInt32Array()
+	var deepest := INF
 	var canopies := PackedVector4Array()
 	var kept := all if all.size() <= MAX_RULES else all.slice(0, MAX_RULES - 1) + [all[-1]]
 	for rule: Array in kept:
@@ -148,6 +157,11 @@ static func fill(look: ShaderMaterial, map: BiomeMap, rules: BiomeRules) -> void
 		var color: Color = rules.biomes[rule[0]]["colour"].srgb_to_linear()
 		colors.append(Vector3(color.r, color.g, color.b))
 		canopies.append(canopy(rule[0], rules))
+		waters.append(int(rules.biomes[rule[0]]["water"]))
+		if waters[-1] == 1 and rule[1].x < deepest:
+			# The deepest one's colour: the others show by their depth.
+			deepest = rule[1].x
+			look.set_shader_parameter("water_deep", colors[-1])
 	look.set_shader_parameter("biome_salts", values["salts"])
 	look.set_shader_parameter("biome_world", values["world"])
 	look.set_shader_parameter("biome_axis", values["axis"])
@@ -168,3 +182,4 @@ static func fill(look: ShaderMaterial, map: BiomeMap, rules: BiomeRules) -> void
 	look.set_shader_parameter("biome_rule_strata", strata)
 	look.set_shader_parameter("biome_rule_color", colors)
 	look.set_shader_parameter("biome_rule_canopy", canopies)
+	look.set_shader_parameter("biome_rule_water", waters)

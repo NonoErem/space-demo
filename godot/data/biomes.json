@@ -1,7 +1,7 @@
 {
 	"biomes": {
-		"ocean": {"colour": "#2b5079", "plants": {}},
-		"shallows": {"colour": "#4f8fa8", "plants": {}},
+		"ocean": {"colour": "#2b5079", "plants": {}, "water": true},
+		"shallows": {"colour": "#4f8fa8", "plants": {}, "water": true},
 		"sea_ice": {"colour": "#cfe0ea", "plants": {"ice_block": 5}},
 		"beach": {"colour": "#d8c99a", "plants": {"palm": 6, "grass": 120, "pebbles": 10}},
 		"grassland": {"colour": "#6f9a48", "plants": {"broadleaf": 4, "shrub": 30, "grass": 800, "boulder": 3, "pebbles": 6}},

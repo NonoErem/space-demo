@@ -17,7 +17,7 @@ var _errors := ErrorCounter.new()
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	for test: Callable in [_test_same, _test_counts, _test_values, _test_nothing, _test_seams, _test_avoid,
-			_test_blend, _test_far, _test_same_trees, _test_cost]:
+			_test_blend, _test_shore, _test_far, _test_same_trees, _test_cost]:
 		test.call()
 	_check(_errors.count == 0, "%d engine error(s)" % _errors.count)
 	print("FAIL" if _failed else "OK")
@@ -207,6 +207,50 @@ func _test_blend() -> void:
 			found_bare = true
 			_check(close == 0, "no trees right round a point of %s" % biome)
 	_check(found_forest and found_bare, "Cradle has forest, and ocean or snow")
+
+
+# Nothing grows in the sea; things do right beside it, and trees, near and far,
+# only in cells wholly on land.
+func _test_shore() -> void:
+	var scatter := _cradle()
+	var map := scatter.map
+	var beside := 0
+	var coasts := 0
+	for i in 40000:
+		if coasts == 4:
+			break
+		var d := Vector3(sin(i * 1.37), cos(i * 0.71), sin(i * 2.93 + 0.4)).normalized()
+		if map.biome_at(d.x, d.y, d.z) != "beach":
+			continue
+		# Down to the sea from there, if it is near.
+		var side := d.cross(Vector3.UP).normalized()
+		var shore := Vector3.ZERO
+		for turn in 8:
+			var way := side.rotated(d, turn * TAU / 8)
+			for step in 40:
+				var p := (d + way * (step * 50.0 / RADIUS)).normalized()
+				if shore == Vector3.ZERO and map.height(p.x, p.y, p.z) < 0.0:
+					shore = p
+		if shore == Vector3.ZERO:
+			continue
+		coasts += 1
+		var at := _on_ground(shore)
+		var near := _near(scatter, at)
+		for kind: String in near:
+			var values: PackedFloat64Array = near[kind]
+			for k in range(0, values.size(), S.VALUES):
+				var biome := map.biome_of(map.sample(values[k], values[k + 1], values[k + 2], S.SHORE_DETAIL))
+				var height := map.height(values[k], values[k + 1], values[k + 2], S.SHORE_DETAIL)
+				_check(not scatter.rules.biomes[biome]["water"], "%s stands in the %s, at %.2f m" % [kind, biome, height])
+				if height < 0.5:
+					beside += 1
+		var far := scatter.far(at[0], at[1], at[2], 0.0, 1000.0, 1, [], {})
+		var points: PackedFloat64Array = far["points"]
+		for p in points.size() / 3:
+			_check(map.height(points[3 * p], points[3 * p + 1], points[3 * p + 2], S.CELL) >= 0.0,
+					"a far cell with trees has a corner in the sea")
+	_check(coasts == 4, "Cradle has beaches by the sea: %d" % coasts)
+	_check(beside > 0, "plants grow right beside the sea")
 
 
 # The trees' cells for drawing them from afar.

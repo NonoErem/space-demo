@@ -21,6 +21,7 @@ shader_type spatial;
 render_mode cull_back;
 
 #include "res://biome.gdshaderinc"
+#include "res://water.gdshaderinc"
 
 uniform float raise = 0.0;     // 1: the points raised to their heights
 uniform float spacing = 1.0;   // m between the mesh's points, for raising them
@@ -43,9 +44,11 @@ uniform float canopy_all = 1.0;
 // true one, as far_trees.gd's farthest trees, so that no edge shows past them.
 const float CANOPY_TALL = 0.6;
 
+const float WATER_FAR = 0.014;  // the waves' slopes' variance, where none are drawn
 const float RELIEF_FULL = 4.0;  // times relief_from where the pixels' slopes take over wholly
 
 varying vec3 own;
+varying vec3 from_anchor;    // from the anchor, in the planet's own coordinates (m): finer than `own`
 varying float apart;  // m between the mesh's points here (raised_ground.gd)
 
 void vertex() {
@@ -65,6 +68,7 @@ void vertex() {
 		own = biome_own(VERTEX);
 		apart = UV.x * (1.0 + w);
 	}
+	from_anchor = turn * VERTEX * metres;
 }
 
 // The colour of a rule's ground at a point, looked at from the way `view`
@@ -87,29 +91,66 @@ vec3 ground_color(int rule, vec3 at, vec3 normal, vec3 view) {
 	return mix(color, canopy.rgb, far * (1.0 - exp(-canopy.a * (1.0 + CANOPY_TALL * aslant))));
 }
 
+// A way in the planet's own coordinates, in the view's.
+vec3 own_to_view(vec3 way, mat3 model, mat4 to_view) {
+	return normalize((to_view * vec4(model * (transpose(turn) * way), 0.0)).xyz);
+}
+
 void fragment() {
 	float detail = biome_detail(own);
 	float share = 0.0;
 	if (relief > 0.0) {
 		share = relief_from > 0.0 ? smoothstep(relief_from, relief_from * RELIEF_FULL, apart) : 1.0;
 	}
+	vec3 u = normalize(own);
+	vec3 cover;
+	float height;
+	int rule;
 	if (share > 0.0) {
 		// The height and its slope in one pass, for the colour and the light:
 		// layers finer than relief_from left out of both where the pixels'
 		// slopes take over wholly, fewer where they start, so that the colour
 		// does not change there (as it did, by metres, on edges set by height).
-		vec3 u = normalize(own);
 		float step = max(detail, relief_from * share);
-		vec3 cover;
 		vec4 unit = biome_unit_height_slope(u, step, cover);
-		ALBEDO = ground_color(biome_rule(biome_sample_at(u, unit.x, cover.z, step), cover), own, NORMAL, VIEW) * COLOR.rgb * 2.0;
+		height = unit.x;
+		rule = biome_rule(biome_sample_at(u, height, cover.z, step), cover);
+		ALBEDO = ground_color(rule, own, NORMAL, VIEW) * COLOR.rgb * 2.0;
 		vec3 slope = biome_ground_normal(u, biome_ground_slope(u, unit));
-		// From the planet's coordinates to the mesh's, then to the view's.
-		vec3 mesh_normal = transpose(turn) * slope;
-		vec3 view = normalize((VIEW_MATRIX * vec4(MODEL_NORMAL_MATRIX * mesh_normal, 0.0)).xyz);
-		NORMAL = normalize(mix(NORMAL, view, share));
+		NORMAL = normalize(mix(NORMAL, own_to_view(slope, MODEL_NORMAL_MATRIX, VIEW_MATRIX), share));
 	} else {
-		ALBEDO = ground_color(biome_rule_at(own, detail), own, NORMAL, VIEW) * COLOR.rgb * 2.0;
+		height = biome_unit_height(u, detail, cover);
+		rule = biome_rule(biome_sample_at(u, height, cover.z, detail), cover);
+		ALBEDO = ground_color(rule, own, NORMAL, VIEW) * COLOR.rgb * 2.0;
 	}
 	ROUGHNESS = 1.0;
+	float across = fwidth(height);
+	// As `detail`, but from the anchor: `own` has steps of half a metre on a
+	// large planet, as wide as many pixels near the ship.
+	float fine = 2.0 * length(fwidth(from_anchor));
+	if (biome_rule_water[rule] == 1 && biome_terraced(u, 0.0) > 0.0) {
+		ALBEDO = water_bed * COLOR.rgb * 2.0;  // a place's edge, built up out of the sea
+	} else if (biome_rule_water[rule] == 1) {
+		float depth = max(-height, 0.0);
+		float rough = WATER_FAR;
+		float foam = 0.0;
+		vec3 up = u;
+		if (water_waves > 0.0) {
+			float swell;
+			float chop;
+			vec3 slope = water_slope(from_anchor, u, fine, rough, swell, chop);
+			foam = water_foam(depth, swell, chop, across);
+			up = normalize(u - slope);
+		}
+		NORMAL = own_to_view(up, MODEL_NORMAL_MATRIX, VIEW_MATRIX);
+		// What the surface sends back of the sky, all of it at a slant; less on
+		// a rough one, whose far waves face the eye.
+		float glance = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+		float mirror = (0.02 + 0.98 * pow(glance, 5.0) / (1.0 + 12.0 * sqrt(rough))) * (1.0 - foam);
+		ALBEDO = mix(water_body(depth, water_bed * COLOR.rgb * 2.0) * (1.0 - mirror), vec3(0.85), foam);
+		EMISSION = water_sky * mirror;
+		// The sun's glint, as wide as the waves too small to see are steep.
+		SPECULAR = 0.25;  // half what real water sends back: the sun would burn out the picture
+		ROUGHNESS = mix(clamp(sqrt(sqrt(2.0 * rough)), 0.12, 1.0), 1.0, foam);
+	}
 }

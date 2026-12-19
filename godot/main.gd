@@ -1346,6 +1346,9 @@ func _draw_sky() -> void:
 			color = color.lerp(SKY_COLOR, amount * daylight)
 			stars *= 1.0 - clampf(amount * daylight * 2.0, 0.0, 1.0)  # gone well before noon blue
 	_environment.background_color = color
+	_ground.sky = color
+	for mesh in _planet_meshes:
+		BiomeLook.show_sky(mesh.material_override as ShaderMaterial, color)
 	_stars.set_strength(stars)
 
 

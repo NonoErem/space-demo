@@ -69,6 +69,7 @@ uniform vec2 biome_rule_moisture[MAX_RULES];
 uniform vec2 biome_rule_lava[MAX_RULES];
 uniform vec2 biome_rule_strata[MAX_RULES];
 uniform vec3 biome_rule_color[MAX_RULES];  // linear
+uniform int biome_rule_water[MAX_RULES];  // 1: the sea
 // Its trees seen from afar: their colour (linear), and how much of the ground
 // their crowns cover, as a sum of areas, so more than 1 where they overlap.
 uniform vec4 biome_rule_canopy[MAX_RULES];
@@ -499,12 +500,8 @@ float biome_unit_height(vec3 u, float detail, out vec3 cover) {
 	return height + volcano.x;
 }
 
-// The ground's height (m) as drawn, the sea flat at 0 m, places on their
-// terraces, in this direction (as Planet.own_ground_height()).
-float biome_ground(vec3 direction, float detail) {
-	vec3 u = normalize(direction);
-	vec3 cover;
-	float h = max(biome_unit_height(u, detail, cover), 0.0);
+// A height (m) at the unit direction u with places' terraces laid on it.
+float biome_terraced(vec3 u, float h) {
 	for (int i = 0; i < biome_terrace_count; i++) {
 		float away = length(u - biome_terrace_at[i].xyz) * biome_world[0];
 		vec2 reach = biome_terrace_reach[i];
@@ -513,6 +510,14 @@ float biome_ground(vec3 direction, float detail) {
 		}
 	}
 	return h;
+}
+
+// The ground's height (m) as drawn, the sea flat at 0 m, places on their
+// terraces, in this direction (as Planet.own_ground_height()).
+float biome_ground(vec3 direction, float detail) {
+	vec3 u = normalize(direction);
+	vec3 cover;
+	return biome_terraced(u, max(biome_unit_height(u, detail, cover), 0.0));
 }
 
 // How much moisture the land lacks, far from the sea and downwind of mountains,

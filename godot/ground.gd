@@ -29,6 +29,7 @@ const BiomeScatter := preload("res://core/biome_scatter.gd")
 const PlantLooks := preload("res://plant_looks.gd")
 const Raised := preload("res://raised_ground.gd")
 const FarTrees := preload("res://far_trees.gd")
+const Sea := preload("res://sea.gd")
 
 # Below this altitude, or this part of the radius if more, the plain sphere's
 # flat faces would show. Higher up it is fine. It must stay low: the ground is
@@ -60,6 +61,8 @@ var heights := true  # the ground raised to its heights, on a planet with biomes
 
 var _surface := MeshInstance3D.new()
 var _plant_root := Node3D.new()  # at the plants' own anchor
+var sky := Color.BLACK  # what the sea reflects
+var _sea := Sea.new()
 var _far := FarTrees.new()
 var _plants: Dictionary[String, MultiMeshInstance3D] = {}  # kind -> its copies
 var _scatter: BiomeScatter  # null for plain ground
@@ -110,6 +113,10 @@ func _init() -> void:
 	add_child(_far)
 	_noise.frequency = 1.0
 	visible = false
+
+
+func _process(delta: float) -> void:
+	_sea.time += delta
 
 
 # Call every frame with the planet below (or null) and the ship's position.
@@ -214,6 +221,9 @@ func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
 	var anchor := planet.turned(_ax, _ay, _az, planet.spin_angle)
 	position = Vector3(planet.x + anchor[0] - x, planet.y + anchor[1] - y, planet.z + anchor[2] - z)
 	basis = Basis(Vector3(planet.axis_x, planet.axis_y, planet.axis_z).normalized(), planet.spin_angle)
+	if _biomes != null:
+		_sea.show(_biomes, _ax, _ay, _az)
+		BiomeLook.show_sky(_biomes, sky)
 	if not raise or not _shown.is_empty():
 		if _biomes != null:
 			var band: Vector4 = FarTrees.RINGS[-1]["band"]

@@ -1,11 +1,11 @@
 # Biomes
 
-Status: all 15 steps built: the formula, planets coloured by it near the ship
+Status: steps 1 to 16 built, 17 planned: the formula, planets coloured by it near the ship
 and from afar, plants and rocks by biome near the ship, places that follow
 their biome, mountains in the formula, heights drawn and solid, places on
 terraces among them, heights set by gravity, and craters, volcanoes, canyons
-and mesas on them, a climate from the sea and the winds, plants of their own for its biomes, and
-forests seen from the air. Heights are always on.
+and mesas on them, a climate from the sea and the winds, plants of their own for its biomes,
+forests seen from the air, and a sea that looks like water. Heights are always on.
 
 ## The idea
 
@@ -70,7 +70,13 @@ Realistic worlds (agreed 2026-12-18):
 15. [x] **Forests from the air** ("Trees from afar", below): simple trees out
     to 3 km, and the ground coloured by its trees past them.
 
-The sea is flat and solid at 0 m; real water is not planned yet.
+Water (agreed 2026-12-19):
+
+16. [x] **The sea's look** ("The sea", below): clear shallows, waves, surf, the
+    sky and the sun in it.
+17. [ ] **How it behaves**, to plan in detail: the ship settles and floats, one
+    wades then swims, light things float and heavy ones sink. Until then the
+    sea is solid at 0 m: one lands and walks on it.
 
 ## Heights drawn (step 6)
 
@@ -761,9 +767,11 @@ Nothing is stored: the same things stand in the same places every time.
   120 m/s at 6 m over the jungle included.
 - Plain planets (without biomes) have no plants or rocks.
 - Plants and rocks are decoration: one walks and lands through them.
-- **Known limit**: biomes for plants come from cell corners 50 m apart, while
-  the ground is coloured for each pixel: at a coast, a palm or grass may stand
-  up to a cell's width into the sea, which is a colour on flat ground today.
+- **At the shore**: biomes for plants come from cell corners 50 m apart, so in
+  a cell with a corner in the sea, each thing's own place is checked and those
+  in the water are left out. Trees of the far kinds, near or far, do not grow
+  in such a cell at all, as the far ones know nothing of the shore between
+  corners: none within up to 50 m of the sea (100 m seen from over 1 km).
 
 Previews (6 m up): `art/previews/plants_<biome>.png` for desert, savanna,
 forest, jungle, swamp, taiga, steppe and sea_ice.
@@ -816,10 +824,44 @@ the graphics card spreads the trees in them:
 
 Preview: `art/previews/plants_forest_high.png` (400 m up).
 
+## The sea (step 16)
+
+A biome with `"water": true` (Cradle's ocean and shallows; not sea ice) is
+drawn as water by the ground's own shader (`biome.gdshader`, with
+`water.gdshaderinc`). The drawn surface stays flat at 0 m: the rest is colour
+and light. Ember and Thimble have none.
+
+- **Depth.** The formula still knows the true seabed under each pixel. Its sand
+  shows through, dimmed by the water's depth, red first: sand, then turquoise,
+  then the ocean's colour. Cradle's coasts are gentle (10 m deep some 1 to 5 km
+  out), so clear water goes far. The shallows' own colour is only for maps.
+- **Waves** (`godot/sea.gd`): 12 plane waves, 1.8 to 71 m long, whose ways are
+  spread all round in the planet's own coordinates: any ground on the planet
+  has about as many, with no seam. Each runs at its speed on deep water. They
+  only tilt the light. Where each one is at the ground's anchor is worked out
+  in double precision, so that they stay in place when the ground is rebuilt.
+  Waves too short for a pixel are left out, and widen the sun's glint instead.
+- **Sky and sun**: the surface sends back the sky's colour (2% straight down,
+  nearly all at a slant, less on a rough sea), dark at night; and the sun, half
+  as bright as real water would, which burns out the picture.
+- **Surf**: foam washes in and out at the edge, and faint lines run in over the
+  last 1.2 m of depth. Its edges are soft, as the depth in single precision
+  is only good to about half a centimetre.
+- **From space** the planet's sphere has the same colours and glint, no waves.
+- A place's terrace built out over the sea is sand, not water.
+- **Cost**: none that could be measured on the developer's PC (2560 x 1080,
+  up to 0.8 ms either way between runs).
+- **Limits**: waves have no height, so none stand out against the horizon;
+  nothing is seen under the surface but the sand's colour.
+
+Tested by `tests/sea_test.gd` and `tests/biome_scatter_test.gd`. Previews:
+`art/previews/sea_shore.png`, `sea_coast.png`, `sea_space.png`.
+
 ## Data (`data/biomes.json`, checked by `core/biome_rules.gd`)
 
 - `biomes`: each biome's `colour`, and `plants`: each kind that stands on it,
-  and how many on a hectare (at most 2000).
+  and how many on a hectare (at most 2000); optionally `water`: true for the
+  sea ("The sea", above), only where the rules' `height` ends at 0 m or below.
 - `kinds`: each kind's `reach` (m, how far from the ship it is drawn, at most
   2000), `size` [smallest, largest] (times its model's), `lean` (degrees at
   most, up to 45), `ground` (true: takes its ground's colour, as rocks),
