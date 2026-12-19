@@ -20,7 +20,7 @@ func _initialize() -> void:
 	for test: Callable in [_test_rules, _test_same, _test_smooth, _test_climate, _test_shares, _test_cost,
 			_test_bad_rules, _test_detail, _test_planets, _test_shader_values, _test_mountains,
 			_test_no_creases, _test_no_grid_lines, _test_gravity, _test_craters, _test_volcanoes,
-			_test_badlands]:
+			_test_badlands, _test_rain]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -294,9 +294,9 @@ func _test_climate() -> bool:
 		var latitude := rad_to_deg(asin(absf(p.dot(AXIS))))
 		if latitude < 10.0 and s[BiomeMap.HEIGHT] < 500.0 and s[BiomeMap.TEMPERATURE] > 20.0:
 			warm += 1
-		if biome == "jungle" and (s[BiomeMap.TEMPERATURE] < 22.0 or latitude > 45.0):
+		if biome == "jungle" and (s[BiomeMap.TEMPERATURE] < 21.0 or latitude > 45.0):
 			cold_jungles += 1
-		if biome == "desert" and s[BiomeMap.MOISTURE] > 0.28:
+		if biome == "desert" and s[BiomeMap.MOISTURE] > 0.27:
 			wet_deserts += 1
 		if biome == "ocean" and s[BiomeMap.HEIGHT] > 0.0:
 			dry_oceans += 1
@@ -350,7 +350,8 @@ func _test_shares() -> bool:
 			text += "%s %d%%, " % [biome, roundi(100.0 * counts[biome] / 3000.0)]
 		print("%s: %s" % [world[0], text.trim_suffix(", ")])
 	var cradle := shares["cradle"]
-	for biome: String in ["ocean", "snow", "forest", "grassland", "desert", "jungle", "tundra", "rock"]:
+	for biome: String in ["ocean", "snow", "forest", "grassland", "desert", "jungle", "tundra", "rock", "sea_ice",
+			"shallows", "taiga", "steppe", "savanna"]:
 		_check(cradle.get(biome, 0) > 15, "Cradle has %s" % biome)
 	_check(cradle.get("ocean", 0) > 600 and cradle.get("ocean", 0) < 2100, "seas, not all sea")
 	_check(shares["ember"].keys().all(func(b: String) -> bool: return b in ["red_sand", "red_rock", "frost", "lava",
@@ -435,21 +436,22 @@ func _test_shader_values() -> bool:
 			same = same and (salts[f * BiomeMap.MOST_OCTAVES + octave] & 0xFFFFFFFF) == map._salts[fields[f]][octave]
 	_check(same, "the seed's values, bit for bit")
 	var world: PackedFloat32Array = values["world"]
-	_check(world.size() == 26 and world[0] == float(CRADLE) and world[1] == 3000000.0 and world[10] == 5000.0
+	_check(world.size() == 30 and world[0] == float(CRADLE) and world[1] == 3000000.0 and world[10] == 5000.0
 			and world[12] == 20000.0 and world[14] == 3000.0, "the world's settings, mountains and hills")
-	_check(world.slice(21) == PackedFloat32Array([800000.0, 2200.0, 16000.0, 300.0, 20000.0]), "and its badlands")
+	_check(world.slice(21, 26) == PackedFloat32Array([800000.0, 2200.0, 16000.0, 300.0, 20000.0]), "and its badlands")
+	_check(world.slice(26) == PackedFloat32Array([0.6, 0.3, 0.3, 350000.0]), "and its climate")
 	_check(values["axis"] == AXIS, "the spin axis")
 	var rules: Array = values["rules"]
 	var data: Array = BiomeRules.shared().worlds["cradle"]["rules"]
-	_check(rules.size() == data.size() and rules[0][0] == "ocean"
+	_check(rules.size() == data.size() and rules[0][0] == "sea_ice"
 			and rules[0][1] == Vector2(-BiomeMap.NO_LIMIT, 0.0)
 			and rules[-1] == ["grassland", Vector2(-BiomeMap.NO_LIMIT, BiomeMap.NO_LIMIT),
 			Vector2(-BiomeMap.NO_LIMIT, BiomeMap.NO_LIMIT), Vector2(-BiomeMap.NO_LIMIT, BiomeMap.NO_LIMIT),
 			Vector2(-BiomeMap.NO_LIMIT, BiomeMap.NO_LIMIT), Vector2(-BiomeMap.NO_LIMIT, BiomeMap.NO_LIMIT)],
 			"the rules, in order")
-	# The graphics card has room for 16 rules a world (biome_look.gd).
+	# The graphics card has room for 24 rules a world (biome_look.gd).
 	for name: String in BiomeRules.shared().worlds:
-		_check(BiomeRules.shared().worlds[name]["rules"].size() <= 16, "%s: at most 16 rules, to draw" % name)
+		_check(BiomeRules.shared().worlds[name]["rules"].size() <= 24, "%s: at most 24 rules, to draw" % name)
 	return true
 
 
@@ -507,6 +509,13 @@ func _test_bad_rules() -> bool:
 		func(d: Dictionary) -> void: d["worlds"]["cradle"]["rules"][0]["altitude"] = [0, 10],
 		func(d: Dictionary) -> void: d["worlds"]["cradle"]["rules"][-1]["moisture"] = [0, 1],
 		func(d: Dictionary) -> void: d["worlds"]["cradle"]["rivers"] = true,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["climate"] = 3,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["climate"].erase("reach"),
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["climate"]["wind"] = 1,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["climate"]["noise"] = 2,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["climate"]["inland"] = -0.1,
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["climate"]["shadow"] = "dark",
+		func(d: Dictionary) -> void: d["worlds"]["cradle"]["climate"]["reach"] = 3000000,
 		func(d: Dictionary) -> void: d["worlds"]["cradle"]["badlands"] = 3,
 		func(d: Dictionary) -> void: d["worlds"]["cradle"]["badlands"].erase("mesas"),
 		func(d: Dictionary) -> void: d["worlds"]["cradle"]["badlands"]["rivers"] = 3,
@@ -958,6 +967,110 @@ func _test_badlands() -> bool:
 	_check(BiomeMap.make(fine, "cradle", CRADLE, AXIS, 9.9) == null and BiomeMap.make(wide, "cradle", 3000000.0, AXIS) == null
 			and _errors.count == errors + 2, "no map: canyons too fine, or too wide for the planet")
 	_expected_errors += 2
+	return true
+
+
+# Where rain goes (BiomeMap._dryness()): less of it far inland and downwind of
+# mountains, the winds by latitude, and only where a world has a "climate".
+func _test_rain() -> bool:
+	var map := _cradle()
+	var climate: Dictionary = map._world["climate"]
+	var ranges: float = map._world["mountains"]["ranges"]
+	var r := map.radius / ranges
+	var shaded: Dictionary[String, int] = {"trade": 0, "west": 0, "polar": 0}
+	var land := 0
+	var right := true
+	var none_at_sea := true
+	var worst := 0.0
+	var coast := Vector2.ZERO  # moisture, points
+	var middle := Vector2.ZERO
+	for p in _points(6000):
+		var u := p.normalized()
+		var raised := map._raised(u.x, u.y, u.z, 0.0)
+		var sine := u.dot(map._axis)
+		var dry := map._dryness(u.x, u.y, u.z, 1.0 - sine * sine, raised, 0.0)
+		if raised <= 0.0:
+			none_at_sea = none_at_sea and dry == 0.0
+			continue
+		land += 1
+		var moisture := map.sample(u.x, u.y, u.z)[BiomeMap.MOISTURE]
+		if raised < 0.1:
+			coast += Vector2(moisture, 1.0)
+		elif raised > 0.6:
+			middle += Vector2(moisture, 1.0)
+		# Found again another way: which way is east by turning about the axis,
+		# upwind in the trade winds and near the poles, downwind between.
+		var latitude := rad_to_deg(absf(asin(sine)))
+		var l := deg_to_rad(maxf(latitude, 0.01))
+		var wind := clampf(sin(6.0 * l) / sin(2.0 * l), -1.0, 1.0)  # > 0: from the east
+		var east := (u.rotated(map._axis, 0.001) - u) / 0.001
+		var upwind := u + east * (wind * float(climate["reach"]) / map.radius)
+		if latitude < 85.0:
+			var blocked := smoothstep(BiomeMap.RANGE_FROM, BiomeMap.RANGE_FULL, BiomeMap.CONTRAST * map._layers(upwind.x * r,
+					upwind.y * r, upwind.z * r, BiomeMap.RANGE_OCTAVES, ranges, 0.0, BiomeMap.RANGE_FIELD))
+			var most := float(climate["inland"]) * smoothstep(BiomeMap.DRY_FROM, BiomeMap.DRY_FULL, raised)
+			var shadow := dry - most
+			right = right and shadow > -1e-9 and shadow <= float(climate["shadow"]) * absf(wind) * cos(l) * blocked + 0.03
+			if shadow > 0.1:
+				shaded["trade" if latitude < 30.0 else ("west" if latitude < 60.0 else "polar")] += 1
+		# No jump, even at the coast: a step of 100 m of ground.
+		var v := (u + u.cross(Vector3(0.3, 0.9, 0.1)).normalized() * (100.0 / map.radius))
+		var sine_v := v.dot(map._axis)
+		worst = maxf(worst, absf(dry - map._dryness(v.x, v.y, v.z, 1.0 - sine_v * sine_v,
+				map._raised(v.x, v.y, v.z, 0.0), 0.0)))
+	print("rain shadows on %s of %d points of land; moisture %.2f on coasts, %.2f far inland; at most %.4f in 100 m"
+			% [shaded, land, coast.x / coast.y, middle.x / middle.y, worst])
+	_check(none_at_sea, "as wet as ever at sea")
+	_check(right and shaded["trade"] > 20 and shaded["west"] > 20 and shaded["polar"] > 5, "dry downwind of mountains, by the winds' way: %s" % shaded)
+	_check(coast.y > 50 and middle.y > 50 and coast.x / coast.y > middle.x / middle.y + 0.1, "coasts wetter than far inland")
+	_check(worst < 0.01, "no jump: %.4f" % worst)
+	# Still where the winds turn, 30 and 60 degrees from the equator: no shadow.
+	var still := true
+	var ranged := 0  # with mountains a reach away, which a wind would find
+	for degrees: float in [30.0, 60.0]:
+		for k in 200:
+			var side := AXIS.cross(Vector3(0.0, 1.0, 0.0)).rotated(AXIS, TAU * k / 200.0)
+			var u := (AXIS * sin(deg_to_rad(degrees)) + side * cos(deg_to_rad(degrees))).normalized()
+			var sine := u.dot(map._axis)
+			var dry := map._dryness(u.x, u.y, u.z, 1.0 - sine * sine, 0.04, 0.0)
+			still = still and dry < 1e-4
+			var found := u + map._axis.cross(u) * (float(climate["reach"]) / map.radius)
+			ranged += int(BiomeMap.CONTRAST * map._layers(found.x * r, found.y * r, found.z * r, BiomeMap.RANGE_OCTAVES,
+					ranges, 0.0, BiomeMap.RANGE_FIELD) > BiomeMap.RANGE_FULL)
+	_check(still and ranged > 20, "no shadow where the winds turn")
+	# Worlds without a climate: the weather's noise alone, as it was.
+	var ember := BiomeMap.make(BiomeRules.shared(), "ember", 3390000.0, AXIS, 3.7)
+	_check(ember._climate_values() == PackedFloat64Array([1.0, 0.0, 0.0, 0.0])
+			and ember._dryness(0.3, 0.4, 0.5, 0.5, 0.9, 0.0) == 0.0, "none on Ember")
+	var as_before := true
+	var w := ember.radius / float(ember._world["weather"])
+	for p in _points(200):
+		var u := p.normalized()
+		var length := sqrt(float(u.x) * u.x + float(u.y) * u.y + float(u.z) * u.z)
+		var weather := BiomeMap.SPREAD * BiomeMap.CONTRAST * ember._layers(u.x / length * w, u.y / length * w, u.z / length * w,
+				BiomeMap.WEATHER_OCTAVES, ember._world["weather"], 0.0, BiomeMap.WEATHER_FIELD)
+		as_before = as_before and absf(ember.sample(u.x, u.y, u.z)[BiomeMap.MOISTURE] - clampf(0.2 + weather, 0.0, 1.0)) < 1e-9
+	_check(as_before, "Ember's moisture: the usual and the weather, no more")
+	# No mountains, no shadow of theirs; and none longer than the planet bears.
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(BiomeRules.FILE))
+	data["worlds"]["cradle"]["mountains"]["height"] = 0
+	data["worlds"]["cradle"]["climate"]["inland"] = 0
+	var level := BiomeMap.make(BiomeRules.from_data(data), "cradle", CRADLE, AXIS)
+	var lit := true
+	for p in _points(1000):
+		lit = lit and level._dryness(p.x, p.y, p.z, 1.0 - pow(p.dot(AXIS), 2.0), 0.5, 0.0) == 0.0
+	_check(lit, "no mountains, no shadow")
+	data["worlds"]["cradle"]["climate"]["reach"] = 2000000
+	var errors := _errors.count
+	_check(BiomeMap.make(BiomeRules.from_data(data), "cradle", CRADLE, AXIS) == null and _errors.count == errors + 1,
+			"no map: shadows longer than a quarter of the radius")
+	_expected_errors += 1
+	# Its biomes, at the sea and by warmth and rain.
+	for case: Array in [[-50.0, -10.0, 0.5, "sea_ice"], [-50.0, 10.0, 0.5, "shallows"], [-500.0, 10.0, 0.5, "ocean"],
+			[300.0, 5.0, 0.5, "taiga"], [300.0, 5.0, 0.3, "steppe"], [300.0, 18.0, 0.2, "desert"], [300.0, 24.0, 0.4, "savanna"],
+			[80.0, 20.0, 0.7, "swamp"], [300.0, 24.0, 0.7, "jungle"], [300.0, 15.0, 0.55, "forest"], [300.0, 15.0, 0.4, "grassland"]]:
+		var biome := map.biome_of(PackedFloat64Array([case[0], case[1], case[2], 0.0, 0.0]))
+		_check(biome == case[3], "%s: %s" % [case, biome])
 	return true
 
 

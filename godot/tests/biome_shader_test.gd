@@ -210,7 +210,7 @@ func _compare_sphere(anchor: Vector3, image: Image) -> void:
 			var turned_back := turn.transposed() * at + anchor
 			var reversed := map.biome_of(map.sample(turned_back.x, turned_back.y, turned_back.z, detail))
 			var red := Color(image.get_pixel(column, row).r, 0, 0).srgb_to_linear().r
-			var index := roundi(red * 255.0 / 16.0)
+			var index := roundi(red * 255.0 / 8.0)
 			var drawn: String = rules[index][0] if index < rules.size() else "?"
 			counted += 1
 			if drawn != expected:

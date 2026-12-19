@@ -27,6 +27,9 @@
 #       round the foot }; optionally "badlands": { "regions": m, the size of
 #       canyon country, "depth", "width": m, of its canyons, "mesas": m, the
 #       height of its mesas, "spread": m, the size of groups of them };
+#       optionally "climate": { "noise": 0 to 1, the share of the random weather
+#       left (1 if none), "inland", "shadow": 0 to 1, how much drier far from
+#       the sea and downwind of mountains, "reach": m, how far downwind };
 #       heights and sizes as under Earth's gravity
 #       (BiomeMap.make()), "rules": [ { "biome": biome, optionally "height",
 #       "temperature", "moisture", "lava" (0 to 1, how much a volcano's lava
@@ -70,6 +73,7 @@ const STEEPEST_VOLCANOES := 0.1  # height over width: about 13 degrees on averag
 const MOST_CLIFF := 0.3
 const STEEPEST_CANYONS := 0.25  # depth over width
 const STEEPEST_MESAS := 0.015  # height over spread: a side is a small part of the spread
+const FARTHEST_SHADOW := 2000000.0  # m upwind, at most
 const LARGEST_SEED := 4294967295  # seeds are 32-bit
 
 var biomes: Dictionary[String, Dictionary] = {}  # biome -> {"colour": Color, "plants": {kind: per hectare}}
@@ -199,7 +203,7 @@ static func _world_problem(world: Variant, biomes: Dictionary) -> String:
 	for part: String in world:
 		if not part in ["seed", "land", "weather", "height", "mountains", "hills", "sea", "equator", "poles", "wet",
 				"belts", "built", "craters", "volcanoes",
-				"badlands", "rules"]:
+				"badlands", "climate", "rules"]:
 			return "unknown part, %s" % part
 	if not _is_number(world.get("seed")) or float(world["seed"]) != floorf(float(world["seed"])) \
 			or world["seed"] < 0 or world["seed"] > LARGEST_SEED:
@@ -267,6 +271,14 @@ static func _world_problem(world: Variant, biomes: Dictionary) -> String:
 			return ("badlands must be {regions: at least %d m, depth: above 0 to %.2f of the width, width: at least %d m, "
 					+ "mesas: 0 to %.3f of the spread, spread: at least %d m}") % [SMALLEST_RANGES, STEEPEST_CANYONS,
 					SMALLEST_RIDGES, STEEPEST_MESAS, SMALLEST_RIDGES]
+	# Where rain goes (BiomeMap._dryness()).
+	if world.has("climate"):
+		var climate: Variant = world["climate"]
+		var wrong: bool = not climate is Dictionary or climate.size() != 4
+		for part: String in ["noise", "inland", "shadow"]:
+			wrong = wrong or not _is_number(climate.get(part)) or climate[part] < 0.0 or climate[part] > 1.0
+		if wrong or not _is_number(climate.get("reach")) or climate["reach"] < 0.0 or climate["reach"] > FARTHEST_SHADOW:
+			return ("climate must be {noise, inland and shadow: 0 to 1, reach: 0 to %d m}" % FARTHEST_SHADOW)
 	# The share of what its gravity would let stand that a world's geology
 	# builds (BiomeMap.make()).
 	if world.has("built") and (not _is_number(world["built"]) or world["built"] <= 0.0 or world["built"] > 1.0):

@@ -73,6 +73,12 @@ const SPREAD := 0.55         # how far moisture strays from the usual, either wa
 # Layers of noise added together mostly stay near the middle: this stretches
 # them, so that the extremes (deep seas, peaks, deserts) are seen.
 const CONTRAST := 1.7
+# Where rain goes, where a world's "climate" says so (_dryness()): land dries
+# from the coast (FROM) to far inland (FULL), by the continents' noise.
+const DRY_FROM := 0.05
+const DRY_FULL := 0.7
+const SHADOW_OCTAVES := 3    # of the continents' noise, to tell land upwind from sea
+const FARTHEST_REACH := 0.25  # of the planet's radius: past it, a straight way upwind leaves the surface
 # Gradient noise times this spreads as much as value noise does (measured),
 # so that the same settings make lands and mountains as large.
 const GRADIENT := 1.49
@@ -262,6 +268,9 @@ static func make(rules: BiomeRules, world_id: String, planet_radius: float, axis
 	if map._world.has("badlands") and CANYON_SPAN * float(map._world["badlands"]["width"]) > planet_radius:
 		push_error("no biome map for %s: canyons too wide for its radius" % world_id)
 		return null
+	if map._climate_values()[3] > FARTHEST_REACH * planet_radius:
+		push_error("no biome map for %s: rain shadows too long for its radius" % world_id)
+		return null
 	if map._world["mountains"]["ridges"] < BiomeRules.SMALLEST_RIDGES \
 			or map._world["hills"]["size"] < BiomeRules.SMALLEST_HILLS or too_high or too_wide \
 			or (map._world.has("badlands") and (map._world["badlands"]["width"] < BiomeRules.SMALLEST_RIDGES
@@ -417,8 +426,9 @@ func sample(ux: float, uy: float, uz: float, detail := 0.0) -> PackedFloat64Arra
 	# machine: 32c^6 - 48c^4 + 18c^2 - 1.
 	var c2 := maxf(1.0 - across * across, 0.0)
 	var belt := float(_world["belts"]) * (((32.0 * c2 - 48.0) * c2 + 18.0) * c2 - 1.0)
-	var moisture := clampf(float(_world["wet"]) + belt
-			+ SPREAD * CONTRAST * _layers(ux * weather, uy * weather, uz * weather, WEATHER_OCTAVES,
+	var climate := _climate_values()
+	var moisture := clampf(float(_world["wet"]) + belt - _dryness(ux, uy, uz, c2, ground[3], detail)
+			+ climate[0] * SPREAD * CONTRAST * _layers(ux * weather, uy * weather, uz * weather, WEATHER_OCTAVES,
 			float(_world["weather"]), detail, WEATHER_FIELD),
 			0.0, 1.0)
 	var equator: float = _world["equator"]
@@ -428,6 +438,51 @@ func sample(ux: float, uy: float, uz: float, detail := 0.0) -> PackedFloat64Arra
 			+ COLD * _layers(ux * weather, uy * weather, uz * weather, COLD_OCTAVES,
 			float(_world["weather"]), detail, COLD_FIELD)
 	return PackedFloat64Array([height, temperature, moisture, ground[1], ground[2]])
+
+
+# The "climate" settings as plain numbers, for here and the shader: the share of
+# the weather's noise that is left, how much drier far inland and downwind of
+# mountains, and how far upwind they are looked for (m).
+func _climate_values() -> PackedFloat64Array:
+	if not _world.has("climate"):
+		return PackedFloat64Array([1.0, 0.0, 0.0, 0.0])
+	var climate: Dictionary = _world["climate"]
+	return PackedFloat64Array([climate["noise"], climate["inland"], climate["shadow"], climate["reach"]])
+
+
+# How much moisture the land at this unit direction lacks: far from the sea,
+# and downwind of mountains, whose windward side took the rain. `c2` is the
+# cosine of the latitude, squared; `raised` the continents' height (_raised()).
+#
+# Winds blow from the east up to 30 degrees from the equator (the trade winds),
+# from the west to 60, and from the east again to the poles, still where they
+# turn: (4c^2 - 3)(4c^2 - 1), cut to -1 to 1, is the wind (more than 0 from the
+# east). Axis x direction points east and is c long, so that times the wind is
+# the way upwind: no angle, no division, the same on every machine. It ends at
+# nothing at the poles, where there is no east; and so does the shadow.
+func _dryness(ux: float, uy: float, uz: float, c2: float, raised: float, detail: float) -> float:
+	var climate := _climate_values()
+	if raised <= 0.0:
+		return 0.0
+	var dry := climate[1] * smoothstep(DRY_FROM, DRY_FULL, raised)
+	if climate[2] > 0.0 and float(_world["mountains"]["height"]) > 0.0:
+		var wind := clampf((4.0 * c2 - 3.0) * (4.0 * c2 - 1.0), -1.0, 1.0)
+		var step := wind * climate[3] / radius
+		var px := ux + (_axis.y * uz - _axis.z * uy) * step
+		var py := uy + (_axis.z * ux - _axis.x * uz) * step
+		var pz := uz + (_axis.x * uy - _axis.y * ux) * step
+		var ranges: float = _world["mountains"]["ranges"]
+		var r := radius / ranges
+		var blocked := smoothstep(RANGE_FROM, RANGE_FULL, CONTRAST * _layers(px * r, py * r, pz * r, RANGE_OCTAVES,
+				ranges, detail, RANGE_FIELD))
+		if blocked > 0.0:
+			var land: float = _world["land"]
+			var k := radius / land
+			# Mountains stand on land only; and nothing changes at the coast.
+			blocked *= smoothstep(0.0, INLAND, CONTRAST * _layers(px * k, py * k, pz * k, SHADOW_OCTAVES, land, detail,
+					HEIGHT_FIELD) + float(_world["sea"])) * smoothstep(0.0, DRY_FROM, raised)
+			dry += climate[2] * sqrt(c2) * absf(wind) * blocked
+	return dry
 
 
 # The height (m) alone, as sample()'s: for drawing the ground, which needs no
@@ -503,8 +558,8 @@ func _raised(ux: float, uy: float, uz: float, detail: float) -> float:
 			+ float(_world["sea"]), -1.0, 1.0)
 
 
-# At a unit direction: the height (m), how much a volcano's lava covers it, and
-# how much layered rock shows (both 0 to 1).
+# At a unit direction: the height (m), how much a volcano's lava covers it, how
+# much layered rock shows (both 0 to 1), and the continents' height (_raised()).
 func _ground(ux: float, uy: float, uz: float, detail: float) -> PackedFloat64Array:
 	var lowest: float = _world["height"][0]
 	var highest: float = _world["height"][1]
@@ -535,7 +590,7 @@ func _ground(ux: float, uy: float, uz: float, detail: float) -> PackedFloat64Arr
 			left += region * (float(_world["badlands"]["mesas"]) * badlands[2]
 					- cut * (depth * most / sqrt(depth * depth + most * most)))
 		height += (1.0 - lava) * left
-	return PackedFloat64Array([height + volcano[0], lava, (1.0 - lava) * badlands[3]])
+	return PackedFloat64Array([height + volcano[0], lava, (1.0 - lava) * badlands[3], raised])
 
 
 # Canyon country at this unit direction, `inland` (0 to 1) of the sea: how far
@@ -815,7 +870,8 @@ func _ridges(px: float, py: float, pz: float, octaves: int, size: float, detail:
 #       equator, poles, wet, belts, mountains' height, ranges, ridges, hills'
 #       height, size, lapse, then the craters' largest, smallest, share, wear
 #       and turn (_crater_values()), then the badlands' regions, depth, width,
-#       mesas and spread (_badland_values())], as make() scaled them for the
+#       mesas and spread (_badland_values()), then the climate's noise, inland,
+#       shadow and reach (_climate_values())], as make() scaled them for the
 #       planet's gravity;
 #   "volcanoes": PackedFloat32Array, VOLCANO_VALUES each, as _volcanoes;
 #   "axis": Vector3;
@@ -833,7 +889,7 @@ func shader_values() -> Dictionary:
 			_world["height"][1], _world["sea"], _world["equator"], _world["poles"], _world["wet"], _world["belts"],
 			_world["mountains"]["height"], _world["mountains"]["ranges"], _world["mountains"]["ridges"],
 			_world["hills"]["height"], _world["hills"]["size"], _lapse] + Array(_crater_values())
-			+ Array(_badland_values()))
+			+ Array(_badland_values()) + Array(_climate_values()))
 	var rules: Array = []
 	for rule: Dictionary in _rules:
 		var entry: Array = [rule["biome"]]

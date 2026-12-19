@@ -11,7 +11,7 @@ const BiomeMap := preload("res://core/biome_map.gd")
 const BiomeRules := preload("res://core/biome_rules.gd")
 const BiomeShader := preload("res://biome.gdshader")
 
-const MAX_RULES := 16  # as in biome.gdshaderinc
+const MAX_RULES := 24  # as in biome.gdshaderinc
 const MAX_TERRACES := 8  # as in biome.gdshaderinc
 # Patches lighten up to twice; a mesh keeps colours from 0 to 1, so biome
 # planets' patches are stored at half (biome.gdshader doubles them).

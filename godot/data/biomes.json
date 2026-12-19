@@ -1,8 +1,13 @@
 {
 	"biomes": {
 		"ocean": {"colour": "#2b5079", "plants": {}},
+		"shallows": {"colour": "#4f8fa8", "plants": {}},
+		"sea_ice": {"colour": "#cfe0ea", "plants": {}},
 		"beach": {"colour": "#d8c99a", "plants": {"palm": 6, "grass": 120, "pebbles": 10}},
 		"grassland": {"colour": "#6f9a48", "plants": {"broadleaf": 4, "shrub": 30, "grass": 800, "boulder": 3, "pebbles": 6}},
+		"steppe": {"colour": "#b5a878", "plants": {"shrub": 8, "bush": 60, "grass": 700, "boulder": 5, "pebbles": 12}},
+		"swamp": {"colour": "#4c5a3a", "plants": {"broadleaf": 40, "shrub": 250, "bush": 80, "grass": 900}},
+		"taiga": {"colour": "#4a6b52", "plants": {"conifer": 260, "bush": 100, "grass": 120, "boulder": 10, "pebbles": 8}},
 		"savanna": {"colour": "#a59a52", "plants": {"acacia": 6, "shrub": 20, "grass": 500, "boulder": 4, "pebbles": 8}},
 		"forest": {"colour": "#3f6b33", "plants": {"conifer": 120, "broadleaf": 150, "shrub": 120, "grass": 200, "boulder": 6, "pebbles": 6}},
 		"jungle": {"colour": "#2d5a25", "plants": {"broadleaf": 250, "palm": 150, "shrub": 400, "grass": 200, "boulder": 3}},
@@ -38,10 +43,13 @@
 		"cradle": {
 			"seed": 154, "land": 3000000, "weather": 1500000, "height": [-5000, 4500], "sea": 0.1,
 			"mountains": {"height": 5000, "ranges": 600000, "ridges": 20000}, "hills": {"height": 60, "size": 3000},
-			"equator": 27, "poles": -20, "wet": 0.45, "belts": 0.25,
+			"equator": 27, "poles": -20, "wet": 0.55, "belts": 0.25,
+			"climate": {"noise": 0.6, "inland": 0.3, "shadow": 0.3, "reach": 350000},
 			"volcanoes": {"count": 2, "height": 4000, "width": 150000, "cliff": 0},
 			"badlands": {"regions": 800000, "depth": 2200, "width": 16000, "mesas": 300, "spread": 20000},
 			"rules": [
+				{"biome": "sea_ice", "height": [null, 0], "temperature": [null, -8]},
+				{"biome": "shallows", "height": [-120, 0]},
 				{"biome": "ocean", "height": [null, 0]},
 				{"biome": "beach", "height": [0, 30], "temperature": [2, null]},
 				{"biome": "snow", "temperature": [null, -6]},
@@ -49,10 +57,13 @@
 				{"biome": "canyon_rock", "strata": [0.5, null]},
 				{"biome": "rock", "height": [2600, null]},
 				{"biome": "tundra", "temperature": [null, 1]},
-				{"biome": "desert", "moisture": [null, 0.28], "temperature": [16, null]},
-				{"biome": "savanna", "moisture": [null, 0.42], "temperature": [21, null]},
-				{"biome": "jungle", "moisture": [0.62, null], "temperature": [22, null]},
-				{"biome": "forest", "moisture": [0.52, null]},
+				{"biome": "taiga", "moisture": [0.4, null], "temperature": [null, 7]},
+				{"biome": "desert", "moisture": [null, 0.27], "temperature": [12, null]},
+				{"biome": "savanna", "moisture": [null, 0.45], "temperature": [19, null]},
+				{"biome": "steppe", "moisture": [null, 0.36]},
+				{"biome": "swamp", "height": [null, 150], "moisture": [0.6, null], "temperature": [12, null]},
+				{"biome": "jungle", "moisture": [0.62, null], "temperature": [21, null]},
+				{"biome": "forest", "moisture": [0.5, null]},
 				{"biome": "grassland"}
 			]
 		},

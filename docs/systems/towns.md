@@ -74,7 +74,7 @@ culture needs no code.
    as that kind grows. The culture's number is scaled by how green the biome
    is, √(its trees a hectare / 50), at most 1 (the square's ring and parks are
    thinned by as much): a forest town has all of them,
-   Hamlet in desert (cacti, 6 a hectare) about a third, a town on snow or rock
+   Hamlet in grassland (broadleaf, 4 a hectare) over a quarter, a town on snow or rock
    none. On a planet without biomes they are broadleaf, as before.
 
 The plan is made in one order. Each number it takes from the formula is the

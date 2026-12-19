@@ -1,10 +1,10 @@
 # Biomes
 
-Status: all 12 steps built: the formula, planets coloured by it near the ship
+Status: all 13 steps built: the formula, planets coloured by it near the ship
 and from afar, plants and rocks by biome near the ship, places that follow
 their biome, mountains in the formula, heights drawn and solid, places on
 terraces among them, heights set by gravity, and craters, volcanoes, canyons
-and mesas on them. Heights are always on.
+and mesas on them, and a climate from the sea and the winds. Heights are always on.
 
 ## The idea
 
@@ -26,11 +26,14 @@ worlds are data, in `data/biomes.json`, with no code.
    `tests/biome_scatter_test.gd` and `tests/biome_scene_test.gd`).
 4. [x] **Places fit their biome.** Places depend on the biome, never the other
    way round: the formula's choice stands, and no place asks for a biome.
-   Hamlet stands in desert (on the equator, 536 m, 25 degrees C, dry), so its
-   trees are cacti (`towns.md`, "Trees"; preview
-   `art/previews/hamlet_desert.png`). When heights moved to gradient noise,
+   Hamlet stands in grassland (on the equator, 536 m, 25 degrees C, near the
+   sea), so its trees are broadleaf (`towns.md`, "Trees"; preview
+   `art/previews/hamlet_grassland.png`). Until the climate
+   came (step 13) its ground was desert and its trees cacti
+   (`art/previews/hamlet_desert.png`): the place stayed, and follows its new
+   ground. When heights moved to gradient noise,
    Cradle's seed became 154 (from 1): a whole new world, picked among those
-   where Hamlet's point is still desert and flat; the formula still decides. A place knows its biome (`Place.biome`,
+   where Hamlet's point is flat; the formula still decides. A place knows its biome (`Place.biome`,
    at its centre); its trees are of the kinds that grow there
    (`Place.tree_kinds`), drawn with the plant kit.
 
@@ -56,8 +59,11 @@ Realistic worlds (agreed 2026-12-18):
    with a sunken top, and the lava around them.
 12. [x] **Canyons and mesas** ("Canyons and mesas", below): regions of plateau
     cut by long, winding canyons with stepped walls, with flat-topped hills.
+13. [x] **Climate** ("Where rain goes", below): wet coasts and dry hearts of
+    continents, rain shadows behind mountains, and five more biomes on Cradle:
+    sea ice, shallows, taiga, steppe and swamp.
 
-Next, a climate from latitude, rain shadows and the sea, with more biomes; then their plants.
+Next, plants of their own for the new biomes.
 
 The sea is flat and solid at 0 m; real water is not planned yet.
 
@@ -246,7 +252,7 @@ field that looks random, the same every time for the same inputs.
 |---|---|
 | Height (m) | noise at the size of continents (`land`), raised by `sea`, then from -1 to 1 onto `height` [lowest, highest], with 0 m at 0; plus mountains and hills on land (below) |
 | Temperature (degrees C) | `poles` + (`equator` - `poles`) x cos(latitude), 6.5 x g / 9.8 colder each km above 0 m ("Gravity"), and up to 4 either way from noise |
-| Moisture (0 to 1) | `wet`, plus `belts` x cos(6 x latitude) (wet at the equator and 60 degrees, dry at 30 and the poles, as winds make them), plus noise at the size of `weather` up to 0.935 either way, cut to 0 to 1 |
+| Moisture (0 to 1) | `wet`, plus `belts` x cos(6 x latitude) (wet at the equator and 60 degrees, dry at 30 and the poles, as winds make them), plus noise at the size of `weather` up to 0.935 either way (times the climate's `noise`), less what the sea and mountains keep from it ("Where rain goes"), cut to 0 to 1 |
 
 Latitude is measured from the planet's spin axis. Both the cosine of the
 latitude and cos(6 x latitude) are worked out with only sums, products and a
@@ -256,6 +262,34 @@ everywhere, down to points on a rule's edge.
 
 A direction of zero length has no point: it is reported, and gives 0 m,
 0 degrees, dry, with no lava and no layered rock.
+
+### Where rain goes
+
+Rain comes from the sea and falls where the wind meets mountains. Where a world
+has a `climate` (Cradle), moisture loses (`_dryness()`):
+
+- **Far from the sea**, up to `inland`: from the coast to the continents'
+  middle, by the continents' own noise (0.05 to 0.7 of it, `DRY_FROM` and
+  `DRY_FULL`), which is known already and costs nothing.
+- **Downwind of mountains**, up to `shadow`. Winds blow from the east up to 30
+  degrees from the equator (the trade winds), from the west up to 60, and from
+  the east again to the poles, still where they turn: (4c^2 - 3)(4c^2 - 1), cut
+  to -1 to 1, with c the cosine of the latitude. The ranges'
+  noise is looked up one point upwind, up to `reach` away (350 km; less where
+  the wind is weak and near the poles, and the shadow weaker), where there is land (the continents' 3 coarsest octaves). It is one
+  point, and the ranges only: not how high they really are, nor that canyon
+  country has none. No map is made if `reach` is over a quarter of the planet's
+  radius (reported): the way upwind is straight, and would leave the surface.
+
+The weather's noise is cut to `noise` (0.6) of its strength, so that belts,
+coasts and shadows show through it, with ragged edges. Temperatures are as
+before. Without a `climate`, as on Ember and Thimble, the noise is whole and
+nothing is lost.
+
+It costs the graphics card 0.6 to 1.5 ms of a 2560 x 1080 frame on Cradle
+(800 m up, the ground alone, in one run: plain 4.5 to 5.1 ms, canyon 5.9 to 6.7,
+mountains 8.2 to 9.7; "Cost", below, is from another, before it), nearly all for the noise upwind, and nothing on the others. Heights do not
+change, so the C++ copy has none of it.
 
 ### Mountains and hills
 
@@ -373,16 +407,21 @@ Cradle's, in order:
 
 | Biome | When |
 |---|---|
+| sea ice | below 0 m, -8 degrees or colder |
+| shallows | down to 120 m below 0 m |
 | ocean | below 0 m |
 | beach | 0 to 30 m, above 2 degrees |
 | snow | -6 degrees or colder |
 | canyon rock | strata 0.5 or more |
 | rock | above 2,600 m |
 | tundra | 1 degree or colder |
-| desert | moisture 0.28 or less, 16 degrees or warmer |
-| savanna | moisture 0.42 or less, 21 degrees or warmer |
-| jungle | moisture 0.62 or more, 22 degrees or warmer |
-| forest | moisture 0.52 or more |
+| taiga | moisture 0.4 or more, 7 degrees or colder |
+| desert | moisture 0.27 or less, 12 degrees or warmer |
+| savanna | moisture 0.45 or less, 19 degrees or warmer |
+| steppe | moisture 0.36 or less |
+| swamp | moisture 0.6 or more, 12 degrees or warmer, up to 150 m |
+| jungle | moisture 0.62 or more, 21 degrees or warmer |
+| forest | moisture 0.5 or more |
 | grassland | anything else |
 
 Cradle also has lava high on its volcanoes, after snow ("Volcanoes", below).
@@ -549,7 +588,7 @@ Shares of each world, over 3,000 points spread evenly (`biome_test.gd`):
 
 | World | Biomes |
 |---|---|
-| Cradle | ocean 37%, grassland 18%, snow 12%, forest 11%, rock 8%, desert 5%, tundra 4%, canyon rock 2%, jungle 1%, savanna 1%, beach under 1% |
+| Cradle | ocean 33%, snow 12%, steppe 9%, forest 8%, rock 8%, desert 6%, grassland 5%, tundra 4%, savanna 3%, taiga 3%, shallows 2%, canyon rock 2%, jungle 2%, sea ice 1%, beach and swamp under 1% |
 | Ember | red sand 75%, red rock 16%, frost 6%, pale rock 2%, lava under 1% |
 | Thimble | dust 42%, dark rock 42%, mare 16% |
 
@@ -581,14 +620,14 @@ Craters are most of the difference between worlds ("Craters", above). The
 game uses the C++ heights; GDScript only when the extension is not built.
 
 On the graphics card, each pixel works it out for itself ("Drawing", below).
-Each pixel's sample adds 22 octaves for mountains and hills (36 in all): from
+Each pixel's sample adds 22 octaves for mountains and hills: from
 400 km up, a frame took 1.70 ms against 1.62 without them (measured before
 gravity scaling and craters; craters add about 3 ms more, and canyons and mesas
 1 to 3: above).
 
 Nearly all of the ground's time is that formula, for the pixels lit by their own
 slope. Each gradient noise picks a direction at the 8 corners of its cube, up to
-44 noises a pixel (the climate's 7 are value noise and pick none). Reading it
+50 noises a pixel, 6 of them the rain shadows' on Cradle (the climate's 7 are value noise and pick none). Reading it
 from a table (`BIOME_WAYS`), not choosing it by `if`s, takes 20 to 40% off the
 ground's time and draws the same picture. The ground alone, 2560 x 1080, 800 m up, on
 the developer's PC (RTX 3060 Laptop, 2026-12-19); this document's other times on
@@ -614,8 +653,8 @@ does skipping the craters' empty cubes.
   height, with no wait.
   - `BiomeMap.shader_values()` gives it the seed's values, the world's settings
     and the rules, as plain numbers; `godot/biome_look.gd` makes the material.
-    At most 16 rules a world (`biome_test.gd` checks the data): with more, the
-    first 15 and the last, which meets everything, are drawn, and it is
+    At most 24 rules a world (`biome_test.gd` checks the data): with more, the
+    first 23 and the last, which meets everything, are drawn, and it is
     reported.
   - The hash is the same bit for bit (32-bit sums and products on both). The
     rest is in single precision, so a point exactly on an edge may tip the
@@ -748,6 +787,8 @@ Previews: `art/previews/plants_desert.png`, `plants_savanna.png`,
   {`regions` (m, the size of canyon country, at least 10 km), canyons' `depth`
   (above 0 to a quarter of their width) and `width` (at least 5 km), `mesas`
   (m, their height, 0 to 0.015 of `spread`) and `spread` (at least 5 km)},
+  optionally `climate` {`noise`, `inland` and `shadow` (0 to 1) and `reach` (0 to
+  2,000,000 m): "Where rain goes"},
   and `rules`, each with a `biome` and optionally `height`, `temperature`,
   `moisture`, `lava` and `strata`.
   Heights and sizes are as under Earth's gravity ("Gravity").

@@ -78,8 +78,8 @@ func _test_material() -> void:
 	_check(look.get_shader_parameter("biome_rule_color")[0].is_equal_approx(Vector3(first.r, first.g, first.b)),
 			"colours, linear")
 	# Ocean: no lower limit, up to 0 m.
-	_check(rules[0][0] == "ocean" and rules[0][1] == Vector2(-BiomeMap.NO_LIMIT, 0.0)
-			and rules[0][2] == Vector2(-BiomeMap.NO_LIMIT, BiomeMap.NO_LIMIT), "ranges, with no limit")
+	_check(rules[2][0] == "ocean" and rules[2][1] == Vector2(-BiomeMap.NO_LIMIT, 0.0)
+			and rules[2][2] == Vector2(-BiomeMap.NO_LIMIT, BiomeMap.NO_LIMIT), "ranges, with no limit")
 	_check(look.get_shader_parameter("anchor") == Vector3(1, 2, 3) and look.get_shader_parameter("metres") == 5.0,
 			"where the mesh is")
 	# A salt above 2^31 is kept as its low 32 bits.
@@ -87,7 +87,7 @@ func _test_material() -> void:
 	for salt in values["salts"]:
 		high = high or salt < 0
 	_check(high, "salts past 2^31 kept, as negative 32-bit numbers")
-	# Too many rules to draw: the first 15, and the last, which meets everything.
+	# Too many rules to draw: the first 23, and the last, which meets everything.
 	var many := BiomeRules.from_data(JSON.parse_string(FileAccess.get_file_as_string(BiomeRules.FILE)))
 	var list: Array = many.worlds["cradle"]["rules"]
 	for i in 12:
@@ -382,7 +382,7 @@ func _test_plants() -> void:
 	var ground := Ground.new()
 	ground.heights = false  # the flat ground: heights are tested in _test_raised_ground()
 	root.add_child(ground)
-	var up := Vector3(0, 1, 0)  # Hamlet, which stands on desert
+	var up := Vector3(0, 1, 0)  # Hamlet, which stands on grassland
 	var at := up * (_cradle.radius + 100.0)
 	var started := Time.get_ticks_usec()
 	ground.update(_cradle, PLAIN, _cradle.x + at.x, _cradle.y + at.y, _cradle.z + at.z)
@@ -391,14 +391,14 @@ func _test_plants() -> void:
 	var scatter: BiomeScatter = ground.get("_scatter")
 	var found := scatter.near(0.0, _cradle.radius, 0.0)
 	var plants: Dictionary = ground.get("_plants")
-	var desert: Dictionary = BiomeRules.shared().biomes["desert"]["plants"]
-	_check(_map.biome_at(0.0, 1.0, 0.0) == "desert" and not found.is_empty(), "Hamlet's desert has things")
+	var growing: Dictionary = BiomeRules.shared().biomes["grassland"]["plants"]
+	_check(_map.biome_at(0.0, 1.0, 0.0) == "grassland" and not found.is_empty(), "Hamlet's grassland has things")
 	var all_there := true
 	for kind: String in found:
 		var many: MultiMeshInstance3D = plants.get(kind)
 		all_there = all_there and many != null \
 				and many.multimesh.instance_count == found[kind].size() / BiomeScatter.VALUES
-		_check(desert.has(kind), "%s grows in the desert" % kind)
+		_check(growing.has(kind), "%s grows in grassland" % kind)
 	_check(all_there, "a copy for everything found")
 
 	# Where the formula puts it: from the ground's anchor, by the plants' own.
@@ -415,15 +415,15 @@ func _test_plants() -> void:
 			and Ground.edge(reach * 0.9, reach) < 0.5 and Ground.edge(reach, reach) == 0.0,
 			"whole near, shrinking to nothing at the edge")
 	# A rock takes some of its ground's colour; a plant keeps its own, shaded.
-	var sand: Color = BiomeRules.shared().biomes["desert"]["colour"]
+	var grass: Color = BiomeRules.shared().biomes["grassland"]["colour"]
 	var rock := _color(many, 0)
-	_check(rock.r > rock.b and rock.r > 0.5, "a rock the colour of sand, a little: %s, sand %s" % [rock, sand])
+	_check(rock.g > rock.b and rock.g > rock.r, "a rock the colour of grass, a little: %s, grass %s" % [rock, grass])
 	var material := many.mesh.surface_get_material(0) as StandardMaterial3D
 	_check(material.vertex_color_use_as_albedo and material.albedo_color == Color.WHITE, "rocks all their own colour")
-	var cacti: MultiMesh = (plants["cactus"] as MultiMeshInstance3D).multimesh
-	var cactus := _color(cacti, 0)
-	_check(is_equal_approx(cactus.r, cactus.g) and absf(cactus.r - 1.0) <= BiomeScatter.SHADE + 0.001,
-			"a plant shaded only: %s" % cactus)
+	var shrubs: MultiMesh = (plants["shrub"] as MultiMeshInstance3D).multimesh
+	var shrub := _color(shrubs, 0)
+	_check(is_equal_approx(shrub.r, shrub.g) and absf(shrub.r - 1.0) <= BiomeScatter.SHADE + 0.001,
+			"a plant shaded only: %s" % shrub)
 	_check((plants["pebbles"] as MultiMeshInstance3D).cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			and (plants["boulder"] as MultiMeshInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
 			"small things cast no shadow")

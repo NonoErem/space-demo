@@ -1,6 +1,6 @@
 // For tests/biome_shader_test.gd: a sphere placed as biome.gdshader places
 // planets (biome_own, biome_detail), each pixel the number of the biome rule
-// its point meets, times 16, in red. Unshaded, so only made sRGB on the way out.
+// its point meets, times 8, in red. Unshaded, so only made sRGB on the way out.
 shader_type spatial;
 render_mode unshaded, cull_back;
 
@@ -14,5 +14,5 @@ void vertex() {
 
 void fragment() {
 	int rule = biome_rule_at(own, biome_detail(own));
-	ALBEDO = vec3(float(rule) * 16.0 / 255.0, 0.0, 0.0);
+	ALBEDO = vec3(float(rule) * 8.0 / 255.0, 0.0, 0.0);
 }

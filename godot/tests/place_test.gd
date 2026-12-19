@@ -41,11 +41,11 @@ func _test_data() -> bool:
 	_check(village.name == "Hamlet" and village.body == systems[0].planets[1], "on Cradle")
 	_check(village.town != null and village.houses == village.town.buildings and village.trees == village.town.trees
 			and village.houses.size() > 200 and village.trees.size() > 30, "a town from the formula")
-	# Hamlet follows its ground: desert, so cacti only.
-	_check(village.biome == "desert" and village.tree_kinds == village.town.tree_kinds
+	# Hamlet follows its ground: grassland, so broadleaf trees only.
+	_check(village.biome == "grassland" and village.tree_kinds == village.town.tree_kinds
 			and village.tree_kinds.size() == village.trees.size()
-			and village.tree_kinds.all(func(kind: String) -> bool: return kind == "cactus"),
-			"its desert's trees: %s" % village.biome)
+			and village.tree_kinds.all(func(kind: String) -> bool: return kind == "broadleaf"),
+			"its grassland's trees: %s" % village.biome)
 	_check(village.id == "hamlet" and village.people != null and village.people.count == village.town.beds
 			and village.people.count >= 2000, "people live there: %d" % village.people.count)
 	_check(village.people.jobs.slice(0, 4) == [["pad_warden", 1], ["gunner", 2], ["pilot", 1], ["controller", 2]],
@@ -139,7 +139,7 @@ func _test_bad_data() -> bool:
 	_check(places[0].residents[0].role == "" and places[0].residents[0].character == "station_master",
 			"a notable, who would not join a crew")
 	_check(places[0].id == "a" and places[0].people == null, "its id from its name, and no people")
-	_check(places[0].tree_kinds == ["cactus"], "a tree written in: of its desert's kind: %s" % [places[0].tree_kinds])
+	_check(places[0].tree_kinds == ["broadleaf"], "a tree written in: of its grassland's kind: %s" % [places[0].tree_kinds])
 	for change: Array in [['[0, 5]', '[0, 60]'], ['[0, 5]', '[0]'], ['"station_master"', '7'],
 			['"station_master"', '"nobody"'], ['"character"', '"dialogue"'],
 			['"station_master"}', '"station_master", "role": "pilot"}'],

@@ -71,9 +71,9 @@ func _physics_process(_delta: float) -> bool:
 				_check(_village.has_node(model), "the buildings' %s" % model)
 			_check(_village.has_node("Pad") and _village.has_node("People") and _village.has_node("streets"),
 					"the pad, people and streets")
-			# Hamlet stands in desert: its trees are cacti, from the plant kit.
-			_check(_many("trees_cactus") != null and _many("trees_cactus").instance_count == place.trees.size()
-					and _many("trees_cactus").mesh == PlantLooks.mesh("cactus"), "the trees, of the desert's kind")
+			# Hamlet stands in grassland: its trees are broadleaf, from the plant kit.
+			_check(_many("trees_broadleaf") != null and _many("trees_broadleaf").instance_count == place.trees.size()
+					and _many("trees_broadleaf").mesh == PlantLooks.mesh("broadleaf"), "the trees, of the grassland's kind")
 			_check(_many("block").instance_count == place.houses.size(), "walls for every building")
 			_check(_many("sign").instance_count == place.town.signs.size(), "a sign for every place to visit")
 			_check(_many("door").instance_count + _many("door_glass").instance_count + _many("shutter").instance_count

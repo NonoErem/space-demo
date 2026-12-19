@@ -11,7 +11,7 @@
 //
 // The values come from BiomeMap.shader_values() (set by biome_look.gd).
 
-const int MAX_RULES = 16;
+const int MAX_RULES = 24;
 const int OCTAVES = 7;  // HEIGHT_OCTAVES
 const int MOST_OCTAVES = 10;  // room for each field's salts
 const int WEATHER_OCTAVES = 4;
@@ -26,6 +26,9 @@ const float RANGE_FROM = 0.2;
 const float RANGE_FULL = 0.6;
 const float COLD = 4.0;
 const float SPREAD = 0.55;
+const float DRY_FROM = 0.05;
+const float DRY_FULL = 0.7;
+const int SHADOW_OCTAVES = 3;
 const float CONTRAST = 1.7;
 const float GRADIENT = 1.49;
 // The turn between octaves, as biome_map.gd's TURN (by rows; GLSL fills a mat3
@@ -43,9 +46,9 @@ uniform int biome_salts[110];
 // mountains' height, ranges, ridges, hills' height, size, lapse (degrees C
 // colder a km up), then the craters' largest, smallest, share, wear and turn
 // (m, where they turn flat-floored), then the badlands' regions, canyons'
-// depth and width, mesas' height and spread: as BiomeMap.make() scaled them for the
-// planet's gravity
-uniform float biome_world[26];
+// depth and width, mesas' height and spread, then the climate's noise, inland,
+// shadow and reach (m): as BiomeMap.make() scaled them for the planet's gravity
+uniform float biome_world[30];
 uniform vec3 biome_axis = vec3(0.0, 1.0, 0.0);
 // Volcanoes: unit direction and radius (m), then height (m) and the share of it
 // that is a cliff (BiomeMap._volcanoes).
@@ -461,8 +464,9 @@ vec4 biome_badlands(vec3 u, float inland, float detail) {
 }
 
 // At a unit direction, as biome_map.gd's _ground(): the height (m), and in
-// `cover`, how much lava covers it and how much layered rock shows.
-float biome_unit_height(vec3 u, float detail, out vec2 cover) {
+// `cover`, how much lava covers it, how much layered rock shows, and the
+// continents' height (-1 to 1).
+float biome_unit_height(vec3 u, float detail, out vec3 cover) {
 	float radius = biome_world[0];
 	float raised = clamp(CONTRAST * biome_layers(u * (radius / biome_world[1]), OCTAVES, biome_world[1], detail, 0)
 			+ biome_world[5], -1.0, 1.0);
@@ -488,7 +492,7 @@ float biome_unit_height(vec3 u, float detail, out vec2 cover) {
 		}
 		height += open * left;
 	}
-	cover = vec2(volcano.y, open * badlands.w);
+	cover = vec3(volcano.y, open * badlands.w, raised);
 	return height + volcano.x;
 }
 
@@ -496,7 +500,7 @@ float biome_unit_height(vec3 u, float detail, out vec2 cover) {
 // terraces, in this direction (as Planet.own_ground_height()).
 float biome_ground(vec3 direction, float detail) {
 	vec3 u = normalize(direction);
-	vec2 cover;
+	vec3 cover;
 	float h = max(biome_unit_height(u, detail, cover), 0.0);
 	for (int i = 0; i < biome_terrace_count; i++) {
 		float away = length(u - biome_terrace_at[i].xyz) * biome_world[0];
@@ -508,17 +512,38 @@ float biome_ground(vec3 direction, float detail) {
 	return h;
 }
 
+// How much moisture the land lacks, far from the sea and downwind of mountains,
+// as biome_map.gd's _dryness().
+float biome_dryness(vec3 u, float c2, float raised, float detail) {
+	if (raised <= 0.0) {
+		return 0.0;
+	}
+	float dry = biome_world[27] * smoothstep(DRY_FROM, DRY_FULL, raised);
+	if (biome_world[28] > 0.0 && biome_world[10] > 0.0) {
+		float wind = clamp((4.0 * c2 - 3.0) * (4.0 * c2 - 1.0), -1.0, 1.0);
+		vec3 upwind = u + cross(biome_axis, u) * (wind * biome_world[29] / biome_world[0]);
+		float blocked = smoothstep(RANGE_FROM, RANGE_FULL, CONTRAST * biome_layers(
+				upwind * (biome_world[0] / biome_world[11]), RANGE_OCTAVES, biome_world[11], detail, 3));
+		if (blocked > 0.0) {
+			blocked *= smoothstep(0.0, INLAND, CONTRAST * biome_layers(upwind * (biome_world[0] / biome_world[1]),
+					SHADOW_OCTAVES, biome_world[1], detail, 0) + biome_world[5]) * smoothstep(0.0, DRY_FROM, raised);
+			dry += biome_world[28] * sqrt(c2) * abs(wind) * blocked;
+		}
+	}
+	return dry;
+}
+
 // Height (m), temperature (degrees C) and moisture (0 to 1) at a unit direction
-// whose height is known, as biome_map.gd's sample(); layers finer than `detail`
-// (m) faded out.
-vec3 biome_sample_at(vec3 u, float height, float detail) {
+// whose height and continents' height (`raised`) are known, as biome_map.gd's
+// sample(); layers finer than `detail` (m) faded out.
+vec3 biome_sample_at(vec3 u, float height, float raised, float detail) {
 	float radius = biome_world[0];
 	float across = dot(u, biome_axis);
 	float c2 = max(1.0 - across * across, 0.0);
 	float belt = biome_world[9] * (((32.0 * c2 - 48.0) * c2 + 18.0) * c2 - 1.0);
 	vec3 w = u * (radius / biome_world[2]);
-	float moisture = clamp(biome_world[8] + belt
-			+ SPREAD * CONTRAST * biome_layers(w, WEATHER_OCTAVES, biome_world[2], detail, 1), 0.0, 1.0);
+	float moisture = clamp(biome_world[8] + belt - biome_dryness(u, c2, raised, detail)
+			+ biome_world[26] * SPREAD * CONTRAST * biome_layers(w, WEATHER_OCTAVES, biome_world[2], detail, 1), 0.0, 1.0);
 	float temperature = biome_world[7] + (biome_world[6] - biome_world[7]) * sqrt(c2)
 			- biome_world[15] * max(height, 0.0) / 1000.0
 			+ COLD * biome_layers(w, COLD_OCTAVES, biome_world[2], detail, 2);
@@ -529,9 +554,9 @@ bool biome_in(vec2 limits, float value) {
 	return value >= limits.x && value <= limits.y;
 }
 
-// The first rule that the sample and its `cover` (lava, layered rock) meet, as
+// The first rule that the sample and its `cover` (lava, layered rock, ...) meet, as
 // an index.
-int biome_rule(vec3 s, vec2 cover) {
+int biome_rule(vec3 s, vec3 cover) {
 	for (int i = 0; i < biome_rule_count; i++) {
 		if (biome_in(biome_rule_height[i], s.x) && biome_in(biome_rule_temperature[i], s.y)
 				&& biome_in(biome_rule_moisture[i], s.z) && biome_in(biome_rule_lava[i], cover.x)
@@ -545,9 +570,9 @@ int biome_rule(vec3 s, vec2 cover) {
 // The rule met in this direction, in the planet's own coordinates.
 int biome_rule_at(vec3 direction, float detail) {
 	vec3 u = normalize(direction);
-	vec2 cover;
+	vec3 cover;
 	float height = biome_unit_height(u, detail, cover);
-	return biome_rule(biome_sample_at(u, height, detail), cover);
+	return biome_rule(biome_sample_at(u, height, cover.z, detail), cover);
 }
 
 vec3 biome_color(vec3 direction, float detail) {
@@ -828,7 +853,7 @@ void biome_badlands_slope(vec3 u, vec4 inland, float detail, out vec4 region, ou
 }
 
 // As biome_unit_height().
-vec4 biome_unit_height_slope(vec3 u, float detail, out vec2 cover) {
+vec4 biome_unit_height_slope(vec3 u, float detail, out vec3 cover) {
 	float radius = biome_world[0];
 	float k = radius / biome_world[1];
 	vec4 land = biome_layers_slope(u * k, OCTAVES, biome_world[1], detail, 0);
@@ -882,7 +907,7 @@ vec4 biome_unit_height_slope(vec3 u, float detail, out vec2 cover) {
 		}
 		height += vec4(open.x * left.x, open.x * left.yzw + left.x * open.yzw);
 	}
-	cover = vec2(lava.x, open.x * strata);
+	cover = vec3(lava.x, open.x * strata, raised);
 	return height + dome;
 }
 
