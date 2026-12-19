@@ -9,6 +9,7 @@ const ViewMath := preload("res://view_math.gd")
 const Ground := preload("res://ground.gd")
 const Stars := preload("res://stars.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
+const BiomeLook := preload("res://biome_look.gd")
 
 const DT := 1.0 / 60.0
 
@@ -61,6 +62,16 @@ func _test_start() -> void:
 # Even the two bodies farthest apart stay within the cameras' reach.
 func _test_drawing() -> void:
 	var planets: Array[Planet] = _main.get_node("Ship").planets
+	# Cradle's sphere is drawn turned so that its poles are on the spin axis
+	# (biome_look.gd), and its shader turns it back: a point of its ground is
+	# drawn where the planet has it.
+	var sphere: MeshInstance3D = _main.get("_planet_meshes")[1]
+	var spin := planets[1]
+	var own := Vector3(0.0, 1.0, 0.0)  # Hamlet
+	var world := spin.turned(own.x, own.y, own.z, spin.spin_angle)
+	var local := sphere.basis.inverse() * Vector3(world[0], world[1], world[2])
+	var turn: Basis = (sphere.material_override as ShaderMaterial).get_shader_parameter("turn")
+	_check((turn * local).normalized().is_equal_approx(own), "the sphere drawn by biome where they are")
 	var farthest := 0.0
 	for body in planets:
 		if body.parent != null:

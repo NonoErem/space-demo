@@ -5,6 +5,7 @@ extends Node3D
 
 const Surface := preload("res://core/surface.gd")
 const ShipHull := preload("res://core/ship_hull.gd")
+const LocalGround := preload("res://core/local_ground.gd")
 
 const LAYER := 2  # physics layer, apart from the ship's inside
 const SPACING := 8.0  # m between ground heights
@@ -12,7 +13,8 @@ const CELLS := 280    # across: 2240 m, beyond how far the player may go
 
 var _body := StaticBody3D.new()
 var _ground := CollisionShape3D.new()
-var _made_for := Vector2.ZERO  # the radius and ground height of the shapes
+var _made_for := Vector2.ZERO  # the radius and ground height of the curve's shape
+var _made_from: LocalGround  # the ground with heights it was last made from
 
 
 func _init() -> void:
@@ -33,13 +35,35 @@ func add_hull(hull: ShipHull) -> void:
 		_body.add_child(part)
 
 
+# The ground around the ship: its heights, or the curve.
+func set_ground(ground: LocalGround) -> void:
+	if ground.heights.is_empty():
+		_set_curve(ground.radius, ground.below)
+		return
+	if ground == _made_from:
+		return
+	_made_from = ground
+	_made_for = Vector2.ZERO
+	var map := HeightMapShape3D.new()
+	map.map_width = LocalGround.CELLS + 1
+	map.map_depth = LocalGround.CELLS + 1
+	var heights := ground.heights.duplicate()
+	for k in heights.size():
+		heights[k] /= LocalGround.SPACING  # the shape is scaled the same all round
+	map.map_data = heights
+	_ground.shape = map
+	_ground.scale = Vector3.ONE * LocalGround.SPACING
+	_ground.position = Vector3.ZERO
+
+
 # The ground of a planet of this radius, ground_height being where it is under
 # the ship's centre (negative).
-func set_ground(radius: float, ground_height: float) -> void:
+func _set_curve(radius: float, ground_height: float) -> void:
 	# Making it takes a while: not again for the same ground.
 	if _made_for == Vector2(radius, ground_height):
 		return
 	_made_for = Vector2(radius, ground_height)
+	_made_from = null
 	var map := HeightMapShape3D.new()
 	map.map_width = CELLS + 1
 	map.map_depth = CELLS + 1

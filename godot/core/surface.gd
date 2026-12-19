@@ -22,7 +22,7 @@ const LEVEL_ENOUGH := 0.0002  # rad
 
 static func can_go_out(ship: Ship) -> bool:
 	return ship.docked_at == null and ship.landed_on != null and ship.landed_on.surface_gravity > 0.0 \
-			and ship.tilt(ship.landed_on) < LEVEL_ENOUGH
+			and ship.lean(ship.landed_on) < LEVEL_ENOUGH
 
 
 # Leaves the ship, if that is possible now. Returns whether it did.

@@ -3,6 +3,7 @@
 # godot --headless --fixed-fps 60 --path godot --script res://tests/cabin_scene_test.gd
 extends SceneTree
 
+const OldStarter := preload("res://tests/old_starter.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 const LooseBody := preload("res://loose_body.gd")
 
@@ -21,6 +22,7 @@ var _from := Vector3.ZERO
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	_main = load("res://main.tscn").instantiate()
+	OldStarter.fly_in(_main)  # the cells these checks know
 	root.add_child(_main)
 	_steps = [_with_generator, _in_orbit, _push_off, _throw, _thrust, _roll, _landed, _generator_back, _solid, _stranded, _hands]
 

@@ -4,6 +4,22 @@
 # working (set_thrust), and a plume of particles behind each engine that is on.
 # In the ship's frame, like the interior.
 #
+# Where the models are there (models, made in art/blender/ship/), all the plain
+# skin at least (ShipHull.skin_models()), the hull is drawn with them instead of
+# blocks: the hull's pieces, each model placed and
+# turned as it says. A special face with no model of its own is drawn plain,
+# with today's panel on it; a core with none is left out, and so are the extras
+# (ShipHull.EXTRAS): a nose, if there, in place of its cell's skin; fillers at
+# inside corners; each cannon's barrel, turned where the cannon points (aim).
+# If only part of the skin is there, it warns once and draws blocks.
+#
+# The models' materials are named, and some are set here (docs/art.md):
+# - "hull", the paint: off-white, but light grey on the cells that are
+#   machines (engines, thrusters, cannons, tanks) and on every piece that faces
+#   down, so that a ship has a belly;
+# - "glass": windows lit warm from inside, always;
+# - GLOW_MATERIAL, in exhausts and vents: glowing by how hard they work.
+#
 # The particles are worked out on the CPU (CPUParticles3D): they run in the
 # headless tests and need no shader. All their settings are in _plume() and
 # _drive_plume(), so that moving them to the GPU one day changes only those.
@@ -12,14 +28,29 @@ extends Node3D
 const ShipDesign := preload("res://core/ship_design.gd")
 const ShipHull := preload("res://core/ship_hull.gd")
 const CellColors := preload("res://cell_colors.gd")
+const CellKind := preload("res://core/cell_kind.gd")
 
 const SEAM := 0.03  # m between blocks, to see the cells
+const GLOWING: Array[String] = ["exhaust", "vent"]
+const GLOW_MATERIAL := "glow"
+const PAINT_MATERIAL := "hull"
+const GLASS_MATERIAL := "glass"
+const HULL_COLOR := Color("#e4e2dc")  # off-white paint
+const HULL_LOW := Color("#a9a7a1")    # light warm grey: machines, and the belly
+const HULL_ROUGHNESS := 0.55
+const MACHINE_JOBS: Array[String] = ["engine", "thruster", "cannon"]  # cells painted HULL_LOW, with tanks
+const GLASS_COLOR := Color("#1c2530")   # dark glass...
+const WINDOW_LIGHT := Color("#ffd9a0")  # ...lit warm from inside
+const WINDOW_GLOW := 1.5
+
+var models := "res://assets/models/ship/%s.glb"  # where the models are; a test may point elsewhere
 const LEG_COLOR := Color(0.3, 0.3, 0.32)
 const WINDOW_COLOR := Color(0.05, 0.08, 0.15)
 const DOOR_COLOR := Color(0.25, 0.2, 0.15)
-const EXHAUST_COLOR := Color(1.0, 0.55, 0.2)
+const EXHAUST_COLOR := Color("#ffb060")
 const EXHAUST_IDLE := Color(0.35, 0.18, 0.08)
 const EXHAUST_GLOW := 2.0   # emission multiplier at full throttle
+const EXHAUST_IDLE_GLOW := 0.1  # of EXHAUST_GLOW, engines off: a parked ship still shows its back
 const THRUSTER_COLOR := Color(0.6, 0.75, 1.0)
 const THRUSTER_IDLE := Color(0.25, 0.28, 0.32)  # close to the hull, barely lit
 const THRUSTER_GLOW := 1.5  # emission multiplier at full use
@@ -34,36 +65,184 @@ var _materials: Dictionary[String, StandardMaterial3D] = {}  # by colour, and wh
 var _exhaust_material: StandardMaterial3D
 var _thruster_material: StandardMaterial3D
 var _plumes: Array[CPUParticles3D] = []  # one per exhaust
+var _models: Dictionary[String, PackedScene] = {}  # by name, those there
+var _barrels: Dictionary[int, Node3D] = {}  # by cannon (ShipDesign.cannons() order), those drawn
+var _barrel_up: Dictionary[int, Vector3] = {}  # each one's up at rest: square to how it faces, so never
+		# within 45 degrees of where it points
 
 
 # Builds it, once.
 func build(design: ShipDesign, hull: ShipHull) -> void:
-	for cell: Vector3i in hull.blocks:
-		_box(hull.blocks[cell].grow(-SEAM / 2.0), CellColors.of(design.cells[cell]))
+	_exhaust_material = _material(EXHAUST_COLOR, true)
+	_thruster_material = _material(THRUSTER_COLOR, true)
+	var covered: Dictionary[Vector3i, bool] = {}  # walls a model of their own covers: no panel there
+	if _load_models():
+		covered = _place_pieces(design, hull)
+	else:
+		for cell: Vector3i in hull.blocks:
+			_box(hull.blocks[cell].grow(-SEAM / 2.0), CellColors.of(design.cells[cell]))
 	for box: AABB in hull.legs + hull.feet:
 		_box(box, LEG_COLOR)
-	for box: AABB in hull.windows:
-		_box(box, WINDOW_COLOR)
-	if hull.door.has_volume():
+	for i: int in hull.windows.size():
+		if not covered.has(hull.window_walls[i]):
+			_box(hull.windows[i], WINDOW_COLOR)
+	if hull.door.has_volume() and not covered.has(hull.door_wall):
 		_box(hull.door, DOOR_COLOR)
-	_exhaust_material = _material(EXHAUST_COLOR, true)
 	for i: int in hull.exhausts.size():
-		_box(hull.exhausts[i], EXHAUST_COLOR, true)
+		if not covered.has(hull.exhaust_walls[i]):
+			_box(hull.exhausts[i], EXHAUST_COLOR, true)
 		_plumes.append(_plume(hull.exhausts[i], hull.exhaust_out[i]))
-	_thruster_material = _material(THRUSTER_COLOR, true)
-	for box: AABB in hull.thrusters:
-		_box(box, THRUSTER_COLOR, true)
+	for i: int in hull.thrusters.size():
+		if not covered.has(hull.thruster_walls[i]):
+			_box(hull.thrusters[i], THRUSTER_COLOR, true)
 	set_thrust(0.0, 0.0)
+
+
+# Whether the hull can be drawn with models: all of the plain skin is there.
+func drawn_with_models() -> bool:
+	return ShipHull.skin_models().all(func(piece: String) -> bool: return _models.has(piece))
+
+
+# Loads the models there; returns whether all of the skin is. Warns if only
+# part of it is: one lost file would otherwise turn every ship back to blocks.
+func _load_models() -> bool:
+	for piece: String in ShipHull.skin_models() + ShipHull.other_models():
+		var path := models % piece
+		if ResourceLoader.exists(path):
+			var scene := load(path) as PackedScene
+			if scene != null:
+				_models[piece] = scene
+	var missing := ShipHull.skin_models().filter(func(piece: String) -> bool: return not _models.has(piece))
+	if not missing.is_empty() and missing.size() < ShipHull.skin_models().size():
+		push_warning("Ship models: %d of the skin missing (%s%s), drawing blocks instead" % [missing.size(),
+				", ".join(missing.slice(0, 3)), "..." if missing.size() > 3 else ""])
+	return missing.is_empty()
+
+
+# Returns the walls covered by a special face's own model.
+func _place_pieces(design: ShipDesign, hull: ShipHull) -> Dictionary[Vector3i, bool]:
+	# A face open onto a core, and the core, are drawn together or not at all
+	# (the face plain then): no hole into an empty cell, no barrel behind a wall.
+	var missing: Dictionary[Vector3i, bool] = {}  # cells whose open face or core has no model
+	for piece: Dictionary in hull.pieces:
+		if (piece["kind"] in ShipHull.CORES or piece["kind"] in ShipHull.OPEN.values()) \
+				and not _models.has(piece["model"]):
+			missing[piece["cell"]] = true
+	var noses: Dictionary[Vector3i, bool] = {}  # cells drawn as a nose instead of their skin
+	if _models.has("nose"):
+		for piece: Dictionary in hull.pieces:
+			if piece["kind"] == "nose":
+				noses[piece["cell"]] = true
+	var cannons := design.cannons()
+	var covered: Dictionary[Vector3i, bool] = {}
+	for piece: Dictionary in hull.pieces:
+		var model: String = piece["model"]
+		var kind: String = piece["kind"]
+		if noses.has(piece["cell"]) and kind != "nose":
+			continue
+		var paired: bool = kind in ShipHull.CORES or kind in ShipHull.OPEN.values() or kind == "cannon_barrel"
+		if not _models.has(model) or (paired and missing.has(piece["cell"])):
+			if kind in ShipHull.CORES or kind in ShipHull.EXTRAS:
+				continue
+			model = piece["plain"]  # a special face with no model of its own
+			kind = ""
+		elif kind in ShipHull.SPECIAL:
+			covered[piece["wall"]] = true
+		var node: Node3D = _models[model].instantiate()
+		node.transform = piece["transform"]
+		add_child(node)
+		if kind == "cannon_barrel":
+			_barrels[cannons.find(piece["cell"])] = node
+			_barrel_up[cannons.find(piece["cell"])] = node.basis.y
+		var by_name: Dictionary[String, StandardMaterial3D] = {
+				PAINT_MATERIAL: _paint(paint_of(design, piece)), GLASS_MATERIAL: _window_light()}
+		if kind in GLOWING:
+			by_name[GLOW_MATERIAL] = _exhaust_material if kind == "exhaust" else _thruster_material
+		_set_materials(node, by_name)
+	return covered
+
+
+# The paint a piece of the hull gets: HULL_LOW on machines and facing down.
+static func paint_of(design: ShipDesign, piece: Dictionary) -> Color:
+	if is_machine(design.cells[piece["cell"]]):
+		return HULL_LOW
+	var basis: Basis = (piece["transform"] as Transform3D).basis
+	var out: Array[Vector3] = []  # the ways the piece faces out (ship_builder.md's frames)
+	match piece["kind"]:
+		"corner":
+			out = [basis.x, basis.y, basis.z]
+		"inside_corner":
+			out = [basis.y]
+		"edge_upright", "edge_flat":
+			out = [basis.x, basis.z]
+		_:
+			out = [-basis.z]
+	for way: Vector3 in out:
+		if way.dot(Vector3.DOWN) > 0.5:
+			return HULL_LOW
+	return HULL_COLOR
+
+
+# Engines, thrusters, cannons and tanks (a tank has no job: known by its name,
+# as in ship_hull.gd).
+static func is_machine(kind: CellKind) -> bool:
+	return kind.job in MACHINE_JOBS or kind.name == "tank"
+
+
+# Gives each surface whose material has one of these names that material.
+func _set_materials(node: Node, by_name: Dictionary[String, StandardMaterial3D]) -> void:
+	for found: Node in node.find_children("*", "MeshInstance3D", true, false):
+		var mesh := found as MeshInstance3D
+		for i in mesh.get_surface_override_material_count():
+			var material := mesh.mesh.surface_get_material(i)
+			if material != null and by_name.has(material.resource_name):
+				mesh.set_surface_override_material(i, by_name[material.resource_name])
+
+
+func _paint(color: Color) -> StandardMaterial3D:
+	var key := "paint %s" % color
+	if not _materials.has(key):
+		var material := StandardMaterial3D.new()
+		material.albedo_color = color
+		material.roughness = HULL_ROUGHNESS
+		_materials[key] = material
+	return _materials[key]
+
+
+func _window_light() -> StandardMaterial3D:
+	if not _materials.has("glass"):
+		var material := StandardMaterial3D.new()
+		material.albedo_color = GLASS_COLOR
+		material.roughness = 0.1
+		material.emission_enabled = true
+		material.emission = WINDOW_LIGHT
+		material.emission_energy_multiplier = WINDOW_GLOW
+		_materials["glass"] = material
+	return _materials["glass"]
 
 
 # How hard the engines and the thrusters are working, 0 to 1 each: how bright
 # their glow is, and whether the engines' plumes are on and how long they are.
 func set_thrust(throttle: float, maneuvering: float) -> void:
-	_glow(_exhaust_material, EXHAUST_IDLE, EXHAUST_COLOR, EXHAUST_GLOW, throttle)
+	_glow(_exhaust_material, EXHAUST_IDLE, EXHAUST_COLOR, EXHAUST_GLOW, throttle, EXHAUST_IDLE_GLOW)
 	_glow(_thruster_material, THRUSTER_IDLE, THRUSTER_COLOR, THRUSTER_GLOW, maneuvering)
 	var speed := lerpf(PLUME_SPEED.x, PLUME_SPEED.y, clampf(throttle, 0.0, 1.0))
 	for plume: CPUParticles3D in _plumes:
 		_drive_plume(plume, throttle > 0.0, speed)
+
+
+# Turns each cannon's barrel the way it points (unit, in the ship's axes, in
+# the order of ShipDesign.cannons(), as Gunnery.turrets), about its pivot.
+func aim(ways: Array[Vector3]) -> void:
+	for cannon: int in _barrels:
+		if cannon < ways.size() and not ways[cannon].is_zero_approx():
+			var barrel := _barrels[cannon]
+			barrel.basis = Basis.looking_at(ways[cannon], _barrel_up[cannon])
+
+
+# The barrels drawn, by cannon, for tests.
+func barrels() -> Dictionary[int, Node3D]:
+	return _barrels
 
 
 # Whether each engine's plume is blowing, in the order of the hull's exhausts.
@@ -127,13 +306,15 @@ func _drive_plume(plume: CPUParticles3D, on: bool, speed: float) -> void:
 	plume.initial_velocity_max = speed
 
 
-func _glow(material: StandardMaterial3D, idle: Color, lit: Color, glow: float, amount: float) -> void:
+# least: the share of the full glow it keeps when idle.
+func _glow(material: StandardMaterial3D, idle: Color, lit: Color, glow: float, amount: float,
+		least := 0.0) -> void:
 	if material == null:
 		return
 	var color := idle.lerp(lit, clampf(amount, 0.0, 1.0))
 	material.albedo_color = color
-	material.emission = color
-	material.emission_energy_multiplier = lerpf(0.0, glow, clampf(amount, 0.0, 1.0))
+	material.emission = color if least == 0.0 else lit
+	material.emission_energy_multiplier = lerpf(least * glow, glow, clampf(amount, 0.0, 1.0))
 
 
 func _box(box: AABB, color: Color, glows := false) -> void:

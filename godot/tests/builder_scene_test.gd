@@ -53,6 +53,12 @@ func _text(label: String) -> String:
 	return (_builder.get(label) as Label).text
 
 
+# The name of the design saved in this file of SAVE_DIR.
+func _saved_name(file: String) -> String:
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE_DIR.path_join(file)))
+	return data.get("name", "") if data is Dictionary else ""
+
+
 # A click in the view, at an offset from a cell's middle in cells. Events go
 # straight to the view, in its own coordinates, as the GUI would pass them.
 func _click(cell: Vector3i, button := MOUSE_BUTTON_LEFT, off := Vector2.ZERO) -> void:
@@ -84,7 +90,11 @@ func _physics_process(_delta: float) -> bool:
 	_frames += 1
 	if _frames < 5:
 		return false
-	_check(_design().name == "Starter" and _text("_problems") == "Can be built", "opens on the starter")
+	_check(_design().name == "Fork" and _text("_problems") == "Can be built", "opens on the starter")
+	# The edits below are on Cross, the old starter, whose cells they know.
+	var list := (_builder.get("_saved") as OptionButton)
+	list.select(1)
+	_check(_builder.call("load_chosen") and _design().name == "Cross", "Cross built in")
 	_check("20.4 t" in _text("_figures") and "24.5 m/s2" in _text("_figures"), _text("_figures"))
 
 	_builder.call("choose_tool", "tank")
@@ -153,20 +163,36 @@ func _physics_process(_delta: float) -> bool:
 	(_builder.get("_name") as LineEdit).text = "Test Ship"
 	_check(_builder.call("save") and FileAccess.file_exists(SAVE_DIR.path_join("test_ship.json")), "saved")
 	var saved := (_builder.get("_saved") as OptionButton)
-	_check(saved.item_count == 3 and saved.get_item_text(0) == "Starter (built in)"
-			and saved.get_item_text(1) == "Two decks (built in)" and saved.get_item_text(2) == "test_ship.json",
+	_check(saved.item_count == 4 and saved.get_item_text(0) == "Fork (built in)"
+			and saved.get_item_text(1) == "Cross (built in)" and saved.get_item_text(2) == "Two decks (built in)"
+			and saved.get_item_text(3) == "test_ship.json",
 			"listed after those built in")
-	(_builder.get("_name") as LineEdit).text = "test ship"
 	_check(_builder.call("save") and _text("_status") == "Replaced test_ship.json", "saving again says so")
+	# Another name for the same file: it asks first, and replaces only on yes.
+	var replace: ConfirmationDialog = _builder.get("_replace")
+	(_builder.get("_name") as LineEdit).text = "test ship"
+	_check(not _builder.call("save") and replace.visible and "\"Test Ship\"" in replace.dialog_text,
+			"asks before replacing another design: %s" % replace.dialog_text)
+	replace.canceled.emit()
+	replace.hide()
+	_check(_saved_name("test_ship.json") == "Test Ship" and _text("_status") == "Not saved", "no: kept")
+	_check(not _builder.call("save"), "asks again")
+	replace.confirmed.emit()
+	replace.hide()
+	_check(_saved_name("test_ship.json") == "test ship" and _text("_status") == "Replaced test_ship.json",
+			"yes: replaced")
 	(_builder.get("_name") as LineEdit).text = "Test Ship"
 	_builder.call("save")
+	replace.confirmed.emit()
+	replace.hide()
+	_check(_saved_name("test_ship.json") == "Test Ship", "and back")
 	var cells := _design().cells.size()
 	_click(Vector3i(4, 0, 2), MOUSE_BUTTON_RIGHT)
 	_check(_design().cells.size() == cells, "with the window tool, a right click only takes windows away")
 	_builder.call("choose_tool", "room")
 	_click(Vector3i(4, 0, 2), MOUSE_BUTTON_RIGHT)
 	_check(_design().cells.size() == cells - 1, "changed after saving")
-	saved.select(2)
+	saved.select(3)
 	_check(_builder.call("load_chosen") and _design().cells.size() == cells and _design().name == "Test Ship"
 			and _design().facing_of(Vector3i(0, 0, 5)) == Vector3i.RIGHT, "loaded as saved")
 	saved.select(0)
@@ -181,6 +207,19 @@ func _physics_process(_delta: float) -> bool:
 	var flown: ShipDesign = ShipDesign.load_file(FLOWN, CellKindList.load_file("res://data/ship_cells.json"))
 	_check(flown != null and flown.name == "Flown Test" and flown.cells.size() == _design().cells.size()
 			and FileAccess.file_exists(SAVE_DIR.path_join("flown_test.json")), "copied for the game, and saved")
+	# Flying under another name for the same file asks too, then flies on yes.
+	(_builder.get("_name") as LineEdit).text = "flown test"
+	_check(not _builder.call("fly") and replace.visible and _saved_name("flown_test.json") == "Flown Test",
+			"fly this asks before replacing")
+	replace.confirmed.emit()
+	replace.hide()
+	flown = ShipDesign.load_file(FLOWN, CellKindList.load_file("res://data/ship_cells.json"))
+	_check(flown.name == "flown test" and _saved_name("flown_test.json") == "flown test"
+			and "flies flown test" in _text("_status"), "then flies: %s" % _text("_status"))
+	(_builder.get("_name") as LineEdit).text = "Flown Test"
+	_builder.call("fly")
+	replace.confirmed.emit()
+	replace.hide()
 	_click(Vector3i(0, 0, 0), MOUSE_BUTTON_RIGHT)  # no cockpit
 	(_builder.get("_name") as LineEdit).text = "Broken"
 	_check(not _builder.call("fly") and "cannot be flown" in _text("_status"), "not one that cannot be built")
@@ -191,7 +230,7 @@ func _physics_process(_delta: float) -> bool:
 	_check(not _builder.call("save") and "name" in _text("_status"), "not without a name")
 
 	# Decks: the one shown is the one clicked on.
-	saved.select(1)
+	saved.select(2)
 	_check(_builder.call("load_chosen") and _design().name == "Two decks" and _text("_problems") == "Can be built",
 			"the two decks built in: %s" % _text("_problems"))
 	_check(int(_view().get("deck")) == 0 and _text("_deck") == "Deck 0", "opens on the cockpit's deck")

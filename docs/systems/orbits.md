@@ -113,6 +113,8 @@ still works on its surface) gets away.
 
 A spinning body has `spin_period` (s) and `spin_axis`, or if it orbits,
 `tidally_locked`, and may set `corotation: [full, none]` in metres (see Spin).
+Any body may name its world of biomes, `"biomes"` (`biomes.md`); an unknown one
+is rejected.
 An orbiting body has `parent` (listed earlier, with gravity), `orbit_distance`,
 `orbit_angle` and optionally `orbit_tilt` (degrees), and may have air. It is
 rejected if its influence reaches its parent (or the parent's air, or within

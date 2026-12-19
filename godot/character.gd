@@ -6,6 +6,7 @@ extends CharacterBody3D
 const Surface := preload("res://core/surface.gd")
 const Outdoors := preload("res://outdoors.gd")
 const Planet := preload("res://core/planet.gd")
+const LocalGround := preload("res://core/local_ground.gd")
 const ObjectKind := preload("res://core/object_kind.gd")
 const Cabin := preload("res://core/cabin.gd")
 const ShipNode := preload("res://ship_node.gd")
@@ -41,8 +42,7 @@ var jump_time := 0.0
 var jumping := false
 var _jump_from := 0.0
 var _jump_held := false
-var _ground_radius := 0.0  # outside: the planet's
-var _ground_height := 0.0  # and where its ground is under the ship's centre
+var _ground: LocalGround  # outside: the ground around the ship
 
 var active := false:
 	set(value):
@@ -257,7 +257,7 @@ func _move_outside(wanted: Vector2, delta: float) -> void:
 		velocity.x = kept.x
 		velocity.z = kept.y
 	# The ground only pushes from one side: if pushed through it, come back up.
-	var ground := _ground_height + Surface.ground_drop(_ground_radius, Vector2(position.x, position.z).length())
+	var ground := _ground.height_at(position.x, position.z) if _ground != null else position.y
 	if position.y < ground - SUNK:
 		position.y = ground + 0.05
 		velocity.y = 0.0
@@ -294,11 +294,10 @@ func _push(wanted: Vector2, delta: float) -> void:
 
 
 # Moves to a spot just above the ground outside the ship.
-func go_outside(at: Vector3, planet: Planet) -> void:
+func go_outside(at: Vector3, planet: Planet, ground: LocalGround) -> void:
 	planet_gravity = planet.surface_gravity
 	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
-	_ground_radius = planet.radius
-	_ground_height = at.y - 0.05
+	_ground = ground
 	collision_mask = Outdoors.LAYER | LooseBody.LAYER
 	_place(at)
 

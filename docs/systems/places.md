@@ -1,9 +1,10 @@
 # Places on planets
 
 A place is a spot fixed to a planet's surface, turning with it, with things
-standing on it. The one so far is **Hamlet**, a village on full-size Cradle,
-straight below where the game starts: 20 houses, 300 trees and a landing pad of
-30 m radius, all within 200 m.
+standing on it. The one so far is **Hamlet**, a town of about 2,000 people on
+full-size Cradle, straight below where the game starts: a landing pad of 30 m
+radius with a control tower, and around it some 360 buildings, streets and
+trees, made by a formula (`towns.md`), all within 800 m.
 
 ## In the game
 
@@ -12,9 +13,12 @@ Only `main_full.tscn` has a place.
 - T cycles through planets, stations, portals and then places: from the start,
   press it twice.
 - The village is drawn within 20 km.
-- The ground has no decorative rocks inside it.
-- On foot, houses and tree trunks are solid: for the player, thrown objects and
-  bullets. Crowns are not, and one cannot go into a house.
+- No plants or rocks of the ground's biome stand inside it (`biomes.md`).
+- On foot, buildings and tree trunks are solid: for the player, thrown objects
+  and bullets. A trunk is as wide as its kind's, scaled to the tree, and 30% of
+  its height tall (a cactus all of it, a palm 90%). Crowns and
+  streets are not, and one cannot go into a building.
+- On foot, the help line names the nearest place to visit (`towns.md`).
 - Somebody stands on the pad, and can be talked to: see
   [dialogue.md](dialogue.md).
 - Within 12 m of the ship nothing is solid, in case it landed among them.
@@ -26,7 +30,9 @@ Only `main_full.tscn` has a place.
 
 x east (the way the ground moves as the planet spins), y up, -z north, in metres
 from its centre on the ground. At a pole, where there is no east, any direction
-serves. Things stand on the curving ground.
+serves. Things stand on the curving ground. On a planet with heights the
+centre is raised to the place's terrace (`biomes.md`, "Terraces"): its level,
+the height at its centre.
 
 ## Rules for data
 
@@ -34,7 +40,10 @@ serves. Things stand on the curving ground.
 Each has `name`, `body`, `direction` (from the planet's centre, as the planet is
 before it has turned), `radius` (at most a tenth of the planet's), optionally `pad_radius`, `houses` as
 `[east, north, width, depth, height, turn in degrees]`, `trees` as
-`[east, north, height]`, optionally `residents` as `{"at": [east, north],
+`[east, north, height]` (each of a kind of tree of the biome at the place's
+centre, by the formula, as tall as written; broadleaf where no tree grows or
+the planet has no biomes), or instead of both a `town` (`towns.md`), optionally
+`residents` as `{"at": [east, north],
 "character": an id in data/characters.json}` for notables, optionally `id`
 (by default the name in lower case, `_` for spaces; unique in the file) and
 `people`, its people from the formula (`population.md`). The character brings
@@ -42,17 +51,22 @@ their name, faction and role (`characters.md`, `crew.md`). Everything is
 centred within the radius. The pad is not a rule: only the data keeps it clear.
 
 A place with people shows a few of them at once, chosen by the hour of game
-time when the ship lands (`Place.show_people`, `population.md`, Who is shown).
+time when the ship lands (`Place.show_people`, `population.md`, Who is shown;
+in a town, `towns.md`).
 
 ## In code
 
 - `core/place.gd`, `core/place_list.gd`: where a place is and what stands in it.
   Positions are double precision; what is within it is relative to its centre.
+- `core/town_plan.gd`, `core/town_rules.gd`, `data/towns.json`: a town from the
+  formula (`towns.md`).
 - `village_solid.gd`: the collision shapes, made when the player first steps out
   and kept until the ship leaves. They are in the ship's frame, where a landed
   ship's surroundings stand still. It also remembers where residents stand.
-- `village_view.gd`: one MultiMesh for each of walls, roofs, trunks and crowns,
-  so that moving the world costs a few nodes however many things there are.
+- `village_view.gd`: one MultiMesh for each kind of tree, from the plant kit
+  (`plant_looks.gd`, `biomes.md`) scaled to its height, for streets, and for each
+  model of the buildings' kit (`towns.md`, "Drawing"), so that moving the
+  world costs a few nodes however many things there are.
   Residents are the exception, with two nodes each.
 
 ## How many things it takes

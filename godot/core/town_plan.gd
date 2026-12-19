@@ -1,0 +1,645 @@
+# A town from a formula: its streets, buildings and trees, the same every time
+# from the game's seed, the place's id and a short description. Nothing is
+# stored. See docs/systems/towns.md.
+#
+# The rules, from the centre out:
+# - a pad at the centre, and a square around it with the town's landmark;
+# - main streets running out from the square, ring streets crossing them a
+#   block apart, waving a little, and lanes across each block;
+# - districts by ring: shops and public buildings in the core, then a mix of
+#   homes and workplaces, then homes, until there are beds for the people
+#   asked for; the town's trade at the edge, along the main streets out;
+# - buildings on plots along each street, facing it, lower further out; the
+#   buildings a town needs (its purpose's "needs") first, in the core;
+# - trees on the square, along the main streets, in gardens and around: of the
+#   kinds that grow on the ground's biome, fewer where it is bare
+#   (docs/systems/biomes.md: places follow their biome).
+#
+# All in the place's frame: east, north, in metres from its centre.
+extends RefCounted
+
+const TownPlan := preload("res://core/town_plan.gd")
+const TownRules := preload("res://core/town_rules.gd")
+const BiomeRules := preload("res://core/biome_rules.gd")
+const Seeded := preload("res://core/seeded.gd")
+
+const CORE := 0
+const MIXED := 1
+const HOMES := 2
+const EDGE := 3
+const MAIN_WIDTH := 12.0    # m, main streets
+const RING_WIDTH := 8.0     # m, ring streets
+const LANE_WIDTH := 6.0     # m, lanes across a block
+const LANES := 0.9          # blocks between lanes, along a ring
+const CORE_LANES := 0.5     # in the core, where they are closer
+const CORE_BLOCK := 0.7     # of a block, between the core's ring streets
+const SQUARE := 18.0        # m of square around the pad, before the first ring street
+const SETBACK := 2.0        # m from a street's edge to a building's front
+const CLEAR := 1.0          # m kept between buildings, and from streets
+const PIECE := 25.0         # m, about the length of one straight piece of a ring street
+const WAVE := 0.35          # of a block: how far a ring street waves in and out, at most
+const DRIFT := 0.25         # rad a main street may turn from one ring to the next, at most
+const PARKS := 0.1          # the share of arcs past the core left as parks
+const TREE_CLEAR := 1.5     # m kept around a tree's trunk
+const GRID := 40.0          # m, cells of the grid that finds what is near
+const EDGE_REACH := 1.5     # blocks: how far the trade at the edge reaches out
+const LOWER := 0.35         # how much lower than the height range buildings get at the edge
+const PEOPLE_PER_RING := 2500  # more people: more rings of core and mixed
+const GREEN := 50.0         # trees a hectare from which a biome gives a town all its culture's trees
+const PLAIN_TREE := "broadleaf"  # on ground without biomes
+
+# Each building: east, north, width (along its street), depth, height (m), turn
+# about up (rad), as Place.houses. Its front, with its door, faces +z of its
+# turn: east sin(turn), north -cos(turn).
+var buildings: Array[PackedFloat64Array] = []
+var kinds: Array[String] = []        # each building's kind
+var districts := PackedInt32Array()  # each building's district: CORE, MIXED, HOMES or EDGE
+var walls := PackedColorArray()      # each building's colour
+var roofs := PackedColorArray()
+var flat := PackedByteArray()        # 1 where the roof is flat
+var signs: Dictionary[int, String] = {}  # building -> what its sign says, for places to visit
+var trim := Color.WHITE              # the culture's colour for signs and doors
+# Each street piece: east and north of both ends, width (m).
+var streets: Array[PackedFloat64Array] = []
+# Each tree: east, north, height (m), as Place.trees.
+var trees: Array[PackedFloat64Array] = []
+var tree_kinds: Array[String] = []   # each tree's kind (data/biomes.json, "kinds")
+var beds := 0                        # how many live here, all homes together
+var homes := PackedInt32Array()      # the buildings with beds
+var jobs: Array[Array] = []          # [job, how many], each job once, as it first comes from the centre
+var workplaces: Dictionary[String, PackedInt32Array] = {}  # job -> each holder's building, in order
+var reach := 0.0                     # m from the centre to the farthest building's farthest corner
+
+var _base := 0
+var _count := 0
+var _grid: Dictionary[Vector2i, PackedInt32Array] = {}         # cell -> buildings
+var _street_grid: Dictionary[Vector2i, PackedInt32Array] = {}  # cell -> street pieces
+var _rules: TownRules
+var _culture: Dictionary
+var _radius := 0.0
+var _square := 0.0
+var _people := 0
+var _needs: Array[String] = []  # kinds still to be built in the core
+# Each ring street: [radius, wave height, waves around, phase].
+var _rings: Array[PackedFloat64Array] = []
+var _mains: Array[int] = []  # the street pieces of main streets
+var _tree_weights: Dictionary[String, float] = {}  # kind -> per hectare on the biome
+var _tree_heights: Dictionary[String, Vector2] = {}  # kind -> (lowest, highest) m; none: as planted
+var _greenery := 1.0  # the share of the culture's trees the biome gives
+
+
+# The plan for a town described by `town` (TownRules.town_problem() first),
+# around a pad of pad_radius, within radius of its centre, on `biome` (one of
+# biome_rules.biomes; "" for ground without biomes, where its trees are
+# broadleaf, as tall as each spot wants).
+static func make(seed: int, place_id: String, town: Dictionary, rules: TownRules, pad_radius: float,
+		radius: float, biome_rules: BiomeRules = null, biome := "") -> TownPlan:
+	var plan := TownPlan.new()
+	if biome_rules != null and biome != "":
+		plan._tree_weights = biome_rules.trees_of(biome)
+		var total := 0.0
+		for kind: String in plan._tree_weights:
+			total += plan._tree_weights[kind]
+			var kind_rules: Dictionary = biome_rules.kinds[kind]
+			plan._tree_heights[kind] = kind_rules["size"] * kind_rules["height"]
+		plan._greenery = minf(1.0, sqrt(total / GREEN))
+	else:
+		plan._tree_weights = {PLAIN_TREE: 1.0}
+	plan._base = Seeded.value(seed, [place_id, "town"])
+	plan._rules = rules
+	plan._culture = rules.cultures[town["culture"]]
+	plan.trim = plan._culture["trim"]
+	plan._radius = radius
+	plan._people = int(town["people"])
+	plan._lay_out(rules.purposes[town["purpose"]], pad_radius)
+	return plan
+
+
+# The least radius a place needs for this town (TownRules.town_problem()
+# first): its square, landmark and first block.
+static func least_radius(town: Dictionary, rules: TownRules, pad_radius: float) -> float:
+	var landmark := rules.kinds[rules.purposes[town["purpose"]]["landmark"]]
+	var across := Vector2(landmark["width"][1], landmark["depth"][1]).length()
+	var block: float = rules.cultures[town["culture"]]["block"]
+	return maxf(pad_radius + SQUARE, pad_radius + 4.0 + across + RING_WIDTH / 2.0 + 2.0) + block * 1.2 + 10.0
+
+
+# Where person `number` among the holders of `job` works: a building, or -1.
+func workplace(job: String, number: int) -> int:
+	var where: PackedInt32Array = workplaces.get(job, PackedInt32Array())
+	return where[number] if number >= 0 and number < where.size() else -1
+
+
+# A point 2 m out from a building's front, on the street side.
+func by_door(building: int) -> Vector2:
+	var b := buildings[building]
+	return Vector2(b[0], b[1]) + front_of(b[5]) * (b[3] / 2.0 + 2.0)
+
+
+# The way a building's front faces, from its turn.
+static func front_of(turn: float) -> Vector2:
+	return Vector2(sin(turn), -cos(turn))
+
+
+func _lay_out(purpose: Dictionary, pad_radius: float) -> void:
+	_needs.assign(purpose.get("needs", []))
+	var landmark_angle := TAU * _next()
+	_square = pad_radius + SQUARE
+	_place_landmark(purpose["landmark"], landmark_angle, pad_radius)
+	var block: float = _culture["block"]
+	var bend: float = _culture["bend"]
+	# Main streets, between which the landmark stands.
+	var count := clampi(4 + floori(_people / 1500.0) + _pick(2), 4, 8)
+	var angles: Array[float] = []
+	for i in count:
+		var jitter := (_next() - 0.5) * bend * 0.6 * TAU / count
+		angles.append(landmark_angle + (i + 0.5) * TAU / count + jitter)
+	# Each main street's angle at each ring: they turn a little from ring to ring.
+	var turns: Array[float] = []
+	for i in count:
+		turns.append((_next() - 0.5) * 2.0 * DRIFT * bend)
+	var core_rings := 1 + floori(float(_people) / PEOPLE_PER_RING)
+	var mixed_rings := core_rings + 1 + floori(float(_people) / PEOPLE_PER_RING)
+	# Ring streets. The first goes round the square and does not wave.
+	var at := _square
+	_rings.append(PackedFloat64Array([at, 0.0, 0.0, 0.0]))
+	while at < _radius:
+		var size := block * (CORE_BLOCK if _rings.size() <= core_rings else 1.0)
+		at += size * (1.0 + (_next() - 0.5) * bend * 0.3)
+		var wave := block * WAVE * bend * _next()
+		_rings.append(PackedFloat64Array([at, wave, 2 + _pick(3), TAU * _next()]))
+	_ring(0, 0.0, TAU)
+	var main_end := 0
+	var parks: Array[Array] = []  # [k, from, to, out_from, out_to]
+	var unused: Array[Vector2i] = []  # street pieces from x up to y, with nothing along them
+	var at_ring: Array[Array] = []  # ring -> each main street's angle there
+	for k in _rings.size():
+		var here: Array[float] = []
+		for i in count:
+			here.append(angles[i] + turns[i] * k * (0.5 + 0.5 * sin(k + i)))
+		at_ring.append(here)
+	for k in _rings.size() - 1:
+		if beds >= _people or _rings[k + 1][0] + _rings[k + 1][1] > _radius - 10.0:
+			break
+		var district := CORE if k < core_rings else (MIXED if k < mixed_rings else HOMES)
+		main_end = k + 1
+		var inner: Array[float] = []
+		inner.assign(at_ring[k])
+		var outer: Array[float] = []
+		outer.assign(at_ring[k + 1])
+		for i in count:
+			_mains.append(streets.size())
+			_add_street(_ring_point(k, inner[i]), _ring_point(k + 1, outer[i]), MAIN_WIDTH)
+		# The arcs between main streets, in an order from the formula: the
+		# last ring of homes fills some of them only.
+		var order: Array[int] = []
+		order.assign(range(count))
+		for i in range(count - 1, 0, -1):
+			var j := _pick(i + 1)
+			var keep := order[i]
+			order[i] = order[j]
+			order[j] = keep
+		var weights: Dictionary = purpose[TownRules.DISTRICTS[district]]
+		# All the block's streets first, so that no building stands where a
+		# street comes later.
+		var arcs: Array[Array] = []  # [i, from, to, out_from, out_to, lanes]
+		for i in order:
+			var next := (i + 1) % count
+			var from := inner[i]
+			var to := inner[next] + (TAU if inner[next] <= inner[i] else 0.0)
+			var out_from := outer[i]
+			var out_to := outer[next] + (TAU if outer[next] <= outer[i] else 0.0)
+			var first_street := streets.size()
+			_ring(k + 1, out_from, out_to)
+			if district != CORE and _next() < PARKS:
+				parks.append([k, from, to, out_from, out_to])
+				continue
+			var lanes := _lanes(k, from, to, out_from, out_to, CORE_LANES if district == CORE else LANES)
+			arcs.append([first_street, from, to, out_from, out_to, lanes, streets.size()])
+		for arc in arcs:
+			if beds >= _people:
+				# Its streets were laid for nothing: the town stops before them.
+				unused.append(Vector2i(arc[0], arc[6]))
+				continue
+			var from: float = arc[1]
+			var to: float = arc[2]
+			var out_from: float = arc[3]
+			var out_to: float = arc[4]
+			var lanes: Array[Vector2] = arc[5]
+			_along(_ring_point(k, from), _ring_point(k + 1, out_from), 1.0, MAIN_WIDTH, weights, district)
+			_along(_ring_point(k, to), _ring_point(k + 1, out_to), -1.0, MAIN_WIDTH, weights, district)
+			_along_ring(k, from, to, 1.0, weights, district)
+			_along_ring(k + 1, out_from, out_to, -1.0, weights, district)
+			for lane: Vector2 in lanes:
+				for side: float in [1.0, -1.0]:
+					_along(_ring_point(k, lane.x), _ring_point(k + 1, lane.y), side, LANE_WIDTH, weights, district)
+	_drop_streets(unused)
+	# The trade, at the edge along the main streets out.
+	var town_end := _rings[main_end][0] + _rings[main_end][1]
+	var edge_end := minf(town_end + _culture["block"] * EDGE_REACH, _radius - 5.0)
+	if main_end > 0 and edge_end > town_end + 10.0:
+		var last: Array[float] = []
+		last.assign(at_ring[main_end])
+		for angle in last:
+			var a := _ring_point(main_end, angle)
+			var b := Vector2(cos(angle), sin(angle)) * edge_end
+			_mains.append(streets.size())
+			_add_street(a, b, MAIN_WIDTH)
+			for side: float in [1.0, -1.0]:
+				_along(a, b, side, MAIN_WIDTH, purpose["edge"], EDGE)
+	for park in parks:
+		_park(park[0], park[1], park[2], park[3], park[4])
+	_plant(maxf(edge_end, town_end), pad_radius)
+	_count_jobs()
+
+
+func _place_landmark(kind_name: String, angle: float, pad_radius: float) -> void:
+	var kind := _rules.kinds[kind_name]
+	var width := _in(kind["width"])
+	var depth := _in(kind["depth"])
+	var half_diagonal := Vector2(width, depth).length() / 2.0
+	var away := pad_radius + 4.0 + half_diagonal
+	var middle := Vector2(cos(angle), sin(angle)) * away
+	# Its front faces the pad.
+	_add(kind_name, CORE, middle, width, depth, _in(kind["height"]), _facing(Vector2(cos(angle), sin(angle))))
+	_square = maxf(_square, away + half_diagonal + RING_WIDTH / 2.0 + 2.0)
+
+
+# Where ring street k is at an angle: it waves in and out.
+func _ring_point(k: int, angle: float) -> Vector2:
+	var ring := _rings[k]
+	return Vector2(cos(angle), sin(angle)) * (ring[0] + ring[1] * sin(ring[2] * angle + ring[3]))
+
+
+# Ring street k from angle `from` to `to`, in straight pieces.
+func _ring(k: int, from: float, to: float) -> void:
+	var pieces := maxi(2, ceili(_rings[k][0] * (to - from) / PIECE))
+	for i in pieces:
+		_add_street(_ring_point(k, from + (to - from) * i / pieces),
+				_ring_point(k, from + (to - from) * (i + 1) / pieces), RING_WIDTH)
+
+
+# Takes away street pieces, each range from x up to, not including, y.
+func _drop_streets(ranges: Array[Vector2i]) -> void:
+	if ranges.is_empty():
+		return
+	var new_index := PackedInt32Array()
+	var kept: Array[PackedFloat64Array] = []
+	for i in streets.size():
+		var dropped := ranges.any(func(range_of: Vector2i) -> bool: return i >= range_of.x and i < range_of.y)
+		new_index.append(-1 if dropped else kept.size())
+		if not dropped:
+			kept.append(streets[i])
+	var mains: Array[int] = []
+	for piece in _mains:
+		mains.append(new_index[piece])
+	_mains = mains
+	streets.clear()
+	_street_grid.clear()
+	for piece in kept:
+		_add_street(Vector2(piece[0], piece[1]), Vector2(piece[2], piece[3]), piece[4])
+
+
+# Lanes across the block from ring k to ring k + 1, between main streets at
+# from and to on ring k, out_from and out_to on ring k + 1: each lane's angle
+# on both rings.
+func _lanes(k: int, from: float, to: float, out_from: float, out_to: float, apart: float) -> Array[Vector2]:
+	var middle := (_rings[k][0] + _rings[k + 1][0]) / 2.0
+	var many := floori(middle * (to - from) / (_culture["block"] * apart))
+	var lanes: Array[Vector2] = []
+	for i in range(1, many):
+		var share := (i + (_next() - 0.5) * 0.4) / many
+		var lane := Vector2(lerpf(from, to, share), lerpf(out_from, out_to, share))
+		lanes.append(lane)
+		_add_street(_ring_point(k, lane.x), _ring_point(k + 1, lane.y), LANE_WIDTH)
+	return lanes
+
+
+# A park instead of buildings: trees in loose rows across the block.
+func _park(k: int, from: float, to: float, out_from: float, out_to: float) -> void:
+	for row in range(1, 6):
+		var share := row / 6.0
+		var a := _ring_point(k, lerpf(from, to, share))
+		var b := _ring_point(k + 1, lerpf(out_from, out_to, share))
+		var steps := floori(a.distance_to(b) / 9.0)
+		for i in range(1, steps):
+			var at := a.lerp(b, float(i) / steps) + Vector2(_next() - 0.5, _next() - 0.5) * 5.0
+			_try_tree(at, 6.0 + 5.0 * _next(), true)
+
+
+# Plots along a straight street from a to b, `width` wide, on one side: 1.0
+# on the left going from a to b, -1.0 on the right. They start and end a
+# ring street's width from its ends.
+func _along(a: Vector2, b: Vector2, side: float, width: float, weights: Dictionary, district: int) -> void:
+	var length := a.distance_to(b)
+	var way := (b - a) / length
+	var normal := Vector2(-way.y, way.x) * side
+	var at := RING_WIDTH
+	var no_needs := false  # after a needed kind did not fit, once
+	while at < length - RING_WIDTH:
+		var kind_name := _choose(weights, district, no_needs)
+		if kind_name == "":
+			return
+		var kind := _rules.kinds[kind_name]
+		var along := _in(kind["width"])
+		var depth := _in(kind["depth"])
+		if at + along > length - RING_WIDTH:
+			break
+		var middle := a + way * (at + along / 2.0) + normal * (width / 2.0 + SETBACK + depth / 2.0)
+		var turn := _facing(normal)
+		no_needs = not no_needs and kind_name in _needs
+		if _fits(middle, along, depth, turn):
+			_add(kind_name, district, middle, along, depth, _height(kind, middle.length()), turn)
+			at += along + _in(_culture["gap"])
+			no_needs = false
+		elif not no_needs:
+			at += 4.0
+		if beds >= _people and district != EDGE:
+			return
+
+
+# Plots along ring street k between two angles: side 1.0 outside it, -1.0 inside.
+func _along_ring(k: int, from: float, to: float, side: float, weights: Dictionary, district: int) -> void:
+	var radius := _rings[k][0]
+	var angle := from + MAIN_WIDTH / radius
+	var no_needs := false  # after a needed kind did not fit, once
+	while angle < to - MAIN_WIDTH / radius:
+		var kind_name := _choose(weights, district, no_needs)
+		var kind := _rules.kinds[kind_name]
+		var along := _in(kind["width"])
+		var depth := _in(kind["depth"])
+		var middle_angle := angle + along / 2.0 / radius
+		if angle + along / radius > to - MAIN_WIDTH / radius:
+			break
+		var on := _ring_point(k, middle_angle)
+		var tangent := (_ring_point(k, middle_angle + 0.01) - _ring_point(k, middle_angle - 0.01)).normalized()
+		var normal := Vector2(tangent.y, -tangent.x) * side  # outwards for side 1.0
+		var middle := on + normal * (RING_WIDTH / 2.0 + SETBACK + depth / 2.0)
+		var turn := _facing(normal)
+		no_needs = not no_needs and kind_name in _needs
+		if _fits(middle, along, depth, turn):
+			_add(kind_name, district, middle, along, depth, _height(kind, middle.length()), turn)
+			angle += (along + _in(_culture["gap"])) / radius
+			no_needs = false
+		elif not no_needs:
+			angle += 4.0 / radius
+		if beds >= _people:
+			return
+
+
+# The turn of a building whose back is towards `normal`, away from its
+# street: its front faces -normal.
+static func _facing(normal: Vector2) -> float:
+	return atan2(-normal.x, normal.y)
+
+
+# Lower further out, by up to LOWER of the kind's range.
+func _height(kind: Dictionary, away: float) -> float:
+	var low: float = kind["height"][0]
+	var high: float = kind["height"][1]
+	var out := clampf(away / _radius, 0.0, 1.0)
+	high = maxf(low, high - (high - low) * LOWER * out * 2.0)
+	return low + (high - low) * _next()
+
+
+func _add(kind_name: String, district: int, middle: Vector2, width: float, depth: float, height: float,
+		turn: float) -> void:
+	var kind := _rules.kinds[kind_name]
+	var index := buildings.size()
+	buildings.append(PackedFloat64Array([middle.x, middle.y, width, depth, height, turn]))
+	kinds.append(kind_name)
+	districts.append(district)
+	if district == CORE and kind_name in _needs:
+		_needs.erase(kind_name)
+	var walls_from: Array[Color] = _culture["walls"]
+	walls.append(walls_from[_pick(walls_from.size())])
+	var is_flat: bool = kind["roof"] == "flat"
+	var roofs_from: Array[Color] = _culture["flat_roofs"] if is_flat else _culture["roofs"]
+	roofs.append(roofs_from[_pick(roofs_from.size())])
+	flat.append(1 if is_flat else 0)
+	if kind.has("visit"):
+		signs[index] = kind["visit"]
+	if kind.has("beds"):
+		homes.append(index)
+		beds += int(kind["beds"][0]) + _pick(int(kind["beds"][1]) - int(kind["beds"][0]) + 1)
+	reach = maxf(reach, middle.length() + Vector2(width, depth).length() / 2.0)
+	for cell in _cells(middle, Vector2(width, depth).length() / 2.0 + CLEAR):
+		if not _grid.has(cell):
+			_grid[cell] = PackedInt32Array()
+		_grid[cell].append(index)
+
+
+func _add_street(a: Vector2, b: Vector2, width: float) -> void:
+	var index := streets.size()
+	streets.append(PackedFloat64Array([a.x, a.y, b.x, b.y, width]))
+	var steps := maxi(1, ceili(a.distance_to(b) / (GRID / 2.0)))
+	var seen: Dictionary[Vector2i, bool] = {}
+	for i in steps + 1:
+		for cell in _cells(a.lerp(b, float(i) / steps), width / 2.0 + CLEAR + GRID / 2.0):
+			if not seen.has(cell):
+				seen[cell] = true
+				if not _street_grid.has(cell):
+					_street_grid[cell] = PackedInt32Array()
+				_street_grid[cell].append(index)
+
+
+# Whether a building there is clear of the square, the edge, others and streets.
+func _fits(middle: Vector2, width: float, depth: float, turn: float) -> bool:
+	var half := Vector2(width, depth) / 2.0
+	var axis_w := Vector2(cos(turn), sin(turn))
+	var axis_d := front_of(turn)
+	for corner: Vector2 in [Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(-1, -1)]:
+		var at := middle + axis_w * half.x * corner.x + axis_d * half.y * corner.y
+		if at.length() > _radius or at.length() < _square:
+			return false
+	var seen: Dictionary[int, bool] = {}
+	var near: Dictionary[int, bool] = {}
+	for cell in _cells(middle, half.length()):
+		for other in _grid.get(cell, PackedInt32Array()):
+			if seen.has(other):
+				continue
+			seen[other] = true
+			var b: PackedFloat64Array = buildings[other]
+			if boxes_overlap(middle, half, turn, Vector2(b[0], b[1]), Vector2(b[2], b[3]) / 2.0, b[5], CLEAR):
+				return false
+		for piece in _street_grid.get(cell, PackedInt32Array()):
+			if near.has(piece):
+				continue
+			near[piece] = true
+			var s: PackedFloat64Array = streets[piece]
+			if street_meets_box(Vector2(s[0], s[1]), Vector2(s[2], s[3]), s[4] / 2.0 + CLEAR, middle, half, turn):
+				return false
+	return true
+
+
+# Whether two boxes, each its middle, half its width and depth, and its turn,
+# come within `clear` of each other: the separating axis test, the boxes grown
+# by clear / 2 each.
+static func boxes_overlap(a: Vector2, half_a: Vector2, turn_a: float, b: Vector2, half_b: Vector2,
+		turn_b: float, clear: float) -> bool:
+	var grown_a := half_a + Vector2.ONE * clear / 2.0
+	var grown_b := half_b + Vector2.ONE * clear / 2.0
+	var axes_a: Array[Vector2] = [Vector2(cos(turn_a), sin(turn_a)), front_of(turn_a)]
+	var axes_b: Array[Vector2] = [Vector2(cos(turn_b), sin(turn_b)), front_of(turn_b)]
+	var apart := b - a
+	for axis: Vector2 in axes_a + axes_b:
+		var ra := grown_a.x * absf(axes_a[0].dot(axis)) + grown_a.y * absf(axes_a[1].dot(axis))
+		var rb := grown_b.x * absf(axes_b[0].dot(axis)) + grown_b.y * absf(axes_b[1].dot(axis))
+		if absf(apart.dot(axis)) > ra + rb:
+			return false
+	return true
+
+
+# Whether a street from a to b, `half_width` either side, meets a box: the
+# street is taken as a line and the box grown by half_width (a little more
+# than the street at the box's corners).
+static func street_meets_box(a: Vector2, b: Vector2, half_width: float, middle: Vector2, half: Vector2,
+		turn: float) -> bool:
+	var axis_w := Vector2(cos(turn), sin(turn))
+	var axis_d := front_of(turn)
+	var from := Vector2((a - middle).dot(axis_w), (a - middle).dot(axis_d))
+	var to := Vector2((b - middle).dot(axis_w), (b - middle).dot(axis_d))
+	var limit := half + Vector2.ONE * half_width
+	var enter := 0.0
+	var leave := 1.0
+	for i in 2:
+		var start := from[i]
+		var change := to[i] - from[i]
+		if absf(change) < 1e-9:
+			if absf(start) > limit[i]:
+				return false
+			continue
+		var t1 := (-limit[i] - start) / change
+		var t2 := (limit[i] - start) / change
+		enter = maxf(enter, minf(t1, t2))
+		leave = minf(leave, maxf(t1, t2))
+		if enter > leave:
+			return false
+	return true
+
+
+# Trees: a ring on the square, along the main streets, in gardens, and groves
+# beyond the town.
+func _plant(town_end: float, pad_radius: float) -> void:
+	var many: float = _culture["trees"] * _greenery
+	if many <= 0.0:
+		return
+	var square_ring := (pad_radius + _square) / 2.0
+	var around := floori(TAU * square_ring / 14.0)
+	for i in around:
+		var a := TAU * i / around
+		_try_tree(Vector2(cos(a), sin(a)) * square_ring, 5.0 + 3.0 * _next(), true)
+	for piece in _mains:
+		var s := streets[piece]
+		var a := Vector2(s[0], s[1])
+		var b := Vector2(s[2], s[3])
+		var way := (b - a).normalized()
+		var normal := Vector2(-way.y, way.x)
+		var at := 9.0
+		while at < a.distance_to(b) - 9.0:
+			for side: float in [1.0, -1.0]:
+				if _next() < 0.5 * many:
+					_try_tree(a + way * at + normal * side * (MAIN_WIDTH / 2.0 + 1.5), 6.0 + 4.0 * _next())
+			at += 18.0
+	for i in buildings.size():
+		if kinds[i] == "house" and _next() < 0.5 * many:
+			var b := buildings[i]
+			# Behind the house, away from its street.
+			var spot := Vector2(b[0], b[1]) - front_of(b[5]) * (b[3] / 2.0 + 3.0)
+			_try_tree(spot + Vector2(_next() - 0.5, _next() - 0.5) * 4.0, 4.0 + 4.0 * _next())
+	var groves := roundi(12.0 * many)
+	for g in groves:
+		var a := TAU * _next()
+		var middle := Vector2(cos(a), sin(a)) * lerpf(town_end + 30.0, _radius - 20.0, _next())
+		for t in 10 + _pick(15):
+			_try_tree(middle + Vector2(_next() - 0.5, _next() - 0.5) * 50.0, 5.0 + 6.0 * _next())
+
+
+# A tree at `at`, if clear of buildings and streets: of the biome's kinds, its
+# height within its kind's (or `height` on ground without biomes). None where
+# no tree grows. With `thin`, only so many of those asked for as the biome is
+# green (_greenery), for rows laid out whatever the culture's number (the
+# square's ring, parks). Its numbers are drawn whatever becomes of it, so that
+# one biome's trees do not move another's.
+func _try_tree(at: Vector2, height: float, thin := false) -> void:
+	var kind := BiomeRules.pick(_tree_weights, _next())
+	var grow := _next()
+	var keep := _next()
+	if kind == "" or (thin and keep >= _greenery):
+		return
+	if _tree_heights.has(kind):
+		height = lerpf(_tree_heights[kind].x, _tree_heights[kind].y, grow)
+	if at.length() > _radius - TREE_CLEAR:
+		return
+	for cell in _cells(at, TREE_CLEAR):
+		for other in _grid.get(cell, PackedInt32Array()):
+			var b: PackedFloat64Array = buildings[other]
+			if boxes_overlap(at, Vector2.ONE * TREE_CLEAR / 2.0, 0.0, Vector2(b[0], b[1]), Vector2(b[2], b[3]) / 2.0,
+					b[5], TREE_CLEAR):
+				return
+		for piece in _street_grid.get(cell, PackedInt32Array()):
+			var s: PackedFloat64Array = streets[piece]
+			if street_meets_box(Vector2(s[0], s[1]), Vector2(s[2], s[3]), s[4] / 2.0, at,
+					Vector2.ONE * TREE_CLEAR / 2.0, 0.0):
+				return
+	trees.append(PackedFloat64Array([at.x, at.y, height]))
+	tree_kinds.append(kind)
+
+
+# Jobs in the order buildings were placed, from the centre out.
+func _count_jobs() -> void:
+	var order: Array[String] = []
+	for i in buildings.size():
+		for job: Array in _rules.kinds[kinds[i]].get("jobs", []):
+			var name: String = job[0]
+			if not workplaces.has(name):
+				workplaces[name] = PackedInt32Array()
+				order.append(name)
+			for n in int(job[1]):
+				workplaces[name].append(i)
+	for name in order:
+		jobs.append([name, workplaces[name].size()])
+
+
+func _cells(at: Vector2, radius: float) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	for x in range(floori((at.x - radius) / GRID), floori((at.x + radius) / GRID) + 1):
+		for y in range(floori((at.y - radius) / GRID), floori((at.y + radius) / GRID) + 1):
+			cells.append(Vector2i(x, y))
+	return cells
+
+
+# A kind for the next plot: in the core, what the town still needs first,
+# unless no_needs. At the edge, once there are beds enough, only kinds
+# without: "" if there is none.
+func _choose(weights: Dictionary, district: int, no_needs: bool) -> String:
+	if district == CORE and not _needs.is_empty() and not no_needs:
+		return _needs[0]
+	var allowed: Array[String] = []
+	var total := 0.0
+	for kind: String in weights:
+		if district == EDGE and beds >= _people and _rules.kinds[kind].has("beds"):
+			continue
+		allowed.append(kind)
+		total += float(weights[kind])
+	var at := _next() * total
+	for kind in allowed:
+		at -= float(weights[kind])
+		if at < 0.0:
+			return kind
+	return "" if allowed.is_empty() else allowed[-1]
+
+
+func _in(range_of: Array) -> float:
+	return lerpf(float(range_of[0]), float(range_of[1]), _next())
+
+
+# The formula's next number, from 0 up to 1: the plan is made in one order, so
+# counting the numbers taken keeps it the same every time.
+func _next() -> float:
+	_count += 1
+	return Seeded.step(_base, _count) / 4294967296.0
+
+
+func _pick(many: int) -> int:
+	return mini(floori(_next() * many), many - 1)

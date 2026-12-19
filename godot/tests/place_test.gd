@@ -17,7 +17,7 @@ var _errors := ErrorCounter.new()
 
 func _initialize() -> void:
 	OS.add_logger(_errors)
-	for test: Callable in [_test_data, _test_reach, _test_turning, _test_poles, _test_bad_data, _test_shown]:
+	for test: Callable in [_test_data, _test_reach, _test_turning, _test_poles, _test_bad_data, _test_shown, _test_town]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -39,8 +39,17 @@ func _test_data() -> bool:
 	_check(systems[0].places.size() == 1 and systems[1].places.is_empty(), "one place, at home")
 	var village := systems[0].places[0]
 	_check(village.name == "Hamlet" and village.body == systems[0].planets[1], "on Cradle")
-	_check(village.houses.size() == 20 and village.trees.size() == 300, "houses and trees")
-	_check(village.id == "hamlet" and village.people != null and village.people.count == 40, "people live there")
+	_check(village.town != null and village.houses == village.town.buildings and village.trees == village.town.trees
+			and village.houses.size() > 200 and village.trees.size() > 30, "a town from the formula")
+	# Hamlet follows its ground: grassland, so broadleaf trees only.
+	_check(village.biome == "grassland" and village.tree_kinds == village.town.tree_kinds
+			and village.tree_kinds.size() == village.trees.size()
+			and village.tree_kinds.all(func(kind: String) -> bool: return kind == "broadleaf"),
+			"its grassland's trees: %s" % village.biome)
+	_check(village.id == "hamlet" and village.people != null and village.people.count == village.town.beds
+			and village.people.count >= 2000, "people live there: %d" % village.people.count)
+	_check(village.people.jobs.slice(0, 4) == [["pad_warden", 1], ["gunner", 2], ["pilot", 1], ["controller", 2]],
+			"jobs on the pad first, then the town's: %s" % [village.people.jobs.slice(0, 5)])
 	_check(village.residents.size() == Place.SHOWN, "a few are shown: %d" % village.residents.size())
 	_check(village.residents.filter(func(r: Resident) -> bool: return r.role != "").size() == 3,
 			"three would join a crew")
@@ -130,6 +139,7 @@ func _test_bad_data() -> bool:
 	_check(places[0].residents[0].role == "" and places[0].residents[0].character == "station_master",
 			"a notable, who would not join a crew")
 	_check(places[0].id == "a" and places[0].people == null, "its id from its name, and no people")
+	_check(places[0].tree_kinds == ["broadleaf"], "a tree written in: of its grassland's kind: %s" % [places[0].tree_kinds])
 	for change: Array in [['[0, 5]', '[0, 60]'], ['[0, 5]', '[0]'], ['"station_master"', '7'],
 			['"station_master"', '"nobody"'], ['"character"', '"dialogue"'],
 			['"station_master"}', '"station_master", "role": "pilot"}'],
@@ -189,3 +199,57 @@ func _test_shown() -> bool:
 	DirAccess.remove_absolute(path)
 	return true
 
+
+
+# A town from the formula: workers by their doors, near the pad; bad towns refused.
+func _test_town() -> bool:
+	var village := SystemList.load_file("res://data/systems_full.json")[0].places[0]
+	var people := village.people
+	var doctor := people.with_job("doctor")[0]
+	var clinic := village.workplace_of(doctor)
+	_check(clinic >= 0 and village.town.kinds[clinic] == "clinic", "the doctor's clinic")
+	_check(village.workplace_of(0) == -1 and village.workplace_of(people.count - 1) == -1,
+			"none for the pad warden, nor for one without a job")
+	var workers := 0
+	for someone in village.residents:
+		_check(Vector2(someone.east, someone.north).length() <= Place.SHOWN_WITHIN + 1.0 or someone.number < 4,
+				"near the pad: %s" % someone.character)
+		var work := village.workplace_of(someone.number)
+		if work >= 0:
+			workers += 1
+			_check(Vector2(someone.east, someone.north).distance_to(village.town.by_door(work)) <= 1.01,
+					"by the door: %s" % someone.character)
+	_check(workers >= 2, "some at work: %d" % workers)
+	var path := "user://town_places.json"
+	var good := '[{"name": "T", "body": "Cradle", "direction": [0, 1, 0], "radius": 400, "pad_radius": 20,' \
+			+ ' "town": {"people": 300, "purpose": "farming", "culture": "hamlet"},' \
+			+ ' "people": {"faction": "hamlet", "names": "cradle", "jobs": [["pad_warden", 1]], "household": [1, 4]}}]'
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(good)
+	file.close()
+	var places := PlaceList.load_file(path, SystemList.load_file("res://data/systems_full.json")[0].planets)
+	_check(places.size() == 1 and places[0].people.count == places[0].town.beds, "a small town")
+	if places.size() == 1:
+		var farmers := places[0].people.with_job("farmer")
+		_check(places[0].people.job_of(0) == "pad_warden" and farmers[0] > 0
+				and farmers[1] == places[0].town.workplaces["farmer"].size(), "the pad's jobs first: %s" % [farmers])
+		_check(places[0].workplace_of(0) == -1
+				and places[0].workplace_of(farmers[0]) == places[0].town.workplace("farmer", 0)
+				and places[0].workplace_of(farmers[0] + 1) == places[0].town.workplace("farmer", 1), "then the town's")
+	for change: Array in [['"culture": "hamlet"', '"culture": "elves"'],
+			['"radius": 400,', '"radius": 400, "houses": [],'],
+			[', "people": {"faction": "hamlet", "names": "cradle", "jobs": [["pad_warden", 1]], "household": [1, 4]}', ''],
+			['"faction": "hamlet"', '"faction": "elves"'],
+			['"pad_warden", 1]', '"farmer", 1]'],
+			['"faction": "hamlet"', '"count": 300, "faction": "hamlet"'],
+			['"radius": 400, "pad_radius": 20', '"radius": 60, "pad_radius": 20'],
+			['"radius": 400, "pad_radius": 20', '"radius": 20, "pad_radius": 0']]:
+		file = FileAccess.open(path, FileAccess.WRITE)
+		file.store_string(good.replace(change[0], change[1]))
+		file.close()
+		var count := _errors.count
+		_check(PlaceList.load_file(path, SystemList.load_file("res://data/systems_full.json")[0].planets).is_empty()
+				and _errors.count > count, "rejects " + change[1])
+		_errors.count = count
+	DirAccess.remove_absolute(path)
+	return true

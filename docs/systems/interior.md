@@ -29,7 +29,8 @@ seat, and works each cannon from its gunner's seat (`weapons.md`).
   docked or on the map; looking turns as much slower. Far things are their real
   size, so a moon as ours is only half a degree wide without it.
 - Seated, V switches between the cockpit window and the outside view. The choice
-  is remembered.
+  is remembered. In the outside view, dragging with the left button held turns
+  the view round the ship (`flight.md`).
 
 ## Controls (physical keys, QWERTY names)
 
@@ -37,7 +38,7 @@ seat, and works each cannon from its gunner's seat (`weapons.md`).
 |---|---|---|---|
 | W A S D | Walk | Flight controls (see `flight.md`) | Nothing |
 | Space, Ctrl | On a ladder: climb, go down | Nothing | Nothing |
-| Mouse | Look | Nothing | Aim the cannon; hold the left button: fire |
+| Mouse | Look | Outside view, left button held: turn the view round the ship | Aim the cannon; hold the left button: fire |
 | Right button, held | Zoom 10 times | Zoom 10 times | Zoom 10 times |
 | R | Sit, near a seat | Stand up | Stand up |
 | F | Go outside, by the door | Dock and undock | Nothing |
@@ -73,7 +74,7 @@ seat, and works each cannon from its gunner's seat (`weapons.md`).
   so it would otherwise shine through the walls.
 - Cameras inside need a near distance around 0.1 m or more. At 0.05 m, with the
   2000 km far limit, nothing is drawn at all.
-- The interior (4 x 2.6 x 10 m for the starter) and the hull seen from outside
+- The interior (two decks, each 4 m by 10 m at most, for the starter) and the hull seen from outside
   are separate shapes, both from the design. Only one is visible at a time.
 
 Walking is movement and presentation. What is felt aboard is in `core/cabin.gd`.

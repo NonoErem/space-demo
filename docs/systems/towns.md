@@ -1,0 +1,224 @@
+# Towns from a formula
+
+Status: built. Hamlet, on Cradle, is the first town made this way
+(`places.md`).
+
+## The idea
+
+A town is a formula, as people are (`population.md`). A short description and
+the game's seed give the same streets, buildings and trees every time, so
+nothing is stored. The town and its people come from one formula: its homes
+say how many live there, and its workplaces what jobs there are.
+
+A place describes its town in `places_full.json`:
+
+```json
+"town": {"people": 2000, "purpose": "spaceport", "culture": "hamlet"}
+```
+
+- `people`: how many should live there. The town grows ring by ring until its
+  homes have beds for them, then stops, so it has a few more beds. Its people
+  are as many as its beds, or as its jobs if there are more (some live
+  outside it).
+- `purpose`: what the town is for. It says its landmark, the buildings it
+  needs, and which kinds are common in each district (`spaceport`,
+  `farming`).
+- `culture`: its look and its layout: colours, how far apart its ring streets
+  are, how much its streets bend, how many trees.
+
+What these mean is data, in `data/towns.json` (`core/town_rules.gd`, checked
+when loaded): building kinds, purposes and cultures. A new kind, purpose or
+culture needs no code.
+
+## The rules, from the centre out (`core/town_plan.gd`)
+
+1. **The heart.** The pad is at the centre, with a square around it. The
+   purpose's landmark (the control tower for a spaceport) stands on the
+   square, facing the pad.
+2. **Main streets** (12 m wide) run out from the square: 4 to 8, more for more
+   people. They are spread round, with some freedom, and turn a little from
+   one ring to the next: up to 0.25 rad times the culture's `bend` (0.3 for
+   Hamlet, so about 0.075 rad).
+3. **Ring streets** (8 m) cross them, about a block apart (the culture's
+   `block`, 60 m for Hamlet; 70% of that in the core). Each waves in and out a
+   little: up to 35% of a block times `bend` (about 10% for Hamlet).
+4. **Lanes** (6 m) cross each block between main streets, about a block apart
+   (half that in the core).
+5. **Districts, by ring.** The core is the first ring, plus one for every
+   2,500 people. Then a mix of homes and workplaces, as many rings as the
+   core. Then homes. Each district picks kinds by the purpose's weights.
+   Hamlet has one ring of core and one of mix.
+6. **What the town needs.** The purpose's `needs` (a spaceport's town hall,
+   clinic, market and bar) are built first in the core, one of each, whatever
+   the weights. A needed kind that does not fit a plot gives way there, once.
+7. **Plots** follow each street, on both sides, a gap of 3 to 8 m apart. Each
+   building faces its street, set back 2 m from its edge, its door in the
+   middle of its front. Buildings never overlap, nor touch a street, with 1 m
+   to spare. All of a block's streets are laid before its plots, so no
+   building stands where a street comes later.
+8. **Height.** Each kind has a height range. Buildings get lower further out:
+   at the edge of the place, the highest they may be is 30% of the way up the
+   range.
+9. **Parks.** Past the core, one arc of a block in ten is a park, with trees
+   in loose rows instead of buildings.
+10. **Where it stops.** Arcs are filled in an order from the formula, so the
+   last ring of homes is only partly built. Its streets with nothing along
+   them are taken away.
+11. **The edge.** The trade (hangars and warehouses for a spaceport, farms for
+   farming) lines the main streets out of town, 1.5 blocks beyond the last
+   ring. Kinds with beds are built there only while beds are still short.
+12. **Trees** stand round the square, along the main streets, behind half the
+   houses, and in groves beyond the town, never on a street or a building.
+   They follow the ground's biome (`biomes.md`, step 4): each is one of the
+   kinds of tree that grow there, chosen as often as it grows there, as tall
+   as that kind grows. The culture's number is scaled by how green the biome
+   is, √(its trees a hectare / 50), at most 1 (the square's ring and parks are
+   thinned by as much): a forest town has all of them,
+   Hamlet in grassland (broadleaf, 4 a hectare) over a quarter, a town on snow or rock
+   none. On a planet without biomes they are broadleaf, as before.
+
+The plan is made in one order. Each number it takes from the formula is the
+next one counted from the seed and the place's id (`Seeded.step`), so the
+same inputs always give the same town. Another place id gives another town
+from the same description.
+
+### Finding what is near
+
+Each building and street piece is entered in a grid of 40 m cells. To know if
+a new building fits, the plan looks only at the cells it covers, so a town of
+a thousand buildings costs no more per building than one of ten.
+
+Two shapes are tested:
+- **Building against building:** the separating axis test. Two turned
+  rectangles are apart if, along one of their four edge directions, their
+  shadows do not overlap.
+- **Building against street:** the street's line is clipped against the
+  building's rectangle grown by half the street's width.
+
+### Cost
+
+About 45 ms for Hamlet's 2,000 people (361 buildings, 206 street pieces, 299
+trees), once when the game loads. `town_test.gd` fails above 200 ms.
+
+## Building kinds
+
+| Kind | Size (m) | Homes or jobs | Visit |
+|---|---|---|---|
+| house | 7–10 wide, 3–5 high, pitched roof | 2–6 beds | |
+| flats | 14–22 wide, 9–16 high | 16–36 beds | |
+| shop | 8–12 | 2 shopkeepers | Shop |
+| bar | 10–14, pitched | barkeeper, cook | Bar |
+| market | 20–26 | 4 traders | Market |
+| clinic | 12–16 | doctor, 2 nurses | Clinic |
+| hall | 16–20, 8–11 high, pitched | 3 clerks | Town hall |
+| workshop | 10–16 | 2 mechanics | |
+| warehouse | 20–30 | 3 loaders | |
+| hangar | 24–30, 10–13 high, pitched | 3 mechanics | |
+| farm | 9–13, pitched | 2 farmers | |
+| tower | 8–9 wide, 26–32 high | 2 controllers | Control tower |
+
+## People and jobs
+
+- The town's beds give its people's `count`. The place's `people` part gives no
+  count when it has a town.
+- Jobs: those in `people` first, which work on the pad (Hamlet's pad warden,
+  gunners and pilot, still persons 0 to 3), then the town's, by kind, in the
+  order buildings were placed from the centre out. A job may not be in both:
+  such a place is refused.
+- A place too small for its town's square, landmark and first block is
+  refused, with the least radius it needs (`TownPlan.least_radius`).
+- The k-th holder of a job works in the k-th place that job was given out
+  (`TownPlan.workplace`, `Place.workplace_of`). Two shopkeepers of a shop are
+  numbered one after the other.
+- **Who is shown** (`Place.show_people`, at most 12): those on the pad, then,
+  in turn, someone who works in the town and anyone. Workers stand by their
+  door; others by a home. Only those within 150 m of the centre are taken, so
+  the player who lands sees them.
+
+## Places to visit
+
+Kinds with `visit` are places to visit: a sign in the culture's trim colour
+hangs over their door. On foot, the help line names the nearest one, how far,
+and which way: "Nearest place to visit: Bar, 40 m to your left". At its door,
+"Here: Bar". Nothing can be done inside yet.
+
+## Drawing (`village_view.gd`, `town_looks.gd`, `village_solid.gd`)
+
+Buildings are put together from a kit of models (`assets/models/town/`, made
+by `art/blender/town/kit.py`), so that they read by kind from 30 m. A
+building's size varies, so no model is a whole building
+(`town_looks.gd` says which piece goes where):
+
+- **Walls**: one box scaled to the building, in its wall colour.
+- **Kept at their size**: windows (1.6 m wide, 0.8 to 2.3 m above their
+  floor), doors, shutters, balconies and signs. They are spaced along each
+  wall, a bay apart (about 3 m), one row per storey (3 to 4 m by kind), clear
+  of the corners and of the door in the middle of the front. Height left over
+  is plain wall.
+- **Stretched only along their length**: bands between storeys, bands of high
+  windows, shop fronts, awnings, the low walls round flat roofs, corner posts,
+  a hangar door's panels.
+- **Roofs**: pitched ones as before (scaled as much up as across, so their
+  slopes are lit right), with eaves and a light edge; their walls' triangles at
+  both ends in the wall colour. A hangar's roof is a ribbed barrel, as high as
+  a pitched one. A flat roof sits 0.7 m down inside a low wall, its top the
+  building's height.
+
+| Kind | Looks |
+|---|---|
+| house | windows, an orange door under a canopy, pitched roof, corner posts |
+| flats | windows, a small balcony on every other upper bay of the front, bands between storeys, a stair house on the roof |
+| shop, bar, market | glass fronts with orange awnings, glass doors (a bar's roof pitched, a market's sides with high windows) |
+| clinic | a glass front, upper windows, a stair house on the roof |
+| hall | tall windows, bands, pitched roof |
+| workshop, warehouse | roller shutters (several along a warehouse), bands of high windows |
+| hangar | a panelled door across most of its front, high windows, barrel roof |
+| farm | a wooden barn door, windows on its other sides |
+| tower | a shaft 70% as wide as its box under a glass cab as wide as it, a mast and a beacon |
+
+A kind with no look of its own is drawn as a house, and so is every building
+of a place with no town (in its old colours).
+
+- **Materials** are named in the models and set in the game: `wall` and
+  `roof` in each building's own colour, `trim` in the culture's (doors,
+  awnings, signs), dark frames, light grey metal, wood, glass lit warm from
+  inside, and the beacon's glow.
+- **Cost**: one MultiMesh for each model, 23 in all, with a colour per copy
+  where it has walls or a roof. Hamlet takes about 8,800 pieces and 315,000
+  triangles. Windows, doors and other small pieces are not drawn farther than
+  3 km from the camera; walls and roofs are. Making the view takes about
+  85 ms once, when the place is first shown. Measured on the developer's
+  machine at 1280x720: 2.3 to 3.5 ms of GPU a frame over and in the town,
+  with shadows.
+- **Streets** are dark strips just above the ground; trees as before.
+- **Solid on foot**: two shapes a building, as drawn: its walls, and a
+  pitched roof, a flat roof's low wall (the roof inside it as high as drawn,
+  0.7 m under the top) or the tower's cab (on a shaft as narrow as drawn); and
+  tree trunks. Streets are not solid. The models fit these shapes: nothing
+  stands out but what `docs/art.md` allows (awnings, balconies, signs, the
+  tower's mast, a stair house on a flat roof), checked for every building and
+  for each kind at its smallest and largest (`village_scene_test.gd`). A
+  hangar's barrel roof is solid as a pitched one, so on top of it the player
+  stands a little inside the curve.
+- **A sign** hangs over its door, or on the low wall of a flat roof when the
+  building is too low for it there (a low shop).
+- **Small buildings** (a place with no town may have any size): a door
+  wider than the front or taller than the walls is left out, and so are
+  ground-floor windows taller than the walls.
+- **The tower's door spot** (`TownPlan.by_door`, where its people stand and
+  "Here: Control tower" is said) is 2 m in front of its box, so about 3 m in
+  front of the door drawn on its narrower shaft, under the cab.
+- **Previews**: `godot/tools/town_pieces.gd` writes one building of each kind
+  as the game puts it together, and `art/blender/town/preview.py` renders them
+  (`art/previews/building_*.png`, put side by side by hand in
+  `building_kinds.png`). Hamlet in the game: `art/previews/town_buildings_*.png`,
+  screenshots taken by hand.
+
+## Not yet
+
+- Going inside buildings; doing anything at a place to visit.
+- People walking about through the day.
+- Hills: a town is laid on flat ground.
+- A town larger than the walking range of 1 km, which would need its
+  collision shapes made near the player only (`places.md`).
+- Other towns, and other cultures to tell them apart.

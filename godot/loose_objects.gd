@@ -3,6 +3,7 @@
 extends "res://hands.gd"
 
 const Planet := preload("res://core/planet.gd")
+const LocalGround := preload("res://core/local_ground.gd")
 const Outdoors := preload("res://outdoors.gd")
 const Surface := preload("res://core/surface.gd")
 
@@ -16,8 +17,7 @@ const STAND := Vector3(0.4, 0.9, 0.4)
 var _rack := Node3D.new()
 var _gravity := 0.0
 var _air := 0.0
-var _ground := 0.0
-var _radius := 0.0  # the planet's
+var _ground: LocalGround  # around the ship
 
 
 func _init() -> void:
@@ -54,14 +54,13 @@ func is_set_up() -> bool:
 
 
 # Puts the rack out. Does nothing if it is already there.
-func set_up(planet: Planet, ground_height: float) -> void:
+func set_up(planet: Planet, ground: LocalGround) -> void:
 	if is_set_up():
 		return
 	_gravity = planet.surface_gravity
 	_air = ObjectKind.air_on(planet)
-	_ground = ground_height
-	_radius = planet.radius
-	_rack.position.y = ground_height
+	_ground = ground
+	_rack.position.y = ground.height_at(_rack.position.x, _rack.position.z)
 	_show_rack(true)
 
 
@@ -80,7 +79,7 @@ func follow(character: Character) -> void:
 	for body: LooseBody in _bodies.duplicate():
 		var away := Vector2(body.position.x, body.position.z).length()
 		# The ground curves down: below it is measured from where it is there.
-		var ground := _ground + Surface.ground_drop(_radius, away)
+		var ground := _ground.height_at(body.position.x, body.position.z)
 		if body != held and (away > TOO_FAR or body.position.y < ground - 30.0):
 			_remove(body)
 
@@ -92,12 +91,12 @@ func _mask() -> int:
 func _add(kind: ObjectKind) -> LooseBody:
 	if _bodies.size() >= MOST:
 		_remove(_bodies[0])
-	return _adopt(LooseBody.new(kind, _gravity, _air, _radius, _ground))
+	return _adopt(LooseBody.new(kind, _gravity, _air, _ground))
 
 
 # Above the ground, which has no inside to overlap.
 func _allowed(spot: Vector3) -> bool:
-	var ground := _ground + Surface.ground_drop(_radius, Vector2(spot.x, spot.z).length())
+	var ground := _ground.height_at(spot.x, spot.z)
 	return spot.y - held.kind.size.y / 2.0 >= ground
 
 

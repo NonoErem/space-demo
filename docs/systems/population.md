@@ -60,14 +60,17 @@ Each place gains a `"people"` part:
 ```
 
 - `count`: how many live there. A village has tens, a city could have
-  millions: nothing grows with it but the numbers allowed.
+  millions: nothing grows with it but the numbers allowed. A place with a
+  town gives none: it comes from the town's beds (`towns.md`).
 - `jobs`: jobs given in order, from number 0. In Hamlet, person 0 is the pad
   warden, persons 1 and 2 are gunners and person 3 the pilot. So whoever has a job is found by
   number, without searching.
 - `household`: the smallest and largest household. Households follow each
   other in order (persons 0–3, then 4–5...), their sizes from the formula,
   in blocks of twice the largest, so that finding one looks at a block only.
-  Only the last, at the end of the place, may be smaller than the smallest.
+  Each size is picked from those that leave a rest that can still be split
+  into households in range, so any range works, `[6, 7]` included. Only the
+  last, at the end of the place, may be smaller than the smallest.
 
 ### What the formula gives
 

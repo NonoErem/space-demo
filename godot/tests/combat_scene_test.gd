@@ -2,6 +2,7 @@
 # godot --headless --fixed-fps 60 --path godot --script res://tests/combat_scene_test.gd
 extends SceneTree
 
+const OldStarter := preload("res://tests/old_starter.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 const Enemy := preload("res://core/enemy.gd")
 const Gunnery := preload("res://core/gunnery.gd")
@@ -18,6 +19,7 @@ var _drawn := false
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	_main = load("res://main.tscn").instantiate()
+	OldStarter.fly_in(_main)  # the figures these checks know
 	root.add_child(_main)
 
 

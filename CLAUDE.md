@@ -12,8 +12,11 @@ plan and wait for agreement. Explain unfamiliar techniques briefly.
 ## Language
 
 GDScript. Use C++ (GDExtension) only after measuring a real performance problem
-that cannot be fixed in GDScript, and agree it with the developer first. An
-earlier C++ core and bridge are in Git history (commit `473620a`).
+that cannot be fixed in GDScript, and agree it with the developer first. So far
+one is: planets' heights (`bridge/src/height_field.cpp`, agreed 2026-12-13),
+a faster copy of `core/biome_map.gd`'s, which stays the truth and works
+without it, only slowly. An earlier C++ core is in Git history (commit
+`473620a`).
 
 ## Layout
 
@@ -21,8 +24,14 @@ earlier C++ core and bridge are in Git history (commit `473620a`).
   - `core/`: game rules, in plain classes (`RefCounted` or `Resource`)
   - `data/`: ships, planets, items
   - `tests/`: headless tests
+  - `assets/`: models made outside Godot (`assets/models/`)
+  - `tools/`: scripts run by hand, not by the game
   - everything else: scenes, rendering, input, UI
-- `docs/`: roadmap, and one design file per system in `docs/systems/`
+- `bridge/`: the C++ GDExtension (`src/`) and the godot-cpp submodule; it
+  builds `godot/bin/space_bridge.dll`, not in Git
+- `docs/`: roadmap, art direction (`docs/art.md`), and one design file per
+  system in `docs/systems/`
+- `art/`: what models are made from: Blender scripts and files, previews
 
 ## Rules
 
@@ -38,9 +47,34 @@ earlier C++ core and bridge are in Git history (commit `473620a`).
 - Update the system's design file when its behaviour changes.
 - Run the `reviewer` subagent before committing. Commit only when asked.
 
+## Build the C++ extension
+
+Once after cloning, and after changing `bridge/src/`. Needs Visual Studio 2022
+(C++), CMake and Python; the first build compiles godot-cpp, a few minutes.
+Close Godot first if the DLL is in use. Unbuilt, Godot reports at start that
+`space_bridge.dll` is missing: the game and tests still run, with heights from
+GDScript, slower (`tests/height_field_test.gd` fails).
+
+```powershell
+git submodule update --init
+```
+
+```powershell
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+```
+
+```powershell
+cmake --build build --config Release --parallel
+```
+
 ## Run the tests
 
-Godot is installed in `D:\SDK\Godot`.
+Godot is installed in `D:\SDK\Godot`. Once after cloning, and after making
+models, let Godot import them, or the tests fail on loading them:
+
+```powershell
+& "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --import
+```
 
 ```powershell
 & "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --script res://tests/flight_test.gd
@@ -167,6 +201,10 @@ Godot is installed in `D:\SDK\Godot`.
 ```
 
 ```powershell
+& "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --script res://tests/outside_view_test.gd
+```
+
+```powershell
 & "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --script res://tests/portal_test.gd
 ```
 
@@ -239,6 +277,10 @@ Godot is installed in `D:\SDK\Godot`.
 ```
 
 ```powershell
+& "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --script res://tests/exterior_test.gd
+```
+
+```powershell
 & "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --fixed-fps 60 --path godot --script res://tests/fly_scene_test.gd
 ```
 
@@ -272,4 +314,42 @@ Godot is installed in `D:\SDK\Godot`.
 
 ```powershell
 & "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --script res://tests/population_test.gd
+```
+
+```powershell
+& "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --script res://tests/town_test.gd
+```
+
+```powershell
+& "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --script res://tests/biome_test.gd
+```
+
+```powershell
+& "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --script res://tests/biome_scatter_test.gd
+```
+
+```powershell
+& "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --script res://tests/biome_scene_test.gd
+```
+
+```powershell
+& "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --script res://tests/height_field_test.gd
+```
+
+```powershell
+& "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --script res://tests/heights_test.gd
+```
+
+```powershell
+& "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --fixed-fps 60 --path godot --script res://tests/walk_heights_scene_test.gd
+```
+
+These need a graphics card, so they run in a window:
+
+```powershell
+& "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --path godot --resolution 400x300 --script res://tests/far_trees_shader_test.gd
+```
+
+```powershell
+& "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --path godot --resolution 400x300 --script res://tests/biome_shader_test.gd
 ```

@@ -1,0 +1,35 @@
+{
+	"name": "Cross",
+	"cells": [
+		{"at": [1, 0, -1], "kind": "cannon"},
+		{"at": [0, 0, 0], "kind": "cockpit"},
+		{"at": [1, 0, 0], "kind": "room"},
+		{"at": [0, 0, 1], "kind": "room"},
+		{"at": [1, 0, 1], "kind": "room"},
+		{"at": [0, 0, 2], "kind": "room"},
+		{"at": [1, 0, 2], "kind": "room"},
+		{"at": [0, 0, 3], "kind": "room"},
+		{"at": [1, 0, 3], "kind": "room"},
+		{"at": [0, 0, 4], "kind": "airlock"},
+		{"at": [1, 0, 4], "kind": "room"},
+		{"at": [0, 0, 5], "kind": "engine"},
+		{"at": [1, 0, 5], "kind": "engine"},
+		{"at": [-1, 0, 1], "kind": "thruster"},
+		{"at": [-1, 0, 3], "kind": "thruster"},
+		{"at": [-1, 0, 2], "kind": "hull"},
+		{"at": [2, 0, 1], "kind": "thruster"},
+		{"at": [2, 0, 3], "kind": "thruster"},
+		{"at": [2, 0, 2], "kind": "hull"},
+		{"at": [-2, 0, 2], "kind": "hull"},
+		{"at": [3, 0, 2], "kind": "hull"},
+		{"at": [-3, 0, 2], "kind": "tank"},
+		{"at": [4, 0, 2], "kind": "tank"}
+	],
+	"door": {"at": [0, 0, 4], "side": "left"},
+	"windows": [
+		{"at": [0, 0, 0], "side": "front"},
+		{"at": [0, 0, 0], "side": "left"},
+		{"at": [1, 0, 0], "side": "right"},
+		{"at": [1, 0, 4], "side": "right"}
+	]
+}

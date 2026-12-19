@@ -97,6 +97,7 @@ func use_design(chosen: ShipDesign) -> bool:
 	hull = ShipHull.of(chosen)
 	_figures = ShipLimits.new()
 	chosen.fill(_figures)
+	_ship.mass = chosen.mass()
 	_gunnery.fit(hull)
 	return true
 

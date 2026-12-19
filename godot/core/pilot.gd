@@ -12,6 +12,7 @@ const GAIN := 3.0           # 1/s: turn rate asked for per radian off
 # Staying off the ground comes first.
 const FLOOR := 50.0         # m it does not want to go below
 const LOOK_AHEAD := 4.0     # s
+const AHEAD: Array[float] = [0.25, 0.5, 1.0]  # of LOOK_AHEAD: where the ground ahead is looked at
 # Fighting: it closes in, breaks away when near, then comes again.
 const BREAK_AT := 200.0     # m
 const TURN_BACK := 600.0    # m
@@ -126,10 +127,22 @@ func input_for(off: float, drift: float, top: float, acceleration: float) -> flo
 
 
 # The way up from a planet whose ground is, or will soon be, too close; or zero.
+# Over heights it also looks where it is going, for the ground rising ahead.
 func ground_below(planets: Array[Planet]) -> Vector3:
 	for planet in planets:
 		var away := Vector3(ship.x - planet.x, ship.y - planet.y, ship.z - planet.z).normalized()
-		var climb := Vector3(ship.vx - planet.vx, ship.vy - planet.vy, ship.vz - planet.vz).dot(away)
-		if planet.altitude(ship.x, ship.y, ship.z) + minf(climb, 0.0) * LOOK_AHEAD < FLOOR:
+		var wx := ship.vx - planet.vx
+		var wy := ship.vy - planet.vy
+		var wz := ship.vz - planet.vz
+		var climb := Vector3(wx, wy, wz).dot(away)
+		var above := planet.altitude(ship.x, ship.y, ship.z)
+		var reach := sqrt(wx * wx + wy * wy + wz * wz) * LOOK_AHEAD
+		if planet.ground != null and above - planet.highest_ground() < FLOOR + reach:
+			above = planet.height_above_ground(ship.x, ship.y, ship.z)
+			for share: float in AHEAD:
+				var t := LOOK_AHEAD * share
+				if planet.height_above_ground(ship.x + wx * t, ship.y + wy * t, ship.z + wz * t) < FLOOR:
+					return away
+		if above + minf(climb, 0.0) * LOOK_AHEAD < FLOOR:
 			return away
 	return Vector3.ZERO

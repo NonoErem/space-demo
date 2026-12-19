@@ -38,7 +38,7 @@ func _check(passed: bool, what: String) -> void:
 
 
 func _starter() -> ShipDesign:
-	return ShipDesign.load_file("res://data/ships/starter.json", _kinds)
+	return ShipDesign.load_file("res://data/ships/cross.json", _kinds)
 
 
 func _test_data() -> bool:
@@ -46,7 +46,7 @@ func _test_data() -> bool:
 			and _kinds["room"].walkable and not _kinds["engine"].walkable
 			and _kinds["engine"].job == "engine" and _kinds["thruster"].thrust > 0.0, "cell kinds")
 	var starter := _starter()
-	_check(starter != null and starter.name == "Starter", "the starter ship")
+	_check(starter != null and starter.name == "Cross", "the old starter, kept as Cross")
 	_check(starter.problems().is_empty(), "can be built: %s" % [starter.problems()])
 	_check(starter.door == ShipDesign.face(Vector3i(0, 0, 4), Vector3i.LEFT), "its door")
 	var turned: ShipDesign = ShipDesign.from_data({"cells": [{"at": [0, 0, 0], "kind": "engine",
@@ -137,6 +137,10 @@ func _test_engines() -> bool:
 	var limits := ShipLimits.new()
 	starter.fill(limits)
 	_check(limits.engine_turn == starter.engine_turn(), "filled in")
+	# Fork, the game's starter, is balanced exactly: it needs no assist to fly straight.
+	var fork: ShipDesign = ShipDesign.load_file("res://data/ships/starter.json", _kinds)
+	_check(fork != null and fork.engine_turn().length() < 1e-6,
+			"Fork goes straight: %s" % (fork.engine_turn() if fork != null else Vector3.INF))
 	# A third engine on the left: worked out by hand, each engine's thrust times
 	# how far it is across from the middle. It pushes the left side forwards, so
 	# the nose turns right (negative about +Y); all on one deck, so no pitch.

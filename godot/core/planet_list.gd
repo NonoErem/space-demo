@@ -2,6 +2,7 @@
 extends RefCounted
 
 const Planet := preload("res://core/planet.gd")
+const BiomeRules := preload("res://core/biome_rules.gd")
 
 
 # Invalid entries are reported and left out.
@@ -15,6 +16,7 @@ const Planet := preload("res://core/planet.gd")
 # "atmosphere_height" (m) and "terminal_speed" (m/s, see Planet.set_atmosphere),
 # together. "corotation": [full, none], in metres, replaces the default heights
 # of a body that spins (see Planet); without spin it changes nothing.
+# "biomes" names its world in data/biomes.json (see core/biome_map.gd).
 static func load_file(path: String) -> Array[Planet]:
 	var planets: Array[Planet] = []
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -27,10 +29,18 @@ static func load_file(path: String) -> Array[Planet]:
 			push_error("%s: invalid spin in %s" % [path, entry])
 		elif entry is Dictionary and not _has_valid_corotation(entry):
 			push_error("%s: invalid corotation in %s" % [path, entry])
+		elif entry is Dictionary and entry.has("biomes") \
+				and not BiomeRules.shared().worlds.has(entry["biomes"] if entry["biomes"] is String else ""):
+			push_error("%s: unknown biomes in %s" % [path, entry])
+		elif entry is Dictionary and entry.has("biomes") \
+				and not (entry.get("gravity", 0.0) is float and entry.get("gravity", 0.0) > 0.0):
+			# Its heights are set by its gravity (BiomeMap.make()).
+			push_error("%s: biomes need gravity in %s" % [path, entry])
 		elif parent != null and _is_valid_orbit(entry, parent):
 			var body := Planet.new(entry["name"], 0.0, 0.0, 0.0, entry["radius"], entry.get("gravity", 0.0))
 			_give_air(body, entry)
 			_give_corotation(body, entry)
+			body.biomes = entry.get("biomes", "")
 			body.orbit(parent, entry["orbit_distance"], deg_to_rad(entry["orbit_angle"]),
 					deg_to_rad(entry.get("orbit_tilt", 0.0)))
 			if entry.get("tidally_locked", false):
@@ -53,6 +63,7 @@ static func load_file(path: String) -> Array[Planet]:
 			_give_air(planet, entry)
 			_give_corotation(planet, entry)
 			_give_spin(planet, entry)
+			planet.biomes = entry.get("biomes", "")
 			planets.append(planet)
 		else:
 			push_error("%s: invalid planet %s" % [path, entry])

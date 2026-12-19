@@ -22,7 +22,9 @@ work one (`crew.md`).
 - It is a ship like yours, with the same limits and cannon, flown by the same
   rules with flight assist on.
 - Staying off the ground comes first: if it is, or in 4 s would be, below 50 m, it
-  noses up, rolls upright and thrusts away.
+  noses up, rolls upright and thrusts away. Over heights (`biomes.md`) the
+  ground is the mountains', and it also looks 1, 2 and 4 s ahead along its way,
+  for ground rising in front.
 - It attacks in passes: it closes in, eases off inside 400 m, breaks away at
   200 m and turns back at 600 m.
 - It steers at its own lead point (see Aiming help), turning harder the further
@@ -114,7 +116,8 @@ one on each side (78% left).
 - When your ship is destroyed, the screen flashes, the fight is over and your hull
   is whole again, where you are. A smaller flash marks each hit. Nothing on the
   ship breaks yet.
-- The shell's momentum goes into the ship (0.05 m/s for 1 kg into 20 t).
+- The shell's momentum goes into the ship, by the ship's mass from its design
+  (0.05 m/s for 1 kg into 20 t). Enemies mass as much as the ship.
 
 ## Aiming help
 

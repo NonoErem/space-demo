@@ -23,10 +23,12 @@ const Station := preload("res://core/station.gd")
 const Portal := preload("res://core/portal.gd")
 
 # What was wrong with the last contact with the ground.
-enum Fault { NONE, TOO_FAST, SLIDING, TILTED }
+enum Fault { NONE, TOO_FAST, SLIDING, TILTED, STEEP }
 
-const MASS := 20000.0  # kg, for what pushes the ship by momentum
+const MASS := 20000.0  # kg, the mass of a ship with no design (the starter is close)
 const GROUND_TOLERANCE := 0.05  # m, this close counts as on the ground
+const GROUND_STEP := 1.0  # m: a move is checked against the ground this often along it
+const MOST_GROUND_STEPS := 400
 # Limits on what a step reports as felt aboard: contacts with the ground change
 # speed or turning at once, which would otherwise be enormous for one step.
 const MOST_PUSH := 40.0  # m/s^2
@@ -41,6 +43,9 @@ var vx := 0.0
 var vy := 0.0
 var vz := 0.0
 var orientation := Quaternion.IDENTITY  # ship space to world space
+# In kg, for what pushes the ship by momentum: recoil and shells. Its design's
+# (ShipDesign.mass()), set by whoever gives the ship a design.
+var mass := MASS
 # Angular velocity in rad/s, about the ship's own axes: +X pitches the nose up,
 # +Y turns it left, +Z raises the right wing.
 var turn_x := 0.0
@@ -261,7 +266,9 @@ func _fly(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLi
 	var vertical_input := _input(lift, -1.0)
 	if landed_on != null:
 		_stop_dead()
-		if vertical_input <= 0.0 or crew_outside:
+		_lift_out(landed_on, _limit(limits.ground_clearance))  # heights made solid under it
+		# Unless the ground sank away (heights off): then it falls, and lands again.
+		if height_above(landed_on, limits) <= GROUND_TOLERANCE and (vertical_input <= 0.0 or crew_outside):
 			_level(landed_on, _limit(limits.level_rate) * dt)  # settles on the gear
 			_ride(landed_on, dt)
 			return
@@ -334,14 +341,33 @@ func _fly(throttle: float, pitch: float, yaw: float, roll: float, limits: ShipLi
 		_in_ground_frame = true
 		_step_assisted(_input(throttle, 0.0), vertical_input, limits, dt, cruise, planets, stations,
 				before, halfway)
+		# Before turning with the ground: the planet turns only after this step,
+		# so turned first the ship would look at ground one step of spin away.
+		_settle(planets, limits, vertical_input)
 		_in_ground_frame = false
 		if share > 0.0:
 			_turn_about(near, share * near.spin_rate * dt)
 			var now := _frame_velocity(near)
 			_set_velocity(vx + now[0], vy + now[1], vz + now[2])
 	else:
+		# Moved with the spinning ground's own speed, the ship meets the ground
+		# where it will be once the planets turn, after this step.
+		var angles := _turn_ahead(planets, dt)
 		_step_newtonian(_input(throttle, 0.0), vertical_input, limits, dt, planets, halfway)
-	_settle(planets, limits, vertical_input)
+		_settle(planets, limits, vertical_input)
+		for i in planets.size():
+			planets[i].spin_angle = angles[i]
+
+
+# Turns each planet's ground ahead by dt of spin, as Planet.advance() will after
+# the ship's step, and returns the angles it had, for the caller to put back
+# once the step is done.
+static func _turn_ahead(planets: Array[Planet], dt: float) -> PackedFloat64Array:
+	var angles := PackedFloat64Array()
+	for planet in planets:
+		angles.append(planet.spin_angle)
+		planet.spin_angle += planet.spin_rate * dt
+	return angles
 
 
 # As _spun, with the engines also turning the ship at push rad/s^2. Held, or told
@@ -448,22 +474,24 @@ func nearest_planet(planets: Array[Planet]) -> Planet:
 	return nearest
 
 
-# Height of the bottom of the landing gear above the surface.
+# Height of the bottom of the landing gear above the ground.
 func height_above(planet: Planet, limits: ShipLimits) -> float:
-	return planet.altitude(x, y, z) - _limit(limits.ground_clearance)
+	return planet.height_above_ground(x, y, z) - _limit(limits.ground_clearance)
 
 
-# Angle between the ship's up and the planet's, in radians.
+# Angle between the ship's up and the ground's, in radians: on a slope, square
+# to it is none.
 func tilt(planet: Planet) -> float:
-	var n := _normal(planet)
-	var up := _up(orientation)
-	# Not the arc cosine, which cannot tell small angles from none.
-	var across := _length(up[1] * n[2] - up[2] * n[1], up[2] * n[0] - up[0] * n[2], up[0] * n[1] - up[1] * n[0])
-	return atan2(across, up[0] * n[0] + up[1] * n[1] + up[2] * n[2])
+	return _tilt_to(_normal(planet))
 
 
-# Away from the planet's centre, as [x, y, z].
-func _normal(planet: Planet) -> PackedFloat64Array:
+# Angle between the ship's up and straight up from the planet's centre, radians.
+func lean(planet: Planet) -> float:
+	return _tilt_to(_away(planet))
+
+
+# Straight up from the planet's centre, as [x, y, z].
+func _away(planet: Planet) -> PackedFloat64Array:
 	var nx := x - planet.x
 	var ny := y - planet.y
 	var nz := z - planet.z
@@ -473,9 +501,22 @@ func _normal(planet: Planet) -> PackedFloat64Array:
 	return PackedFloat64Array([nx / distance, ny / distance, nz / distance])
 
 
-# Speed downwards (negative when climbing) and sideways over the surface.
-func _surface_motion(planet: Planet) -> PackedFloat64Array:
-	var n := _normal(planet)
+func _tilt_to(n: PackedFloat64Array) -> float:
+	var up := _up(orientation)
+	# Not the arc cosine, which cannot tell small angles from none.
+	var across := _length(up[1] * n[2] - up[2] * n[1], up[2] * n[0] - up[0] * n[2], up[0] * n[1] - up[1] * n[0])
+	return atan2(across, up[0] * n[0] + up[1] * n[1] + up[2] * n[2])
+
+
+# The ground's way up under the ship, as [x, y, z]: away from the planet's
+# centre, leaning with the slope where it has heights.
+func _normal(planet: Planet) -> PackedFloat64Array:
+	return planet.ground_normal(x, y, z)
+
+
+# Speed downwards (negative when climbing) and sideways over the surface, the
+# ground's way up being n.
+func _surface_motion(planet: Planet, n: PackedFloat64Array) -> PackedFloat64Array:
 	var ground := _ground_velocity(planet)
 	var a := vx - ground[0]
 	var b := vy - ground[1]
@@ -513,13 +554,16 @@ func _ride(planet: Planet, dt: float) -> void:
 	_set_velocity(ground[0], ground[1], ground[2])
 
 
-func _contact_fault(planet: Planet, limits: ShipLimits) -> Fault:
-	var motion := _surface_motion(planet)
+func _contact_fault(planet: Planet, limits: ShipLimits, n: PackedFloat64Array) -> Fault:
+	var motion := _surface_motion(planet, n)
 	if motion[0] > _limit(limits.touchdown_speed):
 		return Fault.TOO_FAST
 	if motion[1] > _limit(limits.touchdown_drift):
 		return Fault.SLIDING
-	if tilt(planet) > _limit(limits.touchdown_tilt):
+	# Ground steeper than the ship may stand tilted is no place to land.
+	if planet.ground != null and planet.slope(x, y, z, n) > _limit(limits.touchdown_tilt):
+		return Fault.STEEP
+	if _tilt_to(n) > _limit(limits.touchdown_tilt):
 		return Fault.TILTED
 	return Fault.NONE
 
@@ -528,14 +572,14 @@ func _contact_fault(planet: Planet, limits: ShipLimits) -> Fault:
 # along the surface; a bad one stops the ship on the ground and is remembered.
 # No damage.
 func _touch_ground(planet: Planet, limits: ShipLimits) -> void:
-	var fault := _contact_fault(planet, limits)
+	var fault := _contact_fault(planet, limits, _normal(planet))
 	if fault == Fault.NONE:
 		_remove_inward_velocity(planet)
 		return
 	if landing_fault == Fault.NONE:
 		_stop_dead()  # only on arrival, so that a tilted ship can still be turned
-	# Resting tilted must not hide why the arrival was bad.
-	if landing_fault == Fault.NONE or fault != Fault.TILTED:
+	# Resting tilted, or on steep ground, must not hide why the arrival was bad.
+	if landing_fault == Fault.NONE or (fault != Fault.TILTED and fault != Fault.STEEP):
 		landing_fault = fault
 	var ground := _ground_velocity(planet)
 	_set_velocity(ground[0], ground[1], ground[2])
@@ -552,13 +596,16 @@ func _settle(planets: Array[Planet], limits: ShipLimits, vertical_input: float) 
 	var height := height_above(planet, limits)
 	if height > 1.0:
 		landing_fault = Fault.NONE
-	if height > GROUND_TOLERANCE or vertical_input > 0.0 or _surface_motion(planet)[0] < -0.01:
+	if height > GROUND_TOLERANCE:
+		return
+	var n := _normal(planet)
+	if vertical_input > 0.0 or _surface_motion(planet, n)[0] < -0.01:
 		return
 	# Not where no engine could lift it off again (the sun): cruise must stay usable.
 	if planet.surface_gravity > maxf(_limit(limits.acceleration), _limit(limits.lift_acceleration)):
 		return
-	if _contact_fault(planet, limits) == Fault.NONE:
-		if landing_fault == Fault.TILTED:
+	if _contact_fault(planet, limits, n) == Fault.NONE:
+		if landing_fault == Fault.TILTED or landing_fault == Fault.STEEP:
 			landing_fault = Fault.NONE  # no longer true; the others describe the arrival
 		landed_on = planet
 		_stop_dead()
@@ -566,9 +613,12 @@ func _settle(planets: Array[Planet], limits: ShipLimits, vertical_input: float) 
 		_set_velocity(ground[0], ground[1], ground[2])
 
 
-# Turns the ship's up towards the planet's, by at most max_angle.
+# Turns the ship's up towards straight up from the planet's centre, by at most
+# max_angle. Not towards the slope: flying, the slopes passing below would rock
+# it, and landed it stands level on its gear, so that aboard and outside the
+# ship's down is the planet's.
 func _level(planet: Planet, max_angle: float) -> void:
-	var n := _normal(planet)
+	var n := _away(planet)
 	var up := orientation * Vector3.UP
 	var target := Vector3(n[0], n[1], n[2]).normalized()
 	var angle := up.angle_to(target)
@@ -788,12 +838,18 @@ func _move(dx: float, dy: float, dz: float, limits: ShipLimits, planets: Array[P
 	# jump through a planet.
 	var fraction := 1.0
 	var touched: Planet = null
+	var lows: Array[float] = []
 	for planet in planets:
 		var lowest := _limit(limits.ground_clearance)
 		if drive_active:
-			lowest = clampf(planet.altitude(x, y, z), lowest, maxf(lowest, _limit(limits.min_altitude)))
-		var sphere := planet.radius + lowest
-		var free := _free_fraction(planet, sphere, dx, dy, dz)
+			var cap := maxf(lowest, _limit(limits.min_altitude))
+			var above := planet.altitude(x, y, z)
+			if planet.ground != null and above - planet.highest_ground() <= cap:
+				above = planet.height_above_ground(x, y, z)
+			lowest = clampf(above, lowest, cap)
+		lows.append(lowest)
+		var free := _free_fraction(planet, planet.radius + lowest, dx, dy, dz) if planet.ground == null \
+				else _ground_fraction(planet, lowest, dx, dy, dz)
 		if free < fraction:
 			fraction = free
 			touched = planet
@@ -801,35 +857,99 @@ func _move(dx: float, dy: float, dz: float, limits: ShipLimits, planets: Array[P
 	y += dy * fraction
 	z += dz * fraction
 	if touched != null:
-		# A straight move along the surface leads away from the planet, so this
-		# cannot go through it.
+		# The rest of the move, along the ground. On a sphere a straight move
+		# along it leads away from the planet, so cannot go through it; over
+		# heights it may meet more ground, and stops there.
 		var rest := _without_inward(touched, dx * (1.0 - fraction), dy * (1.0 - fraction),
 				dz * (1.0 - fraction))
-		x += rest[0]
-		y += rest[1]
-		z += rest[2]
+		var slid := 1.0
+		for i in planets.size():
+			if planets[i].ground != null:
+				slid = minf(slid, _ground_fraction(planets[i], lows[i], rest[0], rest[1], rest[2]))
+		x += rest[0] * slid
+		y += rest[1] * slid
+		z += rest[2] * slid
+	# Still nearer the ground than allowed, by rounding: out again.
+	for i in planets.size():
+		if planets[i].ground != null and _lift_out(planets[i], lows[i]) and touched == null:
+			touched = planets[i]
 	return touched
 
 
-# The vector (a, b, c) without its part pointing from the ship into the planet.
-func _without_inward(planet: Planet, a: float, b: float, c: float) -> PackedFloat64Array:
+# How much of the move (dx, dy, dz) can be made before the gear comes nearer the
+# ground than `lowest`: checked every GROUND_STEP metres along it, then found
+# more closely. Far above the highest ground, the sphere it never rises above is
+# enough. Starting nearer, it may not go nearer still.
+func _ground_fraction(planet: Planet, lowest: float, dx: float, dy: float, dz: float) -> float:
+	var length := _length(dx, dy, dz)
+	if length == 0.0:
+		return 1.0
+	var top := planet.highest_ground() + lowest
+	if planet.altitude(x, y, z) > top and _free_fraction(planet, planet.radius + top, dx, dy, dz) >= 1.0:
+		return 1.0
+	var limit := minf(_clearance(planet, lowest, 0.0, dx, dy, dz), 0.0)
+	var steps := clampi(ceili(length / GROUND_STEP), 1, MOST_GROUND_STEPS)
+	for i in range(1, steps + 1):
+		var t := float(i) / steps
+		if _clearance(planet, lowest, t, dx, dy, dz) < limit:
+			var clear := float(i - 1) / steps
+			var blocked := t
+			for k in 12:  # to about a millimetre
+				var middle := (clear + blocked) / 2.0
+				if _clearance(planet, lowest, middle, dx, dy, dz) < limit:
+					blocked = middle
+				else:
+					clear = middle
+			return clear
+	return 1.0
+
+
+# How far above `lowest` over the ground the ship would be, moved by t x (dx,
+# dy, dz).
+func _clearance(planet: Planet, lowest: float, t: float, dx: float, dy: float, dz: float) -> float:
+	return planet.height_above_ground(x + dx * t, y + dy * t, z + dz * t) - lowest
+
+
+# Raises the ship straight up from the planet's centre if it is nearer its
+# ground than `lowest`. Returns whether it did.
+func _lift_out(planet: Planet, lowest: float) -> bool:
+	if planet.ground == null or planet.altitude(x, y, z) > planet.highest_ground() + lowest:
+		return false
+	var short := lowest - planet.height_above_ground(x, y, z)
+	if short <= 0.0:
+		return false
 	var nx := x - planet.x
 	var ny := y - planet.y
 	var nz := z - planet.z
 	var distance := _length(nx, ny, nz)
 	if distance == 0.0:
+		return false
+	x += nx / distance * short
+	y += ny / distance * short
+	z += nz / distance * short
+	return true
+
+
+# The vector (a, b, c) without its part pointing from the ship into the
+# planet's ground: square to its slope where it has heights.
+func _without_inward(planet: Planet, a: float, b: float, c: float) -> PackedFloat64Array:
+	if x == planet.x and y == planet.y and z == planet.z:
 		return PackedFloat64Array([0.0, 0.0, 0.0])
-	nx /= distance
-	ny /= distance
-	nz /= distance
+	var n := _normal(planet)
+	var nx := n[0]
+	var ny := n[1]
+	var nz := n[2]
 	var inward := minf(a * nx + b * ny + c * nz, 0.0)
 	return PackedFloat64Array([a - nx * inward, b - ny * inward, c - nz * inward])
 
 
 # A head-on arrival stops the ship; a shallow one keeps its sideways speed.
 func _remove_inward_velocity(planet: Planet) -> void:
-	var kept := _without_inward(planet, vx, vy, vz)
-	_set_velocity(kept[0], kept[1], kept[2])
+	# Relative to the ground: on a slope the spinning ground's own speed has a
+	# part into it, which is no speed of the ship's to take away.
+	var g := _ground_velocity(planet)
+	var kept := _without_inward(planet, vx - g[0], vy - g[1], vz - g[2])
+	_set_velocity(kept[0] + g[0], kept[1] + g[1], kept[2] + g[2])
 
 
 func _set_velocity(new_x: float, new_y: float, new_z: float) -> void:
@@ -844,7 +964,8 @@ func _set_velocity(new_x: float, new_y: float, new_z: float) -> void:
 func _speed_cap(limits: ShipLimits, planets: Array[Planet], stations: Array[Station]) -> float:
 	var room := INF  # distance left before the nearest thing to slow down for
 	for planet in planets:
-		room = minf(room, planet.altitude(x, y, z) - _limit(limits.min_altitude))
+		# From the ground below, everywhere: a switch at some height would jump.
+		room = minf(room, planet.height_above_ground(x, y, z) - _limit(limits.min_altitude))
 	for station in stations:
 		room = minf(room, station.distance(x, y, z))
 	for portal in portals:

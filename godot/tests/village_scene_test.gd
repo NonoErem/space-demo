@@ -2,9 +2,15 @@
 # godot --headless --fixed-fps 60 --path godot --script res://tests/village_scene_test.gd
 extends SceneTree
 
+const RaisedGround := preload("res://raised_ground.gd")
+const OldStarter := preload("res://tests/old_starter.gd")
 const Place := preload("res://core/place.gd")
 const Surface := preload("res://core/surface.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
+const TownLooks := preload("res://town_looks.gd")
+const TownRules := preload("res://core/town_rules.gd")
+const VillageView := preload("res://village_view.gd")
+const PlantLooks := preload("res://plant_looks.gd")
 
 var _failures := 0
 var _errors := ErrorCounter.new()
@@ -12,17 +18,31 @@ var _main: Node
 var _ship: Node3D
 var _village: Node3D
 var _frames := 0
+var _held := 0  # frames waited for the ground
 var _closest := INF  # how near the walker came to a house's walls; negative: inside
 
 
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	_main = load("res://main_full.tscn").instantiate()
+	OldStarter.fly_in(_main)  # the cells these checks know
 	root.add_child(_main)
 
 
 func _physics_process(_delta: float) -> bool:
 	_frames += 1
+	# The ground with its heights is built on worker threads: wait for it where
+	# it is looked at, a few seconds at most.
+	if (_frames == 40 or _frames == 70 or _frames == 75) and not (_main.get("_ground") as Node3D).visible and _held < 600:
+		_frames -= 1
+		_held += 1
+		return false
+	# Plants are found on worker threads too, after the ship has moved.
+	if _frames == 75 and _nearest_plant() == INF and _held < 900:
+		(_main.get("_ground") as Node3D).call("finish_plants")
+		_frames -= 1
+		_held += 1
+		return false
 	if _frames > 211 and _frames < 510:
 		_closest = minf(_closest, _outside_house())
 	match _frames:
@@ -37,24 +57,65 @@ func _physics_process(_delta: float) -> bool:
 			_press(KEY_T)
 		20:
 			var marker: Label = _main.get_node("Hud/Marker")
-			_check(marker.text.contains("Hamlet") and marker.text.contains("115.0 km"), "targeted: %s" % marker.text)
+			# 115 km above the sphere, less Hamlet's terrace (536 m up).
+			var level: float = _main.get("_places")[0].level
+			var away := "%.1f km" % (115.0 - level / 1000.0)
+			_check(marker.text.contains("Hamlet") and marker.text.contains(away), "targeted: %s, not %s" % [marker.text, away])
 			_above(0.0, 300.0)
 		40:
 			_check(_village.visible, "drawn from near")
 			var away := _village.global_position.length()
 			_check(absf(away - 300.0) < 2.0, "300 m below: %f" % away)
-			_check(_village.get_child_count() == 6, "walls, roofs, trunks, crowns, pad and people")
-			_check((_village.get_child(2) as MultiMeshInstance3D).multimesh.instance_count == 300, "the trees")
+			var place: Place = _main.get("_places")[0]
+			for model in TownLooks.models():
+				_check(_village.has_node(model), "the buildings' %s" % model)
+			_check(_village.has_node("Pad") and _village.has_node("People") and _village.has_node("streets"),
+					"the pad, people and streets")
+			# Hamlet stands in grassland: its trees are broadleaf, from the plant kit.
+			_check(_many("trees_broadleaf") != null and _many("trees_broadleaf").instance_count == place.trees.size()
+					and _many("trees_broadleaf").mesh == PlantLooks.mesh("broadleaf"), "the trees, of the grassland's kind")
+			_check(_many("block").instance_count == place.houses.size(), "walls for every building")
+			_check(_many("sign").instance_count == place.town.signs.size(), "a sign for every place to visit")
+			_check(_many("door").instance_count + _many("door_glass").instance_count + _many("shutter").instance_count
+					+ _many("barn_door").instance_count >= place.houses.size() - place.town.kinds.count("hangar"),
+					"a door on every building but hangars, whose door is big")
 			# Slopes are only lit rightly if not stretched across themselves.
-			var roof := _instance_scale(1)
-			var crown := _instance_scale(3)
+			var roof := _instance_scale("roof_gable")
 			_check(is_equal_approx(roof.x, roof.y), "roofs: %s" % roof)
-			_check(is_equal_approx(crown.x, crown.y) and is_equal_approx(crown.x, crown.z), "crowns: %s" % crown)
-			_check(_rocks() == 0, "no rocks in it: %d" % _rocks())
+			var outside := _outside_box(place)
+			_check(outside == "", "the buildings' pieces stay in their boxes: %s" % outside)
+			# The kit's materials are the game's: each copy's colour, lit windows.
+			for model in TownLooks.models():
+				var many := _many(model)
+				if many == null:
+					continue
+				for k in many.mesh.get_surface_count():
+					var material := many.mesh.surface_get_material(k) as StandardMaterial3D
+					_check(material != null and material.resource_name == "",
+							"%s's surface %d has the game's material" % [model, k])
+					if material != null and material.vertex_color_use_as_albedo:
+						_check(many.use_colors, "%s takes its buildings' colours" % model)
+			var block := _many("block").mesh.surface_get_material(0) as StandardMaterial3D
+			_check(block != null and block.vertex_color_use_as_albedo, "walls in their buildings' colours")
+			var lit := false
+			for k in _many("window").mesh.get_surface_count():
+				var material := _many("window").mesh.surface_get_material(k) as StandardMaterial3D
+				lit = lit or (material != null and material.emission_enabled)
+			_check(lit, "windows lit")
+			_check(_things() == 0, "no plants or rocks in it: %d" % _things())
 		50:
 			_above(1000.0, 300.0)
 		70:
-			_check(_rocks() > 0, "rocks outside it")
+			_check(_things() > 0, "plants and rocks outside it")
+			# Low just outside the town: plants show round the ship (those far from
+			# it shrunk to nothing), but none inside the town.
+			_above(830.0, 10.0)
+		75:
+			(_main.get("_ground") as Node3D).call("finish_plants")
+			var nearest := _nearest_plant()
+			_check(nearest < 1200.0, "plants shown near the town: %.0f m from its centre" % nearest)
+			_check(nearest > _main.get("_places")[0].radius - 1.0,
+					"none inside the town on its terrace: %.0f m from its centre" % nearest)
 			_fly_at(100000.0)
 		80:
 			_check(_marker().contains(":"), "a time to arrive with the turning air: %s" % _marker())
@@ -70,14 +131,31 @@ func _physics_process(_delta: float) -> bool:
 			_main.get("_character").position = _main.get_node("Ship").layout.entry + Vector3(0.0, 0.01, 0.0)
 			_main.call("_go_out")
 			_check(_main.get("_on_planet") != null and _main.get("_solid").is_built(), "outside")
+			var visit: String = _main.call("_visit_text")
+			_check(visit.contains("Nearest place to visit: Control tower"), "the tower by the pad: %s" % visit)
 		210:
 			# A ray at each house and trunk, from above and beside.
 			var place: Place = _main.get("_places")[0]
 			var house := place.houses[0]
 			var middle := _from_ship(place, house[0], house[1], 1.0)
-			_check(_met(middle + Vector3.UP * 30.0, middle) == "a house", "a house is there")
+			_check(_met(middle + Vector3.UP * 60.0, middle) == "a house", "a house is there")
 			var on_ground := _from_ship(place, house[0], house[1], 0.0)
 			_check(absf(on_ground.y + 4.0) < 0.1, "standing on the ground: %s" % on_ground)
+			# On its terrace, where the ground is solid, drawn and walked on alike.
+			_check(place.level > 100.0, "Hamlet on its terrace: %.0f m up" % place.level)
+			var planet: RefCounted = place.body
+			var at := place.frame() * place.local(house[0], house[1])
+			var wx: float = place.x + at.x
+			var wy: float = place.y + at.y
+			var wz: float = place.z + at.z
+			_check(absf(planet.height_above_ground(wx, wy, wz)) < 0.05, "solid there: %.3f m"
+					% planet.height_above_ground(wx, wy, wz))
+			var own: PackedFloat64Array = planet.turned(wx - planet.x, wy - planet.y, wz - planet.z, -planet.spin_angle)
+			var shown: Dictionary = _main.get("_ground").get("_shown")
+			var drawn: float = RaisedGround.height_on(shown, own[0], own[1], own[2]) if not shown.is_empty() else -1.0
+			_check(absf(drawn - place.level) < 0.05, "drawn there: %.2f m, the terrace %.2f m" % [drawn, place.level])
+			var underfoot: RefCounted = _main.get("_character").get("_ground")
+			_check(absf(underfoot.height_at(on_ground.x, on_ground.z) - on_ground.y) < 0.05, "walked on there")
 			var tree := place.trees[0]
 			var trunk := _from_ship(place, tree[0], tree[1], 0.5)
 			_check(_met(trunk + Vector3(3, 0, 0), trunk) == "a tree", "a trunk is there")
@@ -92,10 +170,14 @@ func _physics_process(_delta: float) -> bool:
 			_hold(KEY_W, false)
 			# The walker, a 0.3 m wide, may slide round it but never gets inside.
 			_check(_closest > 0.2 and _closest < 0.5, "stopped by it: came to %f m" % _closest)
-			_main.get("_character").position = Vector3(0.0, -3.9, 900.0)
+			var walker: CharacterBody3D = _main.get("_character")
+			var underfoot: RefCounted = walker.get("_ground")
+			walker.position = Vector3(0.0, underfoot.height_at(0.0, 900.0) + 0.1, 900.0)
 		560:
 			var character: CharacterBody3D = _main.get("_character")
-			_check(character.is_on_floor() and absf(character.position.y + 4.0) < 0.2
+			# Beyond the town, on the ring where its terrace meets the heights.
+			var ground: RefCounted = character.get("_ground")
+			_check(character.is_on_floor() and absf(character.position.y - ground.height_at(0.0, 900.0)) < 0.3
 					and absf(character.position.z - 900.0) < 1.0, "ground far out: %s" % character.position)
 			character.position = Vector3(0.0, -3.9, 1100.0)
 		570:
@@ -105,7 +187,9 @@ func _physics_process(_delta: float) -> bool:
 			_main.call("_get_in")
 			var shapes := _shapes()
 			var shown := (_main.get("_places")[0] as Place).residents.size()
-			_check(_main.get("_on_planet") == null and shapes == 20 * 2 + 300 + shown, "aboard, shapes kept: %d" % shapes)
+			var town := (_main.get("_places")[0] as Place)
+			_check(_main.get("_on_planet") == null and shapes == town.houses.size() * 2 + town.trees.size() + shown,
+					"aboard, shapes kept: %d" % shapes)
 			character.position = _main.get_node("Ship").layout.entry + Vector3(0.0, 0.01, 0.0)
 			_main.call("_go_out")
 			_check(_main.get("_on_planet") != null and _shapes() == shapes, "out again: %d" % _shapes())
@@ -148,10 +232,33 @@ func _check(passed: bool, what: String) -> void:
 		print("FAIL ", what)
 
 
-func _rocks() -> int:
+func _things() -> int:
 	var ground: Node3D = _main.get("_ground")
 	_check(ground.visible, "the ground is drawn")
-	return (ground.get("_rocks") as MultiMeshInstance3D).multimesh.instance_count
+	ground.call("finish_plants")  # found on a worker thread: not left to timing
+	var count := 0
+	for many: MultiMeshInstance3D in (ground.get("_plants") as Dictionary).values():
+		if many != null:
+			count += many.multimesh.instance_count
+	return count
+
+
+# How far the nearest plant or rock shown is from the village's centre (m).
+# From the buffers: headless, the transforms are not kept anywhere else.
+func _nearest_plant() -> float:
+	var ground: Node3D = _main.get("_ground")
+	var nearest := INF
+	for many: MultiMeshInstance3D in (ground.get("_plants") as Dictionary).values():
+		if many == null:
+			continue
+		var buffer := many.multimesh.buffer
+		for i in many.multimesh.instance_count:
+			var k := i * 16  # a transform's 12 numbers, then a colour's 4
+			if Vector3(buffer[k], buffer[k + 1], buffer[k + 2]).is_zero_approx():
+				continue  # shrunk to nothing, as plants are at the edge of where they show
+			var at := many.global_transform * Vector3(buffer[k + 3], buffer[k + 7], buffer[k + 11])
+			nearest = minf(nearest, at.distance_to(_village.global_position))
+	return nearest
 
 
 # Puts the ship down level on the pad.
@@ -171,7 +278,8 @@ func _outside_house() -> float:
 	var state: RefCounted = _ship.get_state()
 	var from_place: Vector3 = place.frame().inverse() * (state.orientation * (_main.get("_character").position - middle))
 	var own := Basis(Vector3.UP, house[5]).inverse() * from_place
-	return maxf(absf(own.x) - house[2] / 2.0, absf(own.z) - house[3] / 2.0)
+	var shaft := TownLooks.shaft(place.town.kinds[0])  # the tower's walls are narrower than its box
+	return maxf(absf(own.x) - house[2] * shaft / 2.0, absf(own.z) - house[3] * shaft / 2.0)
 
 
 # A point of the village, in the ship's frame.
@@ -205,9 +313,72 @@ func _marker() -> String:
 	return (_main.get_node("Hud/Marker") as Label).text
 
 
-func _instance_scale(child: int) -> Vector3:
-	var many := (_village.get_child(child) as MultiMeshInstance3D).multimesh
-	return many.get_instance_transform(0).basis.get_scale()
+func _many(model: String) -> MultiMesh:
+	var node := _village.get_node_or_null(model) as MultiMeshInstance3D
+	return null if node == null else node.multimesh
+
+
+func _instance_scale(model: String) -> Vector3:
+	return _many(model).get_instance_transform(0).basis.get_scale()
+
+
+# The first piece of a building that is not inside its solid walls and roof
+# (village_solid.gd), grown by what may stand out (docs/art.md): 0.15 m all
+# round, 1.1 m at the front for awnings and canopies, the tower's mast, and a
+# stair house on a flat roof. A pitched roof's pieces may reach its overhang.
+func _outside_box(place: Place) -> String:
+	for i in place.houses.size():
+		var house := place.houses[i]
+		var outside := _outside(place.town.kinds[i], Vector3(house[2], house[4], house[3]),
+				place.town.flat[i] == 1, place.town.signs.has(i))
+		if outside != "":
+			return "building %d: %s" % [i, outside]
+	# And every kind at its smallest and largest (data/towns.json), with a sign.
+	var rules := TownRules.shared()
+	for kind: String in rules.kinds:
+		var data: Dictionary = rules.kinds[kind]
+		for end in 2:
+			var size := Vector3(data["width"][end], data["height"][end], data["depth"][end])
+			var outside := _outside(kind, size, data["roof"] == "flat", true)
+			if outside != "":
+				return outside
+	return ""
+
+
+func _outside(kind: String, size: Vector3, flat: bool, has_sign: bool) -> String:
+	const ROOFS: Array[String] = ["roof_gable", "gable", "roof_arch", "gable_arch"]
+	# The solid walls: a tower's shaft is narrower, under its cab (village_solid.gd).
+	var shaft := TownLooks.shaft(kind)
+	var top := TownLooks.walls_top(kind, size, flat) if TownLooks.has_cab(kind) else size.y
+	var walls := _grown(size.x * shaft, top, size.z * shaft)
+	var cab := _grown(size.x, size.y + 5.0, size.z)  # the tower's mast above it
+	var rooftop := _grown(size.x, size.y + 2.2, size.z)
+	var half := Vector2(size.x * VillageView.ROOF.x, size.z * VillageView.ROOF.z) / 2.0
+	var roof := AABB(Vector3(-half.x - 0.15, size.y - 0.15 - size.x * 0.05, -half.y - 0.15),
+			Vector3(2.0 * half.x + 0.3, size.x * (VillageView.ROOF.y + 0.05) + 0.3, 2.0 * half.y + 0.3))
+	for piece in TownLooks.pieces(kind, size, flat, has_sign):
+		var model: String = piece["model"]
+		var many := _many(model)
+		if many == null:
+			return "no %s drawn" % model
+		var box: AABB = (piece["transform"] as Transform3D) * many.mesh.get_aabb()
+		var room := walls
+		if model in ROOFS:
+			room = roof
+		elif model == "tower_cab":
+			room = cab
+		elif model == "rooftop":
+			room = rooftop
+		if not room.encloses(box):
+			return "%s of a %s %s, %s in %s" % [model, kind, size, box, room]
+	return ""
+
+
+# A box standing on the ground, grown by 0.15 m all round and 1.1 m more at the
+# front (+Z), for awnings and canopies.
+static func _grown(width: float, height: float, depth: float) -> AABB:
+	return AABB(Vector3(-width / 2.0 - 0.15, -0.15, -depth / 2.0 - 0.15),
+			Vector3(width + 0.3, height + 0.3, depth + 0.3 + 1.1))
 
 
 # Heads down at the village from `height` above it, at 90 m/s as shown.

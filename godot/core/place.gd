@@ -9,10 +9,14 @@ const Surface := preload("res://core/surface.gd")
 const Resident := preload("res://core/resident.gd")
 const Population := preload("res://core/population.gd")
 const Seeded := preload("res://core/seeded.gd")
+const TownPlan := preload("res://core/town_plan.gd")
+const Terraces := preload("res://core/terraces.gd")
+const Place := preload("res://core/place.gd")
 
 const SHOWN := 12  # people shown at once at most, however many live there
 const ON_PAD := 0.7  # of the pad's radius from its centre, where those with a job stand
 const BY_HOUSE := 2.0  # m beyond a house's walls, where the others stand
+const SHOWN_WITHIN := 150.0  # m from the centre: in a town, those shown are near the pad
 
 var id := ""    # one word, unique among all places; before "/" in its people's ids
 var name := ""
@@ -24,6 +28,16 @@ var pad_radius := 0.0  # m, the landing pad at its centre; 0 for none
 var houses: Array[PackedFloat64Array] = []
 # Each tree: east, north, height (m).
 var trees: Array[PackedFloat64Array] = []
+var tree_kinds: Array[String] = []  # each tree's kind (data/biomes.json, "kinds")
+var biome := ""  # of the ground at its centre; "" on a planet without biomes
+# m above the planet's sphere: its terrace's (lay_terraces()), 0 without heights.
+var level := 0.0
+# Its town, from the formula: its buildings are the houses above, its trees the
+# trees. null for a place laid out by hand.
+var town: TownPlan
+# Jobs on the pad, as the data gives them: [job, how many], the first of the
+# people's jobs. The town's jobs follow, none of them the same.
+var pad_jobs: Array[Array] = []
 var residents: Array[Resident] = []  # those shown now (show_people()), and any written in
 var shown_hour := -1  # the hour of game time the people shown were chosen for
 # Unit directions from the planet's centre, in its own turning coordinates (as
@@ -62,9 +76,33 @@ func _init(around: Planet, ux: float, uy: float, uz: float) -> void:
 	_north = up.cross(_east).normalized()
 
 
+# The unit direction of its centre in the planet's own turning coordinates.
+func own_direction() -> PackedFloat64Array:
+	return _up.duplicate()
+
+
 # The centre in the planet's own turning coordinates, from its centre.
 func own_centre() -> PackedFloat64Array:
-	return PackedFloat64Array([_up[0] * body.radius, _up[1] * body.radius, _up[2] * body.radius])
+	var r := body.radius + level
+	return PackedFloat64Array([_up[0] * r, _up[1] * r, _up[2] * r])
+
+
+# Lays a terrace for each of `places` on `planet` with heights, at its centre's
+# height, and stands each on it; or, on a planet without heights, takes them
+# away (level 0). See terraces.gd.
+static func lay_terraces(planet: Planet, places: Array[Place]) -> void:
+	var terraces: Array[PackedFloat64Array] = []
+	for place in places:
+		if place.body != planet:
+			continue
+		place.level = 0.0
+		if planet.ground == null:
+			continue
+		var up := place._up
+		place.level = maxf(planet.ground.quick_height(up[0], up[1], up[2], Planet.SOLID_DETAIL), 0.0)
+		terraces.append(PackedFloat64Array([up[0], up[1], up[2], place.level, place.radius,
+				place.radius + Terraces.blend(place.radius)]))
+	planet.terraces = terraces
 
 
 func distance(px: float, py: float, pz: float) -> float:
@@ -109,39 +147,70 @@ func show_people(hour: int, away: Array[String] = []) -> void:
 	residents = kept
 	shown_hour = hour
 	var numbers: Array[int] = []
-	var jobs := 0
-	for job: Array in people.jobs:
-		jobs += int(job[1])
-	for n in mini(jobs, SHOWN):
+	var spots: Array[Vector2] = []
+	var on_pad := 0
+	for job: Array in (pad_jobs if town != null else people.jobs):
+		on_pad += int(job[1])
+	for n in mini(on_pad, SHOWN):
 		if not people.id_of(n) in away:
 			numbers.append(n)
-	var others := people.count - jobs
+			spots.append(_spot(n, true))
+	var others := people.count - on_pad
+	# In a town, every other one tried works there: they stand by their doors.
+	var working := 0
+	for job: Array in people.jobs:
+		working += int(job[1])
+	working -= on_pad
 	var tries := 0
-	while numbers.size() < SHOWN and others > 0 and tries < SHOWN * 4:
-		var n := jobs + Seeded.pick(others, people.seed, [id, hour, tries, "shown"])
+	while numbers.size() < SHOWN and others > 0 and tries < SHOWN * 8:
+		var among := working if town != null and working > 0 and tries % 2 == 0 else others
+		var n := on_pad + Seeded.pick(among, people.seed, [id, hour, tries, "shown"])
 		tries += 1
-		if not n in numbers and not people.id_of(n) in away:
+		if n in numbers or people.id_of(n) in away:
+			continue
+		var spot := _spot(n, false)
+		# In a town, those near the pad, where the player lands.
+		if town == null or spot.length() <= SHOWN_WITHIN or tries > SHOWN * 6:
 			numbers.append(n)
-	for n in numbers:
+			spots.append(spot)
+	for i in numbers.size():
 		var resident := Resident.new()
-		var who := people.person(n)
+		var who := people.person(numbers[i])
 		resident.character = who.id
 		resident.role = who.role
-		resident.number = n
-		var spot := _spot(n, n < jobs)
-		resident.east = spot.x
-		resident.north = spot.y
+		resident.number = numbers[i]
+		resident.east = spots[i].x
+		resident.north = spots[i].y
 		residents.append(resident)
 
 
+# The building person n works in, from the town, or -1: on the pad, out of
+# work, or in a place laid out by hand.
+func workplace_of(n: int) -> int:
+	if town == null or people == null:
+		return -1
+	var job := people.job_of(n)
+	if job == "":
+		return -1
+	return town.workplace(job, n - people.with_job(job)[0])
+
+
 # Where person n stands: on the pad, clear of a ship at its centre, for one
-# with a job; else by a house.
-func _spot(n: int, has_job: bool) -> Vector2:
+# with a job there; by the door of their workplace in a town; else by a house,
+# in a town a home.
+func _spot(n: int, on_pad: bool) -> Vector2:
 	var angle := TAU * Seeded.unit(people.seed, [id, n, "spot"])
 	var way := Vector2(cos(angle), sin(angle))
-	if has_job or houses.is_empty():
+	if on_pad or houses.is_empty():
 		return way * minf(maxf(pad_radius * ON_PAD, Surface.SOLID_CLEAR + 2.0), radius)
-	var house := houses[Seeded.pick(houses.size(), people.seed, [id, n, "house"])]
+	var work := workplace_of(n)
+	if work >= 0:
+		return town.by_door(work) + way * 1.0
+	var house: PackedFloat64Array
+	if town != null and not town.homes.is_empty():
+		house = houses[town.homes[Seeded.pick(town.homes.size(), people.seed, [id, n, "house"])]]
+	else:
+		house = houses[Seeded.pick(houses.size(), people.seed, [id, n, "house"])]
 	var reach := Vector2(house[2], house[3]).length() / 2.0 + BY_HOUSE  # clear of its corners
 	var at := Vector2(house[0], house[1]) + way * reach
 	return at if at.length() <= radius else at.limit_length(radius)

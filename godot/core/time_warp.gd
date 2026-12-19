@@ -132,7 +132,6 @@ func advance(ship: Ship, limits: ShipLimits, dt: float, planets: Array[Planet],
 		while gunnery.incoming.size() > Gunnery.MOST_SHELLS_FAST:
 			gunnery.incoming.pop_front()
 	var total := dt * factor()
-	elapsed += total
 	var count := factor() if level <= POWERED else maxi(ceili(total / MAX_STEP), 1)
 	var step := total / count
 	for i in count:
@@ -146,6 +145,7 @@ func advance(ship: Ship, limits: ShipLimits, dt: float, planets: Array[Planet],
 			gunnery.step(step, ship, planets)
 		for planet in planets:
 			planet.advance(step)  # bodies move after the ship, which expects it
+		elapsed += step  # only what was simulated: the loop may stop early
 		if gunnery != null:
 			gunnery.settle(ship, planets)
 		if travel != null and travel.settle(ship, step):
@@ -176,7 +176,7 @@ func _too_close(ship: Ship, planets: Array[Planet], lift: float) -> Planet:
 		var ry := ship.y - planet.y
 		var rz := ship.z - planet.z
 		var distance := sqrt(rx * rx + ry * ry + rz * rz)
-		var room := distance - planet.radius - planet.atmosphere_height - MARGIN
+		var room := distance - planet.radius - maxf(planet.atmosphere_height, planet.highest_ground()) - MARGIN
 		var closing := 0.0
 		if distance > 0.0:
 			closing = -((ship.vx - planet.vx) * rx + (ship.vy - planet.vy) * ry

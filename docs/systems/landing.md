@@ -1,7 +1,9 @@
 # Landing and take-off
 
 The ship can come down to a planet's surface, stand on its landing gear and
-leave again. The surfaces are smooth spheres.
+leave again. The surfaces are smooth spheres, or, on planets with biomes, their
+mountains and hills (`biomes.md`): its ground (`Planet.ground_height()`), flat on
+places' terraces.
 
 ## Vertical thrusters (Left Shift up, Left Ctrl down)
 
@@ -9,7 +11,7 @@ They push along the ship's own up, and are ignored in cruise.
 
 | | Assist on | Assist off |
 |---|---|---|
-| Effect | Target vertical speed, 20 m/s, reached with what the thrusters have left after holding the ship up (about 4.9 m/s^2 for the starter on Cradle); none if they are weaker than gravity | Thrust, from the design (14.7 m/s^2 for the starter) |
+| Effect | Target vertical speed, 20 m/s, reached with what the thrusters have left after holding the ship up (about 5.5 m/s^2 for the starter on Cradle); none if they are weaker than gravity | Thrust, from the design (15.3 m/s^2 for the starter) |
 | Released | Vertical drift is removed | Gravity acts |
 
 With assist on, a descent on the thrusters slows near the ground: at most
@@ -21,12 +23,25 @@ nose first is not slowed.
 
 On a spinning body, speeds here are relative to the turning ground (`orbits.md`).
 
-Height is measured from the bottom of the gear, 4 m below the ship's centre. A
+Height is measured from the bottom of the gear, `ground_clearance` below the ship's
+centre (5.3 m for the starter). A
 contact is good if all three hold:
 
 - at most 5 m/s downwards;
 - at most 2 m/s sideways;
-- tilted at most 15 degrees from level.
+- tilted at most 15 degrees from level (from the slope, on heights).
+
+Level is the ground's: on a slope, square to it. Ground steeper than the ship
+may stand tilted (15 degrees) is no place to land: "the ground is too steep
+here". Flying into a mountainside, the ship meets it as any ground and slides
+along it if the contact is shallow, never through it: its path is checked
+every metre, then more closely where it would go in. A ship come down on ground
+too steep rests there, unlanded, until it lifts off. Contact is judged under the
+ship's centre only: on a slope its nose or tail may dip into the drawn ground.
+With assist it levels with the planet, not with the slope: flying low, the
+slopes passing below would rock it, and landed it stands level on its gear, so
+that down aboard and on foot outside is the planet's down. Its tilt from the
+slope is then as steep as the slope.
 
 Otherwise it is a hard landing: the ship stops, and the screen says why. There
 is no damage. This also means that the ground no longer lets a fast ship slide.
@@ -34,7 +49,15 @@ is no damage. This also means that the ground no longer lets a fast ship slide.
 ## Landed
 
 The ship is landed when it rests on the ground, slow and level enough, without
-up thrust.
+up thrust. On a spinning body the planet turns after the ship's step. With
+assist the ship moves relative to the ground and checks this before it turns
+along with it. Without assist it moves at its own speed, the ground's spin
+included, so it meets the ground turned ahead by that step. Either way it
+never looks at ground a step of spin away (a few metres on Cradle): on slopes
+that missed the ground under it by up to a metre. A good contact takes away
+only the ship's speed into the ground relative to it: on a slope the spinning
+ground's own speed has a part into it (tens of m/s on Cradle), and taking that
+away threw unassisted ships up instead of landing them.
 
 - It stays put: throttle, steering, cruise and down thrust are ignored.
 - It settles flat on its gear.
@@ -63,8 +86,9 @@ Cruise still stops 1 km above a planet. Lower than that, it cannot descend. The 
   radius if more: 64 km on full-size Cradle), replacing the planet's sphere,
   whose flat faces are up to 30 m off in the small system. Rings of vertices are
   computed around the point under the ship, metres apart there and kilometres
-  apart far away, and rebuilt after 40 m of travel (about 13 ms on the
-  developer's PC). Colour patches and rocks help judge height and speed. Rocks
+  apart far away, and rebuilt after 40 m of travel (about 15 ms on the
+  developer's PC; biomes are drawn by a shader, `biomes.md`). Colour
+  patches, plants and rocks (`biomes.md`) help judge height and speed. They
   are only decoration: the ship does not collide with them.
 - `ground_clearance` comes from the design's hull: the legs reach 2.7 m below
   its bottom (`ship_builder.md`).
@@ -76,6 +100,11 @@ Terrain and hills, re-entry, damage.
 ## Open questions
 
 - Should a hard landing damage the ship?
+- Unassisted, the rest of a move after touching the ground slides along it
+  without its part into the slope, counted with the ground's spin included,
+  not relative to the ground. Measured on Cradle-like slopes, grazing at up to
+  60 m/s, it lifts the ship at most 8 cm (3 cm without spin): it comes down
+  again and lands.
 - The ground is rebuilt every 40 m near the surface. At very high unassisted
   speeds that is every few frames, which may stutter.
 - The outside camera can go below the ground when the ship is nose up close to

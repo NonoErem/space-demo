@@ -63,6 +63,24 @@ func _test_recoil() -> bool:
 	_check(gunnery.fire(ship), "ready again")
 	ship.drive_active = true
 	_check(not gunnery.can_fire(ship), "not in cruise")
+	# A ship twice as heavy gains half as much, and an enemy is built like it.
+	var heavy := Ship.new()
+	heavy.mass = 2.0 * Ship.MASS
+	var its := Gunnery.new()
+	_check(its.fire(heavy), "the heavy ship fires")
+	_fly(heavy, its, planets, DT)
+	_check(absf(heavy.vz - 0.025) < 1e-9, "40 t gain 0.025 m/s: %f" % heavy.vz)
+	_check(its.place_enemy(heavy, ShipLimits.new(), planets) and its.enemies[0].ship.mass == heavy.mass,
+			"an enemy masses as much as the ship")
+	# A shell pushes a heavier ship less: 1 kg at 1000 m/s into 40 t.
+	var shell_in := Shell.new()
+	shell_in.mass = 1.0
+	shell_in.vz = 1000.0
+	var struck := Ship.new()
+	struck.mass = 2.0 * Ship.MASS
+	Gunnery.Enemy.impact(shell_in, struck)
+	_fly(struck, Gunnery.new(), planets, DT)
+	_check(absf(struck.vz - 1000.0 / 40001.0) < 1e-9, "pushed by its mass: %f" % struck.vz)
 	return true
 
 

@@ -114,7 +114,9 @@ static func read(ship: Ship, planet: Planet, thrust_acceleration: float) -> Dict
 		"needed": needed,
 		"lowest": lowest,
 		"highest": farthest - planet.radius,
-		"in_orbit": lowest >= maxf(SAFE_ALTITUDE, planet.atmosphere_height) and farthest < INF,
+		# Clear of the air, and of the highest mountains anywhere round.
+		"in_orbit": lowest >= maxf(planet.atmosphere_height, planet.highest_ground() + SAFE_ALTITUDE)
+				and farthest < INF,
 		"in_air": height < planet.atmosphere_height,
 		"too_fast": horizontal >= needed * (AIR_OVERSPEED if has_air else 1.0),
 	}

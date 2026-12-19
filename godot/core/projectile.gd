@@ -9,6 +9,7 @@ const Ship := preload("res://core/ship.gd")
 const Planet := preload("res://core/planet.gd")
 const Cabin := preload("res://core/cabin.gd")
 const ObjectKind := preload("res://core/object_kind.gd")
+const LocalGround := preload("res://core/local_ground.gd")
 
 const MOST_STEP := 1.0 / 240.0  # s, long flights are cut into steps this short
 
@@ -26,6 +27,7 @@ var age := 0.0  # s in flight
 var _field: Callable  # (position, velocity as PackedFloat64Array) -> acceleration
 var _air: Callable    # (position) -> kg/m^3
 var _planet: Planet   # outside only
+var _ground: LocalGround  # outside, with its heights; or null: the curve
 var _centre := 0.0    # y of its centre
 var _spin_x := 0.0    # its turning, in the ship's frame, rad/s
 var _spin_y := 0.0
@@ -35,8 +37,10 @@ var _spin_z := 0.0
 # Outside a landed ship: gravity towards the planet's centre, which lies below
 # ground_height, with the air thinning upwards. The ship's frame turns with the
 # planet, so the shot also drifts as if pushed (Coriolis, centrifugal).
-func on_planet(planet: Planet, ground_height: float, orientation: Quaternion) -> void:
+func on_planet(planet: Planet, ground_height: float, orientation: Quaternion,
+		ground: LocalGround = null) -> void:
 	var centre := ground_height - planet.radius
+	_ground = ground
 	var spin := orientation.inverse() * (Vector3(planet.axis_x, planet.axis_y, planet.axis_z) * planet.spin_rate)
 	var mu := planet.surface_gravity * planet.radius * planet.radius
 	_planet = planet
@@ -70,6 +74,7 @@ func on_planet(planet: Planet, ground_height: float, orientation: Quaternion) ->
 # In the cabin: what core/cabin.gd says, in cabin air.
 func in_cabin(cabin: Cabin, ship: Ship, planets: Array[Planet]) -> void:
 	_planet = null
+	_ground = null
 	_field = func(at: PackedFloat64Array, v: PackedFloat64Array) -> PackedFloat64Array:
 		var a := cabin.acceleration(ship, planets, Vector3(at[0], at[1], at[2]), Vector3(v[0], v[1], v[2]))
 		return PackedFloat64Array([a.x, a.y, a.z])
@@ -95,8 +100,13 @@ func altitude() -> float:
 	return sqrt(x * x + ry * ry + z * z) - _planet.radius
 
 
+# Under the ground: its heights if it was given them, else the curve's.
 func below_ground() -> bool:
-	return _planet != null and altitude() < 0.0
+	if _planet == null:
+		return false
+	if _ground != null:
+		return y < _ground.height_at(x, z)
+	return altitude() < 0.0
 
 
 # Above the air, climbing, and too fast for the planet to bring it back. The

@@ -7,6 +7,11 @@ const Resident := preload("res://core/resident.gd")
 const Cast := preload("res://core/cast.gd")
 const Population := preload("res://core/population.gd")
 const Factions := preload("res://core/factions.gd")
+const TownPlan := preload("res://core/town_plan.gd")
+const TownRules := preload("res://core/town_rules.gd")
+const BiomeMap := preload("res://core/biome_map.gd")
+const BiomeRules := preload("res://core/biome_rules.gd")
+const Seeded := preload("res://core/seeded.gd")
 
 # A place is small beside its planet: its ground is measured flat from its centre.
 const LARGEST := 0.1  # of the planet's radius
@@ -18,8 +23,18 @@ const LARGEST := 0.1  # of the planet's radius
 # most a tenth of the planet's), optionally "pad_radius", and lists of "houses"
 # [east, north, width, depth, height, turn in degrees] and "trees" [east, north,
 # height], "residents": {"at": [east, north], "character": an id in the cast
-# (cast.gd)}, and "people" (population.gd). Each place's people join the cast
-# (Cast.shared()), so that their ids can be found, and the first are shown.
+# (cast.gd)}, and "people" (population.gd). Or, instead of houses and trees,
+# "town" (town_rules.gd): its buildings, streets and trees come from the
+# formula (town_plan.gd), and so do its people's count, from its beds (or its
+# jobs, if more), and their jobs, after those in "people", which work on the
+# pad. "people" then gives no count, and no job of the town's. Each place's people join
+# the cast (Cast.shared()), so that their ids can be found, and the first are
+# shown.
+#
+# A place follows the biome of the ground at its centre, never the other way
+# round: its trees are of the kinds that grow there (one chosen for each tree
+# by the formula, for trees written in too), broadleaf on a planet without
+# biomes.
 static func load_file(path: String, planets: Array[Planet]) -> Array[Place]:
 	var places: Array[Place] = []
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -42,6 +57,14 @@ static func load_file(path: String, planets: Array[Planet]) -> Array[Place]:
 	return places
 
 
+# The kind of tree written in as number `index` of a place: one of its biome's,
+# by the formula; broadleaf where none grow, or on a planet without biomes.
+static func _tree_kind(id: String, index: int, biome: String) -> String:
+	var kind := BiomeRules.pick(BiomeRules.shared().trees_of(biome), Seeded.unit(Population.GAME_SEED,
+			[id, "tree", index]))
+	return kind if kind != "" else TownPlan.PLAIN_TREE
+
+
 # null if the entry is no use.
 static func _place(entry: Variant, planets: Array[Planet]) -> Place:
 	if not entry is Dictionary or not entry.get("name") is String or not entry.get("body") is String \
@@ -53,11 +76,26 @@ static func _place(entry: Variant, planets: Array[Planet]) -> Place:
 	var id: String = entry.get("id", String(entry["name"]).to_lower().replace(" ", "_"))
 	if id == "" or id.contains(" ") or id.contains("/") or id.contains(".") or id.contains(":"):
 		return null
-	if entry.has("people") and Population.problem(entry["people"], Factions.shared()) != "":
-		push_error("%s: %s" % [entry["name"], Population.problem(entry["people"], Factions.shared())])
+	if entry.has("town") and (entry.has("houses") or entry.has("trees") or not entry.get("people") is Dictionary
+			or entry["people"].has("count")):
+		push_error("%s: a town has people, and its houses, trees and count from the formula" % entry["name"])
+		return null
+	if entry.has("town") and TownRules.shared().town_problem(entry["town"]) != "":
+		push_error("%s: %s" % [entry["name"], TownRules.shared().town_problem(entry["town"])])
+		return null
+	var people_data: Variant = entry.get("people")
+	if entry.has("town") and people_data is Dictionary:
+		people_data = people_data.duplicate(true)
+		people_data["count"] = Population.MOST_PEOPLE  # checked as if, then from its beds
+	if entry.has("people") and Population.problem(people_data, Factions.shared()) != "":
+		push_error("%s: %s" % [entry["name"], Population.problem(people_data, Factions.shared())])
 		return null
 	var radius: float = entry["radius"]
 	var pad: float = entry.get("pad_radius", 0.0)
+	if entry.has("town") and radius < TownPlan.least_radius(entry["town"], TownRules.shared(), pad):
+		push_error("%s: radius too small for a town, at least %d m" % [entry["name"],
+				ceili(TownPlan.least_radius(entry["town"], TownRules.shared(), pad))])
+		return null
 	var way: Array = entry["direction"]
 	# Scaled first, so that squaring cannot overflow or vanish.
 	var largest := maxf(absf(way[0]), maxf(absf(way[1]), absf(way[2])))
@@ -75,11 +113,38 @@ static func _place(entry: Variant, planets: Array[Planet]) -> Place:
 		var place := Place.new(body, a / length, b / length, c / length)
 		place.name = entry["name"]
 		place.id = id
-		if entry.has("people"):
-			place.people = Population.from_data(id, entry["people"], Factions.shared())
-			place.people.place_name = place.name
 		place.radius = radius
 		place.pad_radius = pad
+		if body.biomes != "":
+			var map := BiomeMap.make(BiomeRules.shared(), body.biomes, body.radius,
+					Vector3(body.axis_x, body.axis_y, body.axis_z), body.surface_gravity)
+			if map != null:
+				place.biome = map.biome_at(a, b, c)
+		if entry.has("town"):
+			place.town = TownPlan.make(Population.GAME_SEED, id, entry["town"], TownRules.shared(), pad, radius,
+					BiomeRules.shared(), place.biome)
+			place.houses = place.town.buildings
+			place.trees = place.town.trees
+			place.tree_kinds = place.town.tree_kinds
+			place.pad_jobs.assign(people_data.get("jobs", []))
+			var jobs: Array = []
+			var working := 0
+			for job: Array in place.pad_jobs + place.town.jobs:
+				if jobs.any(func(given: Array) -> bool: return given[0] == job[0]):
+					push_error("%s: job %s is both on the pad and in the town" % [entry["name"], job[0]])
+					return null
+				jobs.append([job[0], int(job[1])])
+				working += int(job[1])
+			people_data["jobs"] = jobs
+			# Those who work there and live elsewhere count too.
+			people_data["count"] = maxi(place.town.beds, working)
+			var problem := Population.problem(people_data, Factions.shared())
+			if problem != "":
+				push_error("%s: %s" % [entry["name"], problem])
+				return null
+		if entry.has("people"):
+			place.people = Population.from_data(id, people_data, Factions.shared())
+			place.people.place_name = place.name
 		for house: Variant in entry.get("houses", []):
 			if not _stands(house, 6, radius) or house[2] <= 0.0 or house[3] <= 0.0 or house[4] <= 0.0:
 				return null
@@ -90,6 +155,7 @@ static func _place(entry: Variant, planets: Array[Planet]) -> Place:
 			if not _stands(tree, 3, radius) or tree[2] <= 0.0:
 				return null
 			place.trees.append(PackedFloat64Array(tree))
+			place.tree_kinds.append(_tree_kind(id, place.trees.size() - 1, place.biome))
 		for someone: Variant in entry.get("residents", []):
 			var resident := _resident(someone, radius)
 			if resident == null:

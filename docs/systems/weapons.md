@@ -66,8 +66,10 @@ when shot from inside.
 ## Ship's cannon
 
 `godot/data/ship_weapons.json`: 1 kg shells at 1,000 m/s ahead, 5 a
-second. The ship masses 20 t, so each shot changes its speed by 0.05 m/s
-backwards.
+second. The ship masses what its design's cells do (`ShipDesign.mass()`; the
+starter about 29 t), so each shot changes its speed backwards by 1 kg x 1,000
+m/s over its mass: 0.034 m/s for the 29 t starter, 0.05 m/s for a 20 t ship. Enemies are built like the ship, so
+they mass as much.
 
 ### Rules (`core/gunnery.gd`, `core/shell.gd`)
 
@@ -97,7 +99,9 @@ backwards.
 - A shell stops in the target or the ship (from 1 s after leaving) and shares its
   momentum. Passing within reach is checked along the whole step, in time warp
   too.
-- Shells are forgotten on reaching a surface, after 2 hours, or 2,000 km away.
+- Shells are forgotten on reaching a surface (a mountainside, with heights
+  on), after 2 hours, or 2,000 km away. They are checked where each step ends:
+  a fast shell may pass through a ridge thinner than one step (17 m at 1 km/s).
   At most 100 (20 s of fire), about 3 ms per physics step; only 10 are kept in
   faster time, which many would make stutter.
 - No firing docked, in cruise or in time warp. Shells in flight keep going

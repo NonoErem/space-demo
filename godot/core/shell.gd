@@ -56,7 +56,7 @@ func step(dt: float, planets: Array[Planet]) -> void:
 # The planet whose ground this is below, or null.
 func below_ground(planets: Array[Planet]) -> Planet:
 	for planet in planets:
-		if planet.altitude(x, y, z) < 0.0:
+		if planet.is_underground(x, y, z):
 			return planet
 	return null
 

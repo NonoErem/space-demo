@@ -10,6 +10,10 @@ const Exterior := preload("res://exterior.gd")
 const Ship := preload("res://core/ship.gd")
 const Planet := preload("res://core/planet.gd")
 const PlanetList := preload("res://core/planet_list.gd")
+const BiomeLook := preload("res://biome_look.gd")
+const BiomeMap := preload("res://core/biome_map.gd")
+const LocalGround := preload("res://core/local_ground.gd")
+const BiomeRules := preload("res://core/biome_rules.gd")
 const ViewMath := preload("res://view_math.gd")
 const Station := preload("res://core/station.gd")
 const StationList := preload("res://core/station_list.gd")
@@ -54,6 +58,7 @@ const PauseMenu := preload("res://pause_menu.gd")
 const QuestLog := preload("res://core/quest_log.gd")
 const Travel := preload("res://core/travel.gd")
 const Place := preload("res://core/place.gd")
+const OutsideView := preload("res://core/outside_view.gd")
 const VillageView := preload("res://village_view.gd")
 const VillageSolid := preload("res://village_solid.gd")
 
@@ -61,6 +66,10 @@ const QUESTS := "res://data/quests.json"
 # Bodies larger than this get a finer sphere, or its flat faces would sit
 # kilometres below the surface.
 const LARGE_RADIUS := 1000000.0  # m
+const SPHERE_SEGMENTS := 128  # round each planet's sphere
+const SPHERE_RINGS := 64
+const LARGE_SPHERE_SEGMENTS := 512  # for planets larger than LARGE_RADIUS
+const LARGE_SPHERE_RINGS := 256
 const VIEW := 75.0  # degrees from top to bottom, the cameras' usual
 const ENEMIES_LISTED := 3  # in the readouts, the nearest
 const GUN_LOOK_SPEED := 0.0025  # radians per pixel of mouse movement, at a cannon
@@ -71,7 +80,7 @@ const NOTICE_SECONDS := 10.0
 const FLASH_SECONDS := 0.8  # for the light of a passage to fade
 const FLASH_COLOR := Color(0.7, 0.88, 1.0, 0.9)
 # Where the outside view looks from: this way from the ship, so many times as
-# far as the ship reaches from its centre (about 33 m for the starter). The
+# far as the ship reaches from its centre (about 39 m for the starter). The
 # camera keeps the downward tilt main.tscn gives it.
 const OUTSIDE_VIEW := Vector3(0.0, 0.29827, 0.95448)  # (0, 10, 32), made unit length
 const OUTSIDE_REACHES := 4.0
@@ -168,6 +177,8 @@ var _captured_before_pause := false  # to take the mouse again on resuming
 var _talking := false  # on foot, to somebody; docked talk goes with the dock
 var _target := 0  # planets first, then stations, portals and places
 var _ground := Ground.new()
+var _landed_ground: LocalGround  # around the ship, made on first going out after landing
+var _height_maps: Dictionary[Planet, BiomeMap] = {}  # each planet's heights, made with its look
 var _dust := MultiMesh.new()
 var _dust_instance := MultiMeshInstance3D.new()
 var _dust_points: PackedVector3Array = []
@@ -176,6 +187,8 @@ var _interior := Interior.new()
 var _character := Character.new()
 var _seated := false  # in the pilot's seat
 var _outside := false  # the seated pilot looks from outside the ship
+var _outside_view := OutsideView.new(OUTSIDE_VIEW)  # turned round the ship by dragging
+var _outside_rest := Basis.IDENTITY  # the outside camera's facing before it is turned, from main.tscn
 var _gunner := -1  # the cannon at whose seat the player sits, or -1
 var _gun_camera := Camera3D.new()  # the gunner's view
 var _gun_look := Vector3.FORWARD  # where the gunner looks, and the cannon is asked to point; ship axes
@@ -270,8 +283,8 @@ func _ready() -> void:
 	_aim_sunlight()
 	_interior.build(_ship.layout)
 	_exterior.build(_ship.design, _ship.hull)
-	# The outside view: as far from the ship as its size asks, a little above.
-	_outside_camera.position = OUTSIDE_VIEW * _ship.hull.reach * OUTSIDE_REACHES
+	_outside_rest = _outside_camera.basis
+	_place_outside_camera()
 	_ship.add_child(_interior)
 	_gun_camera.near = Interior.NEAR
 	_gun_camera.far = 2000000.0
@@ -306,9 +319,9 @@ func _physics_process(delta: float) -> void:
 	_update_quests()
 	# Loose things stay only as long as the ship is on the ground with them.
 	if _loose.is_set_up() and _ship.get_state().landed_on == null:
-		_loose.clear()
-		_gun.clear_outside()
-		_solid.clear()
+		_clear_outside()
+	if _ship.get_state().landed_on == null:
+		_landed_ground = null
 	# Shots in flight cannot be sped up with the rest.
 	if _ship.time_warp().factor() > 1:
 		_gun.clear_flying()
@@ -372,6 +385,7 @@ func _flying_keys_down() -> bool:
 # button on the screen took counts.
 func _unhandled_input(event: InputEvent) -> void:
 	if _gunner < 0:
+		_drag_outside_view(event)
 		return
 	var motion := event as InputEventMouseMotion
 	if motion != null and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or DisplayServer.get_name() == "headless"):
@@ -402,6 +416,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if key.physical_keycode == KEY_V and _seated:
 		_outside = not _outside
+		if not _outside:  # back out later, from behind again
+			_outside_view.reset()
+			_place_outside_camera()
 		_update_view()
 		return
 	if key.physical_keycode == KEY_H and _on_planet == null:
@@ -549,6 +566,10 @@ func _process(delta: float) -> void:
 	_draw_villages()
 	_cannon_view.show_state(_ship.gunnery(), _ship.get_state())
 	_exterior.set_thrust(_ship.throttle(), _ship.maneuvering())
+	var barrels: Array[Vector3] = []
+	for turret: Turret in _ship.gunnery().turrets:
+		barrels.append(turret.barrel)
+	_exterior.aim(barrels)
 	_draw_dust(delta)
 	_aim_gun_camera()
 	_draw_map()
@@ -606,6 +627,7 @@ func _show_system(index: int) -> void:
 		_portals = _travel.system().portals
 		_places = _travel.system().places
 	_ground.places = _places
+	show_heights(_ground.heights)  # this system's spheres as the others'
 
 
 # The ship has just come out of a portal.
@@ -686,15 +708,26 @@ func _go_out() -> void:
 	_on_planet = _ship.get_state().landed_on
 	_aboard.drop_held()  # it stays aboard
 	_throttle = 0.0
-	var ground := -_ship.get_limits().ground_clearance
-	_outdoors.set_ground(_on_planet.radius, ground)
+	var state := _ship.get_state()
+	if _landed_ground == null:
+		_landed_ground = LocalGround.around(_on_planet, state.x, state.y, state.z, state.orientation,
+				-_ship.get_limits().ground_clearance)
+	var ground := _landed_ground
+	_outdoors.set_ground(ground)
 	if not _solid.is_built():
-		_solid.build(_places, _ship.get_state())
+		_solid.build(_places, state)
 	var door := _ship.door_outside()
-	_character.go_outside(Vector3(door.x, ground + 0.05, door.y), _on_planet)
+	_character.go_outside(Vector3(door.x, ground.height_at(door.x, door.y) + 0.05, door.y), _on_planet, ground)
 	_loose.set_up(_on_planet, ground)
 	_gun.set_up(_on_planet, ground)
 	_update_view()
+
+
+# Takes away what was put out beside a landed ship.
+func _clear_outside() -> void:
+	_loose.clear()
+	_gun.clear_outside()
+	_solid.clear()
 
 
 func _get_in() -> void:
@@ -962,6 +995,24 @@ func _capture_mouse(captured: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if captured else Input.MOUSE_MODE_VISIBLE
 
 
+# The pilot, looking from outside, turns the view round the ship by dragging
+# with the left button held. Not at a cannon, in the cockpit or on foot.
+func _drag_outside_view(event: InputEvent) -> void:
+	var motion := event as InputEventMouseMotion
+	if motion == null or not (_seated and _outside) or motion.button_mask & MOUSE_BUTTON_MASK_LEFT == 0:
+		return
+	_outside_view.drag(motion.relative)
+	_place_outside_camera()
+
+
+# The outside view: as far from the ship as its size asks, a little above and
+# behind, then turned round the ship's centre as the pilot dragged it.
+func _place_outside_camera() -> void:
+	var turned := _outside_view.rotation()
+	_outside_camera.position = turned * (OUTSIDE_VIEW * _ship.hull.reach * OUTSIDE_REACHES)
+	_outside_camera.basis = turned * _outside_rest
+
+
 func _update_view() -> void:
 	var outside := (_seated and _outside) or _gunner >= 0
 	_exterior.visible = outside or _on_planet != null
@@ -1145,8 +1196,8 @@ func _add_planets(built: SystemMeshes, planets: Array[Planet]) -> void:
 	var sphere := SphereMesh.new()
 	sphere.radius = 1.0
 	sphere.height = 2.0
-	sphere.radial_segments = 128
-	sphere.rings = 64
+	sphere.radial_segments = SPHERE_SEGMENTS
+	sphere.rings = SPHERE_RINGS
 	for i in planets.size():
 		var color := built.colors[i % built.colors.size()]
 		var material := StandardMaterial3D.new()
@@ -1156,17 +1207,25 @@ func _add_planets(built: SystemMeshes, planets: Array[Planet]) -> void:
 		var own := sphere
 		if planets[i].radius > LARGE_RADIUS:
 			own = sphere.duplicate()
-			own.radial_segments = 512
-			own.rings = 256
+			own.radial_segments = LARGE_SPHERE_SEGMENTS
+			own.rings = LARGE_SPHERE_RINGS
 		var mesh := MeshInstance3D.new()
 		mesh.mesh = own
-		if planets[i].parent != null:
+		mesh.material_override = material
+		if planets[i].parent != null and planets[i].biomes != "":
+			# Biomes, worked out for each pixel, with weak patches over them.
+			var map := BiomeMap.make(BiomeRules.shared(), planets[i].biomes, planets[i].radius,
+					Vector3(planets[i].axis_x, planets[i].axis_y, planets[i].axis_z), planets[i].surface_gravity)
+			_height_maps[planets[i]] = map
+			mesh.mesh = BiomeLook.patched(own, BiomeLook.HALF, 0.6)
+			mesh.material_override = BiomeLook.material(map, BiomeRules.shared(), _pole_turn(planets[i]),
+					Vector3.ZERO, planets[i].radius)
+		elif planets[i].parent != null:
 			# Patches, so that its spin can be seen.
-			mesh.mesh = _patched(own, color)
+			mesh.mesh = BiomeLook.patched(own, color)
 			material.vertex_color_use_as_albedo = true
 			material.vertex_color_is_srgb = true  # the same shade as a plain colour
 			material.albedo_color = Color.WHITE
-		mesh.material_override = material
 		built.root.add_child(mesh)
 		built.planets.append(mesh)
 		if planets[i].atmosphere_height > 0.0:
@@ -1189,7 +1248,7 @@ func _draw_planets() -> void:
 			continue
 		var ratio := ViewMath.drawn_distance(distance) / distance
 		_planet_meshes[i].position = offset * ratio
-		_planet_meshes[i].basis = _spin_basis(_planets[i]) \
+		_planet_meshes[i].basis = _spin_basis(_planets[i]) * _pole_turn(_planets[i]) \
 				* Basis.from_scale(Vector3.ONE * (_planets[i].radius * ratio))
 		if _haze_meshes.has(i):
 			var shell := _haze_meshes[i]
@@ -1204,23 +1263,39 @@ func _draw_planets() -> void:
 			shell.visible = strength > 0.0
 
 
+# Planets' heights on or not: solid (Planet.set_ground()), and drawn, near the
+# ship (ground.gd) and on the spheres from afar, places on their terraces. On
+# from the start, for good; off only for tests that want plain spheres.
+func show_heights(on: bool) -> void:
+	# What stands outside a landed ship stood on the ground as it was.
+	if on != _ground.heights:
+		_clear_outside()
+		_landed_ground = null
+	_ground.heights = on
+	for planet in _planets:
+		if planet.biomes == "":
+			continue
+		if on and not _height_maps.has(planet):
+			_height_maps[planet] = BiomeMap.make(BiomeRules.shared(), planet.biomes, planet.radius,
+					Vector3(planet.axis_x, planet.axis_y, planet.axis_z), planet.surface_gravity)
+		planet.set_ground(_height_maps[planet] if on else null)
+	for planet in _planets:
+		Place.lay_terraces(planet, _places)  # its places stand on their terraces, or at 0 m
+	for i in _planets.size():
+		var look := _planet_meshes[i].material_override as ShaderMaterial
+		if look != null:
+			BiomeLook.show_terraces(look, _planets[i].terraces)
+			var segments := SPHERE_SEGMENTS if _planets[i].radius <= LARGE_RADIUS else LARGE_SPHERE_SEGMENTS
+			BiomeLook.show_heights(look, on, on, TAU * _planets[i].radius / segments)
+
+
+# The sphere's poles on the spin axis (see biome_look.gd).
+func _pole_turn(planet: Planet) -> Basis:
+	return BiomeLook.pole_turn(Vector3(planet.axis_x, planet.axis_y, planet.axis_z))
+
+
 func _spin_basis(planet: Planet) -> Basis:
 	return Basis(Vector3(planet.axis_x, planet.axis_y, planet.axis_z).normalized(), planet.spin_angle)
-
-
-# A copy of the unit sphere with lighter and darker patches.
-func _patched(sphere: SphereMesh, color: Color) -> ArrayMesh:
-	var noise := FastNoiseLite.new()
-	noise.frequency = 1.0
-	var arrays := sphere.get_mesh_arrays()
-	var colors := PackedColorArray()
-	for point: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
-		var light := 1.0 + 0.6 * noise.get_noise_3dv(point * 2.5) + 0.25 * noise.get_noise_3dv(point * 9.0)
-		colors.append(Color(color.r * light, color.g * light, color.b * light))
-	arrays[Mesh.ARRAY_COLOR] = colors
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
 
 
 # The light comes from where the sun is: the body that orbits nothing.
@@ -1385,6 +1460,8 @@ func _draw_hud() -> void:
 	]
 	_label.text += "\n%s cockpit or outside view, %s stand up, M map, time %s slower %s faster, hold right button to zoom" % [
 		_key_name(KEY_V), _key_name(KEY_R), _key_sign(KEY_COMMA), _key_sign(KEY_PERIOD)]
+	if _outside:
+		_label.text += ", drag with left button to look around"
 	if _map.visible:
 		# The keys give way to the map's own.
 		_label.text = "%s\nM close the map, N %s" % [_label.text.get_slice("\n", 0),
@@ -1534,7 +1611,7 @@ func _cannon_text() -> String:
 		return "
 No cannon. Your hull %d%%" % ceili(gunnery.health() * 100.0)
 	var state := _ship.get_state()
-	var recoil := gunnery.weapon.recoil_speed(Ship.MASS)
+	var recoil := gunnery.weapon.recoil_speed(state.mass)
 	var how := "hold click to fire" if _gunner >= 0 else "sit at one to fire"
 	var text := "\nCannon: %s (%s kg at %d m/s, each shot pushes you back %.2f m/s), %s new target, %s add an enemy" % [
 		how, String.num(gunnery.weapon.projectile_mass, 2).trim_suffix(".0"), roundi(gunnery.weapon.muzzle_speed),
@@ -1679,7 +1756,27 @@ Holding the %s: %s kg, weighs %.1f N here" % [kind.name, String.num(kind.mass, 2
 	text += "\nShip %d m away" % roundi(away)
 	if away > Surface.RANGE - 1.0:
 		text += ": as far as you may go"
-	return text
+	return text + _visit_text()
+
+
+# The nearest place to visit in a town, and which way. Starts with a line
+# break; empty where there is none.
+func _visit_text() -> String:
+	var nearest := _solid.nearest_sign(_character.position)
+	if nearest.is_empty():
+		return ""
+	var to: Vector3 = nearest[1] - _character.position
+	to.y = 0.0
+	if to.length() < 3.0:
+		return "\nHere: %s" % nearest[0]
+	var facing := -_character.basis.z  # in the ship's frame, as its position
+	var turn := rad_to_deg(Vector2(facing.x, facing.z).angle_to(Vector2(to.x, to.z)))
+	var way := "ahead"
+	if absf(turn) > 135.0:
+		way = "behind you"
+	elif absf(turn) > 30.0:
+		way = "to your right" if turn > 0.0 else "to your left"
+	return "\nNearest place to visit: %s, %d m %s" % [nearest[0], roundi(to.length()), way]
 
 
 # Warns of a turn that will not stop by itself. Starts with a line break.
@@ -1749,6 +1846,8 @@ func _landing_text() -> String:
 			text += "\nHard landing: too much sideways speed"
 		Ship.Fault.TILTED:
 			text += "\nNot landed: the ship is tilted too much"
+		Ship.Fault.STEEP:
+			text += "\nNot landed: the ground is too steep here"
 	return text
 
 
@@ -1840,6 +1939,8 @@ func _path_end(altitude: float, planet: Planet) -> String:
 		return "the ground"
 	if altitude < planet.atmosphere_height:
 		return "%s (in the air)" % _distance_text(altitude)
+	if altitude < planet.highest_ground():
+		return "%s (mountains may be higher)" % _distance_text(altitude)
 	return _distance_text(altitude)
 
 

@@ -3,6 +3,7 @@
 # godot --headless --fixed-fps 60 --path godot --script res://tests/weapon_scene_test.gd
 extends SceneTree
 
+const OldStarter := preload("res://tests/old_starter.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 const LooseBody := preload("res://loose_body.gd")
 const Gun := preload("res://gun.gd")
@@ -23,6 +24,7 @@ var _body: LooseBody
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	_main = load("res://main.tscn").instantiate()
+	OldStarter.fly_in(_main)  # the cells these checks know
 	root.add_child(_main)
 	_steps = [_aboard, _floating, _hit_ball, _land.bind(1), _go_out, _targets, _hit_object, _hands, _take_off,
 			_land.bind(3), _go_out, _leaves_thimble]
