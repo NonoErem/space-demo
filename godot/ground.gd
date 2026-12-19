@@ -77,7 +77,8 @@ var _az := 0.0
 var _px := 0.0
 var _py := 0.0
 var _pz := 0.0
-var _plants_shown := false
+var _plants_shown := false  # wanted, or on screen
+var _plants_drawn := false  # on screen
 var _task := -1  # the worker finding plants, or -1
 var _task_from := PackedFloat64Array()  # where it finds them from
 var _task_out: Array = []  # where it puts what it found, a kind -> buffer Dictionary
@@ -192,6 +193,7 @@ func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
 		_discard = _task != -1
 		_plants_shown = plants
 		_wanted = plants
+		_plants_drawn = false
 		for kind: String in _plants:
 			if _plants[kind] != null:
 				_plants[kind].multimesh.instance_count = 0
@@ -216,7 +218,8 @@ func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
 		if _biomes != null:
 			var band: Vector4 = FarTrees.RINGS[-1]["band"]
 			BiomeLook.show_canopy(_biomes, Vector3(gx, gy, gz), band.z, band.w, 1.0 - FarTrees.grown(height))
-		_far.update(gx, gy, gz, height, _plants_shown, _shown, _avoided(), PackedFloat64Array([_ax, _ay, _az]), basis)
+		_far.update(gx, gy, gz, height, PackedFloat64Array([_px, _py, _pz]) if _plants_drawn else PackedFloat64Array(),
+				_shown, _avoided(), PackedFloat64Array([_ax, _ay, _az]), basis)
 	visible = true
 	return true
 
@@ -433,6 +436,7 @@ func _take_plants(wait: bool) -> void:
 	_px = _task_from[0]
 	_py = _task_from[1]
 	_pz = _task_from[2]
+	_plants_drawn = true
 	_plant_root.position = Vector3(_px - _ax, _py - _ay, _pz - _az)
 	for kind: String in _plants:
 		var many := _plants[kind]
@@ -466,6 +470,8 @@ static func _buffer(scatter: BiomeScatter, kind: String, values: PackedFloat64Ar
 	var count := values.size() / S.VALUES
 	var ground: bool = scatter.rules.kinds[kind]["ground"]
 	var reach: float = scatter.rules.kinds[kind]["reach"]
+	# A tree also drawn from afar stays whole: far_trees.gd has it past here.
+	var whole := scatter.far_kinds().has(kind)
 	var buffer := PackedFloat32Array()
 	buffer.resize(count * 16)
 	# The raised ground as drawn with the ship where they are found from.
@@ -485,7 +491,7 @@ static func _buffer(scatter: BiomeScatter, kind: String, values: PackedFloat64Ar
 		if not surface.is_empty():
 			at += up * Raised.height_on(surface, x, y, z, ship)
 		var basis := Basis(lean_axis, values[i + S.LEAN]) * Basis(up, values[i + S.TURN]) \
-				* Basis(side, up, front) * (values[i + S.SIZE] * edge(away, reach))
+				* Basis(side, up, front) * (values[i + S.SIZE] * (1.0 if whole else edge(away, reach)))
 		var shade := values[i + S.SHADE_OF]
 		var colour := Color(shade, shade, shade)
 		if ground:

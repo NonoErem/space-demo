@@ -37,11 +37,23 @@ const VALUES := 9
 const FAR_TALLEST := 5.0
 # A far cell's values, in order: its corners, as places in the list of points
 # (as _corner_at() numbers them); how full of its kind each corner is, 0 to 1;
-# two numbers of its own, from 0 to 1, so that no two cells look the same.
+# four numbers of its own (_own()), so that no two cells look the same.
 const FAR_CORNERS := 0
 const FAR_SHARES := 4
 const FAR_OWN := 8
-const FAR_VALUES := 10
+const FAR_VALUES := 12
+# The trees of a full cell (clump()), each tree's values in order: where it
+# stands in the cell, 0 to 1 each way; its turn, lean and the way it leans, as
+# above; how big it is from its kind's smallest to largest, and how light, 0 to 1.
+const TREE_S := 0
+const TREE_T := 1
+const TREE_TURN := 2
+const TREE_LEAN := 3
+const TREE_TOWARD := 4
+const TREE_GROW := 5
+const TREE_SHADE := 6
+const TREE_VALUES := 7
+const FINE := 1024.0  # shares are whole parts of this: the graphics card keeps them exactly
 
 var map: BiomeMap
 var rules: BiomeRules
@@ -53,6 +65,7 @@ var _hashes: Dictionary[String, int] = {}  # biome or kind -> its text hash
 var _reach := 0.0        # the farthest kind's reach
 var _most: Dictionary[String, float] = {}  # a far kind -> the most on a hectare, in any of this world's biomes
 var _shares: Dictionary[String, Dictionary] = {}  # a biome with far trees -> each kind -> its share of that
+var _clumps: Dictionary[String, PackedFloat64Array] = {}  # a far kind -> clump()
 
 
 static func make(biome_map: BiomeMap, biome_rules: BiomeRules) -> BiomeScatter:
@@ -83,6 +96,8 @@ static func make(biome_map: BiomeMap, biome_rules: BiomeRules) -> BiomeScatter:
 		for kind: String in trees[biome]:
 			shares[kind] = trees[biome][kind] / scatter._most[kind]
 		scatter._shares[biome] = shares
+	for kind in scatter._most:
+		scatter._clumps[kind] = scatter._make_clump(kind)
 	return scatter
 
 
@@ -92,12 +107,47 @@ func far_kinds() -> Dictionary[String, float]:
 	return _most
 
 
+# How many of a far kind a full cell holds: not whole (1.5 at 6 a hectare).
+func full(kind: String) -> float:
+	return _most[kind] * CELL * CELL / HECTARE
+
+
+# The trees of a cell full of a far kind, TREE_VALUES each. Every cell has the
+# same ones, so that the graphics card can draw a whole cell as one copy of a
+# mesh (far_trees.gd); _fill() stands the same trees near the ship. A cell keeps
+# the first of them, as many as it should hold, and moves, mirrors, turns and
+# resizes them by its own numbers, so that the pattern does not show.
+func clump(kind: String) -> PackedFloat64Array:
+	return _clumps[kind]
+
+
+func _make_clump(kind: String) -> PackedFloat64Array:
+	var random := RandomNumberGenerator.new()
+	random.seed = Seeded.step(_base, _hashes[kind])
+	var lean: float = rules.kinds[kind]["lean"]
+	var trees := PackedFloat64Array()
+	for n in ceili(full(kind)):
+		trees.append_array([random.randf(), random.randf(), random.randf() * TAU, random.randf() * lean,
+				random.randf() * TAU, random.randf(), random.randf()])
+	return trees
+
+
+# A cell's own four numbers, from 0 to 1 in 256ths, which the graphics card
+# keeps exactly: how far its trees are moved each way, whether one more tree
+# stands when their number is not whole, and their turn (how they are mirrored,
+# resized and shaded comes from it too).
+func _own(cell: Vector3i) -> PackedFloat64Array:
+	var h := Seeded.step(Seeded.step(Seeded.step(_base, cell.x), cell.y), cell.z)
+	return PackedFloat64Array([(h & 0xFF) / 256.0, ((h >> 8) & 0xFF) / 256.0, ((h >> 16) & 0xFF) / 256.0,
+			((h >> 24) & 0xFF) / 256.0])
+
+
 # The cells with trees `from` to `to` m along the ground from the point under
 # (x, y, z), for drawing their trees from afar: only how full each cell is, at
 # each of its corners, as finding every tree out to kilometres would take
 # seconds. Where two biomes meet, the share between the corners says how many
-# stand there, as _corner_at() does by chance: the same trees in number, not
-# each where near() has it. `stride` joins that many cells each way into one.
+# stand there, and near() stands the same trees (with a `stride` of 1).
+# `stride` joins that many cells each way into one.
 # None in a cell that touches one of `avoid`. `corners` keeps the biomes found,
 # for the next call; anything put in `stop` ends it early, unfinished, as it may
 # run on a worker thread for over a second. Returns "points", each corner's x, y, z on the sphere, and
@@ -146,15 +196,19 @@ func far(x: float, y: float, z: float, from: float, to: float, stride: int, avoi
 			at.append(places[key])
 		# Cells are smaller towards a face's corners.
 		var thin := _area(cell, stride) / (CELL * CELL * stride * stride) * (wide * deep) / (stride * stride)
-		var own := Seeded.step(Seeded.step(Seeded.step(_base, cell.x), cell.y), cell.z)
+		var own := _own(cell)
 		for kind: String in kinds:
 			if not cells.has(kind):
 				cells[kind] = PackedFloat64Array()
 			cells[kind].append_array([at[0], at[1], at[2], at[3],
-					full[0].get(kind, 0.0) * thin, full[1].get(kind, 0.0) * thin,
-					full[2].get(kind, 0.0) * thin, full[3].get(kind, 0.0) * thin,
-					(own & 0xFFFF) / 65536.0, (own >> 16) / 65536.0])
+					_share(full[0], kind, thin), _share(full[1], kind, thin),
+					_share(full[2], kind, thin), _share(full[3], kind, thin), own[0], own[1], own[2], own[3]])
 	return out
+
+
+# How full of a kind a corner is, in a cell this much smaller than a whole one.
+static func _share(shares: Dictionary, kind: String, thin: float) -> float:
+	return minf(roundf(shares.get(kind, 0.0) * thin * FINE) / FINE, 1.0)
 
 
 # Everything within its kind's reach of the point of the ground under (x, y, z),
@@ -277,6 +331,8 @@ func _fill(cell: Vector3i, cx: float, cy: float, cz: float, avoid: Array[PackedF
 		var plants: Dictionary = rules.biomes[biome]["plants"]
 		var biome_index := float(biome_names.find(biome))
 		for kind: String in plants:
+			if _most.has(kind):
+				continue  # below
 			var kind_rules: Dictionary = rules.kinds[kind]
 			var reach: float = kind_rules["reach"]
 			if away > reach + CELL:
@@ -309,6 +365,70 @@ func _fill(cell: Vector3i, cx: float, cy: float, cz: float, avoid: Array[PackedF
 					found[kind] = PackedFloat64Array()
 				found[kind].append_array([at[0], at[1], at[2], lerpf(size.x, size.y, grow), turn, tilt, toward,
 						shade, biome_index])
+	_fill_trees(cell, corner_biomes, area, away, cx, cy, cz, avoid, found)
+
+
+# A cell's trees of the far kinds: those far_trees.gdshader draws from afar,
+# worked out the same way, so that a tree stays where it is as the ship nears.
+func _fill_trees(cell: Vector3i, corner_biomes: Array[String], area: float, away: float, cx: float, cy: float,
+		cz: float, avoid: Array[PackedFloat64Array], found: Dictionary[String, PackedFloat64Array]) -> void:
+	var corners: Array[Dictionary] = []
+	var kinds := {}
+	for biome in corner_biomes:
+		corners.append(_shares.get(biome, {}))
+		kinds.merge(corners[-1])
+	if kinds.is_empty():
+		return
+	var own := _own(cell)
+	var mirror := int(own[3] * 256.0)
+	var thin := area / (CELL * CELL)
+	for kind: String in kinds:
+		var reach: float = rules.kinds[kind]["reach"]
+		if away > reach + CELL:
+			continue
+		var size: Vector2 = rules.kinds[kind]["size"]
+		var holds := full(kind)
+		var shares := PackedFloat64Array()
+		for corner in corners:
+			shares.append(_share(corner, kind, thin))
+		var trees := clump(kind)
+		for n in trees.size() / TREE_VALUES:
+			var k := n * TREE_VALUES
+			var s := fposmod(trees[k + TREE_S] + own[0], 1.0)
+			var t := fposmod(trees[k + TREE_T] + own[1], 1.0)
+			if mirror & 1:
+				s = 1.0 - s
+			if mirror & 2:
+				t = 1.0 - t
+			if mirror & 4:
+				var swap := s
+				s = t
+				t = swap
+			var share := lerpf(lerpf(shares[0], shares[1], s), lerpf(shares[2], shares[3], s), t)
+			if n + own[2] >= share * holds:
+				continue
+			var at := _point(cell.x, cell.y + s, cell.z + t)
+			var dx := at[0] - cx
+			var dy := at[1] - cy
+			var dz := at[2] - cz
+			if dx * dx + dy * dy + dz * dz > reach * reach or _avoided(at, avoid):
+				continue
+			# The nearest corner's biome, of those where it grows.
+			var biome := ""
+			var nearest := INF
+			for c in 4:
+				var off := Vector2(s - (c & 1), t - (c >> 1)).length_squared()
+				if shares[c] > 0.0 and off < nearest:
+					nearest = off
+					biome = corner_biomes[c]
+			if not found.has(kind):
+				found[kind] = PackedFloat64Array()
+			found[kind].append_array([at[0], at[1], at[2],
+					lerpf(size.x, size.y, fposmod(trees[k + TREE_GROW] + own[3], 1.0)),
+					fposmod(trees[k + TREE_TURN] + own[3] * TAU, TAU), trees[k + TREE_LEAN],
+					fposmod(trees[k + TREE_TOWARD] - own[3] * TAU, TAU),
+					1.0 + (fposmod(trees[k + TREE_SHADE] + own[3], 1.0) * 2.0 - 1.0) * SHADE,
+					float(biome_names.find(biome))])
 
 
 # Which corner a thing at (s, t) takes its biome from, for a draw `pick` from 0

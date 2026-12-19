@@ -171,8 +171,8 @@ func _transform(many: MultiMesh, n: int) -> Transform3D:
 func _test_far_trees() -> void:
 	# The mesh of a cell: a tree's points round its foot, its number, and
 	# how many the cell holds.
-	var size := Vector2(0.5, 1.5)
-	var patch := FarTrees.patch("conifer", 120.0, size)
+	var scatter := BiomeScatter.make(_map, BiomeRules.shared())
+	var patch := FarTrees.patch(scatter, "conifer")
 	var arrays := patch.surface_get_arrays(0)
 	var ranks: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
 	var feet: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
@@ -181,20 +181,18 @@ func _test_far_trees() -> void:
 		known[rank.x] = true
 	_check(known.size() == 30 and known.keys().min() == 0.0 and known.keys().max() == 29.0 and ranks[0].y == 30.0,
 			"30 trees on a quarter hectare, at 120 a hectare: %d" % known.size())
-	_check(feet.size() == ranks.size() and patch.get_aabb().end.y <= 12.0 * size.y + 0.01
-			and patch.get_aabb().end.y > 12.0, "each with its foot, and its size")
-	_check(FarTrees.patch("acacia", 6.0, size).surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2][-1] == Vector2(1.0, 1.5),
+	_check(feet.size() == ranks.size() and absf(patch.get_aabb().end.y - 12.0) < 0.1, "each with its foot, at its model's size")
+	_check(FarTrees.patch(scatter, "acacia").surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2][-1] == Vector2(1.0, 1.5),
 			"6 a hectare is 1.5 a cell: two trees, the second in half the cells")
 	# Every kind the biomes draw from afar has its model, as tall as the true one.
-	var scatter := BiomeScatter.make(_map, BiomeRules.shared())
 	for kind: String in scatter.far_kinds():
 		var model := PlantLooks.mesh(kind + "_far")
 		var tall: float = BiomeRules.shared().kinds[kind]["height"]
 		_check(model != null and absf(model.get_aabb().end.y - tall) < 0.1 * tall, "%s from afar, its height" % kind)
-		# They grow just where the true ones shrink.
+		# Whole just before the true ones end.
 		var reach: float = BiomeRules.shared().kinds[kind]["reach"]
 		var band: Vector4 = FarTrees.RINGS[0]["band"]
-		_check(is_equal_approx(reach, band.y) and is_equal_approx(reach * (1.0 - Ground.EDGE), band.x),
+		_check(band.y < reach and band.x > reach - 30.0,
 				"%s: drawn from afar where its plants end" % kind)
 	# The colour of ground with trees too far to draw.
 	var forest := BiomeLook.canopy("forest", BiomeRules.shared())
@@ -249,15 +247,39 @@ func _test_far_trees() -> void:
 	_check(far.get("_task") != -1, "found again further on, on a worker")
 	ground.finish_plants()
 	_check(far.get("_from") != from, "and shown")
+	# Flying on, the plants shown stay where they were found, and these trees
+	# start where those end, with no gap between them.
+	up.call((spot + aside * 400.0).normalized(), 50.0)
+	var plants_at := Vector3(ground.get("_px"), ground.get("_py"), ground.get("_pz"))
+	var now: PackedFloat64Array = ground.get("_ground_at")
+	var behind := plants_at - Vector3(now[0], now[1], now[2])
+	var told: Vector3 = (far.get("_looks")[0] as ShaderMaterial).get_shader_parameter("near_at")
+	_check(behind.length() > 150.0 and told.distance_to(ground.basis * behind) < 2.0,
+			"measured from the plants shown, %.0f m back" % behind.length())
+	ground.finish_plants()
+	# Trees that go on from afar stay whole at their plants' edge.
+	var conifers: PackedFloat64Array = scatter.near(now[0], now[1], now[2]).get("conifer", PackedFloat64Array())
+	var made := Ground._buffer(scatter, "conifer", conifers, now[0], now[1], now[2], Color.WHITE)
+	var whole := true
+	for i in conifers.size() / BiomeScatter.VALUES:
+		var b := Vector3(made[i * 16], made[i * 16 + 4], made[i * 16 + 8])
+		whole = whole and absf(b.length() - conifers[i * BiomeScatter.VALUES + BiomeScatter.SIZE]) < 1e-3
+	_check(conifers.size() > 1000 and whole, "conifers whole up to their edge")
+
 	# Trees right under the ship once the plants are gone.
 	var first: ShaderMaterial = far.get("_looks")[0]
 	_check(first.get_shader_parameter("from_under") == 0.0, "none under the ship while its plants are drawn")
 	up.call(spot, Ground.PLANTS_BELOW + Ground.PLANTS_KEEP + 50.0)
 	_check(first.get_shader_parameter("from_under") == 1.0, "under it above them")
+	up.call(spot, 50.0)
+	_check(first.get_shader_parameter("from_under") == 1.0, "still under it until the plants are there")
+	ground.finish_plants()
+	up.call(spot, 50.0)
+	_check(first.get_shader_parameter("from_under") == 0.0, "then the plants instead")
 	up.call(spot, FarTrees.GONE_ABOVE + 10.0)
 	_check(not far.visible and look.get_shader_parameter("canopy_all") == 1.0, "gone high up")
 	# Freed with a search running: no error, and none left running.
-	up.call(spot, 50.0)
+	up.call((spot + aside * 400.0).normalized(), 50.0)
 	_check(far.get("_task") != -1, "a search running")
 	started = Time.get_ticks_usec()
 	ground.free()

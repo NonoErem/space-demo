@@ -1,5 +1,6 @@
 # Forests from the air as the graphics card draws them: trees right under the
-# ship once its plants are gone (far_trees.gdshader), and the ground coloured
+# ship once its plants are gone, the same ones as its plants, each in its place
+# (far_trees.gdshader), and the ground coloured
 # by its trees only far from the ship, high ground included (biome.gdshader).
 # It needs a graphics card, so it runs in a window, not headless:
 # godot --path godot --resolution 400x300 --script res://tests/far_trees_shader_test.gd
@@ -103,10 +104,14 @@ func _changed(a: Image, b: Image) -> float:
 	var count := 0
 	for x in SIDE:
 		for y in SIDE:
-			var p := a.get_pixel(x, y)
-			var q := b.get_pixel(x, y)
-			count += int(absf(p.r - q.r) + absf(p.g - q.g) + absf(p.b - q.b) > 0.02)
+			count += int(_differs(a, b, x, y))
 	return float(count) / (SIDE * SIDE)
+
+
+func _differs(a: Image, b: Image, x: int, y: int) -> bool:
+	var p := a.get_pixel(x, y)
+	var q := b.get_pixel(x, y)
+	return absf(p.r - q.r) + absf(p.g - q.g) + absf(p.b - q.b) > 0.02
 
 
 func _run() -> void:
@@ -121,6 +126,35 @@ func _run() -> void:
 	var trees := _changed(with, without)
 	print("trees over %.0f%% of the ground right under the ship" % (trees * 100.0))
 	_check(trees > 0.2 and trees < 0.9, "a forest right under the ship, with ground between its trees")
+	view.free()
+
+	# The far trees and the plants are the same trees: both drawn right under
+	# the ship, they hide the same ground.
+	drawn = _above(_forest(50.0, 1000.0), 500.0)
+	view = drawn[0]
+	ground = drawn[1]
+	far = ground.get("_far")
+	var plants: Node3D = ground.get("_plant_root")
+	for node: Node3D in plants.get_children():
+		node.visible = node.name in ["conifer", "broadleaf"]
+	(far.get("_looks")[0] as ShaderMaterial).set_shader_parameter("from_under", 1.0)
+	far.visible = false
+	var true_ones := await _picture(view)
+	far.visible = true
+	plants.visible = false
+	var simple := await _picture(view)
+	far.visible = false
+	var bare := await _picture(view)
+	var both := 0
+	var either := 0
+	for x in SIDE:
+		for y in SIDE:
+			var a := _differs(true_ones, bare, x, y)
+			var b := _differs(simple, bare, x, y)
+			both += int(a and b)
+			either += int(a or b)
+	print("near and far trees over the same ground: %.0f%%" % (100.0 * both / maxi(either, 1)))
+	_check(either > SIDE * SIDE / 10 and both > 0.7 * either, "the same trees near and far: %d of %d pixels" % [both, either])
 	view.free()
 
 	# High in the hills, near the ground: its own colour, not its trees'.

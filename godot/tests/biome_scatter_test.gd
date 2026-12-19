@@ -5,17 +5,21 @@ extends SceneTree
 const BiomeRules := preload("res://core/biome_rules.gd")
 const BiomeMap := preload("res://core/biome_map.gd")
 const BiomeScatter := preload("res://core/biome_scatter.gd")
+const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const RADIUS := 6.371e6  # m, as Cradle
 const S := BiomeScatter
 
 var _failed := false
+var _errors := ErrorCounter.new()
 
 
 func _initialize() -> void:
+	OS.add_logger(_errors)
 	for test: Callable in [_test_same, _test_counts, _test_values, _test_nothing, _test_seams, _test_avoid,
-			_test_blend, _test_far, _test_cost]:
+			_test_blend, _test_far, _test_same_trees, _test_cost]:
 		test.call()
+	_check(_errors.count == 0, "%d engine error(s)" % _errors.count)
 	print("FAIL" if _failed else "OK")
 	quit(1 if _failed else 0)
 
@@ -124,7 +128,7 @@ func _test_nothing() -> void:
 # A thing near two points is found from both, the same, even at the corner of
 # three of the cube's faces, where cells meet at an angle.
 func _test_seams() -> void:
-	var scatter := _one_biome({"grass": 300, "boulder": 30})
+	var scatter := _one_biome({"grass": 300, "boulder": 30, "conifer": 100})
 	for direction: Vector3 in [Vector3(1, 1, 1), Vector3(1, 1, 0.3), Vector3(-0.2, 1, 1), Vector3(0, 0, -1)]:
 		var a := _on_ground(direction)
 		var b := _on_ground(direction.normalized() + Vector3(0.6, -0.3, 0.75).normalized() * (40.0 / RADIUS))
@@ -148,7 +152,7 @@ func _within(found: Dictionary[String, PackedFloat64Array], a: PackedFloat64Arra
 
 
 func _test_avoid() -> void:
-	var scatter := _one_biome({"grass": 300, "boulder": 30})
+	var scatter := _one_biome({"grass": 300, "boulder": 30, "conifer": 100})
 	var at := _on_ground(Vector3(0.5, -0.7, 0.2))
 	var zone := PackedFloat64Array([at[0], at[1], at[2], 40.0])
 	var all := _near(scatter, at)
@@ -269,6 +273,91 @@ func _test_far() -> void:
 		var bare := BiomeScatter.make(BiomeMap.make(rules, world, RADIUS, Vector3.UP), rules)
 		_check(bare.far_kinds().is_empty() and bare.far(here[0], here[1], here[2], 0.0, 500.0, 1, none, known)["cells"].is_empty(),
 				"no trees on %s" % world)
+
+
+# The trees near the ship are those of the far cells: as many, each where the
+# cell's clump and own numbers put it, turned, mirrored and sized by them.
+func _test_same_trees() -> void:
+	_same_trees(_one_biome({"conifer": 100, "acacia": 6}), _on_ground(Vector3(0.3, 0.8, -0.2)), ["conifer", "acacia"], true)
+	# Where a forest ends, the corners differ.
+	var cradle := _cradle()
+	var known: Dictionary[Vector3i, String] = {}
+	var edges := 0
+	for i in 60000:
+		var d := Vector3(sin(i * 1.37), cos(i * 0.71), sin(i * 2.93 + 0.4)).normalized()
+		if cradle.map.biome_at(d.x, d.y, d.z) != "forest":
+			continue
+		var at := _on_ground(d)
+		var other := _on_ground(d + d.cross(Vector3.UP).normalized() * (150.0 / RADIUS))
+		if cradle.map.biome_at(other[0], other[1], other[2]) in ["forest", "taiga", "jungle", "swamp"]:
+			continue
+		edges += 1
+		_same_trees(cradle, at, ["conifer"], false)
+		if edges == 3:
+			break
+	_check(edges == 3, "three edges of forests")
+
+
+func _same_trees(scatter: BiomeScatter, at: PackedFloat64Array, kinds: Array, even: bool) -> void:
+	var none: Array[PackedFloat64Array] = []
+	var corners: Dictionary[Vector3i, String] = {}
+	var near := _near(scatter, at)
+	var far := scatter.far(at[0], at[1], at[2], 0.0, 500.0, 1, none, corners)
+	var points: PackedFloat64Array = far["points"]
+	for kind: String in kinds:
+		_check(near.has(kind) and far["cells"].has(kind), "%s, near and far" % kind)
+		if not near.has(kind) or not far["cells"].has(kind):
+			continue
+		var clump := scatter.clump(kind)
+		var size: Vector2 = scatter.rules.kinds[kind]["size"]
+		var cells: PackedFloat64Array = far["cells"][kind]
+		# As far_trees.gdshader does it, in a list by rounded place.
+		var drawn: Dictionary[Vector3i, Array] = {}
+		var inside := 0
+		for i in range(0, cells.size(), S.FAR_VALUES):
+			var own := cells.slice(i + S.FAR_OWN, i + S.FAR_VALUES)
+			var mirror := int(own[3] * 256.0 + 0.5)
+			for n in clump.size() / S.TREE_VALUES:
+				var tree := clump.slice(n * S.TREE_VALUES, (n + 1) * S.TREE_VALUES)
+				var st := Vector2(fposmod(tree[0] + own[0], 1.0), fposmod(tree[1] + own[1], 1.0))
+				st.x = 1.0 - st.x if mirror & 1 else st.x
+				st.y = 1.0 - st.y if mirror & 2 else st.y
+				st = Vector2(st.y, st.x) if mirror & 4 else st
+				var weights := [(1.0 - st.x) * (1.0 - st.y), st.x * (1.0 - st.y), (1.0 - st.x) * st.y, st.x * st.y]
+				var share := 0.0
+				for c in 4:
+					share += cells[i + S.FAR_SHARES + c] * weights[c]
+				if n + own[2] >= share * scatter.full(kind):
+					continue
+				var foot := PackedFloat64Array([0.0, 0.0, 0.0])
+				for c in 4:
+					for axis in 3:
+						foot[axis] += points[int(cells[i + c]) * 3 + axis] * weights[c]
+				inside += int(_distance(foot, 0, at) < 300.0)
+				var key := Vector3i(roundi((foot[0] - at[0]) / 2.0), roundi((foot[1] - at[1]) / 2.0), roundi((foot[2] - at[2]) / 2.0))
+				if not drawn.has(key):
+					drawn[key] = []
+				drawn[key].append([foot, lerpf(size.x, size.y, fposmod(tree[S.TREE_GROW] + own[3], 1.0))])
+		var values := near[kind]
+		var count := values.size() / S.VALUES
+		var missing := 0
+		var sizes: Dictionary[int, bool] = {}
+		for i in range(0, values.size(), S.VALUES):
+			var key := Vector3i(roundi((values[i] - at[0]) / 2.0), roundi((values[i + 1] - at[1]) / 2.0),
+					roundi((values[i + 2] - at[2]) / 2.0))
+			var found := false
+			for a in range(-1, 2):
+				for b in range(-1, 2):
+					for c in range(-1, 2):
+						for tree: Array in drawn.get(key + Vector3i(a, b, c), []):
+							found = found or (_distance(values, i, tree[0]) < 0.1 and absf(tree[1] - values[i + S.SIZE]) < 1e-6)
+			missing += int(not found)
+			sizes[roundi(values[i + S.SIZE] * 100.0)] = true
+		var expected: float = scatter.far_kinds()[kind] * PI * 300.0 * 300.0 / S.HECTARE
+		_check(missing == 0 and absi(count - inside) <= 2, "%s: %d near, %d of them not drawn from afar, which has %d"
+				% [kind, count, missing, inside])
+		_check(not even or absf(count / expected - 1.0) < 0.12 and sizes.size() > 30, "%s: %d for %.0f, of %d sizes" % [kind, count,
+				expected, sizes.size()])
 
 
 func _test_cost() -> void:

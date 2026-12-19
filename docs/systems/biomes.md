@@ -730,7 +730,8 @@ Nothing is stored: the same things stand in the same places every time.
   many of each kind stand there (the biome's number per hectare times the
   cell's true area, the fraction by chance), then for each thing where it
   stands, its size, turn, lean and shade. Every number is drawn whether the
-  thing is kept or not, so one thing's fate never changes the next's.
+  thing is kept or not, so one thing's fate never changes the next's. Trees of
+  5 m or more are found another way ("Trees from afar").
 - **Where biomes meet.** Biomes are sampled at the cells' corners only (one
   sample of the formula each, about 170 for a rebuild). A thing takes one
   corner's biome by chance, the nearer corner the likelier; so edges blend
@@ -746,7 +747,8 @@ Nothing is stored: the same things stand in the same places every time.
 - Below 1000 m only; once shown, they go above 1100 m, so that hovering at
   1000 m does not flicker. Each kind is drawn within its `reach` (grass and pebbles
   80 m, shrubs 120 m, trees and rocks 300 m), and shrinks to nothing over the
-  last quarter of it, so that the edge does not show as a ring.
+  last quarter of it, so that the edge does not show as a ring; but for trees
+  also drawn from afar, which stay whole.
 - Found again after 20 m of travel, on a worker thread (`WorkerThreadPool`):
   that takes up to 60 ms in a jungle, 13,500 things. The old ones stay shown
   until the new are ready; a search no longer wanted (the ship climbed, or
@@ -777,13 +779,21 @@ the graphics card spreads the trees in them:
   the share changes evenly, so forests thin out over a cell, as plants do. Past
   1 km, cells are 100 m wide. A place's cells, and those touching it, have none.
 - **One copy a cell** (`far_trees.gdshader`): each kind has one mesh holding a
-  full cell of simple trees. The shader moves them about by two numbers of the
-  cell's own, and hides those past how many the spot should have. Cells past 1 km use the
-  same mesh over four times the ground, its trees larger: as much green for a
-  quarter of the trees.
-- **Same number, not same trees**: they do not stand where the true ones do.
-  From 225 to 300 m, and again from 900 to 1100 m, one set shrinks as the next
-  grows, so that their areas add up to one and no ring shows.
+  full cell of simple trees (`BiomeScatter.clump()`). The shader moves, mirrors,
+  turns and resizes them by four numbers of the cell's own, and hides those past
+  how many the spot should have. Cells past 1 km use the same mesh over four
+  times the ground, its trees larger: as much green for a quarter of the trees.
+- **The same trees as the plants**: near the ship, `near()` stands trees of
+  these kinds from the same clumps and numbers, in double precision, so each is
+  in the same place, as big and turned the same: coming nearer, a tree only
+  gains detail. The simple ones start just before the true ones end, at
+  300 m, both at full size. That is measured from where the plants shown were
+  found, not from the ship, which at 120 m/s is up to 80 m further on: from the
+  ship, a band ahead of it would be bare. Coming down, they stay under the ship
+  until its plants are there. (At first the two
+  sets stood apart, and one forest seemed to vanish as another grew.)
+- From 900 to 1100 m the larger trees take over, standing elsewhere: one set
+  shrinks as the other grows, so that their areas add up to one and no ring shows.
 - **Past 3 km**, and everywhere from space, the ground is coloured by its trees
   (`biome.gdshader`'s `ground_color()`): their mean colour over the share their
   crowns hide, more at a slant, so forests darken towards the horizon.
@@ -796,6 +806,11 @@ the graphics card spreads the trees in them:
 - Tested by `tests/far_trees_shader_test.gd` as well, in a window.
 - **Known limit**: flying faster than a few hundred m/s, low, the farthest
   trees come in late.
+- **Known limit**: they stand on a surface stretched between their cell's
+  corners, 50 m apart, so a tree moves up or down by up to 0.8 m as its true one
+  takes over (half of them by less than 0.15 m).
+- **Known limit**: far cells touching a place have no trees, so within about 70
+  m of its edge they come in with the plants, at 300 m.
 - **Known limit**: from more than 3 km, a place in a forest has no clearing: the
   ground's colour does not know of it.
 
