@@ -23,6 +23,11 @@ const CAB_HEIGHT := 3.75  # m: the tower's cab, up to its roof, for a tower 8.5 
 const CAB_WIDTH := 8.5
 const SHAFT := 0.7  # the tower's shaft, as a share of its cab's width: a tower reads by its cab
 const SIGN_HEIGHT := 0.7
+const PLINTH_OUT := 0.08  # m a building's base stands out of its walls
+const RISE := 0.18  # m, a step's height at most
+const PAVEMENT_TOP := 0.12  # m: a pavement's top, from which steps go up in town (village_view.gd)
+const TREAD := 0.3  # m, a step's depth
+const STEPS_WIDTH := {"door": 1.6, "door_glass": 2.8}  # m, steps up to a door
 
 # How wide each piece on a wall is, with what must stay clear around it (m).
 const WIDTH := {"window": 1.9, "window_tall": 1.5, "shopfront": 3.0, "door": 1.9,
@@ -41,22 +46,25 @@ const DOOR_TOP := {"door": 2.5, "door_glass": 2.85, "shutter": 3.95, "barn_door"
 # - balconies: every other upper bay at the front; awnings: over
 #   the front's ground bays; bands: between storeys; corners: posts;
 #   rooftop: a stair house on a flat roof; cab: the tower's glass cab;
-#   big_doors: shutters along the front; hangar: a hangar's door.
+#   big_doors: shutters along the front; hangar: a hangar's door;
+# - base: m of concrete base the ground floor stands on, with steps up to the
+#   door from the pavement; none for kinds whose doors let vehicles in, and
+#   shops level with the pavement, so that the lowest keep their glass fronts.
 const STYLES := {
 	"house": {"storey": 3.0, "bay": 3.2, "front": "window", "sides": "window", "upper": "window",
-		"door": "door", "corners": true},
+		"door": "door", "corners": true, "base": 0.45},
 	"flats": {"storey": 3.0, "bay": 3.0, "front": "window", "sides": "window", "upper": "window",
-		"door": "door_glass", "balconies": true, "bands": true, "corners": true, "rooftop": true},
+		"door": "door_glass", "balconies": true, "bands": true, "corners": true, "rooftop": true, "base": 0.3},
 	"shop": {"storey": 3.4, "bay": 3.0, "front": "shopfront", "sides": "window", "upper": "window",
-		"door": "door_glass", "awnings": true, "bands": true, "corners": true},
+		"door": "door_glass", "awnings": true, "bands": true, "corners": true, "base": 0.1},
 	"bar": {"storey": 3.4, "bay": 3.0, "front": "shopfront", "sides": "window", "upper": "window",
-		"door": "door_glass", "awnings": true, "corners": true},
+		"door": "door_glass", "awnings": true, "corners": true, "base": 0.1},
 	"market": {"storey": 3.5, "bay": 3.0, "front": "shopfront", "sides": "strip", "upper": "",
-		"door": "door_glass", "awnings": true, "corners": true},
+		"door": "door_glass", "awnings": true, "corners": true, "base": 0.1},
 	"clinic": {"storey": 3.4, "bay": 3.0, "front": "shopfront", "sides": "window", "upper": "window",
-		"door": "door_glass", "bands": true, "corners": true, "rooftop": true},
+		"door": "door_glass", "bands": true, "corners": true, "rooftop": true, "base": 0.3},
 	"hall": {"storey": 4.0, "bay": 3.0, "front": "window_tall", "sides": "window_tall", "upper": "window_tall",
-		"door": "door_glass", "bands": true, "corners": true},
+		"door": "door_glass", "bands": true, "corners": true, "base": 0.45},
 	"workshop": {"storey": 0.0, "bay": 3.0, "front": "", "sides": "strip", "upper": "",
 		"door": "shutter", "corners": true},
 	"warehouse": {"storey": 0.0, "bay": 3.0, "front": "", "sides": "strip", "upper": "",
@@ -66,7 +74,7 @@ const STYLES := {
 	"farm": {"storey": 0.0, "bay": 3.2, "front": "", "sides": "window", "upper": "",
 		"door": "barn_door", "corners": true},
 	"tower": {"storey": 3.5, "bay": 3.0, "front": "window", "sides": "window", "upper": "window",
-		"door": "door_glass", "bands": true, "corners": true, "cab": true},
+		"door": "door_glass", "bands": true, "corners": true, "cab": true, "base": 0.3},
 }
 const DEFAULT := "house"  # for a kind with no look of its own yet
 
@@ -91,7 +99,7 @@ static func walls_top(kind: String, size: Vector3, flat: bool) -> float:
 
 # Every model the looks use, to load them once.
 static func models() -> Array[String]:
-	return ["block", "slab", "roof_gable", "gable", "roof_arch", "gable_arch", "parapet", "corner",
+	return ["block", "plinth", "slab", "roof_gable", "gable", "roof_arch", "gable_arch", "parapet", "corner",
 		"band", "window", "window_tall", "strip", "shopfront", "balcony", "door", "door_glass",
 		"shutter", "barn_door", "hangar_panel", "awning", "sign", "rooftop", "tower_cab"]
 
@@ -114,6 +122,13 @@ static func pieces(kind: String, size: Vector3, flat: bool, has_sign: bool) -> A
 	var wall_w := width * shaft(kind)
 	var wall_d := depth * shaft(kind)
 	_add(out, "block", Vector3(0.0, 0.0, 0.0), Vector3(wall_w, top, wall_d), 0.0, Paint.WALL)
+	# The ground floor on a concrete base, standing a little out of the walls;
+	# none under walls too low for a storey on it.
+	var base: float = style.get("base", 0.0)
+	if top < base + 2.5:
+		base = 0.0
+	if base > 0.0:
+		_add(out, "plinth", Vector3.ZERO, Vector3(wall_w + 2.0 * PLINTH_OUT, base, wall_d + 2.0 * PLINTH_OUT))
 
 	# The roof.
 	if style.get("cab", false):
@@ -146,11 +161,11 @@ static func pieces(kind: String, size: Vector3, flat: bool, has_sign: bool) -> A
 
 	# Storeys: the ground floor, then as many as fit; what is left is plain wall.
 	var storey: float = style["storey"]
-	var storeys := 1 if storey <= 0.0 else maxi(1, floori(top / storey))
+	var storeys := 1 if storey <= 0.0 else maxi(1, floori((top - base) / storey))
 	var door: String = style["door"]
 	# A building too small for its door has none (a small house of a place
 	# with no town): no door wider than its front or taller than its walls.
-	if door != "" and (WIDTH[door] > wall_w or DOOR_TOP[door] > top):
+	if door != "" and (WIDTH[door] > wall_w or base + DOOR_TOP[door] > top):
 		door = ""
 	var door_width: float = WIDTH.get(door, 0.0)
 
@@ -159,7 +174,7 @@ static func pieces(kind: String, size: Vector3, flat: bool, has_sign: bool) -> A
 		var length: float = side["length"]
 		# The ground floor: on the front, to either side of the door.
 		var ground: String = style["front"] if front else style["sides"]
-		if TALL.get(ground, 0.0) > top:
+		if base + TALL.get(ground, 0.0) > top:
 			ground = ""
 		if ground == "strip":
 			_strip(out, side, top, 0.0)
@@ -175,18 +190,18 @@ static func pieces(kind: String, size: Vector3, flat: bool, has_sign: bool) -> A
 				for n in count:
 					var x := (door_width / 2.0 + each * (n + 0.5)) if front else (-room + each * (n + 0.5))
 					for at: float in ([x, -x] if front else [x]):
-						_add(out, ground, _on(side, at, 0.0), Vector3(each / 3.0, 1.0, 1.0), side["turn"])
+						_add(out, ground, _on(side, at, base), Vector3(each / 3.0, 1.0, 1.0), side["turn"])
 						if front and style.get("awnings", false):
-							_add(out, "awning", _on(side, at, 3.0), Vector3(each, 1.0, 1.0), side["turn"])
+							_add(out, "awning", _on(side, at, base + 3.0), Vector3(each, 1.0, 1.0), side["turn"])
 		elif ground != "":
 			for x in _spots(length, style["bay"], WIDTH[ground], door_width if front else 0.0):
-				_add(out, ground, _on(side, x, 0.0), Vector3.ONE, side["turn"])
+				_add(out, ground, _on(side, x, base), Vector3.ONE, side["turn"])
 		if front and ground == "" and style["sides"] == "strip" and not style.get("hangar", false):
-			_strip(out, side, top, DOOR_TOP.get(door, 0.0) + 0.3)
+			_strip(out, side, top, base + DOOR_TOP.get(door, 0.0) + 0.3)
 		# The storeys above.
 		var upper: String = style["upper"]
 		for k in range(1, storeys):
-			var floor_at := k * storey
+			var floor_at := base + k * storey
 			if style.get("bands", false):
 				_add(out, "band", _on(side, 0.0, floor_at - 0.1), Vector3(length, 1.0, 1.0), side["turn"])
 			if upper == "":
@@ -201,7 +216,16 @@ static func pieces(kind: String, size: Vector3, flat: bool, has_sign: bool) -> A
 	# The front's door, big doors and sign.
 	var front_side := _sides(wall_w, wall_d)[0]
 	if door != "":
-		_add(out, door, _on(front_side, 0.0, 0.0), Vector3.ONE, 0.0)
+		_add(out, door, _on(front_side, 0.0, base), Vector3.ONE, 0.0)
+		# Steps up to it from the pavement, the highest by the wall; each stands
+		# on the ground, and the lowest is a step up from the ground where there
+		# is no pavement.
+		if base > PAVEMENT_TOP:
+			var count := ceili((base - PAVEMENT_TOP) / RISE - 0.001)
+			var rise := (base - PAVEMENT_TOP) / count
+			for k in count:
+				_add(out, "plinth", _on(front_side, 0.0, 0.0) + Vector3(0.0, 0.0, PLINTH_OUT + (k + 0.5) * TREAD),
+						Vector3(STEPS_WIDTH.get(door, WIDTH[door]), base - k * rise, TREAD))
 	if style.get("big_doors", false):
 		for x in _spots(wall_w, 5.0, WIDTH["shutter"], door_width):
 			_add(out, "shutter", _on(front_side, x, 0.0), Vector3.ONE, 0.0)
@@ -216,7 +240,7 @@ static func pieces(kind: String, size: Vector3, flat: bool, has_sign: bool) -> A
 	if has_sign:
 		# Over the door, or, on a flat roof's low wall if there is no room for it
 		# there (a low shop): never through the door's canopy.
-		var over: float = DOOR_TOP.get(door, 2.5) + 0.15
+		var over: float = base + DOOR_TOP.get(door, 2.5) + 0.15
 		if over + SIGN_HEIGHT + 0.1 > top:
 			over = top + 0.04 if flat and not style.get("cab", false) else top - SIGN_HEIGHT - 0.1
 		_add(out, "sign", _on(front_side, 0.0, over), Vector3.ONE, 0.0)

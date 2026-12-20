@@ -79,9 +79,11 @@ Around them, a clean, light base so the faction colours stand out:
   machinery inside openings (nozzles, barrels, vents, frames). Windows are
   lit warm from inside, always.
 - **Hamlet:** pale walls (`#e6e0d4`), dark roofs (`#3a3d42`), wood accents
-  (`#8a6a4a`), green (`#215a2b`) where planted.
-- **Light:** exhaust orange-white (`#ffb060`), thrusters cold blue
-  (`#99bfff`), windows warm (`#ffd9a0`).
+  (`#8a6a4a`), green (`#215a2b`) where planted. Concrete bases and steps
+  (`#9a968e`), light concrete pavements and square (`#b5b1a8`), a dark grey
+  pad (`#5a5c61`) with markings (`#e4e2dc`) and a ring in the town's colour.
+- **Light:** exhaust orange-white (`#ffb060`, also the pad's lights),
+  thrusters cold blue (`#99bfff`), windows and street lamps warm (`#ffd9a0`).
 
 The build screen's cell colours (`cell_colors.gd`) are a tool, not the art:
 they can stay bright there.
@@ -137,6 +139,10 @@ roof, flats their rows of windows and balconies, a shop its glass front and
 awnings, a hangar its barrel roof and big door, the control tower its glass
 cab over a slimmer shaft. Glass is dark and lit warm from inside, always.
 
+Buildings meet the ground as real ones do: the ground floor on a concrete
+base, steps up to the door, pavements between them and the street, lamps
+along it. Kinds whose doors let vehicles in stand on the ground.
+
 ## People
 
 **Basic for now.** One simple body with a head, a torso, arms and legs,
@@ -163,9 +169,9 @@ Everything is built at its real size, in metres, as the game is
   must fit its box: no part may stick out where something would pass through
   it, apart from small details allowed for each kind (a ship's face 0.05 m
   out, a cannon's barrel to its muzzle: `ship_builder.md`). A town's
-  building: 0.15 m all round (sills, frames, corner posts); at its front,
-  awnings and canopies up to 1.1 m out over the door's height, balconies
-  0.34 m, signs 0.34 m; above it, the control tower's mast and a stair house
+  building: 0.15 m all round (sills, frames, corner posts, its base); at its
+  front, awnings and canopies up to 1.1 m out over the door's height, steps
+  up to its door up to 1.1 m out at its foot, balconies 0.34 m, signs 0.34 m; above it, the control tower's mast and a stair house
   on a flat roof (up to 2.1 m over it).
 - **Format:** glTF binary (`.glb`), in metres, +Y up, facing -Z (Godot's
   forward). The origin is where the game places it: a ship piece's own point

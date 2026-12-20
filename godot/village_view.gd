@@ -10,6 +10,7 @@
 extends Node3D
 
 const Place := preload("res://core/place.gd")
+const TownPlan := preload("res://core/town_plan.gd")
 const Resident := preload("res://core/resident.gd")
 const Cast := preload("res://core/cast.gd")
 const Factions := preload("res://core/factions.gd")
@@ -30,6 +31,11 @@ const ROOFS := Color(0.55, 0.22, 0.16)
 const PAD := Color(0.35, 0.36, 0.38)
 const STREET := Color(0.27, 0.27, 0.28)
 const STREET_HEIGHT := 0.04  # m above the ground, so as not to flicker with it
+const PAVEMENT := Color("#b5b1a8")  # pavements and the square, light concrete
+const KERB := TownLooks.PAVEMENT_TOP  # m, a pavement's top above the ground
+const SQUARE_TOP := 0.02  # m: the paved square, under the streets and the pad
+const PAD_LIGHTS := 6.0  # m between the lights round the pad's edge, about
+const PAD_LIGHTS_AT := 0.975  # of the pad's radius, on its light edge
 # The buildings' models and the colours of their materials (docs/art.md); "wall"
 # and "roof" take each building's own colour, "trim" its town's.
 const MODELS := "res://assets/models/town/%s.glb"
@@ -40,15 +46,22 @@ const KIT := {
 	"metal": [Color("#a9a7a1"), 0.6, 0.2],
 	"wood": [Color("#8a6a4a"), 0.8, 0.0],
 	"glow": [Color("#ffb060"), 0.5, 0.0],
+	"concrete": [Color("#9a968e"), 0.9, 0.0],
+	"light": [Color("#ffd9a0"), 0.5, 0.0],
+	"pad": [Color("#5a5c61"), 0.85, 0.0],
+	"marking": [Color("#e4e2dc"), 0.8, 0.0],
 }
 const PAINTED: Array[String] = ["wall", "roof"]
 const WINDOW_LIGHT := Color("#ffd9a0")  # windows lit warm from inside, always
 const WINDOW_GLOW := 0.2
 const BEACON_GLOW := 3.0
+const LAMP_GLOW := 3.0
 # Small pieces are not drawn farther than this from the camera: windows, doors
 # and signs cannot be seen from there. Walls and roofs are drawn to VIEW_RANGE.
 const DETAIL_RANGE := 3000.0  # m
 const BIG: Array[String] = ["block", "slab", "roof_gable", "gable", "roof_arch", "gable_arch", "tower_cab"]
+const PAD_MODEL := "pad"  # from the town's kit, 1 m in radius
+const STREET_MODELS: Array[String] = ["lamp", "pad_light"]  # from the kit too
 const COAT := Color(0.95, 0.5, 0.05)  # bright, to be found; for those of no faction with a colour
 const SKIN := Color(0.6, 0.42, 0.32)
 
@@ -68,7 +81,15 @@ func _init(place: Place) -> void:
 	_place = place
 	var town := place.town
 	var streets: Array[Transform3D] = []
+	var pavements: Array[Transform3D] = []
 	if town != null:
+		for piece in town.pavements:
+			var a := Vector2(piece[0], piece[1])
+			var b := Vector2(piece[2], piece[3])
+			var middle := (a + b) / 2.0
+			var along := Basis(Vector3.UP, atan2(b.y - a.y, b.x - a.x))
+			pavements.append(Transform3D(along * Basis.from_scale(Vector3(a.distance_to(b), KERB, piece[4])),
+					place.local(middle.x, middle.y, KERB / 2.0)))
 		for piece in town.streets:
 			var a := Vector2(piece[0], piece[1])
 			var b := Vector2(piece[2], piece[3])
@@ -99,17 +120,13 @@ func _init(place: Place) -> void:
 			transforms.assign(trees[kind])
 			_add_many(model, null, transforms).name = "trees_" + kind
 	_add_many(box, STREET, streets).name = "streets"
-	_add_buildings(place)
-
-	if place.pad_radius > 0.0:
-		var disc := _round(place.pad_radius, place.pad_radius)
-		disc.height = 0.06  # half of it above the ground
-		disc.radial_segments = 64
-		var pad := MeshInstance3D.new()
-		pad.mesh = disc
-		pad.material_override = _material(PAD)
-		pad.name = "Pad"
-		add_child(pad)
+	if not pavements.is_empty():
+		var paved := _add_many(box, PAVEMENT, pavements)
+		paved.name = "pavements"
+		paved.visibility_range_end = DETAIL_RANGE
+	var materials := _kit_materials(TRIM if town == null else town.trim)
+	_add_buildings(place, materials)
+	_add_street_things(place, materials)
 
 	_people.name = "People"
 	add_child(_people)
@@ -146,7 +163,7 @@ static func add_person(parent: Node3D, at: Vector3, coat := COAT) -> void:
 # Each building from the town's kit (town_looks.gd): one MultiMesh for each
 # model, each copy in its building's wall or roof colour where the model has
 # walls or a roof. A place with no town has houses.
-func _add_buildings(place: Place) -> void:
+func _add_buildings(place: Place, materials: Dictionary[String, StandardMaterial3D]) -> void:
 	var town := place.town
 	var transforms: Dictionary[String, Array] = {}
 	var colours: Dictionary[String, Array] = {}  # a packed array would be copied when added to
@@ -174,7 +191,6 @@ func _add_buildings(place: Place) -> void:
 					painted[model] = true
 				_:
 					colours[model].append(Color.WHITE)
-	var materials := _kit_materials(TRIM if town == null else town.trim)
 	var missing: Array[String] = []
 	for model in TownLooks.models():
 		var list: Array[Transform3D] = []
@@ -191,6 +207,55 @@ func _add_buildings(place: Place) -> void:
 			node.visibility_range_end = DETAIL_RANGE
 	if not missing.is_empty():
 		push_warning("Town models missing (%s): import them (CLAUDE.md)" % ", ".join(missing))
+
+
+# The square paved round the pad, the pad with its markings and the lights
+# round its edge, and the street lamps.
+func _add_street_things(place: Place, materials: Dictionary[String, StandardMaterial3D]) -> void:
+	var town := place.town
+	if town != null and town.square > place.pad_radius:
+		# To the inner edge of the ring street round it, a little under it.
+		var disc := _round(town.square - TownPlan.RING_WIDTH / 2.0 + 0.5, town.square - TownPlan.RING_WIDTH / 2.0 + 0.5)
+		disc.height = 2.0 * SQUARE_TOP  # half of it above the ground
+		disc.radial_segments = 96
+		var square := MeshInstance3D.new()
+		square.mesh = disc
+		square.material_override = _material(PAVEMENT)
+		square.name = "Square"
+		add_child(square)
+	if place.pad_radius > 0.0:
+		var pad := MeshInstance3D.new()
+		pad.name = "Pad"
+		var model := _kit_mesh(PAD_MODEL, materials)
+		if model != null:
+			pad.mesh = model
+			pad.scale = Vector3(place.pad_radius, 1.0, place.pad_radius)  # across, not up
+		else:
+			var disc := _round(place.pad_radius, place.pad_radius)
+			disc.height = 0.06  # half of it above the ground
+			disc.radial_segments = 64
+			pad.mesh = disc
+			pad.material_override = _material(PAD)
+		add_child(pad)
+	var placed: Dictionary[String, Array] = {"lamp": [] as Array[Transform3D], "pad_light": [] as Array[Transform3D]}
+	if town != null:
+		for lamp in town.lamps:
+			placed["lamp"].append(Transform3D(Basis(Vector3.UP, lamp[2]), place.local(lamp[0], lamp[1])))
+	if place.pad_radius > 0.0:
+		var count := maxi(8, roundi(TAU * place.pad_radius / PAD_LIGHTS))
+		for k in count:
+			var a := TAU * k / count
+			var at := Vector2(cos(a), sin(a)) * place.pad_radius * PAD_LIGHTS_AT
+			placed["pad_light"].append(Transform3D(Basis.IDENTITY, place.local(at.x, at.y)))
+	for model in STREET_MODELS:
+		var list: Array[Transform3D] = []
+		list.assign(placed[model])
+		var mesh := _kit_mesh(model, materials)
+		if list.is_empty() or mesh == null:
+			continue
+		var node := _add_many(mesh, null, list)
+		node.name = model
+		node.visibility_range_end = DETAIL_RANGE
 
 
 # The kit's materials by name, for a town of that trim colour.
@@ -215,6 +280,9 @@ static func _kit_materials(trim: Color) -> Dictionary[String, StandardMaterial3D
 	materials["glow"].emission_enabled = true
 	materials["glow"].emission = KIT["glow"][0]
 	materials["glow"].emission_energy_multiplier = BEACON_GLOW
+	materials["light"].emission_enabled = true
+	materials["light"].emission = KIT["light"][0]
+	materials["light"].emission_energy_multiplier = LAMP_GLOW
 	return materials
 
 

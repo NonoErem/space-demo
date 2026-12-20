@@ -13,7 +13,9 @@
 #   buildings a town needs (its purpose's "needs") first, in the core;
 # - trees on the square, along the main streets, in gardens and around: of the
 #   kinds that grow on the ground's biome, fewer where it is bare
-#   (docs/systems/biomes.md: places follow their biome).
+#   (docs/systems/biomes.md: places follow their biome);
+# - the square paved, pavements along the town's streets, cut where they meet
+#   other streets, and street lamps along every street.
 #
 # All in the place's frame: east, north, in metres from its centre.
 extends RefCounted
@@ -47,6 +49,14 @@ const LOWER := 0.35         # how much lower than the height range buildings get
 const PEOPLE_PER_RING := 2500  # more people: more rings of core and mixed
 const GREEN := 50.0         # trees a hectare from which a biome gives a town all its culture's trees
 const PLAIN_TREE := "broadleaf"  # on ground without biomes
+const PAVEMENT := SETBACK   # m of pavement along each side of the town's streets: up to the buildings' fronts
+const LAMP_APART := 30.0    # m between street lamps along a street, about
+const LAMP_IN := 0.5        # m from the street's edge to a lamp post, on its pavement
+const VERGE := 1.0          # m, the same beside a road out of town, which has no pavement
+const LAMP_TREE := 2.5      # m kept between a lamp post and a tree's trunk
+const LAMP_LAMP := 12.0     # m kept between lamp posts, where streets meet
+const LAMP_CLEAR := 0.5     # m kept between a lamp post and a building or another street
+const DOOR_CLEAR := 1.2     # m kept clear in front of a building's whole front: its steps reach 1.1 m out
 
 # Each building: east, north, width (along its street), depth, height (m), turn
 # about up (rad), as Place.houses. Its front, with its door, faces +z of its
@@ -69,6 +79,13 @@ var homes := PackedInt32Array()      # the buildings with beds
 var jobs: Array[Array] = []          # [job, how many], each job once, as it first comes from the centre
 var workplaces: Dictionary[String, PackedInt32Array] = {}  # job -> each holder's building, in order
 var reach := 0.0                     # m from the centre to the farthest building's farthest corner
+var square := 0.0                    # m from the centre to the middle of the ring street round the square
+# Each pavement: east and north of both ends of its middle line, and its width
+# (m). Along the town's streets but not the roads out to its trade.
+var pavements: Array[PackedFloat64Array] = []
+# Each street lamp: east, north, turn about up (rad). Its arm reaches out over
+# its street, towards +z of its turn, as a building's front.
+var lamps: Array[PackedFloat64Array] = []
 
 var _base := 0
 var _count := 0
@@ -83,6 +100,8 @@ var _needs: Array[String] = []  # kinds still to be built in the core
 # Each ring street: [radius, wave height, waves around, phase].
 var _rings: Array[PackedFloat64Array] = []
 var _mains: Array[int] = []  # the street pieces of main streets
+var _town_streets := 0  # streets before this are the town's own, paved; after, the roads out to its trade
+var _paved: Dictionary[Vector2i, Array] = {}  # (street, 1 left or 0 right) -> its pavement's parts, m along it
 var _tree_weights: Dictionary[String, float] = {}  # kind -> per hectare on the biome
 var _tree_heights: Dictionary[String, Vector2] = {}  # kind -> (lowest, highest) m; none: as planted
 var _greenery := 1.0  # the share of the culture's trees the biome gives
@@ -234,6 +253,7 @@ func _lay_out(purpose: Dictionary, pad_radius: float) -> void:
 				for side: float in [1.0, -1.0]:
 					_along(_ring_point(k, lane.x), _ring_point(k + 1, lane.y), side, LANE_WIDTH, weights, district)
 	_drop_streets(unused)
+	_town_streets = streets.size()
 	# The trade, at the edge along the main streets out.
 	var town_end := _rings[main_end][0] + _rings[main_end][1]
 	var edge_end := minf(town_end + _culture["block"] * EDGE_REACH, _radius - 5.0)
@@ -250,6 +270,9 @@ func _lay_out(purpose: Dictionary, pad_radius: float) -> void:
 	for park in parks:
 		_park(park[0], park[1], park[2], park[3], park[4])
 	_plant(maxf(edge_end, town_end), pad_radius)
+	square = _rings[0][0]
+	_pave()
+	_light()
 	_count_jobs()
 
 
@@ -495,27 +518,44 @@ static func boxes_overlap(a: Vector2, half_a: Vector2, turn_a: float, b: Vector2
 # than the street at the box's corners).
 static func street_meets_box(a: Vector2, b: Vector2, half_width: float, middle: Vector2, half: Vector2,
 		turn: float) -> bool:
+	var inside := line_in_box(a, b, middle, half + Vector2.ONE * half_width, turn)
+	return inside.x <= inside.y
+
+
+# Which part of the line from a to b is inside a box (its middle, half its
+# width and depth, its turn): from x to y, as shares of the way from a to b,
+# within 0 and 1; x > y if none is.
+static func line_in_box(a: Vector2, b: Vector2, middle: Vector2, half: Vector2, turn: float) -> Vector2:
 	var axis_w := Vector2(cos(turn), sin(turn))
 	var axis_d := front_of(turn)
 	var from := Vector2((a - middle).dot(axis_w), (a - middle).dot(axis_d))
 	var to := Vector2((b - middle).dot(axis_w), (b - middle).dot(axis_d))
-	var limit := half + Vector2.ONE * half_width
 	var enter := 0.0
 	var leave := 1.0
 	for i in 2:
 		var start := from[i]
 		var change := to[i] - from[i]
 		if absf(change) < 1e-9:
-			if absf(start) > limit[i]:
-				return false
+			if absf(start) > half[i]:
+				return Vector2(1.0, 0.0)
 			continue
-		var t1 := (-limit[i] - start) / change
-		var t2 := (limit[i] - start) / change
+		var t1 := (-half[i] - start) / change
+		var t2 := (half[i] - start) / change
 		enter = maxf(enter, minf(t1, t2))
 		leave = minf(leave, maxf(t1, t2))
 		if enter > leave:
-			return false
-	return true
+			return Vector2(1.0, 0.0)
+	return Vector2(enter, leave)
+
+
+# A street piece as drawn, a box: its middle, half its length and width, its
+# turn (along +x of it), lengthened by half its width as drawn (village_view.gd)
+# and widened by `grow` on each side.
+func _street_box(piece: int, grow: float) -> Array:
+	var s := streets[piece]
+	var a := Vector2(s[0], s[1])
+	var b := Vector2(s[2], s[3])
+	return [(a + b) / 2.0, Vector2(a.distance_to(b) / 2.0 + s[4] / 4.0, s[4] / 2.0 + grow), (b - a).angle()]
 
 
 # Trees: a ring on the square, along the main streets, in gardens, and groves
@@ -584,6 +624,202 @@ func _try_tree(at: Vector2, height: float, thin := false) -> void:
 				return
 	trees.append(PackedFloat64Array([at.x, at.y, height]))
 	tree_kinds.append(kind)
+
+
+# Pavements along both sides of the town's streets, from their edge out to the
+# buildings' fronts, cut where they meet another street. Each is cut where its
+# middle line comes within half a pavement of the other street's edge, then
+# lengthened by as much (less if the streets meet slantwise), so that at a
+# junction it ends at the other street's edge, and the corner between two pavements is paved by both. Where its
+# street bends, it is lengthened round the outside of the bend. A ring street
+# is made of straight pieces, inside its curve: its pavement on the outside is
+# widened by as much as the curve bulges out from the piece, so that it still
+# reaches the buildings along the curve.
+func _pave() -> void:
+	for i in _town_streets:
+		var s := streets[i]
+		var a := Vector2(s[0], s[1])
+		var b := Vector2(s[2], s[3])
+		var length := a.distance_to(b)
+		var way := (b - a) / length
+		var middle := (a + b) / 2.0
+		var bulge := 0.0
+		if is_equal_approx(s[4], RING_WIDTH) and absf(way.dot(middle.normalized())) < 0.3:
+			bulge = length * length / (8.0 * middle.length())
+		for side: float in [1.0, -1.0]:
+			var normal := Vector2(-way.y, way.x) * side
+			var width := PAVEMENT + (bulge if normal.dot(middle) > 0.0 else 0.0)
+			var shift := normal * (s[4] / 2.0 + width / 2.0)
+			var from := a + shift
+			var to := b + shift
+			# Metres along it; where the street bends, lengthened round the
+			# outside of the bend to meet the next piece's pavement.
+			var reach := s[4] / 2.0 + width
+			var whole := Vector2(-_round_bend(i, a, way, side, false) * reach,
+					length + _round_bend(i, b, way, side, true) * reach)
+			var kept: Array[Vector2] = [whole]
+			var first := from + way * whole.x
+			var last := from + way * whole.y
+			for other in _streets_near(first, last, width / 2.0 + MAIN_WIDTH):
+				if other == i or _continues(i, other):
+					continue
+				var box := _street_box(other, width / 2.0)
+				var inside := line_in_box(first, last, box[0], box[1], box[2]) * (whole.y - whole.x) + Vector2.ONE * whole.x
+				if inside.x <= inside.y:
+					# Back to the other street's edge where it crosses square on;
+					# less where it meets it slantwise, not to reach onto it.
+					kept = _cut(kept, inside, width / 2.0 * absf(sin(way.angle_to(Vector2.from_angle(box[2])))))
+			_paved[Vector2i(i, 1 if side > 0.0 else 0)] = kept
+			for part in kept:
+				if part.y - part.x > 1.0:
+					var start := from + way * part.x
+					var end := from + way * part.y
+					pavements.append(PackedFloat64Array([start.x, start.y, end.x, end.y, width]))
+
+
+# How much a pavement on `side` of piece i (going `way`) is lengthened at its
+# end `at` (its start, or its end if `is_end`), per metre it is out from the
+# street's middle: tan(half the bend) on the outside of a bend, else 0.
+func _round_bend(i: int, at: Vector2, way: Vector2, side: float, is_end: bool) -> float:
+	for other in _streets_near(at, at, 1.0):
+		if other == i or not _continues(i, other):
+			continue
+		var o := streets[other]
+		var o_a := Vector2(o[0], o[1])
+		var o_b := Vector2(o[2], o[3])
+		if o_a.distance_to(at) > 0.01 and o_b.distance_to(at) > 0.01:
+			continue
+		# The other piece's way, going on from this one.
+		var next := (o_b - o_a).normalized()
+		if (o_a.distance_to(at) < 0.01) != is_end:
+			next = -next
+		var turn := way.angle_to(next) if is_end else next.angle_to(way)
+		# Turning left (turn > 0), the outside is on the right (side < 0).
+		if turn * side < 0.0:
+			return tan(absf(turn) / 2.0)
+		return 0.0
+	return 0.0
+
+
+# Takes [cut.x, cut.y] out of the parts kept; what is left on either side
+# reaches back into it by `back`.
+static func _cut(kept: Array[Vector2], cut: Vector2, back: float) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for part in kept:
+		if cut.y <= part.x or cut.x >= part.y:
+			out.append(part)
+			continue
+		if cut.x > part.x:
+			out.append(Vector2(part.x, minf(cut.x + back, part.y)))
+		if cut.y < part.y:
+			out.append(Vector2(maxf(cut.y - back, part.x), part.y))
+	return out
+
+
+# Whether street piece `other` carries on from piece `i`: the next piece of
+# the same street, meeting it end to end and as wide, at less than 45 degrees.
+# A road out of town never carries on a town's street: it has no pavement.
+func _continues(i: int, other: int) -> bool:
+	if (i < _town_streets) != (other < _town_streets):
+		return false
+	var s := streets[i]
+	var o := streets[other]
+	if not is_equal_approx(s[4], o[4]):
+		return false
+	var ends: Array[Vector2] = [Vector2(s[0], s[1]), Vector2(s[2], s[3])]
+	var other_ends: Array[Vector2] = [Vector2(o[0], o[1]), Vector2(o[2], o[3])]
+	var touch := false
+	for e in ends:
+		for f in other_ends:
+			touch = touch or e.distance_to(f) < 0.01
+	return touch and absf((ends[1] - ends[0]).normalized().dot((other_ends[1] - other_ends[0]).normalized())) > cos(PI / 4.0)
+
+
+# The street pieces that may come within `within` of the line from a to b.
+func _streets_near(a: Vector2, b: Vector2, within: float) -> Array[int]:
+	var near: Dictionary[int, bool] = {}
+	var steps := maxi(1, ceili(a.distance_to(b) / (GRID / 2.0)))
+	for k in steps + 1:
+		for cell in _cells(a.lerp(b, float(k) / steps), within):
+			for piece in _street_grid.get(cell, PackedInt32Array()):
+				near[piece] = true
+	return near.keys()
+
+
+# Street lamps along every street, about LAMP_APART apart, on its sides in
+# turn: on the town's pavements, LAMP_IN from the edge (only where a pavement
+# is), and beside the roads out, VERGE from the edge. Clear of buildings,
+# other streets, trees and each other. No number from the formula is taken:
+# the rest of the town stays as it was.
+func _light() -> void:
+	var trees_at: Dictionary[Vector2i, PackedVector2Array] = {}
+	for t in trees:
+		var cell := Vector2i(floori(t[0] / GRID), floori(t[1] / GRID))
+		if not trees_at.has(cell):
+			trees_at[cell] = PackedVector2Array()
+		trees_at[cell].append(Vector2(t[0], t[1]))
+	var lamps_at: Dictionary[Vector2i, PackedVector2Array] = {}
+	for i in streets.size():
+		var s := streets[i]
+		var a := Vector2(s[0], s[1])
+		var b := Vector2(s[2], s[3])
+		var length := a.distance_to(b)
+		var way := (b - a) / length
+		var paved := i < _town_streets
+		var count := maxi(1, roundi(length / LAMP_APART))
+		for k in count:
+			var side := 1.0 if (i + k) % 2 == 0 else -1.0
+			var normal := Vector2(-way.y, way.x) * side
+			var along := length * (k + 0.5) / count
+			var at := a + way * along + normal * (s[4] / 2.0 + (LAMP_IN if paved else VERGE))
+			if (paved and not _on_pavement(i, side, along)) or not _lamp_clear(at, i, trees_at, lamps_at):
+				continue
+			lamps.append(PackedFloat64Array([at.x, at.y, _facing(normal)]))
+			var cell := Vector2i(floori(at.x / GRID), floori(at.y / GRID))
+			if not lamps_at.has(cell):
+				lamps_at[cell] = PackedVector2Array()
+			lamps_at[cell].append(at)
+
+
+# Whether street piece i has a pavement on that side, `along` metres from its
+# start, 0.5 m inside its ends.
+func _on_pavement(i: int, side: float, along: float) -> bool:
+	var parts: Array = _paved.get(Vector2i(i, 1 if side > 0.0 else 0), [])
+	for part: Vector2 in parts:
+		if along >= part.x + 0.5 and along <= part.y - 0.5:
+			return true
+	return false
+
+
+# Whether a lamp post at `at`, by street `own`, is clear of buildings, other
+# streets, trees and lamps.
+func _lamp_clear(at: Vector2, own: int, trees_at: Dictionary[Vector2i, PackedVector2Array],
+		lamps_at: Dictionary[Vector2i, PackedVector2Array]) -> bool:
+	if at.length() > _radius:
+		return false
+	for cell in _cells(at, LAMP_LAMP):
+		for tree in trees_at.get(cell, PackedVector2Array()):
+			if tree.distance_to(at) < LAMP_TREE:
+				return false
+		for lamp in lamps_at.get(cell, PackedVector2Array()):
+			if lamp.distance_to(at) < LAMP_LAMP:
+				return false
+		for other in _grid.get(cell, PackedInt32Array()):
+			var o: PackedFloat64Array = buildings[other]
+			if boxes_overlap(at, Vector2.ZERO, 0.0, Vector2(o[0], o[1]), Vector2(o[2], o[3]) / 2.0, o[5], LAMP_CLEAR):
+				return false
+			# Nor in front of it, where its steps go up to its door.
+			var before := Vector2(o[0], o[1]) + front_of(o[5]) * (o[3] / 2.0 + DOOR_CLEAR / 2.0)
+			if boxes_overlap(at, Vector2.ZERO, 0.0, before, Vector2(o[2] / 2.0, DOOR_CLEAR / 2.0), o[5], 0.0):
+				return false
+		for piece in _street_grid.get(cell, PackedInt32Array()):
+			if piece == own or _continues(own, piece):
+				continue
+			var box := _street_box(piece, LAMP_CLEAR)
+			var inside := line_in_box(at, at, box[0], box[1], box[2])
+			if inside.x <= inside.y:
+				return false
+	return true
 
 
 # Jobs in the order buildings were placed, from the centre out.

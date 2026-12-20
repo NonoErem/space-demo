@@ -1,7 +1,8 @@
 # Towns from a formula
 
 Status: built. Hamlet, on Cradle, is the first town made this way
-(`places.md`).
+(`places.md`). Being made more realistic and futuristic, step by step
+("Realistic and futuristic", below): step 1 built.
 
 ## The idea
 
@@ -76,6 +77,30 @@ culture needs no code.
    thinned by as much): a forest town has all of them,
    Hamlet in grassland (broadleaf, 4 a hectare) over a quarter, a town on snow or rock
    none. On a planet without biomes they are broadleaf, as before.
+13. **The square** is paved, from the pad to the ring street round it
+   (`square`, that street's middle, 51.8 m from the centre in Hamlet).
+14. **Pavements** (`pavements`) line both sides of the town's streets, 2 m
+   wide: from the street's edge to the buildings' fronts, which stand that far
+   back. The roads out to the trade at the edge have none. Each is cut where
+   its middle line comes within half a pavement of another street's edge, then
+   lengthened back by as much (less where the streets meet slantwise, so as
+   not to reach onto it): at a junction it ends at the other street's edge,
+   and the corner is paved by both. Where a street bends, the pavement round
+   the outside of the bend is lengthened to meet the next piece's. A ring
+   street is made of straight pieces, inside its curve, so its pavement on
+   the outside is widened by as much as the curve bulges out from the piece
+   (its length² / 8 x its distance from the centre), to still reach the
+   buildings along the curve.
+15. **Street lamps** (`lamps`) stand along every street, about 30 m apart,
+   on its two sides in turn: on the pavement 0.5 m from the edge, or 1 m
+   beside a road out of town. Only where there is pavement (not across a
+   junction), and clear of buildings and other streets (0.5 m), of the
+   1.2 m in front of a building's front where its steps are, of trees
+   (2.5 m) and of each other (12 m, where streets meet). Each faces its street:
+   its arm reaches out over it.
+
+Pavements and lamps take no number from the formula, so adding them moved
+nothing else in the town.
 
 The plan is made in one order. Each number it takes from the formula is the
 next one counted from the seed and the place's id (`Seeded.step`), so the
@@ -97,8 +122,9 @@ Two shapes are tested:
 
 ### Cost
 
-About 45 ms for Hamlet's 2,000 people (361 buildings, 206 street pieces, 299
-trees), once when the game loads. `town_test.gd` fails above 200 ms.
+About 115 ms for Hamlet's 2,000 people (361 buildings, 206 street pieces, 323
+trees, 444 pavements, 236 lamps), once when the game loads: pavements take
+about 37 ms of it, lamps 22 ms. `town_test.gd` fails above 200 ms.
 
 ## Building kinds
 
@@ -150,6 +176,15 @@ building's size varies, so no model is a whole building
 (`town_looks.gd` says which piece goes where):
 
 - **Walls**: one box scaled to the building, in its wall colour.
+- **A base**: the ground floor stands on a concrete base, 0.08 m out of the
+  walls: 0.45 m under a house or the hall, 0.3 m under flats, the clinic and
+  the tower, 0.1 m under a shop, bar or market, which open level with the
+  pavement; none under workshops, warehouses, hangars and farms, whose doors
+  let vehicles in, nor under walls too low for a storey on it. In town a pavement 0.12 m high reaches the front, so steps of at most
+  0.18 m, 0.3 m deep, go up to the door from there (1.6 m wide, 2.8 m for
+  glass doors), the highest by the wall: one or two, up to 0.68 m out. Where
+  there is no pavement, the lowest is a 0.12 m step up from the ground.
+  Doors, windows and storeys start on the base.
 - **Kept at their size**: windows (1.6 m wide, 0.8 to 2.3 m above their
   floor), doors, shutters, balconies and signs. They are spaced along each
   wall, a bay apart (about 3 m), one row per storey (3 to 4 m by kind), clear
@@ -183,18 +218,33 @@ of a place with no town (in its old colours).
   `roof` in each building's own colour, `trim` in the culture's (doors,
   awnings, signs), dark frames, light grey metal, wood, glass lit warm from
   inside, and the beacon's glow.
-- **Cost**: one MultiMesh for each model, 23 in all, with a colour per copy
+- **Cost**: one MultiMesh for each model, 26 in all, with a colour per copy
   where it has walls or a roof. Hamlet takes about 8,800 pieces and 315,000
-  triangles. Windows, doors and other small pieces are not drawn farther than
+  triangles, and about 900 more pieces for bases and steps, 444 pavements and
+  236 lamps (about 25,000 triangles).
+  Pavements and lamps, like windows, are not drawn farther than 3 km. Windows, doors and other small pieces are not drawn farther than
   3 km from the camera; walls and roofs are. Making the view takes about
   85 ms once, when the place is first shown. Measured on the developer's
   machine at 1280x720: 2.3 to 3.5 ms of GPU a frame over and in the town,
   with shadows.
-- **Streets** are dark strips just above the ground; trees as before.
+- **Streets** are dark strips just above the ground (their top 5 cm up);
+  trees as before.
+- **Pavements** are light concrete (`#b5b1a8`), 0.12 m high, so their kerb
+  shows; the square is paved in the same colour, 2 cm up, under the streets
+  and the pad.
+- **Street lamps** (`lamp`): a dark post 6 m tall on a base, an arm 1.35 m
+  out over the street, the head lit warm underneath (`#ffd9a0`).
+- **The pad** (`pad`, 1 m in radius, scaled across to the pad's, not up): 4 cm
+  high, dark grey (`#5a5c61`), a ring in the town's colour at 80 to 86% of its
+  radius, a light edge, a cross where ships set down. Lights set in its edge
+  (`pad_light`), about 6 m apart, glow orange-white.
 - **Solid on foot**: two shapes a building, as drawn: its walls, and a
   pitched roof, a flat roof's low wall (the roof inside it as high as drawn,
   0.7 m under the top) or the tower's cab (on a shaft as narrow as drawn); and
-  tree trunks. Streets are not solid. The models fit these shapes: nothing
+  tree trunks, and lamp posts (0.21 m round, as their base, 6 m tall; not
+  their arms).
+  Streets, pavements, bases and steps are not solid: one's feet sink 0.12 m
+  into a pavement, and one walks through steps. The models fit these shapes: nothing
   stands out but what `docs/art.md` allows (awnings, balconies, signs, the
   tower's mast, a stair house on a flat roof), checked for every building and
   for each kind at its smallest and largest (`village_scene_test.gd`). A
@@ -213,6 +263,29 @@ of a place with no town (in its old colours).
   (`art/previews/building_*.png`, put side by side by hand in
   `building_kinds.png`). Hamlet in the game: `art/previews/town_buildings_*.png`,
   screenshots taken by hand.
+
+## Realistic and futuristic (agreed 2026-12-20)
+
+Buildings that read as real (structure, how they meet the ground, the
+services around them) and of a near future (prefab, solar, a spaceport that
+looks like one), varying with the planet. Concepts:
+`art/previews/concept_buildings.png` (the two pictures `art/blender/town/concept.py`
+renders, one above the other), against
+Hamlet before: `art/previews/town_before.png`.
+
+1. [x] **Meeting the ground**: bases and steps, the square paved, pavements,
+   street lamps, the pad's markings and lights (rules 13 to 15, "Drawing").
+   In the game: `art/previews/town_square.png`. Blast walls round the pad
+   wait for step 3: in Hamlet the tower stands 4 m from the pad, and walls
+   would cut the way from the pad into town.
+2. [ ] **A modern prefab kit**: low metal roofs with solar panels, panel
+   seams, deep windows, frames on flats, roof plant, a darker foot.
+3. [ ] **Services**: power yard, fuel depot with a pipe to the pad, water
+   tank, mast, cargo yard, sized by people (data in `towns.json`).
+4. [ ] **Climate by biome**: the look follows the place's biome, never the
+   other way round.
+5. [ ] **Sealed outposts** where the air cannot be breathed: domes and
+   modules under regolith, tubes, airlocks, radiators, a far pad.
 
 ## Not yet
 

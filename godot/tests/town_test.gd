@@ -20,7 +20,7 @@ var _expected_errors := 0
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	for test: Callable in [_test_rules, _test_same, _test_clear, _test_districts, _test_people, _test_sizes,
-			_test_bad_rules, _test_shapes, _test_biomes]:
+			_test_bad_rules, _test_shapes, _test_biomes, _test_pavements, _test_lamps]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -290,3 +290,139 @@ func _test_shapes() -> bool:
 			"a street that stops short")
 	_check(is_equal_approx(TownPlan.front_of(0.0).y, -1.0), "a front facing south at turn 0")
 	return true
+
+
+# Pavements along the town's streets, off every street's carriageway, up to
+# the buildings' fronts.
+func _test_pavements() -> bool:
+	var plan := _plan()
+	_check(plan.pavements.size() > plan.streets.size(), "pavements: %d" % plan.pavements.size())
+	var on_streets := 0
+	for p in plan.pavements:
+		var a := Vector2(p[0], p[1])
+		var b := Vector2(p[2], p[3])
+		# The pavement, 0.5 m in from its every side, against each street as drawn.
+		var half := Vector2(a.distance_to(b) / 2.0 - 0.5, p[4] / 2.0 - 0.5)
+		for s in plan.streets:
+			var from := Vector2(s[0], s[1])
+			var to := Vector2(s[2], s[3])
+			if TownPlan.boxes_overlap((a + b) / 2.0, half, (b - a).angle(), (from + to) / 2.0,
+					Vector2(from.distance_to(to) / 2.0 + s[4] / 4.0, s[4] / 2.0), (to - from).angle(), 0.0):
+				on_streets += 1
+	_check(on_streets == 0, "no pavement on a street: %d" % on_streets)
+	# Just in front of each building in town (not the trade at the edge, along
+	# the roads out, nor the landmark on the square), a pavement.
+	var missed := 0
+	var fronts := 0
+	for i in range(1, plan.buildings.size()):
+		if plan.districts[i] == TownPlan.EDGE:
+			continue
+		fronts += 1
+		var b := plan.buildings[i]
+		var front := Vector2(b[0], b[1]) + TownPlan.front_of(b[5]) * (b[3] / 2.0 + 0.3)
+		if not _on_pavement(plan, front):
+			missed += 1
+	_check(missed == 0 and fronts > 300, "a pavement before every front in town: %d of %d missed" % [missed, fronts])
+	var square := 0
+	for s in plan.streets:
+		for end: Vector2 in [Vector2(s[0], s[1]), Vector2(s[2], s[3])]:
+			square += 1 if absf(end.length() - plan.square) < 0.01 else 0
+	_check(plan.square > PAD and square > 8, "the square's ring street at %.1f m: %d ends on it" % [plan.square, square])
+	# The roads out have none.
+	var out_of_town := 0
+	for p in plan.pavements:
+		var middle := (Vector2(p[0], p[1]) + Vector2(p[2], p[3])) / 2.0
+		for i in plan.buildings.size():
+			var b := plan.buildings[i]
+			if plan.districts[i] == TownPlan.EDGE and middle.distance_to(Vector2(b[0], b[1])) < Vector2(b[2], b[3]).length() / 2.0:
+				out_of_town += 1
+	_check(out_of_town == 0, "no pavement before the trade at the edge: %d" % out_of_town)
+	# Cutting: what is left of 0..10 after taking 4..6 out, each side reaching back 1.
+	var left := TownPlan._cut([Vector2(0.0, 10.0)] as Array[Vector2], Vector2(4.0, 6.0), 1.0)
+	var expected_left: Array[Vector2] = [Vector2(0.0, 5.0), Vector2(5.0, 10.0)]
+	_check(left == expected_left, "a cut: %s" % [left])
+	var line := TownPlan.line_in_box(Vector2(-10, 0), Vector2(10, 0), Vector2.ZERO, Vector2(2, 2), 0.0)
+	_check(line.is_equal_approx(Vector2(0.4, 0.6)), "a line through a box: %s" % line)
+	return true
+
+
+# Street lamps along every street, a few tens of metres apart, clear of
+# buildings, streets, trees and each other, each reaching over its street.
+func _test_lamps() -> bool:
+	var plan := _plan()
+	var length := 0.0
+	for s in plan.streets:
+		length += Vector2(s[0], s[1]).distance_to(Vector2(s[2], s[3]))
+	var expected := length / TownPlan.LAMP_APART
+	_check(plan.lamps.size() > expected * 0.6 and plan.lamps.size() < expected * 1.2,
+			"lamps: %d for %.0f m of streets" % [plan.lamps.size(), length])
+	var bad := 0
+	var over_street := 0
+	var on_pavement := 0
+	for k in plan.lamps.size():
+		var lamp := plan.lamps[k]
+		var at := Vector2(lamp[0], lamp[1])
+		for b in plan.buildings:
+			if TownPlan.boxes_overlap(at, Vector2.ZERO, 0.0, Vector2(b[0], b[1]), Vector2(b[2], b[3]) / 2.0, b[5], 0.4):
+				bad += 1
+		for s in plan.streets:
+			if _in_street(at, at, s, 0.3):
+				bad += 1
+		for t in plan.trees:
+			if at.distance_to(Vector2(t[0], t[1])) < TownPlan.LAMP_TREE - 0.01:
+				bad += 1
+		for j in range(k + 1, plan.lamps.size()):
+			if at.distance_to(Vector2(plan.lamps[j][0], plan.lamps[j][1])) < TownPlan.LAMP_LAMP - 0.01:
+				bad += 1
+		var reach := at + TownPlan.front_of(lamp[2]) * (TownPlan.VERGE + 0.6)
+		for s in plan.streets:
+			if _in_street(reach, reach, s, 0.0):
+				over_street += 1
+				break
+		on_pavement += 1 if _on_pavement(plan, at) else 0
+	_check(bad == 0, "lamps clear of buildings, streets, trees and each other: %d" % bad)
+	_check(over_street == plan.lamps.size(), "each lamp over its street: %d of %d" % [over_street, plan.lamps.size()])
+	_check(on_pavement > plan.lamps.size() * 0.7, "most on the pavements: %d" % on_pavement)
+	# None before a building's front, where its steps are.
+	var at_doors := 0
+	for lamp in plan.lamps:
+		for b in plan.buildings:
+			var before := Vector2(b[0], b[1]) + TownPlan.front_of(b[5]) * (b[3] / 2.0 + TownPlan.DOOR_CLEAR / 2.0)
+			if TownPlan.boxes_overlap(Vector2(lamp[0], lamp[1]), Vector2.ZERO, 0.0, before,
+					Vector2(b[2] / 2.0, TownPlan.DOOR_CLEAR / 2.0), b[5], 0.0):
+				at_doors += 1
+	_check(at_doors == 0, "no lamp before a front: %d" % at_doors)
+	# Pavements and lamps take no number from the formula: made again, nothing
+	# else moves, and they come out the same.
+	var count := plan._count
+	var pavements := plan.pavements.duplicate()
+	var lamps := plan.lamps.duplicate()
+	plan.pavements.clear()
+	plan.lamps.clear()
+	plan._paved.clear()
+	plan._pave()
+	plan._light()
+	_check(plan._count == count and plan.pavements == pavements and plan.lamps == lamps,
+			"no number taken from the formula: %d, %d" % [count, plan._count])
+	return true
+
+
+# Whether the line from a to b meets street piece s as drawn (lengthened by half
+# its width), widened by `grow` on each side.
+func _in_street(a: Vector2, b: Vector2, s: PackedFloat64Array, grow: float) -> bool:
+	var from := Vector2(s[0], s[1])
+	var to := Vector2(s[2], s[3])
+	var inside := TownPlan.line_in_box(a, b, (from + to) / 2.0,
+			Vector2(from.distance_to(to) / 2.0 + s[4] / 4.0, s[4] / 2.0 + grow), (to - from).angle())
+	return inside.x <= inside.y
+
+
+func _on_pavement(plan: TownPlan, at: Vector2) -> bool:
+	for p in plan.pavements:
+		var a := Vector2(p[0], p[1])
+		var b := Vector2(p[2], p[3])
+		var inside := TownPlan.line_in_box(at, at, (a + b) / 2.0, Vector2(a.distance_to(b) / 2.0, p[4] / 2.0 + 0.05),
+				(b - a).angle())
+		if inside.x <= inside.y:
+			return true
+	return false

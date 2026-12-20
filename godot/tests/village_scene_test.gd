@@ -75,6 +75,14 @@ func _physics_process(_delta: float) -> bool:
 			_check(_many("trees_broadleaf") != null and _many("trees_broadleaf").instance_count == place.trees.size()
 					and _many("trees_broadleaf").mesh == PlantLooks.mesh("broadleaf"), "the trees, of the grassland's kind")
 			_check(_many("block").instance_count == place.houses.size(), "walls for every building")
+			# The square paved, pavements, street lamps and the pad's lights.
+			_check(_village.has_node("Square") and _many("pavements") != null
+					and _many("pavements").instance_count == place.town.pavements.size(), "the square and pavements")
+			_check(_many("lamp") != null and _many("lamp").instance_count == place.town.lamps.size()
+					and place.town.lamps.size() > 100, "street lamps: %d" % place.town.lamps.size())
+			_check(_many("pad_light") != null and _many("pad_light").instance_count >= 8, "lights round the pad")
+			_check((_village.get_node("Pad") as MeshInstance3D).scale.is_equal_approx(
+					Vector3(place.pad_radius, 1.0, place.pad_radius)), "the pad, with its markings, as wide as it is")
 			_check(_many("sign").instance_count == place.town.signs.size(), "a sign for every place to visit")
 			_check(_many("door").instance_count + _many("door_glass").instance_count + _many("shutter").instance_count
 					+ _many("barn_door").instance_count >= place.houses.size() - place.town.kinds.count("hangar"),
@@ -83,6 +91,17 @@ func _physics_process(_delta: float) -> bool:
 			var roof := _instance_scale("roof_gable")
 			_check(is_equal_approx(roof.x, roof.y), "roofs: %s" % roof)
 			var outside := _outside_box(place)
+			# A house on its base, its door on it, two steps up from the pavement.
+			var door_at := -1.0
+			var steps := 0
+			for piece in TownLooks.pieces("house", Vector3(9.0, 4.0, 9.0), false, false):
+				var origin := (piece["transform"] as Transform3D).origin
+				if piece["model"] == "door":
+					door_at = origin.y
+				elif piece["model"] == "plinth" and origin.z > 4.5:
+					steps += 1
+			_check(is_equal_approx(door_at, 0.45) and steps == 2, "a house's door on its base: %.2f m, %d steps"
+					% [door_at, steps])
 			_check(outside == "", "the buildings' pieces stay in their boxes: %s" % outside)
 			# The kit's materials are the game's: each copy's colour, lit windows.
 			for model in TownLooks.models():
@@ -159,6 +178,9 @@ func _physics_process(_delta: float) -> bool:
 			var tree := place.trees[0]
 			var trunk := _from_ship(place, tree[0], tree[1], 0.5)
 			_check(_met(trunk + Vector3(3, 0, 0), trunk) == "a tree", "a trunk is there")
+			var lamp := place.town.lamps[0]
+			var post := _from_ship(place, lamp[0], lamp[1], 1.0)
+			_check(_met(post + Vector3(3, 0, 0), post) == "a lamp post", "a lamp post is there")
 			# Walk north into the house: the nose, -Z, is whatever way the ship faces.
 			var character: CharacterBody3D = _main.get("_character")
 			var wall := _from_ship(place, house[0], house[1], 0.0)
@@ -188,7 +210,8 @@ func _physics_process(_delta: float) -> bool:
 			var shapes := _shapes()
 			var shown := (_main.get("_places")[0] as Place).residents.size()
 			var town := (_main.get("_places")[0] as Place)
-			_check(_main.get("_on_planet") == null and shapes == town.houses.size() * 2 + town.trees.size() + shown,
+			_check(_main.get("_on_planet") == null
+					and shapes == town.houses.size() * 2 + town.trees.size() + town.town.lamps.size() + shown,
 					"aboard, shapes kept: %d" % shapes)
 			character.position = _main.get_node("Ship").layout.entry + Vector3(0.0, 0.01, 0.0)
 			_main.call("_go_out")
@@ -324,7 +347,7 @@ func _instance_scale(model: String) -> Vector3:
 
 # The first piece of a building that is not inside its solid walls and roof
 # (village_solid.gd), grown by what may stand out (docs/art.md): 0.15 m all
-# round, 1.1 m at the front for awnings and canopies, the tower's mast, and a
+# round, 1.1 m at the front for awnings, canopies and steps, the tower's mast, and a
 # stair house on a flat roof. A pitched roof's pieces may reach its overhang.
 func _outside_box(place: Place) -> String:
 	for i in place.houses.size():
@@ -375,7 +398,7 @@ func _outside(kind: String, size: Vector3, flat: bool, has_sign: bool) -> String
 
 
 # A box standing on the ground, grown by 0.15 m all round and 1.1 m more at the
-# front (+Z), for awnings and canopies.
+# front (+Z), for awnings, canopies and steps.
 static func _grown(width: float, height: float, depth: float) -> AABB:
 	return AABB(Vector3(-width / 2.0 - 0.15, -0.15, -depth / 2.0 - 0.15),
 			Vector3(width + 0.3, height + 0.3, depth + 0.3 + 1.1))

@@ -36,7 +36,11 @@ COLOURS = {
     "glass": ((0x1c, 0x25, 0x30), 0.1, 0.0),  # lit warm from inside, in the game
     "metal": ((0xa9, 0xa7, 0xa1), 0.6, 0.2),  # sills, bands, shutters, copings
     "wood": ((0x8a, 0x6a, 0x4a), 0.8, 0.0),
-    "glow": ((0xff, 0xb0, 0x60), 0.5, 0.0),   # the tower's beacon
+    "glow": ((0xff, 0xb0, 0x60), 0.5, 0.0),   # the tower's beacon, the pad's lights
+    "concrete": ((0x9a, 0x96, 0x8e), 0.9, 0.0),  # buildings' bases and steps
+    "light": ((0xff, 0xd9, 0xa0), 0.5, 0.0),  # street lamps, lit warm
+    "pad": ((0x5a, 0x5c, 0x61), 0.85, 0.0),   # the landing pad
+    "marking": ((0xe4, 0xe2, 0xdc), 0.8, 0.0),  # paint on the pad
 }
 ROOF_RISE = 0.35  # a pitched roof's rise per metre of width, as the game's roofs (village_view.gd)
 OUT_Z = 0.0       # a wall's face
@@ -353,6 +357,73 @@ def gable_arch():
     return p
 
 
+def plinth():
+    """A building's base, or one of the steps up to its door: a 1 m box of
+    concrete standing on the origin, scaled to it."""
+    p = Piece()
+    p.box((-0.5, 0.0, -0.5), (0.5, 1.0, 0.5), "concrete", "y")
+    return p
+
+
+# --- the pieces of the streets and the pad
+
+def lamp():
+    """A street lamp, 6 m tall, on a base, its arm reaching 1.35 m out over
+    the street (+Z), its head lit underneath. The origin at its foot."""
+    p = Piece()
+    p.box((-0.15, 0.0, -0.15), (0.15, 0.4, 0.15), "metal", "y")
+    p.box((-0.07, 0.4, -0.07), (0.07, 6.0, 0.07), "frame", "y")
+    p.box((-0.05, 5.86, 0.07), (0.05, 5.96, 0.8), "frame", "z")
+    p.box((-0.14, 5.82, 0.8), (0.14, 6.0, 1.35), "metal", "y")
+    p.poly([(-0.12, 5.81, 0.82), (0.12, 5.81, 0.82), (0.12, 5.81, 1.33), (-0.12, 5.81, 1.33)], "light", (0.0, 6.0, 1.0))
+    return p
+
+
+PAD_TOP = 0.04  # m: the pad's top above the ground
+
+
+def _ring(p, r0, r1, material, steps=64):
+    """A flat ring at the pad's top, from radius r0 (0 for a disc) to r1."""
+    for k in range(steps):
+        a0, a1 = 2 * math.pi * k / steps, 2 * math.pi * (k + 1) / steps
+        outer = [(r1 * math.cos(a0), PAD_TOP, r1 * math.sin(a0)), (r1 * math.cos(a1), PAD_TOP, r1 * math.sin(a1))]
+        if r0 <= 0.0:
+            p.poly([(0.0, PAD_TOP, 0.0), outer[1], outer[0]], material, (0.0, -1.0, 0.0))
+        else:
+            inner = [(r0 * math.cos(a0), PAD_TOP, r0 * math.sin(a0)), (r0 * math.cos(a1), PAD_TOP, r0 * math.sin(a1))]
+            p.poly([inner[0], inner[1], outer[1], outer[0]], material, (0.0, -1.0, 0.0))
+
+
+def pad():
+    """The landing pad, 1 m in radius, scaled across to its radius by the game
+    but not up: a slab 4 cm high, a ring in the town's colour, a light edge and
+    a cross where ships set down, 1 cm proud."""
+    p = Piece()
+    _ring(p, 0.0, 0.8, "pad")
+    _ring(p, 0.8, 0.86, "trim")
+    _ring(p, 0.86, 0.95, "pad")
+    _ring(p, 0.95, 1.0, "marking")
+    steps = 64
+    for k in range(steps):
+        a0, a1 = 2 * math.pi * k / steps, 2 * math.pi * (k + 1) / steps
+        p.poly([(math.cos(a0), 0.0, math.sin(a0)), (math.cos(a1), 0.0, math.sin(a1)),
+                (math.cos(a1), PAD_TOP, math.sin(a1)), (math.cos(a0), PAD_TOP, math.sin(a0))], "pad", (0.0, PAD_TOP / 2, 0.0))
+    for x, z in ((0.3, 0.025), (0.025, 0.3)):
+        p.box((-x, PAD_TOP, -z), (x, PAD_TOP + 0.01, z), "marking", "y")
+    return p
+
+
+def pad_light():
+    """A light set in the pad's edge: a low metal housing, 0.4 m across, its
+    top lit; 2 cm above the pad."""
+    p = Piece()
+    p.box((-0.2, 0.0, -0.2), (0.2, PAD_TOP + 0.015, 0.2), "frame", "yY")
+    p.box((-0.14, 0.0, -0.14), (0.14, PAD_TOP + 0.02, 0.14), "glow", "y")
+    p.poly([(-0.2, PAD_TOP + 0.015, -0.2), (-0.2, PAD_TOP + 0.015, 0.2), (0.2, PAD_TOP + 0.015, 0.2),
+            (0.2, PAD_TOP + 0.015, -0.2)], "frame", (0.0, 0.0, 0.0))
+    return p
+
+
 def block():
     """A building's walls: a 1 m box standing on the origin, scaled to them."""
     p = Piece()
@@ -430,7 +501,7 @@ PIECES = {
     "barn_door": barn_door, "hangar_panel": hangar_panel, "awning": awning, "band": band,
     "parapet": parapet, "corner": corner, "sign": sign, "roof_gable": roof_gable, "gable": gable,
     "block": block, "roof_arch": roof_arch, "gable_arch": gable_arch, "slab": slab, "rooftop": rooftop,
-    "tower_cab": tower_cab,
+    "tower_cab": tower_cab, "plinth": plinth, "lamp": lamp, "pad": pad, "pad_light": pad_light,
 }
 
 
@@ -450,7 +521,7 @@ def material(name):
     shader.inputs["Base Color"].default_value = linear
     shader.inputs["Roughness"].default_value = roughness
     shader.inputs["Metallic"].default_value = metallic
-    if name in ("glass", "glow"):
+    if name in ("glass", "glow", "light"):
         light = (1.0, 0.7, 0.36, 1.0) if name == "glass" else linear
         shader.inputs["Emission Color"].default_value = light
         shader.inputs["Emission Strength"].default_value = 0.12 if name == "glass" else 4.0

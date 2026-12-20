@@ -13,6 +13,8 @@ const VillageView := preload("res://village_view.gd")
 const TownLooks := preload("res://town_looks.gd")
 
 const BEYOND := 150.0  # m past walking range, still solid for thrown things
+const LAMP_RADIUS := 0.21  # m, a street lamp's post as solid: round its square base's corners
+const LAMP_HEIGHT := 6.0   # m, its post; its arm over the street is not solid
 
 # Those who are here, and where their feet are, in the ship's frame.
 var _residents: Array[Resident] = []
@@ -40,6 +42,7 @@ func build(places: Array[Place], ship: Ship) -> void:
 		var from_ship := Transform3D(to_ship * place.frame(), to_ship * offset)
 		var houses := _body("a house")
 		var trees := _body("a tree")
+		var lamps := _body("a lamp post")
 		var people := _body("somebody")
 		for i in place.houses.size():
 			var house := place.houses[i]
@@ -81,6 +84,14 @@ func build(places: Array[Place], ship: Ship) -> void:
 			trunk.height = VillageView.trunk_height(place.tree_kinds[t], tree[2])
 			_add(trees, trunk, Transform3D(Basis.IDENTITY, at + Vector3.UP * trunk.height / 2.0))
 		if place.town != null:
+			for lamp in place.town.lamps:
+				var at := place.local(lamp[0], lamp[1])
+				if _by_ship(from_ship * at, LAMP_RADIUS):
+					continue
+				var post := CylinderShape3D.new()
+				post.radius = LAMP_RADIUS
+				post.height = LAMP_HEIGHT
+				_add(lamps, post, Transform3D(Basis.IDENTITY, at + Vector3.UP * LAMP_HEIGHT / 2.0))
 			for i: int in place.town.signs:
 				var door := place.town.by_door(i)
 				_signs.append(place.town.signs[i])
@@ -100,6 +111,7 @@ func build(places: Array[Place], ship: Ship) -> void:
 		root.transform = from_ship
 		root.add_child(houses)
 		root.add_child(trees)
+		root.add_child(lamps)
 		root.add_child(people)
 		add_child(root)  # last, so that the shapes enter the physics together
 
