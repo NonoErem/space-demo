@@ -63,6 +63,27 @@ func _forest(low: float, high: float) -> Vector3:
 	return Vector3.UP
 
 
+# The steepest forest among many, rising over 400 m.
+func _steep_forest() -> Vector3:
+	var steepest := Vector3.UP
+	var most := 0.0
+	for i in 30000:
+		var d := Vector3(sin(i * 1.37), cos(i * 0.71), sin(i * 2.93 + 0.4)).normalized()
+		if _map.biome_at(d.x, d.y, d.z) not in ["forest", "taiga", "jungle"]:
+			continue
+		var all := true
+		for a in 8:
+			var p := (d + d.cross(Vector3.UP).normalized().rotated(d, a * TAU / 8) * (300.0 / _map.radius)).normalized()
+			all = all and _map.biome_at(p.x, p.y, p.z) in ["forest", "taiga", "jungle"]
+		var q := (d + d.cross(Vector3.UP).normalized() * (400.0 / _map.radius)).normalized()
+		var rise := absf(_map.height(q.x, q.y, q.z) - _map.height(d.x, d.y, d.z))
+		if all and rise > most:
+			most = rise
+			steepest = d
+	_check(most > 80.0, "a steep forest: %.0f m over 400" % most)
+	return steepest
+
+
 # The ground from `height` m above it, looking straight down, in even light.
 func _above(d: Vector3, height: float) -> Array:
 	var view := SubViewport.new()
@@ -180,6 +201,30 @@ func _run() -> void:
 	far.visible = false
 	_check(_changed(all_trees, await _picture(view)) < 0.01, "no far trees among the plants")
 	view.free()
+
+	# On steep ground, the larger trees stand on it as drawn: none of its ridges
+	# is left bare, from any height.
+	var steep := _steep_forest()
+	for height: float in [1300.0, 2000.0, 3000.0]:
+		drawn = _above(steep, height)
+		view = drawn[0]
+		ground = drawn[1]
+		# Without the ground's own forests: the trees alone.
+		BiomeLook.show_canopy(ground.get("_biomes"), false, Vector3.ZERO, Vector2(1e8, 2e8),
+				Vector3.ZERO, Vector2(1e8, 2e8))
+		var wooded := await _picture(view)
+		(ground.get("_far") as Node3D).visible = false
+		var cleared := await _picture(view)
+		var barest := 1.0
+		for tile in 25:
+			var changed := 0
+			for x in SIDE / 5:
+				for y in SIDE / 5:
+					changed += int(_differs(wooded, cleared, tile % 5 * SIDE / 5 + x, tile / 5 * SIDE / 5 + y))
+			barest = minf(barest, changed / (SIDE * SIDE / 25.0))
+		print("steep forest from %.0f m: trees over %.0f%% of its barest part" % [height, barest * 100.0])
+		_check(barest > 0.15, "no bare ridge from %.0f m" % height)
+		view.free()
 
 	# High in the hills, near the ground: its own colour, not its trees'.
 	drawn = _above(_forest(1500.0, 2600.0), 100.0)

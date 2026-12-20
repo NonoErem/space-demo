@@ -41,8 +41,9 @@
 #     steps), "hole" (Vector2i: where the finer square starts, in its points;
 #     (-1, -1) for the finest), "base" (its first vertex in the mesh); once its
 #     heights are known, for each point row by row, "points"
-#     (PackedFloat64Array: on the sphere, x, y, z), "own" (its height) and
-#     "coarser" (the coarser level's ground there).
+#     (PackedFloat64Array: on the sphere, x, y, z), "own" (its height),
+#     "coarser" (the coarser level's ground there), and "image", a picture of
+#     both (red and green), for far_trees.gdshader.
 extends RefCounted
 
 const BiomeMap := preload("res://core/biome_map.gd")
@@ -101,6 +102,13 @@ static func face_for(x: float, y: float, z: float, current: int) -> int:
 static func _along(face: int, way: int, x: float, y: float, z: float) -> float:
 	var k := face * 9 + way * 3
 	return float(FACES[k]) * x + float(FACES[k + 1]) * y + float(FACES[k + 2]) * z
+
+
+# Takes a way in the planet's own coordinates to the face's: its middle, a, b.
+static func ways(face: int) -> Basis:
+	var k := face * 9
+	return Basis(Vector3(FACES[k], FACES[k + 1], FACES[k + 2]), Vector3(FACES[k + 3], FACES[k + 4], FACES[k + 5]),
+			Vector3(FACES[k + 6], FACES[k + 7], FACES[k + 8])).transposed()
 
 
 # A new surface on `face`, of `count` levels, round (ax, ay, az), the point
@@ -201,6 +209,12 @@ static func level_heights(level: int, s: Dictionary, map: BiomeMap) -> void:
 	l["points"] = points
 	l["own"] = own
 	l["coarser"] = coarser
+	var pixels := PackedFloat32Array()
+	pixels.resize(2 * n * n)
+	for k in n * n:
+		pixels[2 * k] = own[k]
+		pixels[2 * k + 1] = coarser[k]
+	l["image"] = Image.create_from_data(n, n, false, Image.FORMAT_RGF, pixels.to_byte_array())
 
 
 # The place on the surface's lattice (a, b, in lattice steps) of the point

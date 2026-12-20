@@ -220,10 +220,10 @@ func _test_far_trees() -> void:
 	var near: MultiMesh = far.get("_many")[0]["conifer"].multimesh
 	_check(far.visible and near.instance_count > 100 and far.get("_many")[1]["broadleaf"].multimesh.instance_count > 100,
 			"cells of trees round a forest: %d" % near.instance_count)
-	# A cell's first corner is on the raised ground drawn.
+	# A cell's corners are at 0 m; the shader raises its trees from the drawn
+	# ground's heights (far_trees_shader_test.gd).
 	var surface: Dictionary = ground.get("_shown")
 	var from: PackedFloat64Array = far.get("_from")
-	var ship := Raised.on_lattice(surface, from[0], from[1], from[2])
 	var worst := 0.0
 	for i in range(0, near.instance_count, 37):
 		var corner := Vector3(near.buffer[i * 20 + 3], near.buffer[i * 20 + 7], near.buffer[i * 20 + 11])
@@ -231,13 +231,21 @@ func _test_far_trees() -> void:
 		var y := from[1] + corner.y
 		var z := from[2] + corner.z
 		var tall := sqrt(x * x + y * y + z * z) - _cradle.radius
-		worst = maxf(worst, absf(tall - Raised.height_on(surface, x, y, z, ship)))
-	_check(worst < 0.05, "on the ground: %.3f m off at most" % worst)
+		worst = maxf(worst, absf(tall))
+	_check(worst < 0.05, "at 0 m: %.3f m off at most" % worst)
+	var level: Dictionary = surface["levels"][3]
+	var pixel: Color = level["image"].get_pixel(10, 20)
+	_check(is_equal_approx(pixel.r, level["own"][20 * 65 + 10]) and is_equal_approx(pixel.g, level["coarser"][20 * 65 + 10]),
+			"the ground's heights as a picture")
+	_check((far.get("_looks")[2] as ShaderMaterial).get_shader_parameter("levels") == mini(surface["levels"].size(), FarTrees.MOST_LEVELS)
+			and Raised.FIRST_STEP * Raised.CELLS / 2 * pow(2.0, mini(surface["levels"].size(), FarTrees.MOST_LEVELS) - 1) > 10000.0,
+			"told to every ring, past the farthest trees")
 	var look: ShaderMaterial = ground.get("_biomes")
 	_check(look.get_shader_parameter("canopy_all") == 0.0
 			and look.get_shader_parameter("canopy_from") == FarTrees.RINGS[-1]["reach"],
 			"the ground coloured by its trees only past those drawn")
 	_test_rings()
+	_test_lattice()
 	# Found again only after some way; gone high up, the ground coloured instead.
 	var aside := spot.cross(Vector3.UP).normalized() / _cradle.radius
 	up.call((spot + aside * FarTrees.REBUILD * 0.5).normalized(), 50.0)
@@ -312,6 +320,26 @@ func _test_far_trees() -> void:
 	ground.free()
 	var freed := (Time.get_ticks_usec() - started) / 1000.0
 	_check(freed < 300.0, "stopped early: %.0f ms" % freed)
+
+
+# Where far_trees.gdshader finds a tree on the ground's lattice, from the way to
+# it from the ship: the same as in double precision, on every face.
+func _test_lattice() -> void:
+	var worst := 0.0
+	for face in 6:
+		var k := face * 9
+		var middle := Vector3(Raised.FACES[k], Raised.FACES[k + 1], Raised.FACES[k + 2])
+		var ship := (middle + Vector3(0.31, -0.42, 0.23)).normalized() * _cradle.radius
+		var tree := ship + Vector3(2100.0, -1700.0, 900.0)
+		var s := {"face": face, "radius": _cradle.radius}
+		var from := Raised.on_lattice(s, ship.x, ship.y, ship.z)
+		var to := Raised.on_lattice(s, tree.x, tree.y, tree.z)
+		var at := Raised.ways(face) * ship
+		var d := Raised.ways(face) * (tree - ship)
+		for way in [1, 2]:
+			var turned: float = (d[way] * at.x - at[way] * d.x) / (at.x * (at.x + d.x) + at[way] * (at[way] + d[way]))
+			worst = maxf(worst, absf(atan(turned) * _cradle.radius / Raised.FIRST_STEP - (to[way - 1] - from[way - 1])))
+	_check(worst < 0.1, "trees found on the ground's lattice: %.4f steps off" % worst)
 
 
 # The rings as far_trees.gdshader sizes them, from the plants' own trees on:

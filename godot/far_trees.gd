@@ -15,6 +15,11 @@
 # plants shown end: by where those were found from, not by where the ship is
 # now, as plants come late when it is fast. Past it, the larger
 # trees stand elsewhere: one set shrinks as the other grows.
+#
+# Cells are found on the sphere, and the graphics card stands each tree on the
+# raised ground as it is drawn at that moment, from the heights the ground was
+# built with. (Stretched between their cell's corners, as at first, whole
+# ridges' trees were underground.)
 # A child of the ground's node, so in the planet's own turning coordinates.
 extends Node3D
 
@@ -41,6 +46,7 @@ const EDGE := 300.0          # m: trees shrink towards the edge of those found, 
 const GONE_ABOVE := 5000.0   # m above the ground
 const MOST_AHEAD := 3000.0   # m: cells are found this far ahead of a fast ship, at most
 const STILL := 0.2           # m a frame: slower, none are looked for ahead
+const MOST_LEVELS := 12      # as in far_trees.gdshader
 const MOST_KEPT := 60000     # corners' biomes kept, before starting afresh
 
 var _scatter: BiomeScatter  # null where no trees grow
@@ -48,13 +54,12 @@ var _corners: Dictionary[Vector3i, String] = {}  # biomes found: only the worker
 var _many: Array[Dictionary] = []  # each ring's kind -> MultiMeshInstance3D
 var _looks: Array[ShaderMaterial] = []  # each ring's
 var _from := PackedFloat64Array()  # where those shown were found from; empty: none
-var _flat := false  # those shown stand at 0 m
+var _surface: Dictionary = {}  # the raised ground whose heights the shaders have
 var _task := -1  # the worker, or -1
 var _here := PackedFloat64Array()  # the ship, last
 var _started := PackedFloat64Array()  # where it was as the worker started
 var _ahead := Vector3.ZERO  # m it moved while the last one ran
 var _task_from := PackedFloat64Array()
-var _task_flat := false
 var _task_out: Array = []
 var _task_stop: Array = []  # anything put in it stops the worker early
 
@@ -110,11 +115,11 @@ func set_world(scatter: BiomeScatter) -> void:
 
 
 # Every frame: the ship above the ground's point (x, y, z), in the planet's own
-# coordinates, `height` m up; `plants` the point the ground's own, on
+# coordinates, `height` m up, `above` from 0 m; `plants` the point the ground's own, on
 # screen, were found from (empty if none are: then trees stand right under the
 # ship too); `surface` the raised ground shown (empty: at 0 m); `avoid` where
 # nothing grows; `anchor` where the parent's origin is, and `turn` its basis.
-func update(x: float, y: float, z: float, height: float, plants: PackedFloat64Array, surface: Dictionary, avoid: Array[PackedFloat64Array],
+func update(x: float, y: float, z: float, height: float, above: float, plants: PackedFloat64Array, surface: Dictionary, avoid: Array[PackedFloat64Array],
 		anchor: PackedFloat64Array, turn: Basis) -> void:
 	visible = _scatter != null and height < GONE_ABOVE
 	if not visible:
@@ -127,13 +132,12 @@ func update(x: float, y: float, z: float, height: float, plants: PackedFloat64Ar
 	_here = here
 	# Where the ship will be once they are found, and for as long after.
 	var to := here if _ahead.length() < REBUILD else PackedFloat64Array([x + _ahead.x, y + _ahead.y, z + _ahead.z])
-	if _task == -1 and (_from.is_empty() or _flat != surface.is_empty() or _apart(to, _from) > REBUILD):
+	if _task == -1 and (_from.is_empty() or _apart(to, _from) > REBUILD):
 		_started = here
 		_task_from = to
-		_task_flat = surface.is_empty()
 		_task_out = []
 		_task_stop = []
-		_task = WorkerThreadPool.add_task(_find.bind(_scatter, to, surface, avoid, _corners, _task_out, _task_stop))
+		_task = WorkerThreadPool.add_task(_find.bind(_scatter, to, avoid, _corners, _task_out, _task_stop))
 	if not _from.is_empty():
 		position = Vector3(_from[0] - anchor[0], _from[1] - anchor[1], _from[2] - anchor[2])
 	var up := Vector3(x, y, z).normalized()
@@ -143,6 +147,7 @@ func update(x: float, y: float, z: float, height: float, plants: PackedFloat64Ar
 		if not plants.is_empty():
 			look.set_shader_parameter("near_at", turn * Vector3(plants[0] - x, plants[1] - y, plants[2] - z))
 		look.set_shader_parameter("upright", turn * Basis(side, up, side.cross(up)))
+	_stand(surface, x, y, z, above, turn)
 	# A ring too far below to be seen is left out, and the next fills its place.
 	var finer := Vector2.ZERO
 	for ring in RINGS.size():
@@ -154,6 +159,42 @@ func update(x: float, y: float, z: float, height: float, plants: PackedFloat64Ar
 		for kind: String in _many[ring]:
 			_many[ring][kind].visible = reach.y > 0.0
 		finer = reach
+
+
+# Tells the shaders the raised ground drawn (empty: at 0 m), and where the ship
+# is on it: on its lattice in double precision, only the way from there to a
+# tree in single.
+func _stand(surface: Dictionary, x: float, y: float, z: float, above: float, turn: Basis) -> void:
+	var levels: Array[Dictionary] = surface.get("levels", [] as Array[Dictionary])
+	var count := mini(levels.size(), MOST_LEVELS)
+	if not is_same(surface, _surface):
+		_surface = surface
+		var images: Array[Image] = []
+		for level in count:
+			images.append(levels[level]["image"])
+		var heights := Texture2DArray.new()
+		if count > 0:
+			heights.create_from_images(images)
+		for look in _looks:
+			look.set_shader_parameter("heights", heights if count > 0 else null)
+	for look in _looks:
+		look.set_shader_parameter("levels", count)
+	if count == 0:
+		return
+	var on := Raised.on_lattice(surface, x, y, z)
+	var places := PackedVector3Array()
+	for level in levels.slice(0, count):
+		var step: float = level["step"]
+		places.append(Vector3((on[0] - level["a0"]) / step, (on[1] - level["b0"]) / step, step))
+	var radius: float = surface["radius"]
+	var ways := Raised.ways(surface["face"])
+	var to_face := ways * turn.transposed()
+	var at := ways * Vector3(x, y, z) * ((radius + above) / radius)
+	for look in _looks:
+		look.set_shader_parameter("places", places)
+		look.set_shader_parameter("to_face", to_face)
+		look.set_shader_parameter("ship_on_face", at)
+		look.set_shader_parameter("world", Vector3(radius, above, Raised.FIRST_STEP))
 
 
 # The ground's forests (`look` its material), where these trees are not: past
@@ -204,7 +245,6 @@ func _take(wait: bool, drop := false) -> void:
 	_ahead = Vector3(_here[0] - _started[0], _here[1] - _started[1], _here[2] - _started[2]) * 1.5
 	if _ahead.length() > MOST_AHEAD:
 		_ahead = Vector3.ZERO  # too fast for trees, or moved at once
-	_flat = _task_flat
 	for ring in RINGS.size():
 		for kind: String in _many[ring]:
 			var many: MultiMesh = _many[ring][kind].multimesh
@@ -220,30 +260,25 @@ static func _apart(a: PackedFloat64Array, b: PackedFloat64Array) -> float:
 
 # On a worker thread: each ring's cells round a point, as a buffer for each
 # kind's MultiMesh, added to `out`.
-static func _find(scatter: BiomeScatter, at: PackedFloat64Array, surface: Dictionary, avoid: Array[PackedFloat64Array],
+static func _find(scatter: BiomeScatter, at: PackedFloat64Array, avoid: Array[PackedFloat64Array],
 		corners: Dictionary[Vector3i, String], out: Array, stop: Array) -> void:
 	for ring: Dictionary in RINGS:
 		# All the way in, for where a finer ring has none.
 		var found := scatter.far(at[0], at[1], at[2], 0.0, ring["reach"].y + MARGIN, ring["stride"], avoid, corners, stop)
 		if not stop.is_empty():
 			return
-		out.append(_buffers(found, at, surface))
+		out.append(_buffers(found, at))
 
 
 # A copy for each cell, as a MultiMesh's buffer holds them: the transform's 12
 # numbers by rows (what it means: far_trees.gdshader), the colour's 4 (the
 # cell's own numbers), and the 4 corners' shares. Placed from `at`.
-static func _buffers(found: Dictionary, at: PackedFloat64Array, surface: Dictionary) -> Dictionary[String, PackedFloat32Array]:
+static func _buffers(found: Dictionary, at: PackedFloat64Array) -> Dictionary[String, PackedFloat32Array]:
 	const S := BiomeScatter
 	var points: PackedFloat64Array = found["points"]
-	var ship := PackedFloat64Array() if surface.is_empty() else Raised.on_lattice(surface, at[0], at[1], at[2])
 	var feet := PackedVector3Array()
 	for i in range(0, points.size(), 3):
-		var foot := Vector3(points[i] - at[0], points[i + 1] - at[1], points[i + 2] - at[2])
-		if not surface.is_empty():
-			foot += Vector3(points[i], points[i + 1], points[i + 2]).normalized() \
-					* Raised.height_on(surface, points[i], points[i + 1], points[i + 2], ship)
-		feet.append(foot)
+		feet.append(Vector3(points[i] - at[0], points[i + 1] - at[1], points[i + 2] - at[2]))
 	var buffers: Dictionary[String, PackedFloat32Array] = {}
 	var cells: Dictionary[String, PackedFloat64Array] = found["cells"]
 	for kind in cells:

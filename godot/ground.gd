@@ -226,8 +226,8 @@ func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
 		BiomeLook.anchor_canopy(_biomes, _ax, _ay, _az)
 		BiomeLook.show_sky(_biomes, sky)
 	if not raise or not _shown.is_empty():
-		_far.update(gx, gy, gz, height, PackedFloat64Array([_px, _py, _pz]) if _plants_drawn else PackedFloat64Array(),
-				_shown, _avoided(), PackedFloat64Array([_ax, _ay, _az]), basis)
+		_far.update(gx, gy, gz, height, distance - planet.radius,
+				PackedFloat64Array([_px, _py, _pz]) if _plants_drawn else PackedFloat64Array(), _shown, _avoided(), PackedFloat64Array([_ax, _ay, _az]), basis)
 		if _biomes != null:
 			_far.show_rest(_biomes, Vector3(dx, dy, dz))
 	visible = true

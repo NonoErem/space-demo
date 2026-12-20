@@ -812,9 +812,12 @@ graphics card spreads the trees in them:
 - Found on a worker thread, again after 150 m: 2 to 2.6 s the first time,
   0.5 s plus the new corners after. No shadows.
 - Above 1000 m, where the plants go, these trees stand right under the ship too.
-- **Known limit**: they stand on a surface stretched between their cell's
-  corners, so a tree moves up or down by up to 0.8 m as its true one takes over
-  (half of them by less than 0.15 m), and the far, large ones more.
+- **On the ground as drawn.** Cells are found at 0 m; the shader then raises
+  each tree to the raised ground's surface at that moment, blends between its
+  levels included. It reads the heights that ground was built with, a small
+  picture for each level (65 x 65 points). (At first trees stood on a surface
+  stretched between their cell's corners, up to 200 m apart: on steep ground
+  whole ridges were left bare as the ship came nearer, their trees underground.)
 - **Known limit**: far cells touching a place have no trees, so within about 70
   m of its edge they come in with the plants, at 300 m.
 
@@ -842,8 +845,8 @@ height and any speed.
   ground does not know of it.
 
 **Cost** (RTX 3060 Laptop, 2560x1080): the texture up to 1 ms a frame where it
-fills the view, the trees up to 2.5 ms more. A whole frame over forests takes 6
-to 11.5 ms.
+fills the view, the trees up to 3 ms more. A whole frame over forests takes 6
+to 12 ms.
 
 Tested by `tests/far_trees_shader_test.gd` as well, in a window. Previews:
 `art/previews/plants_forest_high.png`, `forest_from_2000.png`,
