@@ -204,8 +204,12 @@ func _test_far_trees() -> void:
 		if _map.biome_at(d.x, d.y, d.z) == "forest":
 			spot = d
 			break
+	# Under a turned node, as the game's World is turned with the ship.
+	var world := Node3D.new()
+	world.basis = Basis(Vector3(0.3, 1.0, -0.5).normalized(), 2.0)
+	root.add_child(world)
 	var ground := Ground.new()
-	root.add_child(ground)
+	world.add_child(ground)
 	var up := func(d: Vector3, height: float) -> void:
 		var at := d * (_cradle.radius + maxf(_map.height(d.x, d.y, d.z), 0.0) + height)
 		ground.update(_cradle, PLAIN, _cradle.x + at.x, _cradle.y + at.y, _cradle.z + at.z)
@@ -262,8 +266,11 @@ func _test_far_trees() -> void:
 	var now: PackedFloat64Array = ground.get("_ground_at")
 	var behind := plants_at - Vector3(now[0], now[1], now[2])
 	var told: Vector3 = (far.get("_looks")[0] as ShaderMaterial).get_shader_parameter("near_at")
-	_check(behind.length() > 150.0 and told.distance_to(ground.basis * behind) < 2.0,
-			"measured from the plants shown, %.0f m back" % behind.length())
+	_check(behind.length() > 150.0 and told.distance_to(world.basis * ground.basis * behind) < 2.0,
+			"measured from the plants shown, %.0f m back, in the turned world" % behind.length())
+	var upright: Basis = (far.get("_looks")[0] as ShaderMaterial).get_shader_parameter("upright")
+	_check(upright.y.distance_to(world.basis * ground.basis * Vector3(now[0], now[1], now[2]).normalized()) < 1e-4,
+			"trees upright in the turned world")
 	ground.finish_plants()
 	# Trees that go on from afar stay whole at their plants' edge.
 	var conifers: PackedFloat64Array = scatter.near(now[0], now[1], now[2]).get("conifer", PackedFloat64Array())
@@ -317,7 +324,7 @@ func _test_far_trees() -> void:
 	up.call((spot + aside * 400.0).normalized(), 50.0)
 	_check(far.get("_task") != -1, "a search running")
 	started = Time.get_ticks_usec()
-	ground.free()
+	world.free()
 	var freed := (Time.get_ticks_usec() - started) / 1000.0
 	_check(freed < 300.0, "stopped early: %.0f ms" % freed)
 

@@ -84,7 +84,8 @@ func _steep_forest() -> Vector3:
 	return steepest
 
 
-# The ground from `height` m above it, looking straight down, in even light.
+# The ground from `height` m above it, looking straight down, in even light;
+# under a turned node, as the game's World is turned with the ship.
 func _above(d: Vector3, height: float) -> Array:
 	var view := SubViewport.new()
 	view.size = Vector2i(SIDE, SIDE)
@@ -96,8 +97,11 @@ func _above(d: Vector3, height: float) -> Array:
 	light.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	light.environment.ambient_light_color = Color.WHITE
 	view.add_child(light)
+	var world := Node3D.new()
+	world.basis = Basis(Vector3(0.3, 1.0, -0.5).normalized(), 2.0)
+	view.add_child(world)
 	var ground := Ground.new()
-	view.add_child(ground)
+	world.add_child(ground)
 	var r := _cradle.radius + _map.height(d.x, d.y, d.z) + height
 	var at := PackedFloat64Array([d.x * r, d.y * r, d.z * r])
 	# Until the raised ground, its plants, then the far trees are all shown.
@@ -110,7 +114,7 @@ func _above(d: Vector3, height: float) -> Array:
 	eye.far = 100000.0
 	eye.fov = 15.0
 	view.add_child(eye)
-	eye.look_at_from_position(Vector3.ZERO, ground.basis * -d, d.cross(Vector3.UP).normalized())
+	eye.look_at_from_position(Vector3.ZERO, world.basis * ground.basis * -d, world.basis * ground.basis * d.cross(Vector3.UP).normalized())
 	return [view, ground]
 
 
@@ -262,7 +266,7 @@ func _run() -> void:
 	# it is the way the treetops face that could go wrong.
 	var sun := DirectionalLight3D.new()
 	view.add_child(sun)
-	sun.look_at_from_position(Vector3.ZERO, ground.basis * -_forest(50.0, 1000.0) + Vector3(0.5, 0.5, 0.5))
+	sun.look_at_from_position(Vector3.ZERO, ground.get_parent_node_3d().basis * (ground.basis * -_forest(50.0, 1000.0) + Vector3(0.5, 0.5, 0.5)))
 	var sunlit := _light(await _picture(view))
 	var big := 1000.0
 	var eye := view.get_camera_3d()

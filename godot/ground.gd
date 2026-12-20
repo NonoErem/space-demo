@@ -226,8 +226,14 @@ func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
 		BiomeLook.anchor_canopy(_biomes, _ax, _ay, _az)
 		BiomeLook.show_sky(_biomes, sky)
 	if not raise or not _shown.is_empty():
+		# Turned in the world with all its parents (the game's World node turns too).
+		var turn := basis
+		var parent := get_parent_node_3d()
+		while parent != null:
+			turn = parent.basis * turn
+			parent = parent.get_parent_node_3d()
 		_far.update(gx, gy, gz, height, distance - planet.radius,
-				PackedFloat64Array([_px, _py, _pz]) if _plants_drawn else PackedFloat64Array(), _shown, _avoided(), PackedFloat64Array([_ax, _ay, _az]), basis)
+				PackedFloat64Array([_px, _py, _pz]) if _plants_drawn else PackedFloat64Array(), _shown, _avoided(), PackedFloat64Array([_ax, _ay, _az]), turn)
 		if _biomes != null:
 			_far.show_rest(_biomes, Vector3(dx, dy, dz))
 	visible = true

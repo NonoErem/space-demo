@@ -20,7 +20,8 @@
 # raised ground as it is drawn at that moment, from the heights the ground was
 # built with. (Stretched between their cell's corners, as at first, whole
 # ridges' trees were underground.)
-# A child of the ground's node, so in the planet's own turning coordinates.
+# A child of the ground's node, so in the planet's own turning coordinates;
+# the shaders work in the world's, which the game turns with the ship too.
 extends Node3D
 
 const BiomeMap := preload("res://core/biome_map.gd")
@@ -118,7 +119,8 @@ func set_world(scatter: BiomeScatter) -> void:
 # coordinates, `height` m up, `above` from 0 m; `plants` the point the ground's own, on
 # screen, were found from (empty if none are: then trees stand right under the
 # ship too); `surface` the raised ground shown (empty: at 0 m); `avoid` where
-# nothing grows; `anchor` where the parent's origin is, and `turn` its basis.
+# nothing grows; `anchor` where the parent's origin is, and `turn` how it is
+# turned in the world: with all its own parents' turns, not its basis alone.
 func update(x: float, y: float, z: float, height: float, above: float, plants: PackedFloat64Array, surface: Dictionary, avoid: Array[PackedFloat64Array],
 		anchor: PackedFloat64Array, turn: Basis) -> void:
 	visible = _scatter != null and height < GONE_ABOVE
