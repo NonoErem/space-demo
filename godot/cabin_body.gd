@@ -15,9 +15,8 @@ func _init(object_kind: ObjectKind, ship: ShipNode) -> void:
 	super(object_kind, 0.0, ObjectKind.AIR_DENSITY, null)  # no ground aboard
 	_ship = ship
 	can_sleep = false  # what it feels can change at any time
-	for child in get_children():
-		if child is MeshInstance3D:
-			(child as MeshInstance3D).layers = Interior.LAYER
+	for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		mesh.layers = Interior.LAYER
 
 
 func set_held(held: bool) -> void:

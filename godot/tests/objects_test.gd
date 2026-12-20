@@ -1,4 +1,5 @@
-# Loose objects: the data and the rules. Run headless:
+# Loose objects: the data and the rules, and their models (run Godot's --import
+# first). Run headless:
 # godot --headless --path godot --script res://tests/objects_test.gd
 extends SceneTree
 
@@ -6,6 +7,9 @@ const ObjectKind := preload("res://core/object_kind.gd")
 const ObjectList := preload("res://core/object_list.gd")
 const PlanetList := preload("res://core/planet_list.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
+const LooseBody := preload("res://loose_body.gd")
+const LooseObjects := preload("res://loose_objects.gd")
+const ShipHull := preload("res://core/ship_hull.gd")
 
 const DT := 1.0 / 60.0
 
@@ -15,7 +19,7 @@ var _errors := ErrorCounter.new()
 
 func _initialize() -> void:
 	OS.add_logger(_errors)
-	for test: Callable in [_test_data, _test_drag, _test_hands, _test_bad_data]:
+	for test: Callable in [_test_data, _test_drag, _test_hands, _test_models, _test_bad_data]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -93,6 +97,38 @@ func _test_hands() -> bool:
 			"limited by grip: %f, %f" % [strong, weak])
 	_check(ObjectKind.push_impulse(-1.0, 5.0, 9.8, DT) == 0.0, "no pull")
 	return true
+
+
+# What one sees is what collides: a model fills its box, its origin in the
+# middle (the float's: in the middle of its top).
+func _test_models() -> bool:
+	for kind: ObjectKind in _kinds():
+		_check_fits(LooseBody.model_of(kind.name), kind.name, AABB(-kind.size / 2.0, kind.size), 0.002)
+	_check_fits(LooseBody.model_of("stand"), "stand", AABB(-LooseObjects.STAND / 2.0, LooseObjects.STAND), 0.002)
+	var size := ShipHull.FLOAT_SIZE
+	_check_fits((load("res://assets/models/ship/float.glb") as PackedScene).instantiate(), "float",
+			AABB(Vector3(-size.x / 2.0, -size.y, -size.z / 2.0), size), 0.05)
+	_check(LooseBody.model_of("no such thing") == null, "no model, no error")
+	var unknown: ObjectKind = _kinds()[1]
+	unknown.name = "no such thing"
+	var plain := LooseBody.look_of(unknown) as MeshInstance3D
+	_check(plain != null and plain.get_aabb().size.is_equal_approx(unknown.size), "with no model, its plain shape")
+	if plain != null:
+		plain.free()
+	return true
+
+
+func _check_fits(model: Node3D, what: String, box: AABB, margin: float) -> void:
+	_check(model != null, "a model of the %s" % what)
+	if model == null:
+		return
+	var found := model.find_children("*", "MeshInstance3D", true, false)
+	_check(found.size() == 1, "the %s is one mesh" % what)
+	var shape: AABB = (found[0] as MeshInstance3D).transform * (found[0] as MeshInstance3D).get_aabb()
+	_check((shape.position - box.position).abs()[(shape.position - box.position).abs().max_axis_index()] < margin
+			and (shape.end - box.end).abs()[(shape.end - box.end).abs().max_axis_index()] < margin,
+			"the %s fills its box: %s, not %s" % [what, shape, box])
+	model.free()
 
 
 func _test_bad_data() -> bool:

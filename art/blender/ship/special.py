@@ -537,15 +537,16 @@ def make(name, parts, scene, glow=None):
     return obj
 
 
-def export(out=skin.OUT):
-    """Makes and exports every special face and core, in a background Blender
-    only (as skin.export)."""
+def export(out=skin.OUT, pieces=None):
+    """Makes and exports pieces (name -> (parts, the glow's colour or None)),
+    every special face and core by default, in a background Blender only (as
+    skin.export)."""
     if not bpy.app.background:
-        raise RuntimeError("run in the background: blender --background --factory-startup --python special.py")
+        raise RuntimeError("run in the background: blender --background --factory-startup --python <script>")
     os.makedirs(out, exist_ok=True)
     scene = bpy.context.scene
     made = []
-    for name, (parts, glow) in all_pieces().items():
+    for name, (parts, glow) in (pieces or all_pieces()).items():
         obj = make(name, parts, scene, glow)
         for other in scene.objects:
             other.select_set(other == obj)

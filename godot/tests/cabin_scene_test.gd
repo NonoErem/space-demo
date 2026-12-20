@@ -6,6 +6,7 @@ extends SceneTree
 const OldStarter := preload("res://tests/old_starter.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 const LooseBody := preload("res://loose_body.gd")
+const Interior := preload("res://interior.gd")
 
 const FLOOR := -1.3
 
@@ -138,6 +139,10 @@ func _with_generator() -> bool:
 	if _frames < 90:
 		return false
 	_check(_ship().generator_on() and "Gravity generator ON" in _text(), _text())
+	for body: LooseBody in [_ball(), _crate()]:
+		var meshes := body.find_children("*", "MeshInstance3D", true, false)
+		_check(not meshes.is_empty() and meshes.all(func(mesh: MeshInstance3D) -> bool: return mesh.layers == Interior.LAYER),
+				"the %s is lit by the cabin's lamps, not the sun" % body.kind.name)
 	_check(absf(_ball().position.y - (FLOOR + 0.11)) < 0.03 and absf(_crate().position.y - (FLOOR + 0.25)) < 0.03,
 			"they rest on the floor: %s, %s" % [_ball().position, _crate().position])
 	return true

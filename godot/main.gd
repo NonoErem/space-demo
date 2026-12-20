@@ -1731,6 +1731,8 @@ func _gun_text() -> String:
 	var text := "\n%s draws the gun" % _key_name(KEY_Q)
 	if not _relations.looks.carries_gun():
 		text = "\nGun left aboard (%s wardrobe)" % _key_name(KEY_I)
+	if _character.swimming:
+		text = ""
 	if _gun.drawn:
 		var weapon := _gun.weapon()
 		text = "\n%s: %d g at %d m/s, recoil %.2f m/s when floating. Click fires, 1 and 2 change, %s puts away" % [

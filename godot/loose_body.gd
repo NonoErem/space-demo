@@ -6,6 +6,7 @@ const ObjectKind := preload("res://core/object_kind.gd")
 const LocalGround := preload("res://core/local_ground.gd")
 
 const LAYER := 4  # physics layer of loose objects
+const MODELS := "res://assets/models/objects/%s.glb"  # art/blender/objects/kit.py; origin in the middle
 
 var kind: ObjectKind
 var air_density := 0.0
@@ -35,7 +36,7 @@ func _init(object_kind: ObjectKind, gravity: float, air: float, ground: LocalGro
 	var collision := CollisionShape3D.new()
 	collision.shape = shape_of(kind)
 	add_child(collision)
-	add_child(mesh_of(kind))
+	add_child(look_of(kind))
 	set_held(false)
 
 
@@ -119,7 +120,12 @@ static func shape_of(object_kind: ObjectKind) -> Shape3D:
 	return box
 
 
-static func mesh_of(object_kind: ObjectKind) -> MeshInstance3D:
+# What it looks like: its model, the size of its shape_of(), or that shape
+# itself where there is no model.
+static func look_of(object_kind: ObjectKind) -> Node3D:
+	var model := model_of(object_kind.name)
+	if model != null:
+		return model
 	var instance := MeshInstance3D.new()
 	var material := StandardMaterial3D.new()
 	material.albedo_color = object_kind.color
@@ -134,3 +140,10 @@ static func mesh_of(object_kind: ObjectKind) -> MeshInstance3D:
 		instance.mesh = box
 	instance.material_override = material
 	return instance
+
+
+# The model with this name, "heavy block" being heavy_block.glb; null for none.
+static func model_of(model_name: String) -> Node3D:
+	var path := MODELS % model_name.replace(" ", "_")
+	var scene := load(path) as PackedScene if ResourceLoader.exists(path) else null
+	return scene.instantiate() as Node3D if scene != null else null

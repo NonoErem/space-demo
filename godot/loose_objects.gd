@@ -31,13 +31,16 @@ func _init() -> void:
 		var stand := StaticBody3D.new()
 		stand.collision_mask = 0
 		stand.set_meta("kind", i)
-		var box := BoxMesh.new()
-		box.size = STAND
-		var mesh := MeshInstance3D.new()
-		mesh.mesh = box
-		mesh.material_override = grey
-		stand.add_child(mesh)
-		var sample := LooseBody.mesh_of(kinds[i])
+		var look := LooseBody.model_of("stand")
+		if look == null:
+			var box := BoxMesh.new()
+			box.size = STAND
+			var mesh := MeshInstance3D.new()
+			mesh.mesh = box
+			mesh.material_override = grey
+			look = mesh
+		stand.add_child(look)
+		var sample := LooseBody.look_of(kinds[i])
 		sample.position.y = (STAND.y + kinds[i].size.y) / 2.0
 		stand.add_child(sample)
 		var shape := BoxShape3D.new()

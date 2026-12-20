@@ -59,7 +59,9 @@ being level (`biomes.md`, "In the sea").
 - In code, `ShipLimits.draft` is how far the gear goes under water, and
   `Ship.height_above()` measures from where the ship would rest. The floats
   are solid on foot while open. `exterior.gd` draws them: with
-  `assets/models/ship/float.glb` if it is there, else as plain boxes.
+  `assets/models/ship/float.glb` (made by `art/blender/ship/landing_float.py`)
+  if it is there, else as plain boxes. Legs in neighbouring cells front to back
+  would make two floats overlap, each being 4 m long.
 
 ## Landed
 

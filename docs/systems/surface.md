@@ -104,6 +104,12 @@ Q draws a gun, and targets stand behind where one comes out (`weapons.md`).
   values in `godot/data/objects.json`.
 - `godot/loose_body.gd` is a Godot `RigidBody3D`, which falls, bounces, slides,
   tumbles and stacks; `godot/loose_objects.gd` is the rack and the hands.
+- Objects and the rack's stand are drawn with the models in
+  `godot/assets/models/objects/`, or as plain shapes where one is missing. A
+  model fills its collision shape exactly. `art/blender/objects/kit.py` makes
+  them (previews: `art/previews/objects.png`, `rack.png`), taking sizes and main
+  colours from `objects.json`: run it again, then
+  Godot's import, after changing one there.
 - Godot's continuous collision detection stops all bouncing, so the ball goes
   without it and is bounced off the ground by the game when it comes in fast.
 - Anything else that gets below the ground is lifted back: the thin sheet
