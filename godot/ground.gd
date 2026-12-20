@@ -11,7 +11,7 @@
 # copies of one mesh at once, each placed by its own transform. They are found on
 # a worker thread, as that takes tens of milliseconds, and shown when ready.
 #
-# Past their reach, trees are drawn out to 3 km by far_trees.gd.
+# Past their reach, trees are drawn out to 5 km by far_trees.gd.
 #
 # With `heights` on, the ground is raised to the planet's heights instead
 # (raised_ground.gd): a finer mesh on a lattice fixed to the planet, built on
@@ -223,13 +223,13 @@ func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
 	basis = Basis(Vector3(planet.axis_x, planet.axis_y, planet.axis_z).normalized(), planet.spin_angle)
 	if _biomes != null:
 		_sea.show(_biomes, _ax, _ay, _az)
+		BiomeLook.anchor_canopy(_biomes, _ax, _ay, _az)
 		BiomeLook.show_sky(_biomes, sky)
 	if not raise or not _shown.is_empty():
-		if _biomes != null:
-			var band: Vector4 = FarTrees.RINGS[-1]["band"]
-			BiomeLook.show_canopy(_biomes, Vector3(gx, gy, gz), band.z, band.w, 1.0 - FarTrees.grown(height))
 		_far.update(gx, gy, gz, height, PackedFloat64Array([_px, _py, _pz]) if _plants_drawn else PackedFloat64Array(),
 				_shown, _avoided(), PackedFloat64Array([_ax, _ay, _az]), basis)
+		if _biomes != null:
+			_far.show_rest(_biomes, Vector3(dx, dy, dz))
 	visible = true
 	return true
 

@@ -68,7 +68,7 @@ Realistic worlds (agreed 2026-12-18):
     trees on roots, dead trees and reeds in the swamp, sagebrush and dry grass
     on the steppe, ferns in forests, broken ice on the frozen sea.
 15. [x] **Forests from the air** ("Trees from afar", below): simple trees out
-    to 3 km, and the ground coloured by its trees past them.
+    to 5 km, and forests drawn on the ground past them, up to space.
 
 Water (agreed 2026-12-19):
 
@@ -778,51 +778,76 @@ forest, jungle, swamp, taiga, steppe and sea_ice.
 
 ### Trees from afar (`godot/far_trees.gd`, step 15)
 
-Trees of 5 m or more are drawn from where the plants end (300 m) out to 3 km.
-Finding each one that far would take seconds, so cells are found instead, and
-the graphics card spreads the trees in them:
+Trees of 5 m or more are drawn from where the plants end (300 m) out to 5 km,
+and past that the ground itself is drawn with forests on it (below). Finding
+each tree that far would take seconds, so cells are found instead, and the
+graphics card spreads the trees in them:
 
 - **Cells** (`BiomeScatter.far()`): the plants' own 50 m cells, each with how
   full of each kind its four corners are, by their biomes. Between the corners
-  the share changes evenly, so forests thin out over a cell, as plants do. Past
-  1 km, cells are 100 m wide. A place's cells, and those touching it, have none.
+  the share changes evenly, so forests thin out over a cell, as plants do. A
+  place's cells, and those touching it, have none.
+- **Three rings** (`RINGS`): cells of 50 m, then 100 m and 200 m, with as many
+  trees in each, larger: as much green for a quarter of the trees. Each ring
+  takes over gradually (600 to 1000 m, then 1500 to 2600 m), and the last is gone
+  from 2600 to 5000 m. Distances are straight from the ship, so from higher up
+  only the larger trees are drawn; never among the plants, while those are.
 - **One copy a cell** (`far_trees.gdshader`): each kind has one mesh holding a
   full cell of simple trees (`BiomeScatter.clump()`). The shader moves, mirrors,
   turns and resizes them by four numbers of the cell's own, and hides those past
-  how many the spot should have. Cells past 1 km use the same mesh over four
-  times the ground, its trees larger: as much green for a quarter of the trees.
+  how many the spot should have. Larger trees are lit as if they were not
+  flattened, or their ring would show paler.
 - **The same trees as the plants**: near the ship, `near()` stands trees of
   these kinds from the same clumps and numbers, in double precision, so each is
   in the same place, as big and turned the same: coming nearer, a tree only
-  gains detail. The simple ones start just before the true ones end, at
-  300 m, both at full size. That is measured from where the plants shown were
-  found, not from the ship, which at 120 m/s is up to 80 m further on: from the
-  ship, a band ahead of it would be bare. Coming down, they stay under the ship
-  until its plants are there. (At first the two
-  sets stood apart, and one forest seemed to vanish as another grew.)
-- From 900 to 1100 m the larger trees take over, standing elsewhere: one set
-  shrinks as the other grows, so that their areas add up to one and no ring shows.
-- **Past 3 km**, and everywhere from space, the ground is coloured by its trees
-  (`biome.gdshader`'s `ground_color()`): their mean colour over the share their
-  crowns hide, more at a slant, so forests darken towards the horizon.
-- Found on a worker thread, again after 150 m: 1.1 to 1.6 s the first time,
-  0.3 s plus the new corners after. They shrink from 2.5 km up and are gone at
-  3.5 km. No shadows.
-- **Cost** (RTX 3060 Laptop, 2560x1080): at most 2 ms more a frame, over the
-  jungle 2 km up; often nothing, as trees hide ground that costs more.
+  gains detail. The simple ones start just before the true ones end, both at
+  full size. That is measured from where the plants shown were found, not from
+  the ship, which at 120 m/s is up to 80 m further on. Coming down, they stay
+  under the ship until its plants are there.
+- **No holes at speed.** Each ring's cells are found all the way in, and a ring
+  is drawn wherever the finer one is not, so when a fast ship leaves the small
+  cells behind the larger ones show, then the ground's own forest. Cells are
+  found ahead of the ship, by how far it went during the last search. (At first
+  a bare circle opened under the ship from about 1000 m/s.)
+- Found on a worker thread, again after 150 m: 2 to 2.6 s the first time,
+  0.5 s plus the new corners after. No shadows.
 - Above 1000 m, where the plants go, these trees stand right under the ship too.
-- Tested by `tests/far_trees_shader_test.gd` as well, in a window.
-- **Known limit**: flying faster than a few hundred m/s, low, the farthest
-  trees come in late.
 - **Known limit**: they stand on a surface stretched between their cell's
-  corners, 50 m apart, so a tree moves up or down by up to 0.8 m as its true one
-  takes over (half of them by less than 0.15 m).
+  corners, so a tree moves up or down by up to 0.8 m as its true one takes over
+  (half of them by less than 0.15 m), and the far, large ones more.
 - **Known limit**: far cells touching a place have no trees, so within about 70
   m of its edge they come in with the plants, at 300 m.
-- **Known limit**: from more than 3 km, a place in a forest has no clearing: the
-  ground's colour does not know of it.
 
-Preview: `art/previews/plants_forest_high.png` (400 m up).
+### Forests on the ground (`godot/canopy.gdshaderinc`)
+
+Where no trees are drawn, up to space, `biome.gdshader` draws the forest as a
+texture on the ground. Each pixel works out its own, so it is there at any
+height and any speed.
+
+- **Treetops** from noise 9 m across, groves of 36 m, and thicker and thinner
+  parts of 700 m. Trees hide as much ground as their crowns' areas say, more at
+  a slant, whether few or many (the noise's level is set for it); the gaps
+  show the biome's own colour.
+- **Light**: one sees the sides of crowns that face the eye, so a forest is
+  darker looking towards the sun, as its trees are.
+- Layers too fine for a pixel are left out, so it does not flicker; from space
+  only the trees' mean colour is left.
+- Treetops stay in place as the ground is rebuilt: the finest layers repeat
+  every 9216 m, and where the anchor is in them is worked out in double precision.
+- Never within 150 m of the ship (wholly from 400 m).
+- **Known limit**: these are not the trees that are drawn nearer: they blend
+  from one to the other. The thicker and thinner parts are only in the texture.
+- **Known limit**: it is up to a fifth darker than the trees over the jungle.
+- **Known limit**: from more than 5 km, a place in a forest has no clearing: the
+  ground does not know of it.
+
+**Cost** (RTX 3060 Laptop, 2560x1080): the texture up to 1 ms a frame where it
+fills the view, the trees up to 2.5 ms more. A whole frame over forests takes 6
+to 11.5 ms.
+
+Tested by `tests/far_trees_shader_test.gd` as well, in a window. Previews:
+`art/previews/plants_forest_high.png`, `forest_from_2000.png`,
+`forest_from_6000.png`.
 
 ## The sea (step 16)
 

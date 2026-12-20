@@ -191,8 +191,7 @@ func _test_far_trees() -> void:
 		_check(model != null and absf(model.get_aabb().end.y - tall) < 0.1 * tall, "%s from afar, its height" % kind)
 		# Whole just before the true ones end.
 		var reach: float = BiomeRules.shared().kinds[kind]["reach"]
-		var band: Vector4 = FarTrees.RINGS[0]["band"]
-		_check(band.y < reach and band.x > reach - 30.0,
+		_check(FarTrees.PLANTS.y < reach and FarTrees.PLANTS.x > reach - 30.0,
 				"%s: drawn from afar where its plants end" % kind)
 	# The colour of ground with trees too far to draw.
 	var forest := BiomeLook.canopy("forest", BiomeRules.shared())
@@ -236,8 +235,9 @@ func _test_far_trees() -> void:
 	_check(worst < 0.05, "on the ground: %.3f m off at most" % worst)
 	var look: ShaderMaterial = ground.get("_biomes")
 	_check(look.get_shader_parameter("canopy_all") == 0.0
-			and look.get_shader_parameter("canopy_from") == Vector2(FarTrees.RINGS[1]["band"].z, FarTrees.RINGS[1]["band"].w),
+			and look.get_shader_parameter("canopy_from") == FarTrees.RINGS[-1]["reach"],
 			"the ground coloured by its trees only past those drawn")
+	_test_rings()
 	# Found again only after some way; gone high up, the ground coloured instead.
 	var aside := spot.cross(Vector3.UP).normalized() / _cradle.radius
 	up.call((spot + aside * FarTrees.REBUILD * 0.5).normalized(), 50.0)
@@ -278,6 +278,33 @@ func _test_far_trees() -> void:
 	_check(first.get_shader_parameter("from_under") == 0.0, "then the plants instead")
 	up.call(spot, FarTrees.GONE_ABOVE + 10.0)
 	_check(not far.visible and look.get_shader_parameter("canopy_all") == 1.0, "gone high up")
+	# Coming back, the trees found before are far behind: the ground is drawn with
+	# its forests where they do not reach, and the next are found ahead.
+	var fast := (spot + aside * 1500.0).normalized()
+	up.call(fast, 50.0)
+	_check(look.get_shader_parameter("canopy_found_at").distance_to(Vector3(far.get("_from")[0], far.get("_from")[1], far.get("_from")[2])) < 1.0
+			and look.get_shader_parameter("canopy_found").y < FarTrees.RINGS[-1]["reach"].y + FarTrees.MARGIN + 1.0,
+			"forests drawn on the ground past the trees found")
+	ground.finish_plants()
+	up.call((spot + aside * 1700.0).normalized(), 50.0)
+	up.call((spot + aside * 2300.0).normalized(), 50.0)
+	ground.finish_plants()
+	_check(far.get("_ahead").length() > 600.0, "a fast ship's trees found ahead of it: %.0f m" % far.get("_ahead").length())
+	up.call((spot + aside * 2310.0).normalized(), 50.0)
+	var ahead := Vector3(far.get("_task_from")[0], far.get("_task_from")[1], far.get("_task_from")[2])
+	var ship_at: PackedFloat64Array = ground.get("_ground_at")
+	_check((ahead - Vector3(ship_at[0], ship_at[1], ship_at[2])).dot(aside) > 0.0, "and on its way")
+	ground.finish_plants()
+	# Stopped there, they are soon found round it again, even if the last were
+	# found just as far ahead as the next would be.
+	var off := aside.normalized() * 900.0
+	far.set("_from", PackedFloat64Array([ship_at[0] + off.x, ship_at[1] + off.y, ship_at[2] + off.z]))
+	far.set("_ahead", off)
+	for k in 3:
+		up.call((spot + aside * 2310.0).normalized(), 50.0)
+		ground.finish_plants()
+	var rest := Vector3(far.get("_from")[0], far.get("_from")[1], far.get("_from")[2])
+	_check(rest.distance_to(Vector3(ship_at[0], ship_at[1], ship_at[2])) < FarTrees.REBUILD, "and round it once it stops")
 	# Freed with a search running: no error, and none left running.
 	up.call((spot + aside * 400.0).normalized(), 50.0)
 	_check(far.get("_task") != -1, "a search running")
@@ -285,6 +312,36 @@ func _test_far_trees() -> void:
 	ground.free()
 	var freed := (Time.get_ticks_usec() - started) / 1000.0
 	_check(freed < 300.0, "stopped early: %.0f ms" % freed)
+
+
+# The rings as far_trees.gdshader sizes them, from the plants' own trees on:
+# wherever the ship is from where their cells were found, and however high, they
+# and the ground's own forests (canopy.gdshaderinc) add up to one everywhere.
+func _test_rings() -> void:
+	var least := INF
+	var most := 0.0
+	for behind: float in [0.0, 500.0, 1500.0, 4000.0, 8000.0]:
+		for height: float in [50.0, 800.0, 1050.0, 1500.0, 3000.0, 4900.0]:
+			for along in range(0, 9000, 50):
+				var away := Vector2(along, height).length()
+				var off := absf(along + behind)
+				# By the plants drawn here, if they are.
+				var near := 0.0 if height > Ground.PLANTS_BELOW + Ground.PLANTS_KEEP \
+						else 1.0 - smoothstep(FarTrees.PLANTS.x, FarTrees.PLANTS.y, along)
+				var sum := near
+				var finer := 0.0
+				for ring: Dictionary in FarTrees.RINGS:
+					var reach: Vector2 = ring["reach"]
+					var found: Vector2 = FarTrees._found(ring)
+					var shown := 0.0 if height >= reach.y else (1.0 - smoothstep(reach.x, reach.y, away)) \
+							* (1.0 - smoothstep(found.x, found.y, off))
+					sum += maxf(shown - maxf(finer, near), 0.0)
+					finer = shown
+				if along >= 400:  # nearer, none on the ground itself
+					sum += 1.0 - finer
+					least = minf(least, sum)
+				most = maxf(most, sum)
+	_check(least > 0.999 and most < 1.001, "plants, rings and ground add up to one: %.3f to %.3f" % [least, most])
 
 
 # With heights on, the ground is raised to the formula's heights on worker

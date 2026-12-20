@@ -13,19 +13,38 @@ shader_type spatial;
 render_mode cull_back, skip_vertex_transform;
 
 uniform mat3 upright = mat3(1.0);  // trees' axes in the world: y up
-uniform vec4 band = vec4(0.0);     // m along the ground: grown from x to y, gone from z to w
-uniform vec3 near_at = vec3(0.0);  // where x and y are measured from, in the world: where the plants end
+// Each ring is drawn up to some way from the ship (whole to x m, gone at y),
+// and from the point its cells were found from (the same, along the ground);
+// and only where neither the finer ring before it is, nor the plants, within
+// `plants` m along the ground of near_at.
+uniform vec2 reach = vec2(0.0);
+uniform vec2 found = vec2(0.0);
+uniform vec2 finer_reach = vec2(0.0);  // 0: no finer ring
+uniform vec2 finer_found = vec2(0.0);
+uniform vec3 found_at = vec3(0.0);  // in the world
+uniform vec2 plants = vec2(1.0, 2.0);
+uniform vec3 near_at = vec3(0.0);
 uniform vec3 scale = vec3(1.0);    // times the trees' size
-uniform float from_under = 0.0;    // 1: from right under the ship, no ring before this one
-uniform float grown = 1.0;         // 0 to 1: gone as the ship climbs
+uniform float from_under = 0.0;    // 1: no plants are drawn
 
 const float SHADE = 0.15;  // BiomeScatter's
 
 varying vec3 tint;
+varying vec3 shape;  // the tree's own, not widened by `scale`: for its faces' light
 
 // From sRGB, as colours are stored, to linear, as light is worked out.
 vec3 linear(vec3 c) {
 	return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045)));
+}
+
+// How much of a ring is drawn, 0 to 1, `away` m from the ship and `off` m from
+// where its cells were found from.
+float drawn(vec2 to, vec2 within, float away, float off) {
+	return to.y <= 0.0 ? 0.0 : (1.0 - smoothstep(to.x, to.y, away)) * (1.0 - smoothstep(within.x, within.y, off));
+}
+
+float along(vec3 off, vec3 up) {
+	return length(off - up * dot(off, up));
 }
 
 void vertex() {
@@ -40,19 +59,21 @@ void vertex() {
 	float share = mix(mix(full.x, full.y, at.x), mix(full.z, full.w, at.x), at.y);
 	vec3 foot = (MODEL_MATRIX * vec4(at.x, at.x * at.y, at.y, 1.0)).xyz;
 	vec3 up = upright[1];
-	float away = length(foot - up * dot(foot, up));
 	// The cell's trees are numbered from 0 (UV2.x), and as many stand as it
 	// should hold (UV2.y when full), each cell rounding up or down by chance.
 	bool stands = UV2.x + COLOR.b < share * UV2.y;
-	vec3 off = foot - near_at;
 	// Where one ring shrinks, the next grows so that their areas add up to one.
-	float before = (1.0 - from_under) * (1.0 - smoothstep(band.x, band.y, length(off - up * dot(off, up))));
-	float size = sqrt(1.0 - before * before) * (1.0 - smoothstep(band.z, band.w, away));
-	size = stands ? grown * size : 0.0;
+	float away = length(foot);
+	float off = along(foot - found_at, up);
+	float before = max(drawn(finer_reach, finer_found, away, off),
+			(1.0 - from_under) * (1.0 - smoothstep(plants.x, plants.y, along(foot - near_at, up))));
+	float size = stands ? sqrt(max(drawn(reach, found, away, off) - before, 0.0)) : 0.0;
 	size *= mix(CUSTOM1.y, CUSTOM1.z, fract(CUSTOM1.x + COLOR.a));
 	float turn = COLOR.a * TAU;
 	vec3 point = vec3(VERTEX.x * cos(turn) + VERTEX.z * sin(turn), VERTEX.y, VERTEX.z * cos(turn) - VERTEX.x * sin(turn));
 	VERTEX = (VIEW_MATRIX * vec4(foot + upright * (point * scale) * size, 1.0)).xyz;
+	// Lit as unwidened trees: flattened ones would catch more light.
+	shape = mat3(VIEW_MATRIX) * (upright * point);
 	// Both made linear, then multiplied, as the plants' materials do.
 	float shade = 1.0 + (fract(CUSTOM1.w + COLOR.a) * 2.0 - 1.0) * SHADE;
 	tint = linear(CUSTOM0.rgb) * linear(vec3(shade));
@@ -61,7 +82,7 @@ void vertex() {
 void fragment() {
 	// Flat faces: from how the surface turns across the pixel, so that the
 	// faces can share their corners, four times fewer of them.
-	NORMAL = normalize(cross(dFdy(VERTEX), dFdx(VERTEX)));
+	NORMAL = normalize(cross(dFdy(shape), dFdx(shape)));
 	ALBEDO = tint;
 	ROUGHNESS = 0.8;  // as the kit's leaves, or they would be a stronger green
 }

@@ -18,7 +18,8 @@ const MAX_TERRACES := 8  # as in biome.gdshaderinc
 # Patches lighten up to twice; a mesh keeps colours from 0 to 1, so biome
 # planets' patches are stored at half (biome.gdshader doubles them).
 const HALF := Color(0.5, 0.5, 0.5)
-const CANOPY_SHADE := 0.6  # trees' light seen from afar: they shade each other, as flat ground does not
+const CANOPY_REPEAT := 9216.0  # m, as in canopy.gdshaderinc
+const CANOPY_SHADE := 0.68  # trees' light seen from afar: they shade each other, as flat ground does not
 
 
 # `turn` and `anchor` take the mesh's coordinates into the planet's own, and
@@ -46,13 +47,25 @@ static func show_heights(look: ShaderMaterial, raise: bool, relief: bool, spacin
 	look.set_shader_parameter("relief_from", relief_from)
 
 
-# Where the ground is coloured by the trees on it, too far for them to be
-# drawn: from `from` to `to` m from a point in the planet's own coordinates,
-# and by `all`, 0 to 1, everywhere. As made, everywhere: seen from space.
-static func show_canopy(look: ShaderMaterial, at: Vector3, from: float, to: float, all: float) -> void:
-	look.set_shader_parameter("canopy_at", at)
-	look.set_shader_parameter("canopy_from", Vector2(from, to))
-	look.set_shader_parameter("canopy_all", all)
+# Where the ground is drawn with the forests on it (canopy.gdshaderinc), as no
+# trees are: everywhere if `all`, as made, for planets seen from space; else
+# past `from` m (x, wholly past y) from the ship, or past `found` m from where
+# the trees shown were found from. Points are in the planet's own coordinates.
+static func show_canopy(look: ShaderMaterial, all: bool, ship := Vector3.ZERO, from := Vector2(1.0, 2.0),
+		found_at := Vector3.ZERO, found := Vector2(1.0, 2.0)) -> void:
+	look.set_shader_parameter("canopy_all", 1.0 if all else 0.0)
+	look.set_shader_parameter("canopy_ship", ship)
+	look.set_shader_parameter("canopy_from", from)
+	look.set_shader_parameter("canopy_found_at", found_at)
+	look.set_shader_parameter("canopy_found", found)
+
+
+# Where a mesh's anchor is in the forests' finest pattern, which repeats: the
+# remainder is taken here in double precision, so that treetops stay in place
+# when the anchor moves.
+static func anchor_canopy(look: ShaderMaterial, x: float, y: float, z: float) -> void:
+	look.set_shader_parameter("canopy_anchor",
+			Vector3(fposmod(x, CANOPY_REPEAT), fposmod(y, CANOPY_REPEAT), fposmod(z, CANOPY_REPEAT)))
 
 
 # A biome's trees seen from afar, for the shader: their mean colour (linear),

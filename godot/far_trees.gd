@@ -1,12 +1,14 @@
-# Trees from where the ground's plants end (ground.gd) out to 3 km, so that
+# Trees from where the ground's plants end (ground.gd) out to 5 km, so that
 # forests show from the air. No game rules here.
 #
 # Finding every tree that far would take seconds. Instead the ground's cells
 # with trees are found (BiomeScatter.far()), on a worker thread, and each is
 # drawn as one copy of a mesh holding many simple trees (the kit's "_far"
 # models); far_trees.gdshader places and thins them out on the graphics card.
-# Past a kilometre, cells are twice as wide with as many trees in each, so a
-# quarter as many for the same ground, each larger: as much green, for less.
+# Farther, cells are twice, then four times as wide with as many trees in each,
+# so a quarter as many for the same ground, each larger: as much green, for less.
+# Where a ring has no trees, as a fast ship leaves the smaller ones behind, the
+# next draws its own; where none has, the ground is drawn with forests on it.
 #
 # Up to a kilometre, these are the same trees as the ground's own plants, each
 # in its place: coming nearer, a tree only gains detail. They start where the
@@ -20,20 +22,25 @@ const BiomeMap := preload("res://core/biome_map.gd")
 const BiomeScatter := preload("res://core/biome_scatter.gd")
 const PlantLooks := preload("res://plant_looks.gd")
 const Raised := preload("res://raised_ground.gd")
+const BiomeLook := preload("res://biome_look.gd")
 const FarShader := preload("res://far_trees.gdshader")
 
-# Each ring of cells: how many cells joined each way, its trees' size, and
-# where they grow and shrink (m along the ground from the ship: grown from x to
-# y, gone from z to w; the first grows by the distance from where the plants
-# shown were found from).
+# Each ring of cells: how many cells joined each way, its trees' size, and how
+# far from the ship they are drawn (m: whole up to x, gone at y), straight and
+# not along the ground, so that from higher up only the larger ones are. Past
+# the last, the ground is drawn with forests on it (canopy.gdshaderinc).
 const RINGS := [
-	{"stride": 1, "scale": Vector3(1.0, 1.0, 1.0), "band": Vector4(280.0, 295.0, 900.0, 1100.0)},
-	{"stride": 2, "scale": Vector3(1.9, 1.15, 1.9), "band": Vector4(900.0, 1100.0, 2250.0, 3000.0)},
+	{"stride": 1, "scale": Vector3(1.0, 1.0, 1.0), "reach": Vector2(600.0, 1000.0)},
+	{"stride": 2, "scale": Vector3(1.9, 1.3, 1.9), "reach": Vector2(1500.0, 2600.0)},
+	{"stride": 4, "scale": Vector3(3.6, 1.7, 3.6), "reach": Vector2(2600.0, 5000.0)},
 ]
+const PLANTS := Vector2(280.0, 295.0)  # m: the plants end here, and the first ring starts
 const REBUILD := 150.0       # m moved over the ground
-const MARGIN := 200.0        # m: cells found this much past a ring's band, for moving on it
-const SHRINK_FROM := 2500.0  # m above the ground: trees shrink from here...
-const GONE_ABOVE := 3500.0   # ...and are gone from here
+const MARGIN := 200.0        # m: cells found this much past a ring's reach, for moving on it
+const EDGE := 300.0          # m: trees shrink towards the edge of those found, so that it never shows
+const GONE_ABOVE := 5000.0   # m above the ground
+const MOST_AHEAD := 3000.0   # m: cells are found this far ahead of a fast ship, at most
+const STILL := 0.2           # m a frame: slower, none are looked for ahead
 const MOST_KEPT := 60000     # corners' biomes kept, before starting afresh
 
 var _scatter: BiomeScatter  # null where no trees grow
@@ -43,6 +50,9 @@ var _looks: Array[ShaderMaterial] = []  # each ring's
 var _from := PackedFloat64Array()  # where those shown were found from; empty: none
 var _flat := false  # those shown stand at 0 m
 var _task := -1  # the worker, or -1
+var _here := PackedFloat64Array()  # the ship, last
+var _started := PackedFloat64Array()  # where it was as the worker started
+var _ahead := Vector3.ZERO  # m it moved while the last one ran
 var _task_from := PackedFloat64Array()
 var _task_flat := false
 var _task_out: Array = []
@@ -53,7 +63,10 @@ func _init() -> void:
 	for ring: Dictionary in RINGS:
 		var look := ShaderMaterial.new()
 		look.shader = FarShader
-		look.set_shader_parameter("band", ring["band"])
+		look.set_shader_parameter("found", _found(ring))
+		look.set_shader_parameter("plants", PLANTS)
+		if not _looks.is_empty():
+			look.set_shader_parameter("finer_found", _found(RINGS[_looks.size() - 1]))
 		look.set_shader_parameter("scale", ring["scale"])
 		_looks.append(look)
 
@@ -67,6 +80,8 @@ func set_world(scatter: BiomeScatter) -> void:
 	_many = []
 	_corners = {}
 	_from = PackedFloat64Array()
+	_here = PackedFloat64Array()
+	_ahead = Vector3.ZERO
 	_scatter = scatter if scatter != null and not scatter.far_kinds().is_empty() else null
 	if _scatter == null:
 		return
@@ -88,7 +103,7 @@ func set_world(scatter: BiomeScatter) -> void:
 			node.material_override = _looks[ring]
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			# The copies' transforms are not true ones: their bounds said here.
-			var reach: float = RINGS[ring]["band"].w + 2.0 * MARGIN
+			var reach: float = RINGS[ring]["reach"].y + MARGIN + MOST_AHEAD
 			node.custom_aabb = AABB(Vector3.ONE * -reach, Vector3.ONE * 2.0 * reach).grow(BiomeMap.HIGHEST_ALTITUDE)
 			add_child(node)
 			_many[ring][kind] = node
@@ -97,37 +112,66 @@ func set_world(scatter: BiomeScatter) -> void:
 # Every frame: the ship above the ground's point (x, y, z), in the planet's own
 # coordinates, `height` m up; `plants` the point the ground's own, on
 # screen, were found from (empty if none are: then trees stand right under the
-# ship too); `surface` the raised ground
-# shown (empty: at 0 m); `avoid` where nothing grows; `anchor` where the parent's origin is, and
-# `turn` its basis.
+# ship too); `surface` the raised ground shown (empty: at 0 m); `avoid` where
+# nothing grows; `anchor` where the parent's origin is, and `turn` its basis.
 func update(x: float, y: float, z: float, height: float, plants: PackedFloat64Array, surface: Dictionary, avoid: Array[PackedFloat64Array],
 		anchor: PackedFloat64Array, turn: Basis) -> void:
 	visible = _scatter != null and height < GONE_ABOVE
 	if not visible:
+		_ahead = Vector3.ZERO
 		return
 	_take(false)
 	var here := PackedFloat64Array([x, y, z])
-	if _task == -1 and (_from.is_empty() or _flat != surface.is_empty() or _apart(here, _from) > REBUILD):
-		_task_from = here
+	if not _here.is_empty() and _apart(here, _here) < STILL:
+		_ahead = Vector3.ZERO
+	_here = here
+	# Where the ship will be once they are found, and for as long after.
+	var to := here if _ahead.length() < REBUILD else PackedFloat64Array([x + _ahead.x, y + _ahead.y, z + _ahead.z])
+	if _task == -1 and (_from.is_empty() or _flat != surface.is_empty() or _apart(to, _from) > REBUILD):
+		_started = here
+		_task_from = to
 		_task_flat = surface.is_empty()
 		_task_out = []
 		_task_stop = []
-		_task = WorkerThreadPool.add_task(_find.bind(_scatter, here, surface, avoid, _corners, _task_out, _task_stop))
+		_task = WorkerThreadPool.add_task(_find.bind(_scatter, to, surface, avoid, _corners, _task_out, _task_stop))
 	if not _from.is_empty():
 		position = Vector3(_from[0] - anchor[0], _from[1] - anchor[1], _from[2] - anchor[2])
 	var up := Vector3(x, y, z).normalized()
 	var side := up.cross(Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.FORWARD).normalized()
-	_looks[0].set_shader_parameter("from_under", 1.0 if plants.is_empty() else 0.0)
-	if not plants.is_empty():
-		_looks[0].set_shader_parameter("near_at", turn * Vector3(plants[0] - x, plants[1] - y, plants[2] - z))
 	for look in _looks:
+		look.set_shader_parameter("from_under", 1.0 if plants.is_empty() else 0.0)
+		if not plants.is_empty():
+			look.set_shader_parameter("near_at", turn * Vector3(plants[0] - x, plants[1] - y, plants[2] - z))
 		look.set_shader_parameter("upright", turn * Basis(side, up, side.cross(up)))
-		look.set_shader_parameter("grown", grown(height))
+	# A ring too far below to be seen is left out, and the next fills its place.
+	var finer := Vector2.ZERO
+	for ring in RINGS.size():
+		var reach: Vector2 = RINGS[ring]["reach"] if height < RINGS[ring]["reach"].y else Vector2.ZERO
+		_looks[ring].set_shader_parameter("reach", reach)
+		_looks[ring].set_shader_parameter("finer_reach", finer)
+		if not _from.is_empty():
+			_looks[ring].set_shader_parameter("found_at", turn * Vector3(_from[0] - x, _from[1] - y, _from[2] - z))
+		for kind: String in _many[ring]:
+			_many[ring][kind].visible = reach.y > 0.0
+		finer = reach
 
 
-# How much of the trees is shown with the ship this high, 0 to 1.
-static func grown(height: float) -> float:
-	return 1.0 - smoothstep(SHRINK_FROM, GONE_ABOVE, height)
+# The ground's forests (`look` its material), where these trees are not: past
+# them, where they have not been found yet, or all. `ship` in the planet's own
+# coordinates.
+func show_rest(look: ShaderMaterial, ship: Vector3) -> void:
+	if _scatter == null or not visible:
+		BiomeLook.show_canopy(look, true)
+	elif _from.is_empty():
+		BiomeLook.show_canopy(look, false, ship, Vector2(0.0, 1.0))
+	else:
+		BiomeLook.show_canopy(look, false, ship, RINGS[-1]["reach"], Vector3(_from[0], _from[1], _from[2]), _found(RINGS[-1]))
+
+
+# How far from where they were found from a ring's cells reach, whole and at all.
+static func _found(ring: Dictionary) -> Vector2:
+	var to: float = ring["reach"].y + MARGIN
+	return Vector2(to - EDGE, to)
 
 
 # Waits for the trees being found, and shows them. For tests.
@@ -157,6 +201,9 @@ func _take(wait: bool, drop := false) -> void:
 		push_error("far trees: finding them failed")
 		return
 	_from = _task_from
+	_ahead = Vector3(_here[0] - _started[0], _here[1] - _started[1], _here[2] - _started[2]) * 1.5
+	if _ahead.length() > MOST_AHEAD:
+		_ahead = Vector3.ZERO  # too fast for trees, or moved at once
 	_flat = _task_flat
 	for ring in RINGS.size():
 		for kind: String in _many[ring]:
@@ -176,10 +223,8 @@ static func _apart(a: PackedFloat64Array, b: PackedFloat64Array) -> float:
 static func _find(scatter: BiomeScatter, at: PackedFloat64Array, surface: Dictionary, avoid: Array[PackedFloat64Array],
 		corners: Dictionary[Vector3i, String], out: Array, stop: Array) -> void:
 	for ring: Dictionary in RINGS:
-		var band: Vector4 = ring["band"]
-		# The first ring's all the way in: the plants may have been found far back.
-		var from := 0.0 if out.is_empty() else band.x - MARGIN
-		var found := scatter.far(at[0], at[1], at[2], from, band.w + MARGIN, ring["stride"], avoid, corners, stop)
+		# All the way in, for where a finer ring has none.
+		var found := scatter.far(at[0], at[1], at[2], 0.0, ring["reach"].y + MARGIN, ring["stride"], avoid, corners, stop)
 		if not stop.is_empty():
 			return
 		out.append(_buffers(found, at, surface))

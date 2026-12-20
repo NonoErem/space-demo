@@ -22,6 +22,7 @@ render_mode cull_back;
 
 #include "res://biome.gdshaderinc"
 #include "res://water.gdshaderinc"
+#include "res://canopy.gdshaderinc"
 
 uniform float raise = 0.0;     // 1: the points raised to their heights
 uniform float spacing = 1.0;   // m between the mesh's points, for raising them
@@ -32,17 +33,6 @@ uniform float relief_from = 0.0;  // m between the mesh's points (UV.x): closer,
 // starts and ends; the ship's place on it, from where it was built (steps).
 uniform vec3 lattice = vec3(0.0);
 uniform vec2 ship_on_lattice = vec2(0.0);
-
-// Ground too far for trees to be drawn (far_trees.gd) is coloured as they
-// would look: from x to y metres along the ground from the point canopy_at (the planet's own
-// coordinates), and everywhere by canopy_all, 0 to 1.
-uniform vec3 canopy_at = vec3(0.0);
-uniform vec2 canopy_from = vec2(1.0, 2.0);
-uniform float canopy_all = 1.0;
-
-// A tree's area seen from the side, times its area from above: about half the
-// true one, as far_trees.gd's farthest trees, so that no edge shows past them.
-const float CANOPY_TALL = 0.6;
 
 const float WATER_FAR = 0.014;  // the waves' slopes' variance, where none are drawn
 const float RELIEF_FULL = 4.0;  // times relief_from where the pixels' slopes take over wholly
@@ -71,26 +61,6 @@ void vertex() {
 	from_anchor = turn * VERTEX * metres;
 }
 
-// The colour of a rule's ground at a point, looked at from the way `view`
-// (both the normal and it in the view's space): all trees at a slant, more of
-// the ground between them from above.
-vec3 ground_color(int rule, vec3 at, vec3 normal, vec3 view) {
-	vec3 color = biome_rule_color[rule];
-	vec4 canopy = biome_rule_canopy[rule];
-	if (canopy.a <= 0.0) {
-		return color;
-	}
-	float far = canopy_all;
-	if (far < 1.0) {
-		vec3 up = normalize(canopy_at);
-		vec3 off = at - canopy_at;
-		far = max(far, smoothstep(canopy_from.x, canopy_from.y, length(off - up * dot(off, up))));
-	}
-	float down = clamp(dot(normal, view), 0.02, 1.0);
-	float aslant = sqrt(1.0 - down * down) / down;
-	return mix(color, canopy.rgb, far * (1.0 - exp(-canopy.a * (1.0 + CANOPY_TALL * aslant))));
-}
-
 // A way in the planet's own coordinates, in the view's.
 vec3 own_to_view(vec3 way, mat3 model, mat4 to_view) {
 	return normalize((to_view * vec4(model * (transpose(turn) * way), 0.0)).xyz);
@@ -115,19 +85,30 @@ void fragment() {
 		vec4 unit = biome_unit_height_slope(u, step, cover);
 		height = unit.x;
 		rule = biome_rule(biome_sample_at(u, height, cover.z, step), cover);
-		ALBEDO = ground_color(rule, own, NORMAL, VIEW) * COLOR.rgb * 2.0;
+		ALBEDO = biome_rule_color[rule] * COLOR.rgb * 2.0;
 		vec3 slope = biome_ground_normal(u, biome_ground_slope(u, unit));
 		NORMAL = normalize(mix(NORMAL, own_to_view(slope, MODEL_NORMAL_MATRIX, VIEW_MATRIX), share));
 	} else {
 		height = biome_unit_height(u, detail, cover);
 		rule = biome_rule(biome_sample_at(u, height, cover.z, detail), cover);
-		ALBEDO = ground_color(rule, own, NORMAL, VIEW) * COLOR.rgb * 2.0;
+		ALBEDO = biome_rule_color[rule] * COLOR.rgb * 2.0;
 	}
 	ROUGHNESS = 1.0;
 	float across = fwidth(height);
 	// As `detail`, but from the anchor: `own` has steps of half a metre on a
 	// large planet, as wide as many pixels near the ship.
 	float fine = 2.0 * length(fwidth(from_anchor));
+	// A pixel is long on the ground at a slant: between its length and width.
+	float pixel = sqrt(length(dFdx(from_anchor)) * length(dFdy(from_anchor)));
+	if (biome_rule_canopy[rule].a > 0.0) {
+		float trees = canopy_share(own);
+		if (trees > 0.0) {
+			// Without the mesh's scale, which a planet's sphere has.
+			mat3 to_view = mat3(VIEW_MATRIX) * (MODEL_NORMAL_MATRIX / length(MODEL_NORMAL_MATRIX[0])) * transpose(turn);
+			vec4 canopy = vec4(biome_rule_canopy[rule].rgb * COLOR.rgb * 2.0, biome_rule_canopy[rule].a);
+			canopy_over(canopy, trees, own, from_anchor, pixel, VIEW, to_view, ALBEDO, NORMAL);
+		}
+	}
 	if (biome_rule_water[rule] == 1 && biome_terraced(u, 0.0) > 0.0) {
 		ALBEDO = water_bed * COLOR.rgb * 2.0;  // a place's edge, built up out of the sea
 	} else if (biome_rule_water[rule] == 1) {
