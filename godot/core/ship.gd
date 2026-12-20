@@ -841,7 +841,8 @@ func _climb_speed(vertical_input: float, limits: ShipLimits, planets: Array[Plan
 
 # Moves by (dx, dy, dz) without going below the floor: the ground, or in cruise
 # min_altitude (or the present altitude, if already lower). On reaching it, the
-# rest of the move slides along it. Returns the planet touched, or null.
+# rest of the move slides along it, and in cruise climbs with it. Returns the
+# planet touched, or null.
 func _move(dx: float, dy: float, dz: float, limits: ShipLimits, planets: Array[Planet]) -> Planet:
 	# Finite inputs can still overflow; never store an unusable position.
 	if not (is_finite(x + dx) and is_finite(y + dy) and is_finite(z + dz)):
@@ -878,7 +879,7 @@ func _move(dx: float, dy: float, dz: float, limits: ShipLimits, planets: Array[P
 	if touched != null:
 		# The rest of the move, along the ground. On a sphere a straight move
 		# along it leads away from the planet, so cannot go through it; over
-		# heights it may meet more ground, and stops there.
+		# heights it may meet more ground, and stops there, unless in cruise.
 		var rest := _without_inward(touched, drafts[planets.find(touched)], dx * (1.0 - fraction), dy * (1.0 - fraction),
 				dz * (1.0 - fraction))
 		var slid := 1.0
@@ -888,11 +889,60 @@ func _move(dx: float, dy: float, dz: float, limits: ShipLimits, planets: Array[P
 		x += rest[0] * slid
 		y += rest[1] * slid
 		z += rest[2] * slid
+		if slid < 1.0 and drive_active and touched.ground != null:
+			var left := 1.0 - slid
+			var i := planets.find(touched)
+			_climb_along(touched, lows[i], drafts[i], rest[0] * left, rest[1] * left, rest[2] * left)
 	# Still nearer the ground than allowed, by rounding: out again.
 	for i in planets.size():
 		if planets[i].ground != null and _lift_out(planets[i], lows[i], drafts[i]) and touched == null:
 			touched = planets[i]
 	return touched
+
+
+# Follows rising ground: makes the move (dx, dy, dz) in pieces of GROUND_STEP
+# metres (longer if that takes more than MOST_GROUND_STEPS), each ending no
+# nearer the ground than `lowest`. The climb is part of the way: in all, the ship
+# goes no further than the move is long, so that steep ground slows it over the
+# ground and never throws it up.
+func _climb_along(planet: Planet, lowest: float, draft: float, dx: float, dy: float, dz: float) -> void:
+	var length := _length(dx, dy, dz)
+	if length == 0.0:
+		return
+	var pieces := clampi(ceili(length / GROUND_STEP), 1, MOST_GROUND_STEPS)
+	var left := length
+	for i in pieces:
+		var up := _away(planet)
+		var part := 1.0 / pieces
+		var to := _raised(planet, lowest, draft, up, dx * part, dy * part, dz * part)
+		var gone := _length(to[0], to[1], to[2])
+		if gone > left:
+			# As much of the piece as there is way left for.
+			var near := 0.0
+			var far := part
+			for k in 12:
+				var middle := (near + far) / 2.0
+				to = _raised(planet, lowest, draft, up, dx * middle, dy * middle, dz * middle)
+				if _length(to[0], to[1], to[2]) > left:
+					far = middle
+				else:
+					near = middle
+			to = _raised(planet, lowest, draft, up, dx * near, dy * near, dz * near)
+			gone = left
+		x += to[0]
+		y += to[1]
+		z += to[2]
+		left -= gone
+		if left <= 0.0:
+			return
+
+
+# The move (dx, dy, dz), raised along `up` if it would end nearer the ground
+# than `lowest`, as [x, y, z].
+func _raised(planet: Planet, lowest: float, draft: float, up: PackedFloat64Array,
+		dx: float, dy: float, dz: float) -> PackedFloat64Array:
+	var short := maxf(-_clearance(planet, lowest, draft, 1.0, dx, dy, dz), 0.0)
+	return PackedFloat64Array([dx + up[0] * short, dy + up[1] * short, dz + up[2] * short])
 
 
 # How much of the move (dx, dy, dz) can be made before the gear comes nearer the
@@ -956,7 +1006,8 @@ func _lift_out(planet: Planet, lowest: float, draft: float) -> bool:
 
 
 # The vector (a, b, c) without its part pointing from the ship into the
-# planet's ground: square to its slope where it has heights.
+# planet's ground: square to its slope where it has heights, but straight down
+# where that would climb in cruise.
 func _without_inward(planet: Planet, draft: float, a: float, b: float, c: float) -> PackedFloat64Array:
 	if x == planet.x and y == planet.y and z == planet.z:
 		return PackedFloat64Array([0.0, 0.0, 0.0])
@@ -965,7 +1016,16 @@ func _without_inward(planet: Planet, draft: float, a: float, b: float, c: float)
 	var ny := n[1]
 	var nz := n[2]
 	var inward := minf(a * nx + b * ny + c * nz, 0.0)
-	return PackedFloat64Array([a - nx * inward, b - ny * inward, c - nz * inward])
+	var kept := PackedFloat64Array([a - nx * inward, b - ny * inward, c - nz * inward])
+	if drive_active and planet.ground != null:
+		# Uphill in cruise, only what points down is taken away, and
+		# _climb_along() does the climb: in the velocity, the climb would count
+		# as drift, and braking it would slow the ship to a crawl.
+		var up := _away(planet)
+		if kept[0] * up[0] + kept[1] * up[1] + kept[2] * up[2] > 0.0:
+			var down := minf(a * up[0] + b * up[1] + c * up[2], 0.0)
+			return PackedFloat64Array([a - up[0] * down, b - up[1] * down, c - up[2] * down])
+	return kept
 
 
 # A head-on arrival stops the ship; a shallow one keeps its sideways speed.

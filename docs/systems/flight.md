@@ -131,6 +131,9 @@ pass through a planet.
 - Leaving cruise with assist off sets the throttle to zero.
 - Cruise does not go below the minimum altitude (1 km). Lower than that, it
   cannot descend at all: it holds the present altitude or climbs.
+- Where the ground rises ahead, it climbs with it and keeps advancing. The climb
+  counts as part of the way, so steep ground slows it and never throws it up
+  (`landing.md`).
 - Near a planet, cruise speed is capped at `(altitude - minimum altitude) x
   approach rate`, never below normal top speed. It is also capped near a
   station (see `docking.md`) or a portal (see `portals.md`).

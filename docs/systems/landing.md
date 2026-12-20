@@ -96,6 +96,24 @@ levels, so that a tilted ship can land.
 
 Cruise still stops 1 km above a planet. Lower than that, it cannot descend. The last kilometre is flown normally.
 
+At that floor, or lower, it follows rising ground: what is left of a step's move
+once the ground blocks it is made level when heading uphill (downhill it follows
+the slope), in pieces of 1 m, longer for moves over 400 m, each raised to the
+floor (`Ship._climb_along()`). The ship goes no further than the move was long,
+climb included: a slope of 60 degrees halves its speed over the ground. The
+climb is not part of its velocity, where it would be braked as drift: that
+slowed the ship to a crawl on long slopes. Before this, it also hung still
+wherever the slope steepened ahead, its speed still reading 100 m/s.
+
+With the nose some 45 degrees down or more, the ship nearly stops at the floor,
+even over flat ground: too little of its push is along it.
+
+Lower than 1 km the floor is the present height above the ground. It grows as
+the ground falls away, and does not come down again: over hills, the ship slowly
+gains height.
+
+Outside cruise, this does not apply: reaching the ground is a landing, good or bad.
+
 ## In Godot
 
 - The rules are in `godot/core/ship.gd` (`landed_on`, `landing_fault`).

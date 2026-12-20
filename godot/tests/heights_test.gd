@@ -62,6 +62,9 @@ func _initialize() -> void:
 	_test_spin_slopes(false, 1.04, "dropped 1.04 m, unassisted")
 	_test_spin_slopes(false, 1.11, "dropped 1.11 m, unassisted")
 	_test_cruise_floor()
+	_test_cruise_over_hills()
+	_test_cruise_up_steep()
+	_test_cruise_dive()
 	_test_clear_of_peaks()
 	_test_pilot_sees_ridge()
 	_test_shell_into_mountain()
@@ -329,6 +332,107 @@ func _test_cruise_floor() -> void:
 		ship.step(0.0, 1.0, 0, 0, _limits, DT, true, _planets, [], true, 0.0)
 		lowest = minf(lowest, ship.height_above(_planet, _limits))
 	_check(lowest > -0.05, "cruising nose down, never into the ground: %.2f m" % lowest)
+
+
+# In cruise at its floor, or lower, the ship follows the ground up and keeps
+# advancing: it used to hang still wherever the slope steepened ahead.
+func _test_cruise_over_hills() -> void:
+	_planet.set_ground(_map)
+	var tried := 0
+	for i in range(1, 1000):
+		if tried == 12:
+			break
+		var d := Vector3(sin(i * 1.37), cos(i * 0.71), sin(i * 2.93 + 0.4)).normalized()
+		var at := d * RADIUS
+		if _planet.ground_height(at.x, at.y, at.z) < 5.0:
+			continue
+		tried += 1
+		for how: Array in [[1000.0, -0.02], [500.0, 0.0], [20.0, -0.3]]:
+			var what := "spot %d from %.0f m" % [tried, how[0]]
+			var ship := _ship_over(d, how[0])
+			_head(ship, d, how[1])
+			_cruise(ship, 5.0, 0.5, what)
+			# Up to 300 m from rest; the least is up a mountainside, nose down.
+			var gone := RADIUS * d.angle_to(Vector3(ship.x, ship.y, ship.z).normalized())
+			_check(gone > 100.0, "%s: keeps advancing: %.0f m" % [what, gone])
+	_check(tried == 12, "twelve spots on land: %d" % tried)
+
+
+# Up the steepest mountainsides, straight or slantwise, level or nose down, it slows by what the climb
+# takes, and no more: it used to brake its climb as drift, down to a crawl.
+func _test_cruise_up_steep() -> void:
+	var steepest := 0.0
+	for least: float in [35.0, 45.0, 52.0]:
+		var d := _spot(least, 80.0)
+		var at := d * RADIUS
+		steepest = maxf(steepest, rad_to_deg(_planet.slope(at.x, at.y, at.z)))
+		var n := _planet.ground_normal(at.x, at.y, at.z)
+		var uphill := (d - Vector3(n[0], n[1], n[2])).normalized()
+		for how: Array in [[0.0, 0.0], [-0.3, 0.0], [-0.5, 45.0], [-0.5, -45.0]]:
+			var pitch: float = how[0]
+			var what := "up %.0f degrees, %.0f off straight, nose at %.1f rad" % [least, how[1], pitch]
+			var way := uphill.rotated(d, deg_to_rad(how[1]))
+			var start := (d - way * (150.0 / RADIUS)).normalized()
+			var ship := _ship_over(start, 20.0)
+			ship.orientation = (Basis.looking_at(way, start).get_rotation_quaternion()
+					* Quaternion(Vector3.RIGHT, pitch)).normalized()
+			_cruise(ship, 4.0, 0.5, what)  # up to speed, and at the slope
+			var slowest := INF
+			for second in 6:
+				var from := PackedFloat64Array([ship.x, ship.y, ship.z])
+				_cruise(ship, 1.0, 0.5, what)
+				slowest = minf(slowest, sqrt(pow(ship.x - from[0], 2) + pow(ship.y - from[1], 2) + pow(ship.z - from[2], 2)))
+			_check(slowest > 60.0, "%s: keeps its way: %.0f m/s" % [what, slowest])
+	_check(steepest > 50.0, "steep ground: %.0f degrees" % steepest)
+
+
+# Diving at mountains at cruise speed, it levels out over them.
+func _test_cruise_dive() -> void:
+	var fastest := 0.0
+	for degrees: float in [20.0, 45.0, 90.0]:
+		var d := _spot(25.0, 40.0)
+		var ship := _ship_over(d, 30000.0)
+		_head(ship, d, -deg_to_rad(degrees))
+		fastest = maxf(fastest, _cruise(ship, 25.0, 1.0, "diving at %.0f degrees" % degrees))
+		var above := _planet.height_above_ground(ship.x, ship.y, ship.z)
+		_check(above < 2500.0, "diving at %.0f degrees, it comes down: %.0f m" % [degrees, above])
+	_check(fastest > 5000.0, "a fast dive: %.0f m/s" % fastest)
+
+
+# Points the ship across the ground at d, nose up by pitch.
+func _head(ship: Ship, d: Vector3, pitch: float) -> void:
+	var way := d.cross(Vector3.UP).normalized()
+	var level := Basis(way.cross(d), d, -way).orthonormalized().get_rotation_quaternion()
+	ship.orientation = (level * Quaternion(Vector3.RIGHT, pitch)).normalized()
+
+
+# Cruises, checking each step that the ship keeps to its floor, min_altitude or
+# the height it starts at, and is not thrown up: it goes no further than its
+# speed takes it, but for a little drift left from following the slopes.
+# Returns the highest speed.
+func _cruise(ship: Ship, seconds: float, throttle: float, what: String) -> float:
+	var lowest := minf(_planet.height_above_ground(ship.x, ship.y, ship.z), _limits.min_altitude)
+	var nearest := INF
+	var between := INF
+	var leap := 0.0
+	var fastest := 0.0
+	for step in roundi(seconds / DT):
+		var from := PackedFloat64Array([ship.x, ship.y, ship.z])
+		var before := ship.speed
+		ship.step(throttle, 0, 0, 0, _limits, DT, true, _planets)
+		var gone := sqrt(pow(ship.x - from[0], 2) + pow(ship.y - from[1], 2) + pow(ship.z - from[2], 2))
+		leap = maxf(leap, gone / DT / maxf(maxf(before, ship.speed), _limits.max_speed))
+		nearest = minf(nearest, _planet.height_above_ground(ship.x, ship.y, ship.z))
+		# Along the way too, where a straight line may cut a bump it went over.
+		for k in range(1, 4):
+			var t := k / 4.0
+			between = minf(between, _planet.height_above_ground(from[0] + (ship.x - from[0]) * t,
+					from[1] + (ship.y - from[1]) * t, from[2] + (ship.z - from[2]) * t))
+		fastest = maxf(fastest, ship.speed)
+	_check(nearest > lowest - 0.01, "%s: not into the ground: %.3f m of %.3f" % [what, nearest, lowest])
+	_check(between > lowest - 0.2, "%s: nor between steps: %.3f m of %.3f" % [what, between, lowest])
+	_check(leap < 1.05, "%s: not thrown up: %.3f of its speed" % [what, leap])
+	return fastest
 
 
 # Orbits and faster time keep clear of the highest ground anywhere.
