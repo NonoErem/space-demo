@@ -2,7 +2,7 @@
 
 Status: built. Hamlet, on Cradle, is the first town made this way
 (`places.md`). Being made more realistic and futuristic, step by step
-("Realistic and futuristic", below): step 1 built.
+("Realistic and futuristic", below): steps 1 and 2 built.
 
 ## The idea
 
@@ -186,47 +186,72 @@ building's size varies, so no model is a whole building
   there is no pavement, the lowest is a 0.12 m step up from the ground.
   Doors, windows and storeys start on the base.
 - **Kept at their size**: windows (1.6 m wide, 0.8 to 2.3 m above their
-  floor), doors, shutters, balconies and signs. They are spaced along each
+  floor, set back in a light surround 0.14 m deep), doors, shutters,
+  balconies and signs. They are spaced along each
   wall, a bay apart (about 3 m), one row per storey (3 to 4 m by kind), clear
   of the corners and of the door in the middle of the front. Height left over
   is plain wall.
 - **Stretched only along their length**: bands between storeys, bands of high
   windows, shop fronts, awnings, the low walls round flat roofs, corner posts,
   a hangar door's panels.
-- **Roofs**: pitched ones as before (scaled as much up as across, so their
-  slopes are lit right), with eaves and a light edge; their walls' triangles at
-  both ends in the wall colour. A hangar's roof is a ribbed barrel, as high as
-  a pitched one. A flat roof sits 0.7 m down inside a low wall, its top the
-  building's height.
+- **Roofs** are metal, dark, with standing seams down their slopes; pitched
+  ones are scaled as much up as along their slope, so that it is lit right:
+  - houses and bars: one way (`roof_shed`), about 8°, up to the front, whose
+    wall rises with it (`gable_shed`); it overhangs by 4% of the width at the
+    sides and 5% of the depth at the front and back (0.4 m on a house 8 m
+    deep);
+  - the hall and farms: a low gable (`roof_gable`), about 10°, its ridge from
+    front to back, its walls' triangles at both ends;
+  - hangars: a ribbed barrel, as high as 35% of the width, as wide as the
+    walls and 6% longer.
+  Roofs are drawn as metal (roughness 0.6, a little metallic), flat ones too.
+  Corner posts go up to a one-way roof's underside, higher at the front.
+  A flat roof sits 0.7 m down inside a low wall, its top the building's height.
+- **On roofs**: solar panels (`solar`, 1 m by 1.6 m) laid on a house's roof,
+  a row of up to 6 across its middle, and down the right-hand slope of the
+  hall's; rows of four on frames tilted 15° to the front (`solar_row`, 4.2 m
+  long, 2.4 m apart) on the flat roofs of flats, the market, workshops and
+  warehouses, from the back, behind what else stands there, to 0.6 m inside
+  the low wall; what cools a building (`plant`: a unit with two fans and a
+  vent pipe) in the back left corner of shops, the clinic, the market and
+  workshops.
+- **Walls**: joints between prefab panels (`seam`) on flats, between windows
+  (on the front above the ground floor), and every 3 m on the sides and back
+  of workshops, warehouses and hangars; a darker foot 0.4 m high (`foot`)
+  along the walls of workshops, warehouses, hangars and farms, which stand on
+  no base.
 
 | Kind | Looks |
 |---|---|
-| house | windows, an orange door under a canopy, pitched roof, corner posts |
-| flats | windows, a small balcony on every other upper bay of the front, bands between storeys, a stair house on the roof |
-| shop, bar, market | glass fronts with orange awnings, glass doors (a bar's roof pitched, a market's sides with high windows) |
-| clinic | a glass front, upper windows, a stair house on the roof |
-| hall | tall windows, bands, pitched roof |
-| workshop, warehouse | roller shutters (several along a warehouse), bands of high windows |
-| hangar | a panelled door across most of its front, high windows, barrel roof |
-| farm | a wooden barn door, windows on its other sides |
+| house | windows, an orange door under a canopy, a one-way roof with solar panels, corner posts |
+| flats | windows, a small balcony on every other upper bay of the front, bands between storeys, panel joints, a stair house and solar panels on the roof |
+| shop, bar, market | glass fronts with orange awnings, glass doors; plant on a shop's and a market's flat roof, a market's sides with high windows and solar panels on its roof; a bar's roof one way |
+| clinic | a glass front, upper windows, a stair house and plant on the roof |
+| hall | tall windows, bands, a low gable roof with solar panels |
+| workshop, warehouse | roller shutters (several along a warehouse), bands of high windows, panel joints, a dark foot, solar panels on the roof (and plant on a workshop's) |
+| hangar | a panelled door across most of its front, high windows, panel joints, a dark foot, barrel roof |
+| farm | a wooden barn door, windows on its other sides, a dark foot, a low gable roof |
 | tower | a shaft 70% as wide as its box under a glass cab as wide as it, a mast and a beacon |
 
 A kind with no look of its own is drawn as a house, and so is every building
-of a place with no town (in its old colours).
+of a place with no town (in its old wall colour, under a dark roof).
 
 - **Materials** are named in the models and set in the game: `wall` and
   `roof` in each building's own colour, `trim` in the culture's (doors,
   awnings, signs), dark frames, light grey metal, wood, glass lit warm from
-  inside, and the beacon's glow.
-- **Cost**: one MultiMesh for each model, 26 in all, with a colour per copy
-  where it has walls or a roof. Hamlet takes about 8,800 pieces and 315,000
-  triangles, and about 900 more pieces for bases and steps, 444 pavements and
-  236 lamps (about 25,000 triangles).
-  Pavements and lamps, like windows, are not drawn farther than 3 km. Windows, doors and other small pieces are not drawn farther than
-  3 km from the camera; walls and roofs are. Making the view takes about
-  85 ms once, when the place is first shown. Measured on the developer's
-  machine at 1280x720: 2.3 to 3.5 ms of GPU a frame over and in the town,
-  with shadows.
+  inside, the beacon's glow, solar cells (`#1f2c45`) and the walls' foot
+  (`#4a4c50`).
+- **Cost**: one MultiMesh for each model, 33 in all, with a colour per copy
+  where it has walls or a roof. Hamlet's buildings take about 12,600 pieces
+  and 460,000 triangles (half of them windows): 1,339 solar panels, 631 rows
+  of them, 940 joints, 132 feet and 44 units of plant among them; and 444
+  pavements and 236 lamps (about 25,000 triangles). Windows, doors, pavements,
+  lamps and other small pieces are not drawn farther than 3 km from the
+  camera; walls and roofs are. Making the view takes about 85 ms once, when
+  the place is first shown. Measured on the developer's machine at 1280x720,
+  with shadows: 5.2 to 5.5 ms of GPU a frame over and in the town, 0.2 to
+  0.4 ms more than before the roofs' panels and plant, the joints and the
+  windows' surrounds (step 2 below).
 - **Streets** are dark strips just above the ground (their top 5 cm up);
   trees as before.
 - **Pavements** are light concrete (`#b5b1a8`), 0.12 m high, so their kerb
@@ -239,17 +264,20 @@ of a place with no town (in its old colours).
   radius, a light edge, a cross where ships set down. Lights set in its edge
   (`pad_light`), about 6 m apart, glow orange-white.
 - **Solid on foot**: two shapes a building, as drawn: its walls, and a
-  pitched roof, a flat roof's low wall (the roof inside it as high as drawn,
+  pitched roof (`TownLooks.roof_points`: one way, gable or barrel, panels
+  and seams a few cm proud of it), a flat roof's low wall (the roof inside it as high as drawn,
   0.7 m under the top) or the tower's cab (on a shaft as narrow as drawn); and
   tree trunks, and lamp posts (0.21 m round, as their base, 6 m tall; not
   their arms).
   Streets, pavements, bases and steps are not solid: one's feet sink 0.12 m
   into a pavement, and one walks through steps. The models fit these shapes: nothing
   stands out but what `docs/art.md` allows (awnings, balconies, signs, the
-  tower's mast, a stair house on a flat roof), checked for every building and
+  tower's mast, what stands on a flat roof), checked for every building and
   for each kind at its smallest and largest (`village_scene_test.gd`). A
-  hangar's barrel roof is solid as a pitched one, so on top of it the player
-  stands a little inside the curve.
+  hangar's barrel roof is solid as drawn, its curve in 14 straight pieces.
+  The models' heights are checked too: solar panels lying on their roofs,
+  what stands on a flat roof on it, and a pitched roof's top as high as its
+  solid (so that `kit.py` and `town_looks.gd` agree).
 - **A sign** hangs over its door, or on the low wall of a flat roof when the
   building is too low for it there (a low shop).
 - **Small buildings** (a place with no town may have any size): a door
@@ -278,8 +306,10 @@ Hamlet before: `art/previews/town_before.png`.
    In the game: `art/previews/town_square.png`. Blast walls round the pad
    wait for step 3: in Hamlet the tower stands 4 m from the pad, and walls
    would cut the way from the pad into town.
-2. [ ] **A modern prefab kit**: low metal roofs with solar panels, panel
-   seams, deep windows, frames on flats, roof plant, a darker foot.
+2. [x] **A modern prefab kit**: low metal roofs, all of them (agreed
+   2026-12-20), with solar panels, joints between wall panels, deep
+   windows, plant on flat roofs, a darker foot ("Drawing"). In the game:
+   `art/previews/town_roofs.png`.
 3. [ ] **Services**: power yard, fuel depot with a pipe to the pad, water
    tank, mast, cargo yard, sized by people (data in `towns.json`).
 4. [ ] **Climate by biome**: the look follows the place's biome, never the

@@ -72,7 +72,7 @@ func build(places: Array[Place], ship: Ship) -> void:
 			elif flat:
 				_add(houses, _low_wall(size), Transform3D(turn, at))
 			else:
-				_add(houses, _roof(size.x, size.z), Transform3D(turn, at + Vector3.UP * size.y))
+				_add(houses, _roof(kind, size.x, size.z), Transform3D(turn, at + Vector3.UP * size.y))
 		for t in place.trees.size():
 			var tree := place.trees[t]
 			var at := place.local(tree[0], tree[1])
@@ -165,15 +165,10 @@ func _body(what: String) -> StaticBody3D:
 	return body
 
 
-# The shape of village_view.gd's roof, its base at the origin.
-func _roof(width: float, depth: float) -> ConvexPolygonShape3D:
-	var half := width * VillageView.ROOF.x / 2.0
-	var rise := width * VillageView.ROOF.y
-	var points := PackedVector3Array()
-	for z: float in [-depth * VillageView.ROOF.z / 2.0, depth * VillageView.ROOF.z / 2.0]:
-		points.append_array([Vector3(-half, 0.0, z), Vector3(half, 0.0, z), Vector3(0.0, rise, z)])
+# The shape of a kind's pitched roof (town_looks.gd), its base at the origin.
+func _roof(kind: String, width: float, depth: float) -> ConvexPolygonShape3D:
 	var shape := ConvexPolygonShape3D.new()
-	shape.points = points
+	shape.points = TownLooks.roof_points(kind, width, depth)
 	return shape
 
 

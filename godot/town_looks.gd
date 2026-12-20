@@ -28,13 +28,34 @@ const RISE := 0.18  # m, a step's height at most
 const PAVEMENT_TOP := 0.12  # m: a pavement's top, from which steps go up in town (village_view.gd)
 const TREAD := 0.3  # m, a step's depth
 const STEPS_WIDTH := {"door": 1.6, "door_glass": 2.8}  # m, steps up to a door
+# Pitched roofs, all metal (as art/blender/town/kit.py makes them):
+const GABLE_RISE := 0.09  # a gable roof's ridge above the walls, per metre of width (about 10°)
+const ARCH_RISE := 0.35   # a hangar's barrel roof's top, per metre of width
+const OVER := 1.08        # a gable roof's width and length, per metre of the walls'
+const ARCH_LENGTH := 1.06  # a barrel roof's length, per metre of the walls' depth: as wide as they are
+const ARCH_STEPS := 14     # straight pieces of its curve, as the kit's
+const SHED_RISE := 0.14   # a one-way roof's rise per metre of depth, up to the front (about 8°)
+const SHED_LIFT := 0.02   # its top above the walls at the back wall, per metre of depth
+const SHED_OVER := Vector2(1.08, 1.1)  # its width and length, per metre of the walls'
+const SHED_T := 0.012     # its thickness, per metre of depth: its underside below its top
+const PANEL_APART := 1.1  # m between solar panels' middles on a pitched roof
+const PANEL_LIFT := 0.04  # m between a pitched roof's top and its panels, over its seams
+const PANELS_SHED := 6    # solar panels on a one-way roof, at most
+const PANELS_GABLE := 12  # and on a gable roof
+const FOOT := 0.4         # m: a darker foot along the walls
+const ROOF_CLEAR := 0.9   # m from a flat roof's edge kept clear: 0.6 m inside its low wall
+const SOLAR_ROW := 4.3    # m: a row of four panels on a flat roof, along it, with room
+const SOLAR_DEPTH := 1.55  # m: across it
+const SOLAR_APART := 2.4  # m between rows, so that they do not shade each other
+const PLANT_AT := Vector2(2.0, 1.5)  # m in from a flat roof's back left corner, the plant's middle
+const PLANT_DEPTH := 1.24  # m: the plant, across the roof
 
 # How wide each piece on a wall is, with what must stay clear around it (m).
 const WIDTH := {"window": 1.9, "window_tall": 1.5, "shopfront": 3.0, "door": 1.9,
 	"door_glass": 3.2, "shutter": 3.9, "barn_door": 3.5}
 # How tall the pieces of a ground floor are, from the floor: they are left out
 # of walls lower than that.
-const TALL := {"window": 2.4, "window_tall": 3.0, "shopfront": 3.1}
+const TALL := {"window": 2.5, "window_tall": 3.1, "shopfront": 3.1}
 # How tall a door is, its canopy or box included: a sign goes above it.
 const DOOR_TOP := {"door": 2.5, "door_glass": 2.85, "shutter": 3.95, "barn_door": 3.35}
 
@@ -47,36 +68,73 @@ const DOOR_TOP := {"door": 2.5, "door_glass": 2.85, "shutter": 3.95, "barn_door"
 #   the front's ground bays; bands: between storeys; corners: posts;
 #   rooftop: a stair house on a flat roof; cab: the tower's glass cab;
 #   big_doors: shutters along the front; hangar: a hangar's door;
+# - roof, if pitched: "shed" (one way, up to the front), "gable" or "arch";
+# - solar: panels on its roof; plant: what cools it, on a flat roof;
+#   seams: joints between prefab wall panels; foot: a darker foot;
 # - base: m of concrete base the ground floor stands on, with steps up to the
 #   door from the pavement; none for kinds whose doors let vehicles in, and
 #   shops level with the pavement, so that the lowest keep their glass fronts.
 const STYLES := {
 	"house": {"storey": 3.0, "bay": 3.2, "front": "window", "sides": "window", "upper": "window",
-		"door": "door", "corners": true, "base": 0.45},
+		"door": "door", "corners": true, "base": 0.45, "roof": "shed", "solar": true},
 	"flats": {"storey": 3.0, "bay": 3.0, "front": "window", "sides": "window", "upper": "window",
-		"door": "door_glass", "balconies": true, "bands": true, "corners": true, "rooftop": true, "base": 0.3},
+		"door": "door_glass", "balconies": true, "bands": true, "corners": true, "rooftop": true, "base": 0.3,
+		"solar": true, "seams": true},
 	"shop": {"storey": 3.4, "bay": 3.0, "front": "shopfront", "sides": "window", "upper": "window",
-		"door": "door_glass", "awnings": true, "bands": true, "corners": true, "base": 0.1},
+		"door": "door_glass", "awnings": true, "bands": true, "corners": true, "base": 0.1, "plant": true},
 	"bar": {"storey": 3.4, "bay": 3.0, "front": "shopfront", "sides": "window", "upper": "window",
-		"door": "door_glass", "awnings": true, "corners": true, "base": 0.1},
+		"door": "door_glass", "awnings": true, "corners": true, "base": 0.1, "roof": "shed"},
 	"market": {"storey": 3.5, "bay": 3.0, "front": "shopfront", "sides": "strip", "upper": "",
-		"door": "door_glass", "awnings": true, "corners": true, "base": 0.1},
+		"door": "door_glass", "awnings": true, "corners": true, "base": 0.1, "solar": true, "plant": true},
 	"clinic": {"storey": 3.4, "bay": 3.0, "front": "shopfront", "sides": "window", "upper": "window",
-		"door": "door_glass", "bands": true, "corners": true, "rooftop": true, "base": 0.3},
+		"door": "door_glass", "bands": true, "corners": true, "rooftop": true, "base": 0.3, "plant": true},
 	"hall": {"storey": 4.0, "bay": 3.0, "front": "window_tall", "sides": "window_tall", "upper": "window_tall",
-		"door": "door_glass", "bands": true, "corners": true, "base": 0.45},
+		"door": "door_glass", "bands": true, "corners": true, "base": 0.45, "roof": "gable", "solar": true},
 	"workshop": {"storey": 0.0, "bay": 3.0, "front": "", "sides": "strip", "upper": "",
-		"door": "shutter", "corners": true},
+		"door": "shutter", "corners": true, "solar": true, "plant": true, "seams": true, "foot": true},
 	"warehouse": {"storey": 0.0, "bay": 3.0, "front": "", "sides": "strip", "upper": "",
-		"door": "shutter", "big_doors": true, "corners": true},
+		"door": "shutter", "big_doors": true, "corners": true, "solar": true, "seams": true, "foot": true},
 	"hangar": {"storey": 0.0, "bay": 3.0, "front": "", "sides": "strip", "upper": "",
-		"door": "", "hangar": true, "corners": true},
+		"door": "", "hangar": true, "corners": true, "roof": "arch", "seams": true, "foot": true},
 	"farm": {"storey": 0.0, "bay": 3.2, "front": "", "sides": "window", "upper": "",
-		"door": "barn_door", "corners": true},
+		"door": "barn_door", "corners": true, "roof": "gable", "foot": true},
 	"tower": {"storey": 3.5, "bay": 3.0, "front": "window", "sides": "window", "upper": "window",
 		"door": "door_glass", "bands": true, "corners": true, "cab": true, "base": 0.3},
 }
 const DEFAULT := "house"  # for a kind with no look of its own yet
+
+
+# The shape of a kind's roof if it is pitched: "shed", "gable" or "arch".
+static func roof_shape(kind: String) -> String:
+	return (STYLES.get(kind, STYLES[DEFAULT]) as Dictionary).get("roof", "gable")
+
+
+# The corners of a pitched roof as solid, over walls that wide and deep, the
+# walls' top at the origin: what it is drawn in, but for a gable's eaves
+# below the walls' top and its seams and panels a few cm proud. A barrel's
+# curve is followed by its straight pieces.
+static func roof_points(kind: String, width: float, depth: float) -> PackedVector3Array:
+	var points := PackedVector3Array()
+	if roof_shape(kind) == "shed":
+		var half := Vector2(width * SHED_OVER.x, depth * SHED_OVER.y) / 2.0
+		for z: float in [-half.y, half.y]:
+			var high := depth * SHED_LIFT + SHED_RISE * (z + depth / 2.0)
+			for x: float in [-half.x, half.x]:
+				points.append_array([Vector3(x, 0.0, z), Vector3(x, high, z)])
+	elif roof_shape(kind) == "arch":
+		# A circle's arc through the walls' top edges and the top.
+		var radius := (0.25 + ARCH_RISE * ARCH_RISE) / (2.0 * ARCH_RISE)
+		var half_angle := asin(0.5 / radius)
+		for z: float in [-depth * ARCH_LENGTH / 2.0, depth * ARCH_LENGTH / 2.0]:
+			for k in ARCH_STEPS + 1:
+				var angle := -half_angle + 2.0 * half_angle * k / ARCH_STEPS
+				points.append(Vector3(radius * sin(angle) * width, (ARCH_RISE - radius + radius * cos(angle)) * width, z))
+	else:
+		var half := Vector2(width, depth) * OVER / 2.0
+		var rise := width * GABLE_RISE
+		for z: float in [-half.y, half.y]:
+			points.append_array([Vector3(-half.x, 0.0, z), Vector3(half.x, 0.0, z), Vector3(0.0, rise, z)])
+	return points
 
 
 # Whether a kind has the tower's cab on top.
@@ -99,9 +157,10 @@ static func walls_top(kind: String, size: Vector3, flat: bool) -> float:
 
 # Every model the looks use, to load them once.
 static func models() -> Array[String]:
-	return ["block", "plinth", "slab", "roof_gable", "gable", "roof_arch", "gable_arch", "parapet", "corner",
-		"band", "window", "window_tall", "strip", "shopfront", "balcony", "door", "door_glass",
-		"shutter", "barn_door", "hangar_panel", "awning", "sign", "rooftop", "tower_cab"]
+	return ["block", "plinth", "slab", "roof_gable", "gable", "roof_shed", "gable_shed", "roof_arch", "gable_arch",
+		"parapet", "corner", "band", "seam", "foot", "window", "window_tall", "strip", "shopfront", "balcony",
+		"door", "door_glass", "shutter", "barn_door", "hangar_panel", "awning", "sign", "rooftop", "tower_cab",
+		"solar", "solar_row", "plant"]
 
 
 # The pieces of a building of that kind and size (width along its front,
@@ -142,22 +201,48 @@ static func pieces(kind: String, size: Vector3, flat: bool, has_sign: bool) -> A
 			if side["turn"] != 0.0 and side["turn"] != PI:
 				along -= 0.6  # the front and back's low walls hold the corners
 			_add(out, "parapet", _on(side, 0.0, top), Vector3(along, 1.0, 1.0), side["turn"], Paint.WALL)
+		var on_roof := height - ROOF_INSET
+		# What stands on it, from the back: what cools it, in a corner; the
+		# stairs' little house; then rows of solar panels to the front.
+		var start := -depth / 2.0 + ROOF_CLEAR
+		if style.get("plant", false) and width >= 8.0 and depth >= 7.0:
+			_add(out, "plant", Vector3(-width / 2.0 + PLANT_AT.x, on_roof, -depth / 2.0 + PLANT_AT.y))
+			start = -depth / 2.0 + PLANT_AT.y + PLANT_DEPTH / 2.0 + 0.3
 		if style.get("rooftop", false) and width >= 10.0 and depth >= 7.5:
 			var turned := PI / 2.0 if fmod(floor(width * 10.0), 2.0) == 0.0 else 0.0
-			_add(out, "rooftop", Vector3(width * 0.15, height - ROOF_INSET, -depth * 0.15), Vector3.ONE, turned,
-					Paint.WALL)
+			_add(out, "rooftop", Vector3(width * 0.15, on_roof, -depth * 0.15), Vector3.ONE, turned, Paint.WALL)
+			start = maxf(start, -depth * 0.15 + (2.4 if turned != 0.0 else 1.4) + 0.3)
+		if style.get("solar", false):
+			var per_row := floori((width - 2.0 * ROOF_CLEAR) / SOLAR_ROW)
+			var z := start + SOLAR_DEPTH / 2.0
+			while per_row > 0 and z + SOLAR_DEPTH / 2.0 <= depth / 2.0 - ROOF_CLEAR:
+				for n in per_row:
+					_add(out, "solar_row", Vector3((n - (per_row - 1) / 2.0) * SOLAR_ROW, on_roof, z))
+				z += SOLAR_APART
 	else:
-		var roof := "roof_arch" if style.get("hangar", false) else "roof_gable"
-		var ends := "gable_arch" if style.get("hangar", false) else "gable"
-		# As much up as across: the slopes stay as made.
-		_add(out, roof, Vector3(0.0, top, 0.0), Vector3(width, width, depth), 0.0, Paint.ROOF)
-		_add(out, ends, Vector3(0.0, top, 0.0), Vector3(width, width, depth), 0.0, Paint.WALL)
+		var shape := roof_shape(kind)
+		if shape == "shed":
+			# As much up as along: the slope stays as made.
+			_add(out, "roof_shed", Vector3(0.0, top, 0.0), Vector3(width, depth, depth), 0.0, Paint.ROOF)
+			_add(out, "gable_shed", Vector3(0.0, top, 0.0), Vector3(width, depth, depth), 0.0, Paint.WALL)
+		else:
+			var roof := "roof_arch" if shape == "arch" else "roof_gable"
+			var ends := "gable_arch" if shape == "arch" else "gable"
+			# As much up as across: the slopes stay as made.
+			_add(out, roof, Vector3(0.0, top, 0.0), Vector3(width, width, depth), 0.0, Paint.ROOF)
+			_add(out, ends, Vector3(0.0, top, 0.0), Vector3(width, width, depth), 0.0, Paint.WALL)
+		if style.get("solar", false):
+			_panels(out, shape, top, width, depth)
 
 	if style.get("corners", false):
 		var post := height if flat and not style.get("cab", false) else top
 		for x: float in [-1.0, 1.0]:
 			for z: float in [-1.0, 1.0]:
-				_add(out, "corner", Vector3(x * wall_w / 2.0, 0.0, z * wall_d / 2.0), Vector3(1.0, post, 1.0))
+				var tall := post
+				if not flat and roof_shape(kind) == "shed":
+					# Up to the roof's underside, higher at the front.
+					tall = top + depth * (SHED_LIFT + SHED_RISE * (z + 1.0) / 2.0 - SHED_T)
+				_add(out, "corner", Vector3(x * wall_w / 2.0, 0.0, z * wall_d / 2.0), Vector3(1.0, tall, 1.0))
 
 	# Storeys: the ground floor, then as many as fit; what is left is plain wall.
 	var storey: float = style["storey"]
@@ -172,6 +257,27 @@ static func pieces(kind: String, size: Vector3, flat: bool, has_sign: bool) -> A
 	for side in _sides(wall_w, wall_d):
 		var front: bool = side["turn"] == 0.0
 		var length: float = side["length"]
+		if style.get("foot", false):
+			_add(out, "foot", _on(side, 0.0, 0.0), Vector3(length, 1.0, 1.0), side["turn"])
+		if style.get("seams", false):
+			# Joints between the walls' panels: between windows, above a
+			# building's ground floor at its front; or every 3 m but at a front
+			# of big doors.
+			var joints := PackedFloat64Array()
+			var from := FOOT if style.get("foot", false) else base
+			if style["upper"] != "":
+				var spots := _spots(length, style["bay"], WIDTH[style["upper"]], 0.0)
+				for n in range(1, spots.size()):
+					joints.append((spots[n - 1] + spots[n]) / 2.0)
+				if front:
+					from = base + storey - 0.1
+			elif not front:
+				var count := maxi(1, roundi(length / 3.0))
+				for k in range(1, count):
+					joints.append(-length / 2.0 + length * k / count)
+			if from < top:
+				for x in joints:
+					_add(out, "seam", _on(side, x, from), Vector3(1.0, top - from, 1.0), side["turn"])
 		# The ground floor: on the front, to either side of the door.
 		var ground: String = style["front"] if front else style["sides"]
 		if base + TALL.get(ground, 0.0) > top:
@@ -247,6 +353,23 @@ static func pieces(kind: String, size: Vector3, flat: bool, has_sign: bool) -> A
 	return out
 
 
+# Solar panels on a pitched roof, laid on its slope: in a row across a
+# one-way roof's middle; along a gable's right-hand slope, halfway down.
+static func _panels(out: Array[Dictionary], shape: String, top: float, width: float, depth: float) -> void:
+	if shape == "shed":
+		var count := clampi(floori((width - 2.0) / PANEL_APART), 0, PANELS_SHED)
+		var tilt := Basis(Vector3.RIGHT, -atan(SHED_RISE))
+		var y := top + depth * SHED_LIFT + SHED_RISE * depth / 2.0 + PANEL_LIFT
+		for n in count:
+			_put(out, "solar", Transform3D(tilt, Vector3((n - (count - 1) / 2.0) * PANEL_APART, y, 0.0)))
+	elif shape == "gable":
+		var count := clampi(floori((depth - 2.0) / PANEL_APART), 0, PANELS_GABLE)
+		var tilt := Basis(Vector3.BACK, -atan(2.0 * GABLE_RISE)) * Basis(Vector3.UP, PI / 2.0)
+		var y := top + width * GABLE_RISE / 2.0 + PANEL_LIFT
+		for n in count:
+			_put(out, "solar", Transform3D(tilt, Vector3(width / 4.0, y, (n - (count - 1) / 2.0) * PANEL_APART)))
+
+
 # A band of high windows along a wall, its top 0.8 m under the walls' top,
 # from end to end but for the corners, if it is above `above`.
 static func _strip(out: Array[Dictionary], side: Dictionary, top: float, above: float) -> void:
@@ -298,7 +421,10 @@ static func _on(side: Dictionary, x: float, y: float) -> Vector3:
 	return Basis(Vector3.UP, side["turn"]) * Vector3(x, y, side["out"])
 
 
-static func _add(out: Array[Dictionary], model: String, at: Vector3, scale: Vector3, turn := 0.0,
+static func _add(out: Array[Dictionary], model: String, at: Vector3, scale := Vector3.ONE, turn := 0.0,
 		paint := Paint.NONE) -> void:
-	out.append({"model": model, "transform": Transform3D(Basis(Vector3.UP, turn) * Basis.from_scale(scale), at),
-			"paint": paint})
+	_put(out, model, Transform3D(Basis(Vector3.UP, turn) * Basis.from_scale(scale), at), paint)
+
+
+static func _put(out: Array[Dictionary], model: String, transform: Transform3D, paint := Paint.NONE) -> void:
+	out.append({"model": model, "transform": transform, "paint": paint})

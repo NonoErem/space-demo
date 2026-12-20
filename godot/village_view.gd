@@ -23,11 +23,9 @@ const TRUNK_RADIUS := 0.25   # m, a tree's of a kind unknown
 const TREE_TURN := 2.39996   # rad from one tree to the next (the golden angle), so that they differ
 # How much of a tree is solid trunk, up from the ground, by kind; 0.3 for others.
 const TRUNK_SHARE: Dictionary[String, float] = {"cactus": 1.0, "palm": 0.9}
-# A roof's width, rise and depth as shares of its house's width, width and depth.
-const ROOF := Vector3(1.08, 0.35, 1.08)
 
 const WALLS := Color(0.78, 0.7, 0.58)
-const ROOFS := Color(0.55, 0.22, 0.16)
+const ROOFS := Color("#3a3d42")  # dark metal
 const PAD := Color(0.35, 0.36, 0.38)
 const STREET := Color(0.27, 0.27, 0.28)
 const STREET_HEIGHT := 0.04  # m above the ground, so as not to flicker with it
@@ -50,6 +48,8 @@ const KIT := {
 	"light": [Color("#ffd9a0"), 0.5, 0.0],
 	"pad": [Color("#5a5c61"), 0.85, 0.0],
 	"marking": [Color("#e4e2dc"), 0.8, 0.0],
+	"solar": [Color("#1f2c45"), 0.25, 0.3],
+	"foot": [Color("#4a4c50"), 0.9, 0.0],
 }
 const PAINTED: Array[String] = ["wall", "roof"]
 const WINDOW_LIGHT := Color("#ffd9a0")  # windows lit warm from inside, always
@@ -59,7 +59,8 @@ const LAMP_GLOW := 3.0
 # Small pieces are not drawn farther than this from the camera: windows, doors
 # and signs cannot be seen from there. Walls and roofs are drawn to VIEW_RANGE.
 const DETAIL_RANGE := 3000.0  # m
-const BIG: Array[String] = ["block", "slab", "roof_gable", "gable", "roof_arch", "gable_arch", "tower_cab"]
+const BIG: Array[String] = ["block", "slab", "roof_gable", "gable", "roof_shed", "gable_shed", "roof_arch",
+	"gable_arch", "tower_cab"]
 const PAD_MODEL := "pad"  # from the town's kit, 1 m in radius
 const STREET_MODELS: Array[String] = ["lamp", "pad_light"]  # from the kit too
 const COAT := Color(0.95, 0.5, 0.05)  # bright, to be found; for those of no faction with a colour
@@ -266,6 +267,9 @@ static func _kit_materials(trim: Color) -> Dictionary[String, StandardMaterial3D
 		paint.vertex_color_use_as_albedo = true  # each copy's own colour
 		paint.roughness = 0.9
 		materials[name] = paint
+	# Roofs are metal, flat ones too (docs/art.md).
+	materials["roof"].roughness = 0.6
+	materials["roof"].metallic = 0.3
 	materials["trim"] = _material(trim)
 	materials["trim"].roughness = 0.6
 	for name: String in KIT:

@@ -78,7 +78,7 @@ Around them, a clean, light base so the faction colours stand out:
   cells (engines, thrusters, cannons, tanks) and on everything facing down;
   machinery inside openings (nozzles, barrels, vents, frames). Windows are
   lit warm from inside, always.
-- **Hamlet:** pale walls (`#e6e0d4`), dark roofs (`#3a3d42`), wood accents
+- **Hamlet:** pale walls (`#e6e0d4`), dark metal roofs (`#3a3d42`, `#4a4f55`, `#3e4a46`), wood accents
   (`#8a6a4a`), green (`#215a2b`) where planted. Concrete bases and steps
   (`#9a968e`), light concrete pavements and square (`#b5b1a8`), a dark grey
   pad (`#5a5c61`) with markings (`#e4e2dc`) and a ring in the town's colour.
@@ -134,10 +134,15 @@ ship is (`towns.md`, "Drawing"): a box for the walls in the building's colour,
 and on it windows, doors, shutters, signs and balconies at their real size,
 spaced a bay apart and a storey up; bands, shop fronts and awnings stretched
 along their length only; roofs scaled so their slopes stay right. Each kind
-has its own pieces, so it reads from 30 m: a house its orange door and pitched
-roof, flats their rows of windows and balconies, a shop its glass front and
+has its own pieces, so it reads from 30 m: a house its orange door and
+one-way roof, flats their rows of windows and balconies, a shop its glass front and
 awnings, a hangar its barrel roof and big door, the control tower its glass
 cab over a slimmer shaft. Glass is dark and lit warm from inside, always.
+
+Buildings are of a near future: prefab panels with their joints showing,
+low metal roofs (one way on houses and bars, a low gable on the hall and
+farms; none pitched steeply), solar panels on roofs, plant on flat ones,
+windows set back in deep surrounds.
 
 Buildings meet the ground as real ones do: the ground floor on a concrete
 base, steps up to the door, pavements between them and the street, lamps
@@ -172,7 +177,8 @@ Everything is built at its real size, in metres, as the game is
   building: 0.15 m all round (sills, frames, corner posts, its base); at its
   front, awnings and canopies up to 1.1 m out over the door's height, steps
   up to its door up to 1.1 m out at its foot, balconies 0.34 m, signs 0.34 m; above it, the control tower's mast and a stair house
-  on a flat roof (up to 2.1 m over it).
+  on a flat roof, panels and plant (up to 2.1 m over it); solar panels and
+  seams a few cm proud of a pitched roof.
 - **Format:** glTF binary (`.glb`), in metres, +Y up, facing -Z (Godot's
   forward). The origin is where the game places it: a ship piece's own point
   (`ship_builder.md`), a house's floor centre, a person's feet. A town's

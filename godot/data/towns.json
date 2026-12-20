@@ -44,7 +44,7 @@
 	"cultures": {
 		"hamlet": {
 			"walls": ["#e4e2dc", "#d9cbb2", "#c7b394", "#b9b1a4"],
-			"roofs": ["#8c3829", "#6b4a3a", "#7a5a44"],
+			"roofs": ["#3a3d42", "#4a4f55", "#3e4a46"],
 			"flat_roofs": ["#a9a7a1", "#8e8c86"],
 			"trim": "#e8800d",
 			"block": 60,

@@ -10,18 +10,18 @@ const TownLooks := preload("res://town_looks.gd")
 # Each sample: kind, width, height, depth, flat roof, sign, wall and roof colours
 # (Hamlet's, data/towns.json).
 const SAMPLES := [
-	["house", 8.5, 4.0, 8.0, false, false, "#e4e2dc", "#8c3829"],
+	["house", 8.5, 4.0, 8.0, false, false, "#e4e2dc", "#3a3d42"],
 	["flats", 18.0, 13.0, 12.0, true, false, "#d9cbb2", "#a9a7a1"],
 	["tower", 8.5, 29.0, 8.5, true, true, "#e4e2dc", "#a9a7a1"],
 	["shop", 10.0, 5.0, 9.0, true, true, "#c7b394", "#8e8c86"],
-	["bar", 12.0, 5.0, 10.0, false, true, "#b9b1a4", "#6b4a3a"],
+	["bar", 12.0, 5.0, 10.0, false, true, "#b9b1a4", "#4a4f55"],
 	["market", 23.0, 6.0, 16.0, true, true, "#e4e2dc", "#a9a7a1"],
 	["clinic", 14.0, 7.0, 11.0, true, true, "#e4e2dc", "#8e8c86"],
-	["hall", 18.0, 9.5, 14.0, false, true, "#d9cbb2", "#7a5a44"],
+	["hall", 18.0, 9.5, 14.0, false, true, "#d9cbb2", "#3e4a46"],
 	["workshop", 13.0, 6.0, 12.0, true, false, "#b9b1a4", "#8e8c86"],
 	["warehouse", 25.0, 8.0, 17.0, true, false, "#c7b394", "#a9a7a1"],
-	["hangar", 27.0, 11.5, 23.0, false, false, "#e4e2dc", "#8e8c86"],
-	["farm", 11.0, 5.0, 9.5, false, false, "#c7b394", "#8c3829"],
+	["hangar", 27.0, 11.5, 23.0, false, false, "#e4e2dc", "#4a4f55"],
+	["farm", 11.0, 5.0, 9.5, false, false, "#c7b394", "#3a3d42"],
 ]
 const GAP := 8.0  # m between samples in their row
 

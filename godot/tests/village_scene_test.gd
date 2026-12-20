@@ -89,7 +89,8 @@ func _physics_process(_delta: float) -> bool:
 					"a door on every building but hangars, whose door is big")
 			# Slopes are only lit rightly if not stretched across themselves.
 			var roof := _instance_scale("roof_gable")
-			_check(is_equal_approx(roof.x, roof.y), "roofs: %s" % roof)
+			var shed := _instance_scale("roof_shed")
+			_check(is_equal_approx(roof.x, roof.y) and is_equal_approx(shed.y, shed.z), "roofs: %s, %s" % [roof, shed])
 			var outside := _outside_box(place)
 			# A house on its base, its door on it, two steps up from the pavement.
 			var door_at := -1.0
@@ -347,8 +348,9 @@ func _instance_scale(model: String) -> Vector3:
 
 # The first piece of a building that is not inside its solid walls and roof
 # (village_solid.gd), grown by what may stand out (docs/art.md): 0.15 m all
-# round, 1.1 m at the front for awnings, canopies and steps, the tower's mast, and a
-# stair house on a flat roof. A pitched roof's pieces may reach its overhang.
+# round, 1.1 m at the front for awnings, canopies and steps, the tower's mast, and
+# what stands on a flat roof. A pitched roof's pieces, its solar panels with
+# them, may reach its overhang, a gable's eaves below the walls' top.
 func _outside_box(place: Place) -> String:
 	for i in place.houses.size():
 		var house := place.houses[i]
@@ -369,16 +371,23 @@ func _outside_box(place: Place) -> String:
 
 
 func _outside(kind: String, size: Vector3, flat: bool, has_sign: bool) -> String:
-	const ROOFS: Array[String] = ["roof_gable", "gable", "roof_arch", "gable_arch"]
+	const ROOFS: Array[String] = ["roof_gable", "gable", "roof_shed", "gable_shed", "roof_arch", "gable_arch", "solar"]
+	const ON_ROOF: Array[String] = ["rooftop", "plant", "solar_row"]
 	# The solid walls: a tower's shaft is narrower, under its cab (village_solid.gd).
 	var shaft := TownLooks.shaft(kind)
 	var top := TownLooks.walls_top(kind, size, flat) if TownLooks.has_cab(kind) else size.y
 	var walls := _grown(size.x * shaft, top, size.z * shaft)
 	var cab := _grown(size.x, size.y + 5.0, size.z)  # the tower's mast above it
 	var rooftop := _grown(size.x, size.y + 2.2, size.z)
-	var half := Vector2(size.x * VillageView.ROOF.x, size.z * VillageView.ROOF.z) / 2.0
-	var roof := AABB(Vector3(-half.x - 0.15, size.y - 0.15 - size.x * 0.05, -half.y - 0.15),
-			Vector3(2.0 * half.x + 0.3, size.x * (VillageView.ROOF.y + 0.05) + 0.3, 2.0 * half.y + 0.3))
+	var roof := AABB()
+	if not flat:
+		var points := TownLooks.roof_points(kind, size.x, size.z)
+		roof = AABB(points[0], Vector3.ZERO)
+		for point in points:
+			roof = roof.expand(point)
+		roof.position.y += size.y - size.x * 0.05
+		roof.size.y += size.x * 0.05
+		roof = roof.grow(0.15)
 	for piece in TownLooks.pieces(kind, size, flat, has_sign):
 		var model: String = piece["model"]
 		var many := _many(model)
@@ -388,12 +397,43 @@ func _outside(kind: String, size: Vector3, flat: bool, has_sign: bool) -> String
 		var room := walls
 		if model in ROOFS:
 			room = roof
+		elif model == "corner" and not flat:
+			room = walls.merge(roof)  # up to a one-way roof's underside
 		elif model == "tower_cab":
 			room = cab
-		elif model == "rooftop":
+		elif model in ON_ROOF:
 			room = rooftop
 		if not room.encloses(box):
 			return "%s of a %s %s, %s in %s" % [model, kind, size, box, room]
+		var wrong := _misplaced(kind, size, model, piece["transform"], box, roof)
+		if wrong != "":
+			return "%s of a %s %s: %s" % [model, kind, size, wrong]
+	return ""
+
+
+# Whether a piece on a roof is where it belongs, if it is one: a solar panel
+# lying on its pitched roof, what stands on a flat roof on it, and a roof's
+# top as high as its solid, give or take its seams (kit.py and town_looks.gd
+# agree).
+func _misplaced(kind: String, size: Vector3, model: String, transform: Transform3D, box: AABB,
+		roof: AABB) -> String:
+	var at := transform.origin
+	match model:
+		"solar":
+			var surface := size.y + TownLooks.GABLE_RISE * (size.x - 2.0 * absf(at.x))
+			if TownLooks.roof_shape(kind) == "shed":
+				surface = size.y + size.z * TownLooks.SHED_LIFT + TownLooks.SHED_RISE * (at.z + size.z / 2.0)
+			if absf(at.y - surface - TownLooks.PANEL_LIFT) > 0.01:
+				return "%.2f m up, the roof %.2f m" % [at.y, surface]
+		"solar_row", "plant":
+			if not is_equal_approx(at.y, size.y - TownLooks.ROOF_INSET):
+				return "%.2f m up, the roof %.2f m" % [at.y, size.y - TownLooks.ROOF_INSET]
+		"roof_shed", "roof_gable":
+			# The solid's top, as roof_points gives it (the room is grown by 0.15 m).
+			var top := roof.end.y - 0.15
+			var seams := 0.003 * (size.z if model == "roof_shed" else size.x)
+			if box.end.y < top - 0.01 or box.end.y > top + seams:
+				return "its top %.2f m up, its solid's %.2f m" % [box.end.y, top]
 	return ""
 
 

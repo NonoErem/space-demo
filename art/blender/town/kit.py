@@ -30,7 +30,7 @@ OUT = os.path.join(ROOT, "godot", "assets", "models", "town")
 # The colours in Blender only (docs/art.md); the game sets its own.
 COLOURS = {
     "wall": ((0xe4, 0xe2, 0xdc), 0.9, 0.0),
-    "roof": ((0x8c, 0x38, 0x29), 0.8, 0.0),
+    "roof": ((0x3a, 0x3d, 0x42), 0.6, 0.3),   # metal, dark
     "trim": ((0xe8, 0x80, 0x0d), 0.6, 0.0),   # the culture's colour: doors, awnings, signs
     "frame": ((0x2e, 0x30, 0x33), 0.5, 0.3),  # window and door frames
     "glass": ((0x1c, 0x25, 0x30), 0.1, 0.0),  # lit warm from inside, in the game
@@ -41,8 +41,15 @@ COLOURS = {
     "light": ((0xff, 0xd9, 0xa0), 0.5, 0.0),  # street lamps, lit warm
     "pad": ((0x5a, 0x5c, 0x61), 0.85, 0.0),   # the landing pad
     "marking": ((0xe4, 0xe2, 0xdc), 0.8, 0.0),  # paint on the pad
+    "solar": ((0x1f, 0x2c, 0x45), 0.25, 0.3),  # solar cells
+    "foot": ((0x4a, 0x4c, 0x50), 0.9, 0.0),   # a darker foot along the walls
 }
-ROOF_RISE = 0.35  # a pitched roof's rise per metre of width, as the game's roofs (village_view.gd)
+# Roofs' shapes, as the game's (godot/town_looks.gd), which makes them solid:
+GABLE_RISE = 0.09  # a gable roof's ridge above the walls, per metre of width (about 10°)
+ARCH_RISE = 0.35   # a hangar's barrel roof's top, per metre of width
+SHED_RISE = 0.14   # a one-way roof's rise per metre of depth, up to the front (about 8°)
+SHED_LIFT = 0.02   # its top above the walls at the back wall, per metre of depth
+SHED_T = 0.012     # its thickness, per metre of depth
 OUT_Z = 0.0       # a wall's face
 
 
@@ -84,36 +91,47 @@ class Piece:
             if side not in skip:
                 self.poly(points, material)
 
-    def frame(self, x0, x1, y0, y1, bar, out, material="frame", glass=0.02):
+    def frame(self, x0, x1, y0, y1, bar, out, material="frame", glass=0.02, inside=False):
         """A rectangular frame round an opening, standing out of the wall, with
-        glass across it just off the wall."""
-        self.box((x0 - bar, y0 - bar, 0), (x1 + bar, y0, out), material, "z")
-        self.box((x0 - bar, y1, 0), (x1 + bar, y1 + bar, out), material, "z")
-        self.box((x0 - bar, y0, 0), (x0, y1, out), material, "zyY")
-        self.box((x1, y0, 0), (x1 + bar, y1, out), material, "zyY")
+        glass across it just off the wall; inside: in a surround, which hides
+        its outer faces (they would flicker against the surround's)."""
+        self.box((x0 - bar, y0 - bar, 0), (x1 + bar, y0, out), material, "z" + ("xXy" if inside else ""))
+        self.box((x0 - bar, y1, 0), (x1 + bar, y1 + bar, out), material, "z" + ("xXY" if inside else ""))
+        self.box((x0 - bar, y0, 0), (x0, y1, out), material, "zyY" + ("x" if inside else ""))
+        self.box((x1, y0, 0), (x1 + bar, y1, out), material, "zyY" + ("X" if inside else ""))
         if glass is not None:
             self.poly([(x0, y0, glass), (x1, y0, glass), (x1, y1, glass), (x0, y1, glass)], "glass")
 
 
 # --- the pieces on walls
 
+def _surround(p, x0, x1, y0, y1, side, out=0.14):
+    """A deep surround round a window, standing out of the wall: its inner
+    faces are the window's reveal, so that it sits back in a shadow."""
+    p.box((x0 - side, y0 - side, 0), (x1 + side, y0, out), "metal", "z")
+    p.box((x0 - side, y1, 0), (x1 + side, y1 + side, out), "metal", "z")
+    p.box((x0 - side, y0, 0), (x0, y1, out), "metal", "zyY")
+    p.box((x1, y0, 0), (x1 + side, y1, out), "metal", "zyY")
+
+
 def window():
     """A house's or a flat's window: 1.6 m wide from 0.8 to 2.3 m above its
-    storey's floor (docs/art.md), a bar down the middle and a sill."""
+    storey's floor (docs/art.md), a bar down the middle, set back in a deep
+    surround 1.88 m wide, 0.14 m out."""
     p = Piece()
-    p.frame(-0.8, 0.8, 0.8, 2.3, 0.08, 0.06)
+    p.frame(-0.8, 0.8, 0.8, 2.3, 0.08, 0.06, inside=True)
     p.box((-0.025, 0.8, 0), (0.025, 2.3, 0.05), "frame", "zyY")
-    p.box((-0.92, 0.72, 0), (0.92, 0.8, 0.14), "metal", "z")
+    _surround(p, -0.88, 0.88, 0.72, 2.38, 0.06)
     return p
 
 
 def window_tall():
     """A tall window for a hall's high storeys: 1.2 m wide, 0.5 to 2.9 m, with
-    a bar across near the top."""
+    a bar across near the top, in a deep surround."""
     p = Piece()
-    p.frame(-0.6, 0.6, 0.5, 2.9, 0.09, 0.07)
+    p.frame(-0.6, 0.6, 0.5, 2.9, 0.09, 0.07, inside=True)
     p.box((-0.6, 2.25, 0), (0.6, 2.31, 0.05), "frame", "zxX")
-    p.box((-0.72, 0.42, 0), (0.72, 0.5, 0.14), "metal", "z")
+    _surround(p, -0.69, 0.69, 0.41, 2.99, 0.06)
     return p
 
 
@@ -237,6 +255,22 @@ def awning():
     return p
 
 
+def seam():
+    """A joint between a prefab building's wall panels: a line 4 cm wide,
+    1.5 cm out, 1 m tall, stretched up the wall."""
+    p = Piece()
+    p.box((-0.02, 0.0, 0), (0.02, 1.0, 0.015), "metal", "zyY")
+    return p
+
+
+def foot():
+    """A 1 m length of a darker foot along the bottom of a wall, 0.4 m tall and
+    2 cm out: stretched along the wall, its ends under the corner posts."""
+    p = Piece()
+    p.box((-0.5, 0.0, 0), (0.5, 0.4, 0.02), "foot", "zyxX")
+    return p
+
+
 def band():
     """A 1 m length of a band between storeys, 0.2 m tall and 0.08 m out."""
     p = Piece()
@@ -255,9 +289,10 @@ def parapet():
 
 def corner():
     """A building's corner post, 1 m tall, on the corner itself: 0.08 m out of
-    either face. Stretched to the walls' height."""
+    either face, its top closed. Stretched to the walls' height, or under a
+    one-way roof to its underside."""
     p = Piece()
-    p.box((-0.08, 0.0, -0.08), (0.08, 1.0, 0.08), "metal", "yY")
+    p.box((-0.08, 0.0, -0.08), (0.08, 1.0, 0.08), "metal", "y")
     return p
 
 
@@ -279,13 +314,13 @@ def roof_gable():
     game scales it by the width up and across, and by the depth along, so its
     slopes stay as made. Eaves and ends overhang, with a light edge."""
     p = Piece()
-    t = 0.022    # thickness, upright
-    over = 0.04  # past the walls, across: as far as the solid roof (village_view.gd's ROOF)
+    t = 0.015    # thickness, upright
+    over = 0.04  # past the walls, across: as far as the solid roof (town_looks.gd's OVER)
     ends = 0.54  # half its length: the ends overhang by 4% of the depth, as the solid roof
     # Its top on the solid roof's slopes, its underside below them.
-    ridge = (0.0, ROOF_RISE - t)
+    ridge = (0.0, GABLE_RISE - t)
     for side in (-1, 1):
-        eave = (side * (0.5 + over), -over * ROOF_RISE / 0.5 - t)
+        eave = (side * (0.5 + over), -over * GABLE_RISE / 0.5 - t)
         top = [(eave[0], eave[1] + t), (0.0, ridge[1] + t)]
         p.poly([(top[0][0], top[0][1], -ends), (top[1][0], top[1][1], -ends),
                 (top[1][0], top[1][1], ends), (top[0][0], top[0][1], ends)], "roof", (0.0, -5.0, 0.0))
@@ -296,6 +331,18 @@ def roof_gable():
         for z in (-ends, ends):
             p.poly([(eave[0], eave[1], z), (ridge[0], ridge[1], z), (0.0, ridge[1] + t, z),
                     (top[0][0], top[0][1], z)], "metal", (0.0, 0.1, 0.0))
+        # Standing seams down the slope, 16 along it.
+        for k in range(1, 16):
+            z = -ends + 2 * ends * k / 16
+            _seam(p, (top[0][0], top[0][1], z), (0.0, ridge[1] + t, z), (0.0, 0.0, 1.0), 0.002, 0.0015)
+    # A cap along the ridge, its sides down to the slopes, its ends closed.
+    w, high = 0.012, ridge[1] + t + 0.002
+    low = ridge[1] + t - 2 * GABLE_RISE * w
+    for z in (-ends, ends):
+        p.poly([(-w, low, z), (w, low, z), (w, high, z), (-w, high, z)], "frame", (0.0, high, 0.0))
+    p.poly([(-w, high, -ends), (-w, high, ends), (w, high, ends), (w, high, -ends)], "frame", (0.0, 0.0, 0.0))
+    for x in (-w, w):
+        p.poly([(x, low, -ends), (x, low, ends), (x, high, ends), (x, high, -ends)], "frame", (0.0, high, 0.0))
     return p
 
 
@@ -304,23 +351,131 @@ def gable():
     colour, as wide and deep as the walls (scaled as roof_gable)."""
     p = Piece()
     for z in (-0.5, 0.5):
-        p.poly([(-0.5, 0.0, z), (0.5, 0.0, z), (0.0, ROOF_RISE, z)], "wall", (0.0, 0.1, 0.0))
+        p.poly([(-0.5, 0.0, z), (0.5, 0.0, z), (0.0, GABLE_RISE, z)], "wall", (0.0, 0.01, 0.0))
+    return p
+
+
+def _seam(p, a, b, across, half, up, material="frame"):
+    """A seam standing up from a roof, from a to b on its top: half as wide
+    either side, across it, and up out of it."""
+    lift = lambda q, s: (q[0] + across[0] * s, q[1] + up, q[2] + across[2] * s)
+    side = lambda q, s: (q[0] + across[0] * s, q[1], q[2] + across[2] * s)
+    middle = [(a[i] + b[i]) / 2 for i in range(3)]
+    below = (middle[0], middle[1] - 1.0, middle[2])
+    p.poly([lift(a, -half), lift(b, -half), lift(b, half), lift(a, half)], material, below)
+    for s in (-half, half):
+        p.poly([side(a, s), side(b, s), lift(b, s), lift(a, s)], material, middle)
+
+
+def _shed_top(z):
+    """A one-way roof's top at z, for walls 1 m deep."""
+    return SHED_LIFT + SHED_RISE * (z + 0.5)
+
+
+def roof_shed():
+    """A one-way roof, rising to the front, for walls 1 m wide and 1 m deep:
+    the game scales it by the width across, and by the depth up and along, so
+    its slope stays as made. It overhangs by 4% of the width at the sides and
+    5% of the depth at the front and back, as the solid roof; standing seams
+    run down it."""
+    p = Piece()
+    ends, over = 0.54, 0.55
+    top = [(-ends, _shed_top(-over), -over), (ends, _shed_top(-over), -over), (ends, _shed_top(over), over),
+           (-ends, _shed_top(over), over)]
+    under = [(x, y - SHED_T, z) for x, y, z in top]
+    middle = (0.0, _shed_top(0.0) - SHED_T / 2, 0.0)
+    p.poly(top, "roof", (0.0, -5.0, 0.0))
+    p.poly(under, "metal", (0.0, 5.0, 0.0))
+    for k in range(4):
+        p.poly([under[k], under[(k + 1) % 4], top[(k + 1) % 4], top[k]], "metal", middle)
+    for k in range(1, 14):
+        x = -ends + 2 * ends * k / 14
+        _seam(p, (x, _shed_top(-over), -over), (x, _shed_top(over), over), (1.0, 0.0, 0.0), 0.002, 0.0025)
+    return p
+
+
+def gable_shed():
+    """The walls under a one-way roof, up to its underside: in the walls'
+    colour, as wide and deep as the walls (scaled as roof_shed)."""
+    p = Piece()
+    inside = (0.0, 0.01, 0.0)
+    under = lambda z: _shed_top(z) - SHED_T
+    for x in (-0.5, 0.5):
+        p.poly([(x, 0.0, -0.5), (x, 0.0, 0.5), (x, under(0.5), 0.5), (x, under(-0.5), -0.5)], "wall", inside)
+    for z in (-0.5, 0.5):
+        p.poly([(-0.5, 0.0, z), (0.5, 0.0, z), (0.5, under(z), z), (-0.5, under(z), z)], "wall", inside)
+    return p
+
+
+def _slab(p, top, thick, material, edges="frame"):
+    """A thin slab under a flat four-sided top, as thick upright."""
+    under = [(x, y - thick, z) for x, y, z in top]
+    middle = tuple(sum(q[i] for q in top) / 4 for i in range(3))
+    middle = (middle[0], middle[1] - thick / 2, middle[2])
+    p.poly(top, material, (middle[0], middle[1] - 5.0, middle[2]))
+    p.poly(under, edges, (middle[0], middle[1] + 5.0, middle[2]))
+    for k in range(4):
+        p.poly([under[k], under[(k + 1) % 4], top[(k + 1) % 4], top[k]], edges, middle)
+
+
+def solar():
+    """A solar panel, 1 m by 1.6 m (along Z) and 5 cm thick, lying flat, its
+    origin at the middle of its underside: the game lays it on its roof."""
+    p = Piece()
+    _slab(p, [(-0.5, 0.05, -0.8), (0.5, 0.05, -0.8), (0.5, 0.05, 0.8), (-0.5, 0.05, 0.8)], 0.05, "solar")
+    for z in (-0.27, 0.27):
+        p.poly([(-0.48, 0.055, z - 0.008), (-0.48, 0.055, z + 0.008), (0.48, 0.055, z + 0.008),
+                (0.48, 0.055, z - 0.008)], "metal", (0.0, 0.0, z))
+    return p
+
+
+SOLAR_TILT = math.radians(15)
+
+
+def solar_row():
+    """A row of four panels on a flat roof, 4.2 m long, tilted 15° to face the
+    front (+Z) on a frame: their low edge 0.3 m up, their high one 0.71 m.
+    Its origin on the roof under its middle; 1.55 m deep."""
+    p = Piece()
+    dz, dy = 0.8 * math.cos(SOLAR_TILT), 0.8 * math.sin(SOLAR_TILT)
+    y = 0.3 + dy + 0.04
+    for k in range(4):
+        x0 = -2.1 + k * 1.05 + 0.025
+        x1 = x0 + 1.0
+        _slab(p, [(x0, y + dy, -dz), (x1, y + dy, -dz), (x1, y - dy, dz), (x0, y - dy, dz)], 0.04, "solar")
+    for x in (-2.07, 0.0, 2.07):
+        p.box((x - 0.03, 0.0, dz - 0.12), (x + 0.03, y - dy - 0.04 + 0.03, dz - 0.06), "frame", "y")
+        p.box((x - 0.03, 0.0, -dz + 0.06), (x + 0.03, y + dy - 0.04, -dz + 0.12), "frame", "y")
+    return p
+
+
+def plant():
+    """What cools a building, on its flat roof: a unit 1.8 m by 1.2 m and 1 m
+    high, its two fans on top, and a vent pipe beside it, 1.6 m high. Its
+    origin on the roof under the unit's middle; 2.3 m long in all."""
+    p = Piece()
+    p.box((-0.9, 0.0, -0.6), (0.9, 1.0, 0.6), "metal", "y")
+    for x in (-0.45, 0.45):
+        p.box((x - 0.38, 1.0, -0.38), (x + 0.38, 1.05, 0.38), "frame", "y")
+    p.box((-0.92, 0.0, -0.62), (0.92, 0.12, 0.62), "frame", "y")
+    p.box((1.1, 0.0, -0.1), (1.3, 1.5, 0.1), "metal", "y")
+    p.box((1.05, 1.5, -0.15), (1.35, 1.6, 0.15), "frame", "")
     return p
 
 
 def _arch_points(steps, grow=0.0):
-    """A circular arc from (-0.5, 0) through (0, ROOF_RISE) to (0.5, 0),
+    """A circular arc from (-0.5, 0) through (0, ARCH_RISE) to (0.5, 0),
     pushed out from its middle by grow."""
-    r = (0.25 + ROOF_RISE ** 2) / (2 * ROOF_RISE)
-    cy = ROOF_RISE - r
+    r = (0.25 + ARCH_RISE ** 2) / (2 * ARCH_RISE)
+    cy = ARCH_RISE - r
     half = math.asin(0.5 / r)
     return [((r + grow) * math.sin(-half + 2 * half * k / steps), cy + (r + grow) * math.cos(-half + 2 * half * k / steps))
             for k in range(steps + 1)], (0.0, cy)
 
 
 def roof_arch():
-    """A hangar's barrel roof, scaled as roof_gable: as high as a pitched one,
-    curved, with ribs across it."""
+    """A hangar's barrel roof, scaled as roof_gable: as wide as the walls, 6%
+    longer, its top 35% of its width up, with ribs across it."""
     p = Piece()
     steps = 14
     # Its top on the arc as high as the solid roof, its underside below it.
@@ -344,7 +499,7 @@ def roof_arch():
             p.poly([(a, b, z0 + 0.003), (c, d, z0 + 0.003), (c, d, z0 - 0.003), (a, b, z0 - 0.003)], "metal", middle)
     for k in (0, steps):
         (a, b), (a2, b2) = outer[k], inner[k]
-        p.poly([(a2, b2, -ends), (a, b, -ends), (a, b, ends), (a2, b2, ends)], "metal", (0.0, ROOF_RISE, 0.0))
+        p.poly([(a2, b2, -ends), (a, b, -ends), (a, b, ends), (a2, b2, ends)], "metal", (0.0, ARCH_RISE, 0.0))
     return p
 
 
@@ -502,6 +657,8 @@ PIECES = {
     "parapet": parapet, "corner": corner, "sign": sign, "roof_gable": roof_gable, "gable": gable,
     "block": block, "roof_arch": roof_arch, "gable_arch": gable_arch, "slab": slab, "rooftop": rooftop,
     "tower_cab": tower_cab, "plinth": plinth, "lamp": lamp, "pad": pad, "pad_light": pad_light,
+    "roof_shed": roof_shed, "gable_shed": gable_shed, "solar": solar, "solar_row": solar_row,
+    "plant": plant, "seam": seam, "foot": foot,
 }
 
 
