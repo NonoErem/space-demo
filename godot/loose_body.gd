@@ -50,18 +50,41 @@ func set_held(held: bool) -> void:
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	state.linear_velocity = ObjectKind.after_drag(state.linear_velocity, kind.mass, kind.drag_area,
 			air_density, state.step)
+	_float(state)
 	if kind.is_sphere:
 		_bounce_off_ground(state)
 	else:
 		_keep_above_ground(state)
 
 
+# In the sea: lifted by the water it takes the place of, and slowed.
+func _float(state: PhysicsDirectBodyState3D) -> void:
+	var at := state.transform.origin
+	if _ground == null:
+		return
+	var water := _ground.water_at(at.x, at.z)
+	var reach := _reach(state.transform.basis)
+	var share := clampf((water - (at.y - reach)) / (2.0 * reach), 0.0, 1.0)
+	if share > 0.0:
+		# Godot adds this step's gravity only after this, but the water must
+		# work against it: in for that, and out again.
+		var fall := state.total_gravity * state.step
+		state.linear_velocity = kind.in_water(state.linear_velocity + fall, share, 2.0 * reach,
+				-state.total_gravity.y, state.step) - fall
+		state.angular_velocity *= ObjectKind.calmed(share, state.step)
+
+
+# How far it reaches up and down from its middle, turned this way.
+func _reach(turned: Basis) -> float:
+	if kind.is_sphere:
+		return kind.size.x / 2.0
+	return (absf(turned.x.y) * kind.size.x + absf(turned.y.y) * kind.size.y + absf(turned.z.y) * kind.size.z) / 2.0
+
+
 # The ground is a surface with nothing behind it, and something thin can end up
 # through it in one step: its lowest corner is lifted back.
 func _keep_above_ground(state: PhysicsDirectBodyState3D) -> void:
-	var turned := state.transform.basis
-	var reach := (absf(turned.x.y) * kind.size.x + absf(turned.y.y) * kind.size.y
-			+ absf(turned.z.y) * kind.size.z) / 2.0
+	var reach := _reach(state.transform.basis)
 	var at := state.transform.origin
 	var sunk := _ground_at(at) - (at.y - reach)
 	if sunk > 0.01:

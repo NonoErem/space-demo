@@ -100,12 +100,13 @@ func altitude() -> float:
 	return sqrt(x * x + ry * ry + z * z) - _planet.radius
 
 
-# Under the ground: its heights if it was given them, else the curve's.
+# Under the ground, or the sea on it: its heights if it was given them, else
+# the curve's.
 func below_ground() -> bool:
 	if _planet == null:
 		return false
 	if _ground != null:
-		return y < _ground.height_at(x, z)
+		return y < _ground.surface_at(x, z)
 	return altitude() < 0.0
 
 

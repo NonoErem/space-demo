@@ -13,6 +13,7 @@ const CELLS := 280    # across: 2240 m, beyond how far the player may go
 
 var _body := StaticBody3D.new()
 var _ground := CollisionShape3D.new()
+var _floats: Array[CollisionShape3D] = []
 var _made_for := Vector2.ZERO  # the radius and ground height of the curve's shape
 var _made_from: LocalGround  # the ground with heights it was last made from
 
@@ -33,6 +34,21 @@ func add_hull(hull: ShipHull) -> void:
 		part.shape = shape
 		part.position = box.get_center()
 		_body.add_child(part)
+
+
+# The ship's floats, solid while they are open.
+func set_floats(hull: ShipHull, open: bool) -> void:
+	if _floats.is_empty():
+		for box: AABB in hull.floats:
+			var shape := BoxShape3D.new()
+			shape.size = box.size
+			var part := CollisionShape3D.new()
+			part.shape = shape
+			part.position = box.get_center()
+			_body.add_child(part)
+			_floats.append(part)
+	for part in _floats:
+		part.disabled = not open
 
 
 # The ground around the ship: its heights, or the curve.

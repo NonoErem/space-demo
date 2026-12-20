@@ -14,6 +14,10 @@ const ShipLayout := preload("res://core/ship_layout.gd")
 const LEG_LENGTH := 2.7  # m below the hull's bottom to the ground
 const LEG_WIDTH := 0.4
 const FOOT_SIZE := Vector3(1.2, 0.2, 1.2)
+# On deep water, floats under the corner cells hold the hull's bottom this high
+# above it, so that the cabin's floor and the door stay dry.
+const FLOAT_HEIGHT := 0.3  # m
+const FLOAT_SIZE := Vector3(1.6, 1.5, 4.0)  # m, its top against the hull
 const PANEL := 0.05  # m: how far panels stand out of the hull
 # Where the legs go: under the cell farthest out each way, front left, front
 # right, back left and back right.
@@ -34,6 +38,7 @@ var blocks: Dictionary[Vector3i, AABB] = {}  # each cell's
 var solid: Array[AABB] = []  # the blocks merged where they line up, the legs and the feet
 var legs: Array[AABB] = []
 var feet: Array[AABB] = []
+var floats: Array[AABB] = []  # open only on deep water: not among the solid ones
 var windows: Array[AABB] = []   # panels on the outer faces
 var door := AABB()
 var exhausts: Array[AABB] = []  # on the face each engine blows from
@@ -105,6 +110,7 @@ func _build(design: ShipDesign) -> void:
 		if legs.has(leg):
 			continue
 		legs.append(leg)
+		floats.append(AABB(Vector3(at.x - FLOAT_SIZE.x / 2.0, bottom - FLOAT_SIZE.y, at.z - FLOAT_SIZE.z / 2.0), FLOAT_SIZE))
 		feet.append(AABB(Vector3(at.x - FOOT_SIZE.x / 2.0, bottom - LEG_LENGTH, at.z - FOOT_SIZE.z / 2.0), FOOT_SIZE))
 	solid.append_array(legs)
 	solid.append_array(feet)

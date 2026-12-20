@@ -17,6 +17,7 @@ const STAND := Vector3(0.4, 0.9, 0.4)
 var _rack := Node3D.new()
 var _gravity := 0.0
 var _air := 0.0
+var _out := false  # set up beside a landed ship, the rack only on dry ground
 var _ground: LocalGround  # around the ship
 
 
@@ -50,18 +51,26 @@ func _init() -> void:
 
 
 func is_set_up() -> bool:
+	return _out
+
+
+# Whether the rack is there: not in water.
+func has_rack() -> bool:
 	return _rack.visible
 
 
-# Puts the rack out. Does nothing if it is already there.
+# Puts the rack out, unless some of it would stand in water. Does nothing if it
+# is already done.
 func set_up(planet: Planet, ground: LocalGround) -> void:
 	if is_set_up():
 		return
 	_gravity = planet.surface_gravity
 	_air = ObjectKind.air_on(planet)
 	_ground = ground
+	_out = true
 	_rack.position.y = ground.height_at(_rack.position.x, _rack.position.z)
-	_show_rack(true)
+	_show_rack(_rack.get_children().all(func(stand: StaticBody3D) -> bool:
+			return ground.water_at(stand.position.x, stand.position.z) == -INF))
 
 
 # Takes the rack and everything away, as the ship leaves.
@@ -70,6 +79,7 @@ func clear() -> void:
 		body.queue_free()
 	_bodies.clear()
 	held = null
+	_out = false
 	_show_rack(false)
 
 

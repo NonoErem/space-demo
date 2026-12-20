@@ -148,7 +148,7 @@ func fire(character: Character, ship: ShipNode, planet: Planet) -> Variant:
 	if shots.size() > MOST_SHOTS:
 		_forget(shots[0])
 	# The muzzle may be on the far side of a wall one is standing against.
-	_check_hit(shot, eyes.origin, muzzle, 0.0)
+	_check_hit(shot, eyes.origin, muzzle, 0.0, 1.0)
 	return -ahead * weapon().recoil_speed(ObjectKind.PLAYER_MASS)
 
 
@@ -182,7 +182,13 @@ func advance(dt: float) -> void:
 		var from := projectile.position()
 		projectile.advance(dt)
 		var to := projectile.position()
-		if _check_hit(shot, from, to, dt):
+		# Into the sea: nothing under its surface is hit.
+		var into := _into_sea(from, to) if shot.outside else 1.0
+		to = from.lerp(to, into)
+		if _check_hit(shot, from, to, dt, into):
+			continue
+		if into < 1.0:
+			_end(shot, "the water", to, projectile.age - dt * (1.0 - into))
 			continue
 		_extend(shot, to)
 		if projectile.below_ground():
@@ -211,6 +217,8 @@ func set_up(_planet: Planet, ground: LocalGround) -> void:
 	for i in TARGET_DISTANCES.size():
 		var distance := TARGET_DISTANCES[i]
 		var at := Vector3(RANGE_AT.x + RANGE_STEP * i, 0.0, RANGE_AT.y + distance)
+		if ground.water_at(at.x, at.z) != -INF:
+			continue  # none in the sea
 		at.y = ground.height_at(at.x, at.z)
 		var target := StaticBody3D.new()
 		target.collision_layer = Outdoors.LAYER
@@ -266,7 +274,18 @@ func _add_part(body: StaticBody3D, size: Vector3, at: Vector3, color: Color) -> 
 	body.add_child(collision)
 
 
-func _check_hit(shot: Shot, from: Vector3, to: Vector3, dt: float) -> bool:
+# How much of the way from `from` to `to` is above the sea, if it goes into it;
+# else 1.
+func _into_sea(from: Vector3, to: Vector3) -> float:
+	var water := _ground.water_at(to.x, to.z)
+	if to.y >= water or from.y <= water:
+		return 1.0
+	return (from.y - water) / (from.y - to.y)
+
+
+# Whether the shot hits something from `from` to `to`, the first `part` of its
+# way in this dt.
+func _check_hit(shot: Shot, from: Vector3, to: Vector3, dt: float, part: float) -> bool:
 	if from.is_equal_approx(to):
 		return false
 	var ray := PhysicsRayQueryParameters3D.create(from, to, _mask(shot.outside))
@@ -293,7 +312,7 @@ func _check_hit(shot: Shot, from: Vector3, to: Vector3, dt: float) -> bool:
 		what = "the ground"
 	if body == null:
 		_mark(at, shot.outside)
-	_end(shot, what, at, maxf(shot.projectile.age - dt * (1.0 - from.distance_to(at) / from.distance_to(to)), 0.0))
+	_end(shot, what, at, maxf(shot.projectile.age - dt * (1.0 - part * from.distance_to(at) / from.distance_to(to)), 0.0))
 	return true
 
 

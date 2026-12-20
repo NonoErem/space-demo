@@ -1,11 +1,11 @@
 # Biomes
 
-Status: steps 1 to 16 built, 17 planned: the formula, planets coloured by it near the ship
+Status: all 17 steps built: the formula, planets coloured by it near the ship
 and from afar, plants and rocks by biome near the ship, places that follow
 their biome, mountains in the formula, heights drawn and solid, places on
 terraces among them, heights set by gravity, and craters, volcanoes, canyons
 and mesas on them, a climate from the sea and the winds, plants of their own for its biomes,
-forests seen from the air, and a sea that looks like water. Heights are always on.
+forests seen from the air, and a sea to float, wade and swim in. Heights are always on.
 
 ## The idea
 
@@ -74,9 +74,9 @@ Water (agreed 2026-12-19):
 
 16. [x] **The sea's look** ("The sea", below): clear shallows, waves, surf, the
     sky and the sun in it.
-17. [ ] **How it behaves**, to plan in detail: the ship settles and floats, one
-    wades then swims, light things float and heavy ones sink. Until then the
-    sea is solid at 0 m: one lands and walks on it.
+17. [x] **How it behaves** ("In the sea", below): the ship rests on floats, or
+    stands in the shallows; one wades, then swims; light things float and
+    heavy ones sink.
 
 ## Heights drawn (step 6)
 
@@ -856,6 +856,26 @@ and light. Ember and Thimble have none.
 
 Tested by `tests/sea_test.gd` and `tests/biome_scatter_test.gd`. Previews:
 `art/previews/sea_shore.png`, `sea_coast.png`, `sea_space.png`.
+
+## In the sea (step 17)
+
+- **Where**: where the formula's ground is below 0 m, its biome is water (not
+  sea ice, which is solid at 0 m) and no place's terrace is built over it.
+  `Planet.water_depth()` says how deep it is there. `Planet.ground_height()`
+  still stops at 0 m: AI pilots, cannon shells and cruise treat the sea as
+  ground.
+- **The ship** rests on floats or stands on the bottom: `landing.md`.
+- **On foot** (`surface.md`): around a landed ship, the ground one walks on
+  (`core/local_ground.gd`) goes down to the seabed, with `water_at()` above
+  it. Water or ice is told apart every 128 m there.
+- **Things** float or sink by their own weight and size: `surface.md`.
+- **Limits**: the sea is flat and still, so nothing rocks. What is under the
+  surface is not drawn: the legs end at it, and a sunken block disappears.
+  There is no diving and no splash.
+
+Tested by `tests/water_test.gd` and `tests/water_scene_test.gd`. Previews:
+`art/previews/sea_afloat.png`, `sea_swim.png`, `sea_shallows.png`,
+`sea_objects.png`.
 
 ## Data (`data/biomes.json`, checked by `core/biome_rules.gd`)
 

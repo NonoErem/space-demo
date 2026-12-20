@@ -10,6 +10,14 @@ const JUMP_SPEED := 3.0  # m/s upwards, the same legs everywhere
 # Feet push sideways with at most this share of the weight, so low gravity makes
 # starting, stopping and turning slow.
 const GRIP := 0.8
+# In water: feet this deep no longer carry, and one floats, swimming.
+const SWIM_DEPTH := 1.4   # m
+const SWIM_SPEED := 1.2   # m/s
+const WADE_SPEED := 1.0   # m/s, as deep as one can walk
+const JUMP_DEPTH := 0.8   # m: deeper, no jumping
+const SWIM_PUSH := 2.0    # m/s^2: how fast a swimmer gets going, or the water stops one
+const BUOYANCY := 12.0    # m/s^2: how hard water stops a fall into it, and lifts one back up
+const RISE_SPEED := 1.5   # m/s, coming up
 const RANGE := 1000.0      # m from the ship, as far as the player may go
 const BOARD_RANGE := 3.0  # m from the place outside the door, near enough to get in
 # Within this of a landed ship's centre nothing built is solid: the ship may have
@@ -54,6 +62,25 @@ static func can_get_in(at: Vector2, door: Vector2) -> bool:
 # Sideways velocity after dt on the ground, trying to move at wanted.
 static func walk(velocity: Vector2, wanted: Vector2, gravity: float, dt: float) -> Vector2:
 	return velocity.move_toward(wanted, GRIP * gravity * dt)
+
+
+# Walking speed with the water this far above the feet.
+static func wade_speed(depth: float) -> float:
+	return lerpf(WALK_SPEED, WADE_SPEED, clampf(depth / SWIM_DEPTH, 0.0, 1.0))
+
+
+# Whether one swims: the feet `depth` under water, or falling in, over ground
+# `bottom` under it.
+static func swims(depth: float, bottom: float) -> bool:
+	return bottom > SWIM_DEPTH and depth > SWIM_DEPTH * 0.8
+
+
+# A swimmer's velocity after dt, their feet `depth` under water and trying to
+# swim at `wanted`: level towards that, and up or down to where one floats.
+static func swim(velocity: Vector3, wanted: Vector2, depth: float, dt: float) -> Vector3:
+	var level := Vector2(velocity.x, velocity.z).move_toward(wanted.limit_length(SWIM_SPEED), SWIM_PUSH * dt)
+	var rise := clampf((depth - SWIM_DEPTH) * 2.0, -RISE_SPEED, RISE_SPEED)
+	return Vector3(level.x, move_toward(velocity.y, rise, BUOYANCY * dt), level.y)
 
 
 # How high a jump takes the feet, and for how long they are off level ground.

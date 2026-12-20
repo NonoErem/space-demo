@@ -32,6 +32,18 @@ Nothing steers in mid-air. The same legs therefore give:
 The screen shows gravity, air, the last jump and the distance to the ship. Air
 does not affect the player, and the planet's spin is not felt.
 
+## In water
+
+| | Value |
+|---|---|
+| Wading | from 3 m/s at the edge to 1 m/s, 1.4 m deep |
+| Swimming, where it is deeper | 1.2 m/s, the head out |
+| Jumping | only up to 0.8 m deep |
+
+- Swimming needs the hands: what is held is let go and the gun put away.
+- F by the door gets back in, from the water too.
+- There is no diving. One cannot pass under a ship on its floats.
+
 ## Talking
 
 E talks to somebody within reach: see [dialogue.md](dialogue.md).
@@ -50,6 +62,12 @@ Going out puts a rack beside the ship, to the right of where one comes out.
 - E on a stand takes a new one; E on an object picks it up; E again puts it
   down. A click throws it where the player looks (the first click after Esc only
   takes the mouse back).
+- In the sea the ball, the crate and the sheet float and the heavy block sinks:
+  each is lifted by the weight of the water it takes the place of, from its
+  own size and mass, and slowed by it. Light ones move some of the water with
+  them, or they would shoot up.
+- The rack and the targets are put out only on dry ground: land by the shore to
+  throw things in.
 - A held object touches nothing and weighs nothing to carry.
 - It is let go from the hands' place, or else straight ahead. Where neither is
   free (nose against the ship), it stays held and the screen says so. Getting

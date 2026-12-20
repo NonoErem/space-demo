@@ -46,6 +46,21 @@ slope is then as steep as the slope.
 Otherwise it is a hard landing: the ship stops, and the screen says why. There
 is no damage. This also means that the ground no longer lets a fast ship slide.
 
+## On the sea
+
+A ship comes down on the sea under the same rules of speed and tilt, the water
+being level (`biomes.md`, "In the sea").
+
+- **Less than 2.4 m deep** its legs reach the bottom, and it stands there.
+- **Deeper**, four floats open under its corner cells (from 15 m up) and hold
+  the hull's bottom 0.3 m above the water (`ShipHull.FLOAT_HEIGHT`), so that
+  the cabin's floor and the door stay dry. By its weight the starter's bare
+  hull would sit 0.4 m deep, its door in the water. The screen says AFLOAT.
+- In code, `ShipLimits.draft` is how far the gear goes under water, and
+  `Ship.height_above()` measures from where the ship would rest. The floats
+  are solid on foot while open. `exterior.gd` draws them: with
+  `assets/models/ship/float.glb` if it is there, else as plain boxes.
+
 ## Landed
 
 The ship is landed when it rests on the ground, slow and level enough, without

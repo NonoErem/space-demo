@@ -61,6 +61,11 @@ const PLUME_SPREAD := 8.0       # degrees off the way the engine blows
 const PLUME_SIZE := 0.8         # m across a particle as it leaves; it shrinks to a fifth
 const PLUME_END := Color(1.0, 0.2, 0.05, 0.0)  # what it fades to
 
+const FLOAT_COLOR := Color("#c9c4b8")  # pale fabric
+const FLOAT_TIME := 1.5  # s to open or fold
+
+var _floats: Array[Node3D] = []  # each at the middle of its top, under the hull
+var _floats_open := 0.0  # 0 folded away, to 1
 var _materials: Dictionary[String, StandardMaterial3D] = {}  # by colour, and whether it glows
 var _exhaust_material: StandardMaterial3D
 var _thruster_material: StandardMaterial3D
@@ -95,7 +100,39 @@ func build(design: ShipDesign, hull: ShipHull) -> void:
 	for i: int in hull.thrusters.size():
 		if not covered.has(hull.thruster_walls[i]):
 			_box(hull.thrusters[i], THRUSTER_COLOR, true)
+	for box: AABB in hull.floats:
+		_floats.append(_float(box))
 	set_thrust(0.0, 0.0)
+
+
+# A float under the hull: its model if it is there, else a plain box.
+func _float(box: AABB) -> Node3D:
+	var node := Node3D.new()
+	node.position = box.position + Vector3(box.size.x / 2.0, box.size.y, box.size.z / 2.0)
+	node.visible = false
+	var path := models % "float"
+	var scene := load(path) as PackedScene if ResourceLoader.exists(path) else null
+	if scene != null:
+		node.add_child(scene.instantiate())
+	else:
+		var mesh := MeshInstance3D.new()
+		var shape := BoxMesh.new()
+		shape.size = box.size
+		mesh.mesh = shape
+		mesh.material_override = _material(FLOAT_COLOR, false)
+		mesh.position.y = -box.size.y / 2.0
+		node.add_child(mesh)
+	add_child(node)
+	return node
+
+
+# Every frame: the floats open, or fold away, little by little.
+func open_floats(open: bool, delta: float) -> void:
+	_floats_open = move_toward(_floats_open, 1.0 if open else 0.0, delta / FLOAT_TIME)
+	for node in _floats:
+		node.visible = _floats_open > 0.0
+		if node.visible:
+			node.scale = Vector3(0.3 + 0.7 * _floats_open, maxf(_floats_open, 0.05), 0.3 + 0.7 * _floats_open)
 
 
 # Whether the hull can be drawn with models: all of the plain skin is there.

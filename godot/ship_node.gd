@@ -46,6 +46,8 @@ signal system_changed
 @export_range(0.0, 2.0, 0.01, "or_greater") var descent_rate := 0.25
 @export_range(0.0, 1000.0, 10.0, "or_greater") var level_altitude := 100.0
 
+const FLOATS_BELOW := 15.0  # m above deep water: the floats open
+
 var planets: Array[Planet] = []
 var stations: Array[Station] = []
 # The ship's design, its inside and outside, and the flight figures it gives.
@@ -178,6 +180,7 @@ func get_limits() -> ShipLimits:
 	limits.lift_acceleration = _figures.lift_acceleration
 	limits.descent_rate = descent_rate
 	limits.ground_clearance = hull.ground_clearance
+	limits.draft = ShipHull.LEG_LENGTH - ShipHull.FLOAT_HEIGHT
 	limits.level_altitude = level_altitude
 	return limits
 
@@ -202,6 +205,17 @@ func step_out() -> bool:
 # From (x, z) beside the ship, in the ship's frame.
 func get_in(x: float, z: float) -> bool:
 	return Surface.get_in(_ship, Vector2(x, z), door_outside())
+
+
+# Whether its floats are out: low over water too deep for its legs, or on it.
+func floats_open() -> bool:
+	if _ship.docked_at != null or _ship.drive_active:
+		return false
+	var planet := _ship.nearest_planet(planets)
+	var limits := get_limits()
+	# The sea is at 0 m: no need to look it up from higher.
+	return planet != null and planet.altitude(_ship.x, _ship.y, _ship.z) < limits.ground_clearance + FLOATS_BELOW \
+			and _ship.over_deep_water(planet, limits)
 
 
 # The place on the ground outside the door, in the ship's frame (x, z).

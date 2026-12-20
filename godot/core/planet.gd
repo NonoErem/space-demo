@@ -227,6 +227,25 @@ func ground_height(px: float, py: float, pz: float) -> float:
 	return own_ground_height(own[0], own[1], own[2])
 
 
+# How deep the sea is under a point (m); 0 on land, on ice, on a place built out
+# over it, and where no heights are solid.
+func water_depth(px: float, py: float, pz: float) -> float:
+	if ground == null or not ground.has_water():
+		return 0.0
+	var own := turned(px - x, py - y, pz - z, -spin_angle)
+	return own_water_depth(own[0], own[1], own[2])
+
+
+# The same, for a direction as own_ground_height()'s.
+func own_water_depth(ux: float, uy: float, uz: float) -> float:
+	if ground == null or not ground.has_water() or (ux == 0.0 and uy == 0.0 and uz == 0.0):
+		return 0.0
+	var h := ground.quick_height(ux, uy, uz, SOLID_DETAIL)
+	if h >= 0.0 or Terraces.shaped(terraces, ux, uy, uz, radius, 0.0) > 0.0 or not ground.is_water(ux, uy, uz, h):
+		return 0.0
+	return -h
+
+
 # The same, for a direction (any length) in the planet's own turning
 # coordinates.
 func own_ground_height(ux: float, uy: float, uz: float) -> float:
@@ -246,6 +265,21 @@ func own_ground_heights(directions: PackedFloat64Array, details: PackedFloat64Ar
 	return found
 
 
+# As own_ground_heights(), but down to the seabed where `wet` (by direction) is
+# 1 and no terrace is built over it.
+func own_bed_heights(directions: PackedFloat64Array, details: PackedFloat64Array, wet: PackedByteArray) \
+		-> PackedFloat64Array:
+	var found := ground.heights(directions, details)
+	var out := found.duplicate()
+	for i in out.size():
+		out[i] = maxf(out[i], 0.0)
+	Terraces.shape_all(terraces, directions, radius, out)
+	for i in out.size():
+		if wet[i] == 1 and found[i] < 0.0 and out[i] <= 0.0:
+			out[i] = found[i]
+	return out
+
+
 # Distance from a point to the ground below it. Negative under it.
 func height_above_ground(px: float, py: float, pz: float) -> float:
 	return altitude(px, py, pz) - ground_height(px, py, pz)
@@ -258,9 +292,15 @@ func is_underground(px: float, py: float, pz: float) -> bool:
 	return above < 0.0 or (above < _highest and above < ground_height(px, py, pz))
 
 
+func _rest_height(px: float, py: float, pz: float, draft: float) -> float:
+	var h := ground_height(px, py, pz)
+	return h if draft <= 0.0 else h - minf(water_depth(px, py, pz), draft)
+
+
 # The ground's way up under a point, as a unit [x, y, z]: from the centre on the
-# sphere or the sea, leaning with the slope where there are heights.
-func ground_normal(px: float, py: float, pz: float) -> PackedFloat64Array:
+# sphere or the sea, leaning with the slope where there are heights. With a
+# `draft`, the way up of what a ship rests on: the seabed, down to that deep.
+func ground_normal(px: float, py: float, pz: float, draft := 0.0) -> PackedFloat64Array:
 	var dx := px - x
 	var dy := py - y
 	var dz := pz - z
@@ -286,9 +326,9 @@ func ground_normal(px: float, py: float, pz: float) -> PackedFloat64Array:
 	var ny := uz * ex - ux * ez
 	var nz := ux * ey - uy * ex
 	var r := radius
-	var here := ground_height(x + ux * r, y + uy * r, z + uz * r)
-	var east := ground_height(x + ux * r + ex * SLOPE_STEP, y + uy * r + ey * SLOPE_STEP, z + uz * r + ez * SLOPE_STEP)
-	var north := ground_height(x + ux * r + nx * SLOPE_STEP, y + uy * r + ny * SLOPE_STEP, z + uz * r + nz * SLOPE_STEP)
+	var here := _rest_height(x + ux * r, y + uy * r, z + uz * r, draft)
+	var east := _rest_height(x + ux * r + ex * SLOPE_STEP, y + uy * r + ey * SLOPE_STEP, z + uz * r + ez * SLOPE_STEP, draft)
+	var north := _rest_height(x + ux * r + nx * SLOPE_STEP, y + uy * r + ny * SLOPE_STEP, z + uz * r + nz * SLOPE_STEP, draft)
 	var se := (east - here) / SLOPE_STEP
 	var sn := (north - here) / SLOPE_STEP
 	var mx := ux - ex * se - nx * sn

@@ -107,6 +107,8 @@ const COLD_FIELD := 0x636f
 const RANGE_FIELD := 0x7261
 const RIDGE_FIELD := 0x7269
 const HILL_FIELD := 0x6869
+# m: whether the sea is ice or water needs no finer shapes than this.
+const WATER_DETAIL := 10000.0
 const CRATER_FIELD := 0x6372
 const VOLCANO_FIELD := 0x766f
 const REGION_FIELD := 0x7265
@@ -221,6 +223,7 @@ var _crater_turn := CRATER_TURN  # m, where craters become flat-floored, on this
 # that is a cliff: VOLCANO_VALUES each. Worked out once, by make().
 var _volcanoes := PackedFloat64Array()
 var _rules: Array = []
+var _waters: Dictionary[String, bool] = {}  # its biomes that are the sea's
 var _salts: Dictionary[int, PackedInt64Array] = {}  # field -> each octave's value of the seed with it
 # The same heights from C++ (bridge/src/height_field.cpp), about 40 times
 # faster, when the extension is built; null otherwise. Only heights() uses it.
@@ -252,6 +255,9 @@ static func make(rules: BiomeRules, world_id: String, planet_radius: float, axis
 	map._axis = axis.normalized()
 	map._world = _scaled(rules.worlds[world_id], gravity)
 	map._rules = map._world["rules"]
+	for rule: Dictionary in map._rules:
+		if rules.biomes[rule["biome"]]["water"]:
+			map._waters[rule["biome"]] = true
 	map._lapse = LAPSE * gravity / EARTH_GRAVITY
 	map._crater_turn = CRATER_TURN * EARTH_GRAVITY / gravity
 	# Scaled, the settings must still be what the data allows: no finer than
@@ -912,6 +918,20 @@ func biome_of(sample: PackedFloat64Array) -> String:
 				and _meets(rule, "strata", sample[STRATA_SHOWN]):
 			return rule["biome"]
 	return _rules[-1]["biome"]  # not reached: the last rule has no conditions
+
+
+# Whether a point in this direction, `height` m high, is in the sea: a biome
+# drawn as water, not ice. Quick where no biome is water, and on land.
+func is_water(ux: float, uy: float, uz: float, height: float) -> bool:
+	if _waters.is_empty() or height >= 0.0:
+		return false
+	var found := sample(ux, uy, uz, WATER_DETAIL)
+	found[HEIGHT] = height
+	return _waters.has(biome_of(found))
+
+
+func has_water() -> bool:
+	return not _waters.is_empty()
 
 
 func biome_at(ux: float, uy: float, uz: float) -> String:

@@ -40,6 +40,7 @@ var planet_gravity := 0.0
 var jump_height := 0.0
 var jump_time := 0.0
 var jumping := false
+var swimming := false  # outside, out of one's depth
 var _jump_from := 0.0
 var _jump_held := false
 var _ground: LocalGround  # outside: the ground around the ship
@@ -228,10 +229,22 @@ func _move_outside(wanted: Vector2, delta: float) -> void:
 	var held := Input.is_physical_key_pressed(KEY_SPACE)
 	var pressed := held and not _jump_held
 	_jump_held = held
+	var water := _ground.water_at(position.x, position.z) if _ground != null else -INF
+	var depth := maxf(water - position.y, 0.0)
+	var bottom := water - _ground.height_at(position.x, position.z) if water != -INF else 0.0
+	swimming = Surface.swims(depth, bottom)
+	if swimming:
+		velocity = Surface.swim(velocity, wanted * (Surface.SWIM_SPEED / Surface.WALK_SPEED), depth, delta)
+		jumping = false
+		move_and_slide()
+		_stay_above_ground()
+		_stay_in_range()
+		return
+	wanted *= Surface.wade_speed(depth) / Surface.WALK_SPEED
 	if is_on_floor():
 		var level := Surface.walk(Vector2(velocity.x, velocity.z), wanted, planet_gravity, delta)
 		velocity = Vector3(level.x, 0.0, level.y)
-		if pressed:
+		if pressed and depth <= Surface.JUMP_DEPTH:
 			velocity.y = Surface.JUMP_SPEED
 			jumping = true
 			jump_height = 0.0
@@ -256,15 +269,23 @@ func _move_outside(wanted: Vector2, delta: float) -> void:
 		var kept := (real + lost.limit_length(UNSPENT)).limit_length(meant)
 		velocity.x = kept.x
 		velocity.z = kept.y
-	# The ground only pushes from one side: if pushed through it, come back up.
-	var ground := _ground.height_at(position.x, position.z) if _ground != null else position.y
-	if position.y < ground - SUNK:
-		position.y = ground + 0.05
-		velocity.y = 0.0
+	_stay_above_ground()
 	if jumping:
 		jump_time += delta
 		jump_height = maxf(jump_height, position.y - _jump_from)
 		jumping = not is_on_floor()
+	_stay_in_range()
+
+
+# The ground only pushes from one side: if pushed through it, come back up.
+func _stay_above_ground() -> void:
+	var ground := _ground.height_at(position.x, position.z) if _ground != null else position.y
+	if position.y < ground - SUNK:
+		position.y = ground + 0.05
+		velocity.y = 0.0
+
+
+func _stay_in_range() -> void:
 	var from_ship := Vector2(position.x, position.z)
 	if from_ship.length() > Surface.RANGE:
 		from_ship = Surface.within_range(from_ship)
@@ -304,6 +325,7 @@ func go_outside(at: Vector3, planet: Planet, ground: LocalGround) -> void:
 
 func go_inside(at: Vector3) -> void:
 	planet_gravity = 0.0
+	swimming = false
 	collision_mask = INSIDE_MASK
 	_walking_light = false
 	_place(at)

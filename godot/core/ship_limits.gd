@@ -40,6 +40,9 @@ var settle_speed := 3.0       # m/s, the descent cap never goes below this
 
 # Landing. Height is measured from the bottom of the landing gear.
 var ground_clearance := 0.0  # m, from the ship's centre to the bottom of the gear
+# How far its gear goes under water: the legs stand on the bottom where it is
+# shallower than this, and floats hold the ship up where it is deeper.
+var draft := 0.0  # m; 0: it comes down on the sea as on ground
 var touchdown_speed := 5.0   # m/s downwards
 var touchdown_drift := 2.0   # m/s sideways
 var touchdown_tilt := deg_to_rad(15.0)

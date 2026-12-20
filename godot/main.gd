@@ -326,6 +326,11 @@ func _physics_process(delta: float) -> void:
 	if _ship.time_warp().factor() > 1:
 		_gun.clear_flying()
 	_gun.advance(delta)
+	if _character.swimming:  # the hands are needed
+		if not _loose.put_down(_character):  # no room: just where it is
+			_loose.drop_held()
+		if _gun.drawn:
+			_draw_gun(false)
 	_loose.follow(_character)
 	_aboard.follow(_character)
 	_trigger = _trigger and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
@@ -455,7 +460,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		elif key.physical_keycode == KEY_E:
 			# A drawn gun stays drawn to talk: they see it (Conversation).
 			var resident := _resident_to_talk_to()
-			if resident != null:
+			if _character.swimming:
+				show_notice("Your hands are busy swimming")
+			elif resident != null:
 				_start_talk(resident)
 			else:
 				_draw_gun(false)  # the hands are needed
@@ -566,6 +573,7 @@ func _process(delta: float) -> void:
 	_draw_villages()
 	_cannon_view.show_state(_ship.gunnery(), _ship.get_state())
 	_exterior.set_thrust(_ship.throttle(), _ship.maneuvering())
+	_exterior.open_floats(_ship.floats_open(), delta)
 	var barrels: Array[Vector3] = []
 	for turret: Turret in _ship.gunnery().turrets:
 		barrels.append(turret.barrel)
@@ -711,13 +719,16 @@ func _go_out() -> void:
 	var state := _ship.get_state()
 	if _landed_ground == null:
 		_landed_ground = LocalGround.around(_on_planet, state.x, state.y, state.z, state.orientation,
-				-_ship.get_limits().ground_clearance)
+				-_ship.get_limits().ground_clearance, _ship.get_limits().draft)
 	var ground := _landed_ground
 	_outdoors.set_ground(ground)
 	if not _solid.is_built():
 		_solid.build(_places, state)
 	var door := _ship.door_outside()
-	_character.go_outside(Vector3(door.x, ground.height_at(door.x, door.y) + 0.05, door.y), _on_planet, ground)
+	# On the ground there, or floating where it is out of one's depth.
+	var feet := maxf(ground.height_at(door.x, door.y) + 0.05, ground.water_at(door.x, door.y) - Surface.SWIM_DEPTH)
+	_character.go_outside(Vector3(door.x, feet, door.y), _on_planet, ground)
+	_outdoors.set_floats(_ship.hull, _ship.floats_open())
 	_loose.set_up(_on_planet, ground)
 	_gun.set_up(_on_planet, ground)
 	_update_view()
@@ -748,6 +759,9 @@ func _gun_key(code: Key, hands: Hands) -> bool:
 			show_notice("The gun is aboard, in the wardrobe (%s)" % _key_name(KEY_I))
 			return true
 		# The hands must be empty first; there may be no room to put it down.
+		if _character.swimming:
+			show_notice("Your hands are busy swimming")
+			return true
 		if not _gun.drawn and not hands.put_down(_character):
 			return true
 		_draw_gun(not _gun.drawn)
@@ -1743,10 +1757,13 @@ func _generator_text() -> String:
 func _surface_text() -> String:
 	var air := "air" if _on_planet.atmosphere_height > 0.0 else "no air"
 	var text := "Outside on %s: gravity %.1f m/s2, %s" % [_on_planet.name, _on_planet.surface_gravity, air]
-	text += "\n%s %s %s %s walk, Space jump, mouse look, right button zoom, Esc free the mouse" % [
-		_key_name(KEY_W), _key_name(KEY_A), _key_name(KEY_S), _key_name(KEY_D)]
-	text += "
-%s take or put down, click to throw. Things to try are on the rack, to the right of where you came out" % _key_name(KEY_E)
+	text += "\n%s %s %s %s %s, mouse look, right button zoom, Esc free the mouse" % [
+		_key_name(KEY_W), _key_name(KEY_A), _key_name(KEY_S), _key_name(KEY_D),
+		"swim" if _character.swimming else "walk, Space jump"]
+	if not _character.swimming:
+		text += "\n%s take or put down, click to throw" % _key_name(KEY_E)
+	if _loose.has_rack():
+		text += ". Things to try are on the rack, to the right of where you came out"
 	if _loose.held != null:
 		var kind := _loose.held.kind
 		text += "
@@ -1754,7 +1771,9 @@ Holding the %s: %s kg, weighs %.1f N here" % [kind.name, String.num(kind.mass, 2
 				kind.weight(_on_planet.surface_gravity)]
 	if _character.jump_time > 0.0:
 		text += "\nLast jump: %.2f m high, %.1f s" % [_character.jump_height, _character.jump_time]
-	text += "\nTargets stand behind where you came out, at 25, 50 and 100 m" + _gun_text()
+	if _gun.has_targets():
+		text += "\nTargets stand behind where you came out, at 25, 50 and 100 m"
+	text += _gun_text()
 	var away := Vector2(_character.position.x, _character.position.z).length()
 	text += "\nShip %d m away" % roundi(away)
 	if away > Surface.RANGE - 1.0:
@@ -1836,7 +1855,7 @@ func _landing_text() -> String:
 	if planet.surface_gravity > limits.acceleration and height < planet.radius:
 		text += "\n%s pulls harder than the engines: Space cruises away" % planet.name
 	if state.landed_on != null:
-		text += "   LANDED (Shift to take off)"
+		text += "   %s (Shift to take off)" % ("AFLOAT" if _ship.floats_open() else "LANDED")
 	elif height < LANDING_HELP_BELOW:
 		text += "   Tilt %d deg   Touchdown: %d m/s down, %d m/s sideways, %d deg tilt at most" % [
 			roundi(rad_to_deg(state.tilt(planet))), roundi(limits.touchdown_speed),
