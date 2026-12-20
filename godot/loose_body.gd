@@ -7,10 +7,30 @@ const LocalGround := preload("res://core/local_ground.gd")
 
 const LAYER := 4  # physics layer of loose objects
 const MODELS := "res://assets/models/objects/%s.glb"  # art/blender/objects/kit.py; origin in the middle
+# m/s: slower, the air's drag is too small to matter, and is not applied: any
+# velocity set keeps a body awake, so it would never come to rest.
+const DRAG_FROM := 0.1
+# m: a corner deeper than the physics lets a lone object sink (a heavy block a
+# few cm) is stuck in the ground.
+const STUCK := 0.05
+# A box touching only the ground that has moved less than REST_MOVED m and
+# turned less than REST_TURNED rad in REST_AFTER steps is put to rest. Lying on
+# a point of the ground's grid, where six of its triangles meet, one jitters
+# (its velocity never small enough for Godot's own resting) and crept down for
+# ever. Anything starting to slide moves farther than this. Touching another
+# object, the physics rests them together: one put to rest alone loses its
+# grip on the other, and they slide.
+const REST_MOVED := 0.02
+const REST_TURNED := 0.05
+const REST_AFTER := 30
+
 
 var kind: ObjectKind
 var air_density := 0.0
 var _ground: LocalGround  # the ground around the ship
+var _watched := 0  # steps watched for resting
+var _watched_from := Transform3D()  # where it was then
+var _last_step := -1  # the physics frame _rest() last ran in
 
 
 func _init(object_kind: ObjectKind, gravity: float, air: float, ground: LocalGround) -> void:
@@ -32,6 +52,11 @@ func _init(object_kind: ObjectKind, gravity: float, air: float, ground: LocalGro
 	material.bounce = kind.bounce
 	material.friction = kind.friction
 	physics_material_override = material
+	# Told what it touches, to rest only when that is not another object
+	# (_rest()). Only the deepest are told: enough for a box on another lying
+	# on a point of the ground's grid, with 8 deeper touches of the ground.
+	contact_monitor = true
+	max_contacts_reported = 16
 
 	var collision := CollisionShape3D.new()
 	collision.shape = shape_of(kind)
@@ -49,13 +74,15 @@ func set_held(held: bool) -> void:
 
 # Like _physics_process, but may change the velocity the physics works with.
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
-	state.linear_velocity = ObjectKind.after_drag(state.linear_velocity, kind.mass, kind.drag_area,
-			air_density, state.step)
+	if state.linear_velocity.length() > DRAG_FROM:
+		state.linear_velocity = ObjectKind.after_drag(state.linear_velocity, kind.mass, kind.drag_area,
+				air_density, state.step)
 	_float(state)
 	if kind.is_sphere:
 		_bounce_off_ground(state)
 	else:
 		_keep_above_ground(state)
+		_rest(state)
 
 
 # In the sea: lifted by the water it takes the place of, and slowed.
@@ -83,15 +110,14 @@ func _reach(turned: Basis) -> float:
 
 
 # The ground is a surface with nothing behind it, and something thin can end up
-# through it in one step. Once its middle is under the ground there, it is
-# lifted back by as much as its deepest corner is under the ground at that
-# corner. Only then: less deep, the physics pushes it out itself (a heavy
-# block sinks a few cm); and lifted whenever a corner was under the ground,
-# anything lying on a slope was every step, and slid away.
+# through it, or stuck in it edge first, in one step. Once its middle is under
+# the ground there, or a corner deeper than STUCK, it is lifted back by as much
+# as its deepest corner is under the ground at that corner. Only then: less
+# deep, the physics pushes it out itself (a heavy block sinks a few cm); and
+# lifted whenever a corner was under the ground, anything lying on a slope was
+# every step, and slid away.
 func _keep_above_ground(state: PhysicsDirectBodyState3D) -> void:
 	var at := state.transform.origin
-	if at.y > _ground_at(at):
-		return
 	var turned := state.transform.basis
 	var half := kind.size / 2.0
 	var sunk := 0.0
@@ -99,8 +125,33 @@ func _keep_above_ground(state: PhysicsDirectBodyState3D) -> void:
 		var point := at + turned * Vector3(half.x if corner & 1 else -half.x,
 				half.y if corner & 2 else -half.y, half.z if corner & 4 else -half.z)
 		sunk = maxf(sunk, _ground_at(point) - point.y)
-	state.transform.origin.y += sunk
-	state.linear_velocity.y = maxf(state.linear_velocity.y, 0.0)
+	if at.y < _ground_at(at) or sunk > STUCK:
+		state.transform.origin.y += sunk
+		state.linear_velocity.y = maxf(state.linear_velocity.y, 0.0)
+
+
+# A box hardly moving for long enough is put to rest. (A ball rolls on.)
+# Touching nothing, it may be at the top of a throw, back where it was.
+func _rest(state: PhysicsDirectBodyState3D) -> void:
+	var frame := Engine.get_physics_frames()
+	if frame != _last_step + 1:
+		_watched = 0  # it rested, or was held, in between: watched afresh
+	_last_step = frame
+	var touching := state.get_contact_count() > 0
+	for i in state.get_contact_count():
+		if state.get_contact_collider_object(i) is RigidBody3D:
+			_watched = 0
+			return
+	if _watched == 0:
+		_watched_from = state.transform
+	_watched += 1
+	if _watched < REST_AFTER:
+		return
+	_watched = 0  # woken later, watched as long again
+	var moved := state.transform.origin.distance_to(_watched_from.origin)
+	var turned := (state.transform.basis * _watched_from.basis.inverse()).get_rotation_quaternion().get_angle()
+	if touching and moved < REST_MOVED and turned < REST_TURNED:
+		state.sleeping = true
 
 
 func _ground_at(at: Vector3) -> float:

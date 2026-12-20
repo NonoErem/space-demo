@@ -115,9 +115,28 @@ Q draws a gun, and targets stand behind where one comes out (`weapons.md`).
 - Anything else whose middle gets below the ground is lifted back, by as much
   as its deepest corner is under the ground at that corner: the thin sheet
   otherwise often fell through. Less deep, the physics pushes it out itself.
-  (Lifted whenever its lowest point was below the ground under its middle,
-  anything lying on a slope seemed sunk, was lifted every step and slid away:
+  So is anything with a corner more than 5 cm in, deeper than the physics
+  lets a lone object sink: a sheet thrown edge first otherwise stayed stuck. (Lifted
+  whenever its lowest point was below the ground under its middle, anything
+  lying on a slope seemed sunk, was lifted every step and slid away:
   `tests/slope_scene_test.gd`.)
+- Air drag is left out below 0.1 m/s, where it does not matter: setting a
+  body's velocity keeps it awake, and nothing ever came to rest.
+- A box touching only the ground or the ship that moved less than 2 cm and
+  turned less than 3 degrees in half a second is put to rest (touching
+  nothing, it may be at the top of a throw). On a point of the ground's
+  grid, where six of its triangles meet, one jitters too fast for Godot's own
+  resting, and crept down slopes for ever. Boxes touching each other are left
+  to rest together as Godot does: one put to rest alone lost its grip on the
+  other, and both slid.
+- Known limit: a heavy block (50 kg) resting on a sheet (0.2 kg) creeps down a
+  slope, up to about 15 cm in 10 s at 5 or 20 degrees. Godot's own physics
+  copes badly with such different masses touching; Jolt held the block but let
+  the sheet slide out, and would change all the game's physics.
+- Known limit: on a point of the ground's grid, a box on a slope close to
+  what its friction holds still slides some way before resting: at 30 degrees
+  a crate about 0.5 m, a heavy block about 1 m. It jitters faster there than
+  the 2 cm in half a second it must keep under to be put to rest.
 - **The ground's shape** (`core/local_ground.gd`), made on first stepping out
   after landing: the planet's curve; or, on a planet with heights (`biomes.md`), the
   planet's heights in the ship's frame, every 4 m, out to 1,024 m either way,

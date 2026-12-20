@@ -15,6 +15,7 @@ func _init(object_kind: ObjectKind, ship: ShipNode) -> void:
 	super(object_kind, 0.0, ObjectKind.AIR_DENSITY, null)  # no ground aboard
 	_ship = ship
 	can_sleep = false  # what it feels can change at any time
+	contact_monitor = false  # only for resting on the ground outside
 	for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		mesh.layers = Interior.LAYER
 
