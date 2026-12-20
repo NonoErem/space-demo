@@ -112,8 +112,12 @@ Q draws a gun, and targets stand behind where one comes out (`weapons.md`).
   Godot's import, after changing one there.
 - Godot's continuous collision detection stops all bouncing, so the ball goes
   without it and is bounced off the ground by the game when it comes in fast.
-- Anything else that gets below the ground is lifted back: the thin sheet
-  otherwise often fell through.
+- Anything else whose middle gets below the ground is lifted back, by as much
+  as its deepest corner is under the ground at that corner: the thin sheet
+  otherwise often fell through. Less deep, the physics pushes it out itself.
+  (Lifted whenever its lowest point was below the ground under its middle,
+  anything lying on a slope seemed sunk, was lifted every step and slid away:
+  `tests/slope_scene_test.gd`.)
 - **The ground's shape** (`core/local_ground.gd`), made on first stepping out
   after landing: the planet's curve; or, on a planet with heights (`biomes.md`), the
   planet's heights in the ship's frame, every 4 m, out to 1,024 m either way,

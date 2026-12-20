@@ -83,14 +83,24 @@ func _reach(turned: Basis) -> float:
 
 
 # The ground is a surface with nothing behind it, and something thin can end up
-# through it in one step: its lowest corner is lifted back.
+# through it in one step. Once its middle is under the ground there, it is
+# lifted back by as much as its deepest corner is under the ground at that
+# corner. Only then: less deep, the physics pushes it out itself (a heavy
+# block sinks a few cm); and lifted whenever a corner was under the ground,
+# anything lying on a slope was every step, and slid away.
 func _keep_above_ground(state: PhysicsDirectBodyState3D) -> void:
-	var reach := _reach(state.transform.basis)
 	var at := state.transform.origin
-	var sunk := _ground_at(at) - (at.y - reach)
-	if sunk > 0.01:
-		state.transform.origin.y += sunk
-		state.linear_velocity.y = maxf(state.linear_velocity.y, 0.0)
+	if at.y > _ground_at(at):
+		return
+	var turned := state.transform.basis
+	var half := kind.size / 2.0
+	var sunk := 0.0
+	for corner in 8:
+		var point := at + turned * Vector3(half.x if corner & 1 else -half.x,
+				half.y if corner & 2 else -half.y, half.z if corner & 4 else -half.z)
+		sunk = maxf(sunk, _ground_at(point) - point.y)
+	state.transform.origin.y += sunk
+	state.linear_velocity.y = maxf(state.linear_velocity.y, 0.0)
 
 
 func _ground_at(at: Vector3) -> float:
