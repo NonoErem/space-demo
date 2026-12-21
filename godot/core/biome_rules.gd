@@ -31,6 +31,9 @@
 #       optionally "climate": { "noise": 0 to 1, the share of the random weather
 #       left (1 if none), "inland", "shadow": 0 to 1, how much drier far from
 #       the sea and downwind of mountains, "reach": m, how far downwind };
+#       optionally "clouds": { "base", "top": m above 0 m, the layer they are in,
+#       whatever the gravity, "cover": 0 to 1, how much of the sky they hide }
+#       (drawn only: clouds.gd; on a planet with air);
 #       heights and sizes as under Earth's gravity
 #       (BiomeMap.make()), "rules": [ { "biome": biome, optionally "height",
 #       "temperature", "moisture", "lava" (0 to 1, how much a volcano's lava
@@ -54,6 +57,8 @@ const MOST_PER_HECTARE := 2000.0
 const FARTHEST := 2000.0  # m, a kind's reach at most
 const LARGEST_SIZE := 10.0
 const MOST_LEAN := 45.0
+const THINNEST_CLOUDS := 200.0  # m
+const HIGHEST_CLOUDS := 20000.0
 const TALLEST := 100.0  # m, a model's height at most
 const WIDEST_TRUNK := 5.0  # m
 const TALLEST_MOUNTAINS := 20000.0  # m
@@ -208,7 +213,7 @@ static func _world_problem(world: Variant, biomes: Dictionary) -> String:
 	for part: String in world:
 		if not part in ["seed", "land", "weather", "height", "mountains", "hills", "sea", "equator", "poles", "wet",
 				"belts", "built", "craters", "volcanoes",
-				"badlands", "climate", "rules"]:
+				"badlands", "climate", "clouds", "rules"]:
 			return "unknown part, %s" % part
 	if not _is_number(world.get("seed")) or float(world["seed"]) != floorf(float(world["seed"])) \
 			or world["seed"] < 0 or world["seed"] > LARGEST_SEED:
@@ -284,6 +289,14 @@ static func _world_problem(world: Variant, biomes: Dictionary) -> String:
 			wrong = wrong or not _is_number(climate.get(part)) or climate[part] < 0.0 or climate[part] > 1.0
 		if wrong or not _is_number(climate.get("reach")) or climate["reach"] < 0.0 or climate["reach"] > FARTHEST_SHADOW:
 			return ("climate must be {noise, inland and shadow: 0 to 1, reach: 0 to %d m}" % FARTHEST_SHADOW)
+	if world.has("clouds"):
+		var clouds: Variant = world["clouds"]
+		if not clouds is Dictionary or clouds.size() != 3 or not _is_number(clouds.get("base")) \
+				or clouds["base"] < 0.0 or not _is_number(clouds.get("top")) \
+				or clouds["top"] < clouds["base"] + THINNEST_CLOUDS or clouds["top"] > HIGHEST_CLOUDS \
+				or not _is_number(clouds.get("cover")) or clouds["cover"] < 0.0 or clouds["cover"] > 1.0:
+			return "clouds must be {base: at least 0 m, top: %d m above it or more, up to %d m, cover: 0 to 1}" \
+					% [THINNEST_CLOUDS, HIGHEST_CLOUDS]
 	# The share of what its gravity would let stand that a world's geology
 	# builds (BiomeMap.make()).
 	if world.has("built") and (not _is_number(world["built"]) or world["built"] <= 0.0 or world["built"] > 1.0):

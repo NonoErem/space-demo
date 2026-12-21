@@ -125,6 +125,10 @@ models, let Godot import them, or the tests fail on loading them:
 ```
 
 ```powershell
+& "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --script res://tests/clouds_test.gd
+```
+
+```powershell
 & "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --script res://tests/sun_test.gd
 ```
 
@@ -368,4 +372,8 @@ These need a graphics card, so they run in a window:
 
 ```powershell
 & "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --path godot --resolution 400x300 --script res://tests/biome_shader_test.gd
+```
+
+```powershell
+& "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --path godot --resolution 400x300 --script res://tests/clouds_shader_test.gd
 ```

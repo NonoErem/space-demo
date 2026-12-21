@@ -34,6 +34,7 @@ const Character := preload("res://character.gd")
 const Ground := preload("res://ground.gd")
 const OrbitGuide := preload("res://core/orbit_guide.gd")
 const Haze := preload("res://haze.gdshader")
+const Clouds := preload("res://clouds.gd")
 const OrbitMap := preload("res://orbit_map.gd")
 const TimeWarp := preload("res://core/time_warp.gd")
 const Surface := preload("res://core/surface.gd")
@@ -177,6 +178,7 @@ var _captured_before_pause := false  # to take the mouse again on resuming
 var _talking := false  # on foot, to somebody; docked talk goes with the dock
 var _target := 0  # planets first, then stations, portals and places
 var _ground := Ground.new()
+var _clouds := Clouds.new()
 var _landed_ground: LocalGround  # around the ship, made on first going out after landing
 var _height_maps: Dictionary[Planet, BiomeMap] = {}  # each planet's heights, made with its look
 var _dust := MultiMesh.new()
@@ -230,6 +232,7 @@ func _ready() -> void:
 	_target = _planets.size() if not _stations.is_empty() else maxi(_planets.size() - 1, 0)
 	_world.add_child(_ground)
 	_world.add_child(_stars)
+	add_child(_clouds)
 	add_child(_talk_screen)
 	_talk_screen.quests = _quests
 	_pause_menu.game = self
@@ -567,6 +570,7 @@ func _process(delta: float) -> void:
 	_draw_planets()
 	_draw_ground()
 	_draw_sky()
+	_draw_clouds()
 	_zoom()
 	_draw_stations()
 	_draw_portals()
@@ -1245,6 +1249,7 @@ func _add_planets(built: SystemMeshes, planets: Array[Planet]) -> void:
 		if planets[i].atmosphere_height > 0.0:
 			var haze := ShaderMaterial.new()
 			haze.shader = Haze
+			haze.render_priority = -2  # over the stars, under the clouds and all glass
 			haze.set_shader_parameter("surface",
 					planets[i].radius / (planets[i].radius + planets[i].atmosphere_height))
 			var shell := MeshInstance3D.new()
@@ -1364,6 +1369,20 @@ func _draw_sky() -> void:
 	for mesh in _planet_meshes:
 		BiomeLook.show_sky(mesh.material_override as ShaderMaterial, color)
 	_stars.set_strength(stars)
+
+
+# The clouds of the planet below, over the whole screen.
+func _draw_clouds() -> void:
+	var state := _ship.get_state()
+	var planet := state.nearest_planet(_planets)
+	var clouds: Dictionary = {}
+	if planet != null and planet.biomes != "":
+		clouds = BiomeRules.shared().worlds[planet.biomes].get("clouds", {})
+	# At their true distance with the ground, as small and near as the sphere without.
+	var distance := _offset_to(planet).length() if planet != null else 0.0
+	var drawn := 1.0 if _ground.visible or distance == 0.0 else ViewMath.drawn_distance(distance) / distance
+	_clouds.update(planet, clouds, state.x, state.y, state.z, drawn, _world.global_basis,
+			_sun.global_basis.z.normalized(), SKY_COLOR, NIGHT_LIGHT)
 
 
 # Holding the right button looks through a glass, from wherever one looks.

@@ -53,6 +53,7 @@
 			"mountains": {"height": 5000, "ranges": 600000, "ridges": 20000}, "hills": {"height": 60, "size": 3000},
 			"equator": 27, "poles": -20, "wet": 0.55, "belts": 0.25,
 			"climate": {"noise": 0.6, "inland": 0.3, "shadow": 0.3, "reach": 350000},
+			"clouds": {"base": 1500, "top": 3000, "cover": 0.5},
 			"volcanoes": {"count": 2, "height": 4000, "width": 150000, "cliff": 0},
 			"badlands": {"regions": 800000, "depth": 2200, "width": 16000, "mesas": 300, "spread": 20000},
 			"rules": [

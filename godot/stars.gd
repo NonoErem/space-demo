@@ -37,7 +37,7 @@ func _init() -> void:
 	_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_material.use_point_size = true
 	_material.point_size = SIZE
-	_material.render_priority = -1  # under the haze of an atmosphere
+	_material.render_priority = -3  # under the haze of an atmosphere, and the clouds
 	material_override = _material
 
 
