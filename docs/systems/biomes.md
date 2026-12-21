@@ -938,8 +938,9 @@ Tested by `tests/water_test.gd` and `tests/water_scene_test.gd`. Previews:
   (m, their height, 0 to 0.015 of `spread`) and `spread` (at least 5 km)},
   optionally `climate` {`noise`, `inland` and `shadow` (0 to 1) and `reach` (0 to
   2,000,000 m): "Where rain goes"}, optionally `clouds` {`base` and `top` (m
-  above 0 m whatever the gravity, `top` at least 200 above `base` and at most
-  20,000), `cover` (0 to 1, how much of the sky)} (`atmosphere.md`, "Clouds"),
+  above the land's broad height, whatever the gravity, `top` at least 200 above `base` and at most
+  20,000), `cover` ([driest, wettest], 0 to 1,
+  how much of the sky)} (`atmosphere.md`, "Clouds"),
   and `rules`, each with a `biome` and optionally `height`, `temperature`,
   `moisture`, `lava` and `strata`.
   Heights and sizes are as under Earth's gravity ("Gravity").

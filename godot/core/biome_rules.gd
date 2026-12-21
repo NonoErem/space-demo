@@ -31,9 +31,9 @@
 #       optionally "climate": { "noise": 0 to 1, the share of the random weather
 #       left (1 if none), "inland", "shadow": 0 to 1, how much drier far from
 #       the sea and downwind of mountains, "reach": m, how far downwind };
-#       optionally "clouds": { "base", "top": m above 0 m, the layer they are in,
-#       whatever the gravity, "cover": 0 to 1, how much of the sky they hide }
-#       (drawn only: clouds.gd; on a planet with air);
+#       optionally "clouds": { "base", "top": m above the sea or the land's broad
+#       height, the layer they are in, whatever the gravity, "cover": [ driest,
+#       wettest ], 0 to 1, how much of the sky they hide there } (drawn only: clouds.gd; on a planet with air);
 #       heights and sizes as under Earth's gravity
 #       (BiomeMap.make()), "rules": [ { "biome": biome, optionally "height",
 #       "temperature", "moisture", "lava" (0 to 1, how much a volcano's lava
@@ -294,8 +294,8 @@ static func _world_problem(world: Variant, biomes: Dictionary) -> String:
 		if not clouds is Dictionary or clouds.size() != 3 or not _is_number(clouds.get("base")) \
 				or clouds["base"] < 0.0 or not _is_number(clouds.get("top")) \
 				or clouds["top"] < clouds["base"] + THINNEST_CLOUDS or clouds["top"] > HIGHEST_CLOUDS \
-				or not _is_number(clouds.get("cover")) or clouds["cover"] < 0.0 or clouds["cover"] > 1.0:
-			return "clouds must be {base: at least 0 m, top: %d m above it or more, up to %d m, cover: 0 to 1}" \
+				or not _is_range(clouds.get("cover")) or clouds["cover"][0] < 0.0 or clouds["cover"][1] > 1.0:
+			return "clouds must be {base: at least 0 m, top: %d m above it or more, up to %d m, cover: [from, to], 0 to 1}" \
 					% [THINNEST_CLOUDS, HIGHEST_CLOUDS]
 	# The share of what its gravity would let stand that a world's geology
 	# builds (BiomeMap.make()).

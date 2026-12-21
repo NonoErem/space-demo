@@ -11,7 +11,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled, fog_disabled, shadows_disabled;
 
-const int STEPS = 72; // few lines of sight need so many: level ones, in the layer
+const int STEPS = 96; // few lines of sight need so many: level ones, in the layer
 const float FIRST_STEP = 90.0; // m, and longer farther off:
 const float STEP_SHARE = 0.016;
 const float LONGEST_SKIP = 5.0; // steps at once, well clear of any cloud
@@ -25,15 +25,23 @@ uniform sampler3D noise : filter_linear_mipmap, repeat_enable;
 uniform vec3 up;            // from the planet's centre to the ship, in the scene
 uniform float altitude;     // m, the ship's
 uniform float radius;       // m, the planet's
-uniform float base;         // m, the layer's lowest and highest
+uniform float base;         // m above the broad height of the land, the layer's lowest and highest
 uniform float top;
-uniform float cover;        // 0 to 1, how much of the sky
+uniform float highest;      // m, the land's broad height at most
+uniform float steepest;     // m a metre, how fast that changes at most
+uniform vec2 cover;         // 0 to 1, how much of the sky: over the driest land, the wettest
 uniform float drawn = 1.0;  // the scale the planet is drawn at (view_math.gd)
-uniform mat3 to_noise;      // from the scene to the noise's own directions
-uniform vec3 at_weather;    // where the ship is in each size of noise (0 to 1)
-uniform vec3 at_cloud;
-uniform vec3 at_edge;
+// The clouds twice, each turning with its wind: from the east, from the west.
+uniform mat3 to_noise[2];   // from the scene to the noise's own directions
+uniform vec3 at_weather[2]; // where the ship is in each size of noise (0 to 1)
+uniform vec3 at_cloud[2];
+uniform vec3 at_edge[2];
 uniform vec3 sizes;         // m, of each: weather, clouds, their edges
+uniform mat3 to_own;        // from the scene to the planet's own turning directions
+uniform vec3 axis;          // its spin axis, there
+// By direction: the climate's moisture (0 to 1), the land's broad height (m).
+uniform samplerCube land : filter_linear, repeat_disable;
+uniform float known;        // 0 to 1, how much the moisture counts: it takes a while to make
 uniform vec3 sun;           // towards it, in the scene
 uniform vec3 sky : source_color;
 uniform float air;          // 0 to 1, how much of it is between, for the haze
@@ -68,29 +76,56 @@ float copy_for(float blur, float size) {
 	return log2(max(blur * CELLS / size, 1.0));
 }
 
-// How cloudy that part of the sky is, about 0.
-float weather_at(vec3 p, float pixel) {
-	return (textureLod(noise, at_weather + to_noise * p / sizes.x, copy_for(pixel, sizes.x)).r - 0.5) * 0.7
-			+ (cover - 0.5) * 0.7;
+// How cloudy that part of the sky is, about 0 (x), and how much of each wind's
+// clouds are there (yz). The winds are the climate's (core/biome_map.gd,
+// _dryness()), from the east up to 30 degrees from the equator, from the west to
+// 60, and from the east again. Where they meet both count, each by the square
+// root of its share: the sum of two noises then varies as much as one. `own`:
+// the point's direction from the planet's centre, in its own turning directions.
+vec3 weather_at(vec3 p, vec3 own, float wetness, float pixel) {
+	float across = dot(own, axis);
+	float c2 = 1.0 - across * across;
+	float east = smoothstep(-0.25, 0.25, (4.0 * c2 - 3.0) * (4.0 * c2 - 1.0));
+	vec2 winds = sqrt(vec2(east, 1.0 - east));
+	float wet = mix(0.5, wetness, known);
+	float sum = (mix(cover.x, cover.y, wet) - 0.5) * 0.7;
+	float copy = copy_for(pixel, sizes.x);
+	for (int i = 0; i < 2; i++) {
+		if (winds[i] > 0.0) {
+			sum += winds[i] * (textureLod(noise, at_weather[i] + to_noise[i] * p / sizes.x, copy).r - 0.5) * 0.7;
+		}
+	}
+	return vec3(sum, winds);
 }
 
-// How much cloud is at a point: above 0 inside one, up to 1; below 0, how far
-// from any. Shapes finer than `blur` (m, the steps' length) are softened, and
+// How far outside the layer a height above the broad land is (m), less than 0 in it.
+float outside(float height) {
+	return max(base - height, height - top);
+}
+
+// How much cloud is at a point, `height` above the broad land: above 0 inside
+// one, up to 1; below 0, how far from any. Shapes finer than `blur` (m, the steps' length) are softened, and
 // than `pixel` (m) left out; `ragged`: 0 leaves out the edges, and their cost.
-float cloud(vec3 p, float height, float weather, float blur, float pixel, float ragged) {
+float cloud(vec3 p, float height, vec3 weather, float blur, float pixel, float ragged) {
 	float h = (height - base) / (top - base);
 	if (h <= 0.0 || h >= 1.0) {
 		return -0.1;
 	}
-	vec3 way = to_noise * p;
 	float copy = max(clamp(copy_for(blur, sizes.y) - 0.6, 0.0, 2.0), copy_for(pixel, sizes.y));
-	float big = textureLod(noise, at_cloud + way / sizes.y, copy).r - 0.5;
+	float d = weather.x;
+	for (int i = 0; i < 2; i++) {
+		if (weather[i + 1] > 0.0) {
+			d += weather[i + 1] * (textureLod(noise, at_cloud[i] + to_noise[i] * p / sizes.y, copy).r - 0.5);
+		}
+	}
 	// Flat below, heaped above: less and less of a cloud reaches higher, and
 	// none the top.
-	float d = big + weather - 0.30 * (1.0 - smoothstep(0.0, 0.07, h)) - 0.10 * h - 0.55 * h * h * h;
-	float fine = ragged * (1.0 - smoothstep(sizes.z * 0.05, sizes.z * 0.4, blur));
+	d -= 0.30 * (1.0 - smoothstep(0.0, 0.07, h)) + 0.10 * h + 0.55 * h * h * h;
+	float fine = ragged * abs(weather.y - weather.z) * (1.0 - smoothstep(sizes.z * 0.05, sizes.z * 0.4, blur));
 	if (d > -0.12 && fine > 0.0) {
-		d -= (textureLod(noise, at_edge + way / sizes.z, copy_for(blur, sizes.z)).r - 0.5) * 0.28 * fine;
+		// The stronger wind's only, and none just where they meet, for no seam.
+		int i = weather.y >= weather.z ? 0 : 1;
+		d -= (textureLod(noise, at_edge[i] + to_noise[i] * p / sizes.z, copy_for(blur, sizes.z)).r - 0.5) * 0.28 * fine;
 	}
 	return min(d * 7.0, 1.0);
 }
@@ -104,26 +139,31 @@ void fragment() {
 	float depth = texture(depths, SCREEN_UV).r;
 	// At most as far as the layer's top shows over the horizon.
 	float high = max(eye_height, 0.0);
-	float limit = sqrt(high * (2.0 * radius + high)) + sqrt(top * (2.0 * radius + top));
+	float ceiling = top + highest;
+	float limit = sqrt(high * (2.0 * radius + high)) + sqrt(ceiling * (2.0 * radius + ceiling));
 	if (depth > 0.0) {
 		vec4 seen = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
 		limit = min(limit, length(seen.xyz / seen.w) / drawn);
 	}
 
-	// The part of the line that is in the layer. From under it or in it, up to
-	// where it leaves the top; seen from above it, down to its bottom.
-	vec2 outer = crossings(eye, eye_height, way, top);
+	// The part of the line that can be in the layer, which rises and falls with
+	// the land, from `base` over the sea to `top` over the highest. From under it
+	// or in it, up to where it leaves the top; seen from above it, down to its
+	// bottom.
+	vec2 outer = crossings(eye, eye_height, way, ceiling);
 	vec2 inner = crossings(eye, eye_height, way, base);
 	bool under = inner.x <= inner.y;
 	float from = max(outer.x, 0.0);
 	float to = outer.y;
 	vec2 gap = vec2(-1.0, -2.0); // the part that is under it, on the way, or none
+	bool lands = false; // it ends on the ground
 	if (under && inner.x > 0.0) {
 		// Down through its bottom: to the ground, or over it, and up into the
 		// layer again past the horizon.
 		vec2 ground = crossings(eye, eye_height, way, 0.0);
 		if (ground.x <= ground.y) {
 			to = inner.x;
+			lands = true;
 		} else {
 			gap = inner;
 		}
@@ -131,7 +171,7 @@ void fragment() {
 		from = inner.y; // from below it
 	}
 	// From far above, the steps must still be short beside the layer.
-	float longest = (to - from - max(gap.y - gap.x, 0.0)) / 12.0;
+	float longest = (to - from - max(gap.y - gap.x, 0.0)) / 12.0 * (top - base) / (ceiling - base);
 	to = min(to, limit);
 	if (outer.x > outer.y || to <= from) {
 		discard;
@@ -144,19 +184,40 @@ void fragment() {
 	float t = from;
 	float jitter = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
 	float long_step = min(max(FIRST_STEP, t * STEP_SHARE), longest);
-	// Clear at the layer's edges; but the eye may be in a cloud already.
 	float before = -0.1;
-	if (from == 0.0) {
-		before = cloud(eye, eye_height, weather_at(eye, 0.0), long_step, 0.0, 1.0);
-	}
-	float step_taken = min(long_step * mix(0.1, 0.3, jitter), to - t);
-	t += step_taken;
+	float step_taken = 0.0;
+	float gone = 1.0; // m outside the layer, the last time it was; less than 0 since
 	for (int i = 0; i < STEPS; i++) {
 		vec3 p = eye + way * t;
+		vec3 above = normalize(p + up * (altitude + radius));
+		vec3 own = to_own * above;
+		vec2 here = textureLod(land, own, 0.0).rg;
+		float height = height_of(p) - here.y;
+		float out_by = outside(height);
 		float pixel = t * wide;
-		float weather = weather_at(p, pixel);
 		float blur = max(long_step, pixel);
-		float d = cloud(p, height_of(p), weather, blur, pixel, 1.0);
+		vec3 weather = vec3(0.0);
+		float d = -0.1;
+		if (out_by <= 0.0) {
+			if (gone <= 0.0 || i == 0) {
+				weather = weather_at(p, own, here.x, pixel);
+				d = cloud(p, height, weather, blur, pixel, 1.0);
+			}
+			if (gone > 0.0) {
+				// Into the layer: back to its edge, clear of clouds, and a short
+				// first step from there, not the same for every pixel. The eye may
+				// be in a cloud already.
+				before = d;
+				t -= step_taken * out_by / (out_by - gone);
+				gone = -1.0;
+				long_step = min(max(FIRST_STEP, t * STEP_SHARE), longest);
+				step_taken = min(long_step * mix(0.1, 0.3, jitter), to - t);
+				t += step_taken;
+				continue;
+			}
+		} else if (before > 0.0) {
+			weather = weather_at(p, own, here.x, pixel); // to light the last of a cloud
+		}
 		if (d > 0.0 && before < 0.0) {
 			// Into a cloud: back to its side, where the amount crosses 0, to
 			// step on from there. From wherever the steps fell instead, they
@@ -174,14 +235,13 @@ void fragment() {
 			float part = d >= 0.0 ? 1.0 : before / (before - d);
 			float kept = exp(-(max(d, 0.0) + max(before, 0.0)) * 0.5 * part * step_taken * THICK);
 			if (left > 0.35) { // deeper, hardly seen: as the last
-				vec3 above = normalize(p + up * (altitude + radius));
 				// As the sky darkens (main.gd), which is worked out in sRGB.
 				float day = pow(clamp(dot(above, sun) * 4.0 + 0.5, night, 1.0), 2.2);
 				// How much cloud is towards the sun: near, with its shape, then far.
 				vec3 near = p + sun * 150.0;
 				vec3 far = p + sun * 550.0;
-				float shade = max(cloud(near, height_of(near), weather, blur, pixel, 1.0), 0.0)
-						+ 1.6 * max(cloud(far, height_of(far), weather, max(blur, 250.0), pixel, 0.0), 0.0);
+				float shade = max(cloud(near, height_of(near) - here.y, weather, blur, pixel, 1.0), 0.0)
+						+ 1.6 * max(cloud(far, height_of(far) - here.y, weather, max(blur, 250.0), pixel, 0.0), 0.0);
 				color = mix(SHADED, LIT, exp(-shade * 0.8)) * day;
 				color = mix(color, sky * day, air * (1.0 - exp(-t / 100000.0)));
 			}
@@ -198,19 +258,24 @@ void fragment() {
 		}
 		before = d;
 		long_step = min(max(FIRST_STEP, t * STEP_SHARE), longest);
-		step_taken = min(long_step * clamp(-d * 3.0, 1.0, LONGEST_SKIP), longest);
+		if (out_by > 0.0) {
+			// Outside it, as far as it cannot be reached yet, the planet's curve
+			// included, and a little more.
+			float rise = dot(way, above);
+			if (height > top ? rise > steepest : rise < -steepest && lands) {
+				break; // above it, or under it, for good
+			}
+			gone = out_by;
+			float slope = abs(rise) + steepest;
+			step_taken = 2.0 * out_by / (slope + sqrt(slope * slope + 2.0 * out_by / radius)) + min(20.0 + t * 0.002, longest);
+			if (t > gap.x && t < gap.y) {
+				step_taken = max(step_taken, gap.y - t);
+			}
+		} else {
+			step_taken = min(long_step * clamp(-d * 3.0, 1.0, LONGEST_SKIP), longest);
+		}
 		step_taken = min(step_taken, to - t); // the last, right up to what is seen
-		if (t < gap.x) {
-			step_taken = min(step_taken, gap.x - t + 1.0); // to its bottom, just past it
-		}
 		t += step_taken;
-		if (t > gap.x + 1.5 && t < gap.y) {
-			// On from where the line comes back into the layer.
-			long_step = min(max(FIRST_STEP, gap.y * STEP_SHARE), longest);
-			step_taken = min(long_step * mix(0.1, 0.3, jitter), max(to - gap.y, 0.0));
-			t = min(gap.y + step_taken, to);
-			before = -0.1;
-		}
 	}
 	ALPHA = 1.0 - left;
 	ALBEDO = light / max(ALPHA, 0.0001);

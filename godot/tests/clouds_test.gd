@@ -1,15 +1,20 @@
-# Which planets have clouds, and that their noise repeats without a seam and
-# stays in place as the ship moves (clouds.gd). What they look like is tested by
+# Which planets have clouds, that their noise repeats without a seam and stays in
+# place as the ship moves, and that they follow the climate and drift with its
+# winds (clouds.gd). What they look like is tested by
 # clouds_shader_test.gd. Run headless:
 # godot --headless --path godot --script res://tests/clouds_test.gd
 extends SceneTree
 
+const BiomeMap := preload("res://core/biome_map.gd")
 const BiomeRules := preload("res://core/biome_rules.gd")
 const Clouds := preload("res://clouds.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
+const PatchyClimate := preload("res://tests/patchy_climate.gd")
 const Planet := preload("res://core/planet.gd")
+const PlanetList := preload("res://core/planet_list.gd")
 
 const MOST_FRAMES := 1200  # for the ground to be built
+const MOST_TIME := 60000  # ms since the start, for the climate to be worked out
 
 var _failures := 0
 var _errors := ErrorCounter.new()
@@ -21,6 +26,8 @@ func _initialize() -> void:
 	OS.add_logger(_errors)
 	_test_noise()
 	_test_place()
+	_test_winds()
+	_test_map()
 	_main = load("res://main_full.tscn").instantiate()
 	root.add_child(_main)
 
@@ -29,6 +36,9 @@ func _process(_delta: float) -> bool:
 	_frames += 1
 	if _frames < 5 or not _over_ground():
 		return false
+	if float((_main.get("_clouds") as Clouds).get("_known")) < 1.0 and Time.get_ticks_msec() < MOST_TIME:
+		return false
+	_check(float((_main.get("_clouds") as Clouds).get("_known")) == 1.0, "Cradle's climate known in the game")
 	_test_planets()
 	_check(_errors.count == 0 and _errors.script_count == 0,
 			"%d error(s), %d script error(s)" % [_errors.count, _errors.script_count])
@@ -78,21 +88,124 @@ func _around(slices: Array[Image], a: int, b: int, c: int) -> float:
 # A millimetre moved is a millimetre in the noise, however far from the
 # planet's centre.
 func _test_place() -> void:
-	var clouds := Clouds.new()
 	var size: float = Clouds.SIZES.z
 	var worst := 0.0
 	for i in 200:
 		var from := PackedFloat64Array([3678123.4 + i * 0.001, 5100456.7, 1012789.1])
 		var next := PackedFloat64Array([from[0] + 0.001, from[1], from[2]])
-		var a: PackedFloat64Array = clouds._place(from, size)
-		var b: PackedFloat64Array = clouds._place(next, size)
+		var a: PackedFloat64Array = Clouds._place(from, 0, 2, 5000.0)
+		var b: PackedFloat64Array = Clouds._place(next, 0, 2, 5000.0)
 		var moved := 0.0
 		for k in 3:
 			var way := fposmod(b[k] - a[k] + 0.5, 1.0) - 0.5  # round the block's edge
 			moved += way * way
 		worst = maxf(worst, absf(sqrt(moved) * size - 0.001))
 	_check(worst < 0.0001, "clouds stay in place as the ship moves: %.5f m off" % worst)
+
+
+# Clouds near the equator go west, those of the other wind east, at the winds'
+# speed; and what the shader adds for a point away from the ship leads to where
+# the ship would be there.
+func _test_winds() -> void:
+	var cradle := _cradle()
+	cradle.spin_angle = 2.3
+	var clouds := Clouds.new()
+	var some := {"base": 1500, "top": 3000, "cover": [0.5, 0.5]}
+	var axis := Vector3(cradle.axis_x, cradle.axis_y, cradle.axis_z)
+	var up := axis.cross(Vector3(0.2, 0.5, 0.8)).normalized()
+	var east := axis.cross(up)
+	var look := clouds.material_override as ShaderMaterial
+	const LATER := 1000.0
+	var angle := Clouds.WIND * LATER / cradle.radius
+	for wind in 2:
+		var to := (up * cos(angle) + east * (sin(angle) * (-1.0 if wind == 0 else 1.0))) * (cradle.radius + 100.0)
+		_put(clouds, cradle, some, up * (cradle.radius + 100.0), 0.0)
+		var before: Vector3 = look.get_shader_parameter("at_weather")[wind]
+		_put(clouds, cradle, some, to, LATER)
+		var off := _apart(before, look.get_shader_parameter("at_weather")[wind]) * Clouds.SIZES.x
+		_check(off < 10.0, "wind %d blows its clouds 12 km in %d s: %.1f m off" % [wind, int(LATER), off])
+		# A long time on, 2 km away.
+		var there := to + Vector3(1200.0, -900.0, 1300.0)
+		_put(clouds, cradle, some, to, 3e6)
+		var here: Vector3 = look.get_shader_parameter("at_cloud")[wind]
+		var way: Vector3 = (look.get_shader_parameter("to_noise")[wind] as Basis) * (there - to) / Clouds.SIZES.y
+		_put(clouds, cradle, some, there, 3e6)
+		off = _apart(here + way, look.get_shader_parameter("at_cloud")[wind]) * Clouds.SIZES.y
+		_check(off < 3.0, "the same clouds from 2 km away, wind %d: %.1f m off" % [wind, off])
+	# Their shapes change: the sizes of noise slide over one another.
+	var slid := Clouds._place(PackedFloat64Array([0.0, 0.0, 0.0]), 0, 2, 600.0)
+	_check(_apart(Vector3.ZERO, Vector3(slid[0], slid[1], slid[2])) * Clouds.SIZES.z > 500.0,
+			"edges change in ten minutes")
 	clouds.free()
+
+
+func _cradle() -> Planet:
+	for planet in PlanetList.load_file("res://data/planets_full.json"):
+		if planet.name == "Cradle":
+			planet.x = 0.0
+			planet.y = 0.0
+			planet.z = 0.0
+			return planet
+	return null
+
+
+func _put(clouds: Clouds, planet: Planet, some: Dictionary, at: Vector3, time: float) -> void:
+	clouds.update(planet, some, null, at.x, at.y, at.z, time, 1.0, Basis.IDENTITY, Vector3.UP, Color.BLUE, 0.05)
+
+
+# How far apart two places in the noise are, round its edges.
+func _apart(a: Vector3, b: Vector3) -> float:
+	var way := b - a
+	return Vector3(fposmod(way.x + 0.5, 1.0) - 0.5, fposmod(way.y + 0.5, 1.0) - 0.5, fposmod(way.z + 0.5, 1.0) - 0.5).length()
+
+
+# The map holds the climate's own moisture and the land's broad height, and
+# stops when told to.
+func _test_map() -> void:
+	var cradle := _cradle()
+	var climate := BiomeMap.make(BiomeRules.shared(), cradle.biomes, cradle.radius,
+			Vector3(cradle.axis_x, cradle.axis_y, cradle.axis_z), cradle.surface_gravity)
+	var found := {}
+	Clouds.find_land(climate, found, [])
+	var heights: Array[PackedFloat32Array] = found["heights"]
+	var wet := {}
+	Clouds.find_moisture(climate, heights, wet, [])
+	_check(wet["faces"].size() == 6 and wet["faces"][0].get_width() == Clouds.MAP_SIDE, "six faces")
+	var worst := 0.0
+	var least := 1.0
+	var most := 0.0
+	var under := 0
+	var land := 0
+	for face in 6:
+		for k in 200:
+			var i := (k * 37) % Clouds.MAP_SIDE
+			var j := (k * 23) % Clouds.MAP_SIDE
+			var way := Clouds.map_way(face, (2.0 * i + 1.0) / Clouds.MAP_SIDE - 1.0, (2.0 * j + 1.0) / Clouds.MAP_SIDE - 1.0)
+			var here := climate.sample(way.x, way.y, way.z)
+			var pixel: Color = wet["faces"][face].get_pixel(i, j)
+			worst = maxf(worst, absf(here[BiomeMap.MOISTURE] - pixel.r))
+			least = minf(least, here[BiomeMap.MOISTURE])
+			most = maxf(most, here[BiomeMap.MOISTURE])
+			_check(absf(pixel.g - heights[face][j * Clouds.MAP_SIDE + i]) < 5.0, "the land's height in the map")
+			if here[BiomeMap.HEIGHT] > 0.0:
+				land += 1
+				under += int(here[BiomeMap.HEIGHT] < pixel.g + 1500.0)
+	_check(worst < 0.1 and least < 0.1 and most > 0.9, "the climate's moisture, %.3f off, from %.2f to %.2f" % [worst, least, most])
+	_check(under > 0.95 * land, "clouds over nearly all land: %d of %d" % [under, land])
+
+	# A lone mountain stands up through them, highlands do not.
+	var patchy := PatchyClimate.new()
+	patchy.radius = cradle.radius
+	patchy.land = 4000.0
+	found = {}
+	Clouds.find_land(patchy, found, [])
+	_check(found["highest"] == 4000.0, "highlands, without a lone mountain: %.0f m" % found["highest"])
+	# 4 km from one point to the next, 100 to 200 km away, twice that.
+	_check(found["steepest"] > 0.04 and found["steepest"] < 0.08, "how steep they are: %.4f" % found["steepest"])
+	found = {}
+	Clouds.find_land(climate, found, [true])
+	Clouds.find_moisture(climate, heights, found, [true])
+	_check(found.is_empty(), "stopped early")
 
 
 # Whether the ground under Cradle's clouds is drawn, once it is built: at its
@@ -142,7 +255,7 @@ func _test_planets() -> void:
 	# A world with clouds, but no air.
 	var bare := Planet.new("Bare", 0.0, 0.0, 0.0, 1e6, 5.0)
 	var some: Dictionary = BiomeRules.shared().worlds["cradle"]["clouds"]
-	clouds.update(bare, some, 1.001e6, 0.0, 0.0, 1.0, Basis.IDENTITY, Vector3.UP, Color.BLUE, 0.05)
+	clouds.update(bare, some, null, 1.001e6, 0.0, 0.0, 0.0, 1.0, Basis.IDENTITY, Vector3.UP, Color.BLUE, 0.05)
 	_check(not clouds.visible, "no clouds without air")
-	clouds.update(null, some, 0.0, 0.0, 0.0, 1.0, Basis.IDENTITY, Vector3.UP, Color.BLUE, 0.05)
+	clouds.update(null, some, null, 0.0, 0.0, 0.0, 0.0, 1.0, Basis.IDENTITY, Vector3.UP, Color.BLUE, 0.05)
 	_check(not clouds.visible, "nor without a planet")

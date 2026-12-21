@@ -1,11 +1,13 @@
 # Clouds as the graphics card draws them (clouds.gdshader): from under, in and
-# far above them, behind what is nearer, dark at night, and turned with the
-# world. It needs a graphics card, so it runs in a window, not headless:
+# far above them, behind what is nearer, dark at night, turned with the world,
+# more of them where it is wet, as many where two winds meet, and over highlands
+# as over the sea. It needs a graphics card, so it runs in a window, not headless:
 # godot --path godot --resolution 400x300 --script res://tests/clouds_shader_test.gd
 extends SceneTree
 
 const Clouds := preload("res://clouds.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
+const PatchyClimate := preload("res://tests/patchy_climate.gd")
 const Planet := preload("res://core/planet.gd")
 const PlanetList := preload("res://core/planet_list.gd")
 
@@ -13,6 +15,7 @@ const SIDE := 160  # the view's, in pixels
 const SKY := Color(0.0, 0.0, 0.5)  # behind them: no cloud has it
 const BY_DAY := Color(0.35, 0.58, 0.9)
 const NIGHT := 0.05
+const MOST_TIME := 60000  # ms, for the climate to be worked out
 
 var _failures := 0
 var _errors := ErrorCounter.new()
@@ -67,12 +70,39 @@ func _check(passed: bool, what: String) -> void:
 # The view from `up` metres, `pitch` degrees above the horizon.
 func _picture(up: float, pitch: float, cover: float, drawn := 1.0, world := Basis.IDENTITY,
 		sun := Vector3.UP) -> Image:
-	_clouds.update(_cradle, {"base": 1500, "top": 3000, "cover": cover}, 0.0, _cradle.radius + up, 0.0, drawn,
-			world, world * sun, BY_DAY, NIGHT)
+	_clouds.update(_cradle, {"base": 1500, "top": 3000, "cover": [cover, cover]}, null, 0.0, _cradle.radius + up, 0.0,
+			0.0, drawn, world, world * sun, BY_DAY, NIGHT)
 	_eye.basis = world * Basis(Vector3.RIGHT, deg_to_rad(pitch))
 	for f in 3:
 		await process_frame
 	return _view.get_texture().get_image()
+
+
+# Straight down on them, over that point of the planet, as it has turned; or
+# straight up.
+func _picture_over(way: Vector3, climate: PatchyClimate, cover: Array, time: float, up := 20000.0,
+		down := true) -> Image:
+	way = Basis(_axis(), _cradle.spin_angle) * way.normalized()
+	var at := way * (_cradle.radius + up)
+	_clouds.update(_cradle, {"base": 1500, "top": 3000, "cover": cover}, climate, at.x, at.y, at.z, time, 1.0,
+			Basis.IDENTITY, way, BY_DAY, NIGHT)
+	_eye.basis = Basis.looking_at(-way if down else way, Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT)
+	for f in 3:
+		await process_frame
+	return _view.get_texture().get_image()
+
+
+# Lets the clouds work out a climate.
+func _learn(climate: PatchyClimate) -> void:
+	await _picture_over(Vector3.UP, climate, [0.0, 1.0], 0.0)
+	var start := Time.get_ticks_msec()
+	while float(_clouds.get("_known")) < 1.0 and Time.get_ticks_msec() - start < MOST_TIME:
+		await process_frame
+	_check(float(_clouds.get("_known")) == 1.0, "a climate worked out in time")
+
+
+func _axis() -> Vector3:
+	return Vector3(_cradle.axis_x, _cradle.axis_y, _cradle.axis_z)
 
 
 func _is_sky(color: Color) -> bool:
@@ -86,6 +116,15 @@ func _clouded(image: Image) -> float:
 		for y in SIDE:
 			count += int(not _is_sky(image.get_pixel(x, y)))
 	return float(count) / (SIDE * SIDE)
+
+
+# How much two pictures differ, on average, 0 to 1.
+func _difference(one: Image, two: Image) -> float:
+	var sum := 0.0
+	for x in SIDE:
+		for y in SIDE:
+			sum += absf(one.get_pixel(x, y).get_luminance() - two.get_pixel(x, y).get_luminance())
+	return sum / (SIDE * SIDE)
 
 
 func _light(image: Image) -> float:
@@ -172,14 +211,72 @@ func _run() -> void:
 	# The game turns the world, not the ship: the same clouds.
 	var still := await _picture(2.0, 40.0, 0.5, 1.0, Basis.IDENTITY, Vector3(0.6, 0.8, 0.0))
 	var turned := await _picture(2.0, 40.0, 0.5, 1.0, Basis(Vector3(0.3, 1.0, -0.5).normalized(), 2.0), Vector3(0.6, 0.8, 0.0))
-	var other := 0.0
-	for x in SIDE:
-		for y in SIDE:
-			other += absf(still.get_pixel(x, y).get_luminance() - turned.get_pixel(x, y).get_luminance()) / (SIDE * SIDE)
+	var other := _difference(still, turned)
 	_check(other < 0.005 and _clouded(still) > 0.1, "the same clouds in a turned world: %.4f off" % other)
+
+	# Where it is wet and nowhere else, all round the planet, corners included.
+	var climate := PatchyClimate.new()
+	climate.radius = _cradle.radius
+	_cradle.spin_angle = 2.3
+	await _learn(climate)
+	for i in 40:
+		var y := 1.0 - (2.0 * i + 1.0) / 40.0
+		var way := Vector3(cos(i * 2.4) * sqrt(1.0 - y * y), y, sin(i * 2.4) * sqrt(1.0 - y * y))
+		var side := way.dot(PatchyClimate.WET_SIDE)
+		if absf(side) < 0.1:
+			continue
+		var share := _clouded(await _picture_over(way, climate, [0.0, 1.0], 0.0))
+		_check(share > 0.95 if side > 0.0 else share < 0.05, "clouds follow the climate, at %s: %.2f" % [way, share])
+	# As many where two winds meet as in the middle of each.
+	var axis := _axis()
+	var out := axis.cross(Vector3(0.1, 0.7, 0.7)).normalized()
+	var by_wind: Array[float] = []
+	for latitude: float in [10.0, 30.0, 45.0, 60.0]:
+		var sum := 0.0
+		for i in 24:
+			var way := out.rotated(axis, i * 0.26) * cos(deg_to_rad(latitude)) + axis * sin(deg_to_rad(latitude))
+			sum += _clouded(await _picture_over(way, climate, [0.3, 0.3], 1e6)) / 24.0
+		by_wind.append(sum)
+	_check(by_wind.min() > 0.12 and by_wind.max() - by_wind.min() < 0.05, "as many clouds where winds meet: %s" % [by_wind])
+
+	# They go west near the equator and the poles, east between.
+	for blown: Array in [[10.0, -1.0], [45.0, 1.0], [75.0, -1.0]]:
+		var way := out * cos(deg_to_rad(blown[0])) + axis * sin(deg_to_rad(blown[0]))
+		var off: Array[float] = []
+		for side: float in [blown[1], -blown[1]]:
+			off.append(0.0)
+			for i in 4:
+				var from := way.rotated(axis, i * 0.7)
+				var before := await _picture_over(from, climate, [0.45, 0.45], 0.0)
+				var after := await _picture_over(from.rotated(axis, side * Clouds.WIND * 200.0 / _cradle.radius), climate,
+						[0.45, 0.45], 200.0)
+				off[-1] += _difference(before, after) / 4.0
+		_check(off[0] < 0.6 * off[1], "blown the right way at %d degrees: %.3f off, %.3f the other way" % [int(blown[0]), off[0], off[1]])
+
+	# As many over highlands, and where they come down to the sea, as over the sea,
+	# from every height. Over 4 km of land they are from 5.5 to 7 km.
+	var highlands := PatchyClimate.new()
+	highlands.radius = _cradle.radius
+	highlands.land = 4000.0
+	var high := PatchyClimate.WET_SIDE.normalized()
+	var edge_of_them := high.cross(Vector3(0.3, 0.9, 0.2)).normalized()
+	var flat: Array[float] = []
+	var hilly: Array[float] = []
+	for found: Array in [[climate, flat], [highlands, hilly]]:
+		await _learn(found[0])
+		for way: Vector3 in [high, edge_of_them]:
+			for up: float in [20000.0, 400000.0, 3000000.0]:
+				found[1].append(_clouded(await _picture_over(way, found[0], [0.5, 0.5], 0.0, up)))
+	for i in flat.size():
+		_check(flat[i] > 0.2 and absf(flat[i] - hilly[i]) < 0.1, "over highlands: %s, over the sea: %s" % [hilly, flat])
+	var under := _clouded(await _picture_over(high, highlands, [1.0, 1.0], 0.0, 5000.0, false))
+	var below_them := _clouded(await _picture_over(high, highlands, [1.0, 1.0], 0.0, 5000.0))
+	_check(under > 0.95 and below_them < 0.01, "clouds above one in highlands: %.2f, none below: %.2f" % [under, below_them])
 
 	_check(_errors.count == 0, "%d engine error(s)" % _errors.count)
 	print("into a cloud: ", fog, ", at 1.5 km: ", below, " ", above, ", far ", far, ", edge ", edge)
 	print("from 10 to 400 km: ", shares, ", day ", day, ", night ", night, ", turned ", other)
+	print("at 10, 30, 45 and 60 degrees: ", by_wind)
+	print("over highlands: ", hilly, ", over the sea: ", flat)
 	print("OK" if _failures == 0 else "FAIL: %d check(s)" % _failures)
 	quit(0 if _failures == 0 else 1)

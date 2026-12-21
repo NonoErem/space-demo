@@ -1381,8 +1381,8 @@ func _draw_clouds() -> void:
 	# At their true distance with the ground, as small and near as the sphere without.
 	var distance := _offset_to(planet).length() if planet != null else 0.0
 	var drawn := 1.0 if _ground.visible or distance == 0.0 else ViewMath.drawn_distance(distance) / distance
-	_clouds.update(planet, clouds, state.x, state.y, state.z, drawn, _world.global_basis,
-			_sun.global_basis.z.normalized(), SKY_COLOR, NIGHT_LIGHT)
+	_clouds.update(planet, clouds, _height_maps.get(planet), state.x, state.y, state.z,
+			_ship.time_warp().elapsed, drawn, _world.global_basis, _sun.global_basis.z.normalized(), SKY_COLOR, NIGHT_LIGHT)
 
 
 # Holding the right button looks through a glass, from wherever one looks.

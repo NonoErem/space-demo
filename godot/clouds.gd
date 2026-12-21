@@ -5,19 +5,42 @@
 # sky are cloudier, the clouds, and their ragged edges. It is turned well off
 # the planet's axes, so that the ground never cuts it along a side: it would
 # show as the same clouds again and again.
+#
+# The layer they are in rises with the land's broad height, so that there are
+# clouds over highlands too, while single mountains stand up through them. There
+# are more of them where the climate is wet. Both are worked out once all round
+# the planet, coarsely, by a worker thread: first the land, for there are none
+# until it is known, then the climate, which takes seconds. And they drift with
+# its winds, in game time. Each wind turns its clouds round the planet's axis as
+# one, so that they are never drawn out into streaks, however long it blows;
+# where two winds meet, their clouds pass through each other (clouds.gdshader).
+# They change shape slowly, as the sizes of noise slide over one another.
 extends MeshInstance3D
 
+const BiomeMap := preload("res://core/biome_map.gd")
 const Planet := preload("res://core/planet.gd")
 const CloudShader := preload("res://clouds.gdshader")
 
 const CELLS := 96  # across the noise, as in the shader
 const SIZES := Vector3(97000.0, 11300.0, 2100.0)  # m: weather, clouds, their edges
-const TURN := Vector3(0.61, 1.13, 0.37)  # rad
+const TURNS: Array[Vector3] = [Vector3(0.61, 1.13, 0.37), Vector3(1.32, -0.48, 0.83)]  # rad, each wind's clouds
+const WINDS: Array[float] = [1.0, -1.0]  # from the east, from the west
+const WIND := 12.0  # m/s at the equator, less towards the poles
+# m/s, each size over the first, in the noise's own directions.
+const SLIDES: Array[Vector3] = [Vector3.ZERO, Vector3(0.9, -0.6, 1.0), Vector3(0.1, 1.9, 0.4)]
+const MAP_SIDE := 64  # points across each of a cube's six faces: 156 km apart on Cradle
+const MAP_FADE := 2.0  # s, for the climate to show once worked out
+const NOWHERE := {"faces": [], "highest": 0.0, "steepest": 0.0}  # no land known
 const EVERYWHERE := AABB(Vector3.ONE * -1e7, Vector3.ONE * 2e7)
 const DRAWN_AFTER := -1  # the stars and the air's haze, before all else one sees through
 
 var _look := ShaderMaterial.new()
-var _to_noise := Basis.from_euler(TURN)
+var _climate: BiomeMap  # whose land and moisture are shown, or being worked out
+var _heights: Array[PackedFloat32Array] = []  # the land's, once known (find_land())
+var _known := 0.0  # 0 to 1, how much the moisture shows
+var _task := -1  # the worker finding them, or -1
+var _task_out: Dictionary = {}  # where it puts what it found
+var _task_stop: Array = []  # anything put in it stops the worker early
 
 static var _noise: ImageTexture3D  # made once
 
@@ -31,48 +54,232 @@ func _init() -> void:
 	_look.render_priority = DRAWN_AFTER
 	_look.set_shader_parameter("noise", noise())
 	_look.set_shader_parameter("sizes", SIZES)
+	_show(NOWHERE)
 	material_override = _look
 	visible = false
 
 
-# Call every frame with the planet nearest the ship (or null) and its clouds
-# ("clouds" of its world in data/biomes.json, or empty), the ship's position, the
-# scale the planet is drawn at, how the world is turned in the scene, the sun's
-# way in the scene, and the sky's colour by day and what is left of it at night.
-func update(planet: Planet, clouds: Dictionary, x: float, y: float, z: float, drawn: float,
-		world: Basis, sun: Vector3, sky: Color, night: float) -> void:
+func _process(delta: float) -> void:
+	if _task != -1 and WorkerThreadPool.is_task_completed(_task):
+		_finish()
+		_show(_task_out)
+		if _heights.is_empty():
+			_heights = _task_out["heights"]
+			_start(find_moisture, [_climate, _heights])
+		else:
+			_known = minf(delta / MAP_FADE, 1.0)
+	elif _task == -1 and _known > 0.0:
+		_known = minf(_known + delta / MAP_FADE, 1.0)
+
+
+func _exit_tree() -> void:
+	if _task != -1:
+		_task_stop.append(true)
+		_finish()
+		_climate = null  # to start again if it comes back
+
+
+func _finish() -> void:
+	if _task != -1:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+
+
+# Starts working out a planet's land and moisture, if they are not those shown.
+func _follow(climate: BiomeMap) -> void:
+	if climate == _climate:
+		return
+	_task_stop.append(true)
+	_finish()
+	_climate = climate
+	_known = 0.0
+	_heights = []
+	_show(NOWHERE)
+	if climate != null:
+		_start(find_land, [climate])
+
+
+func _start(work: Callable, with: Array) -> void:
+	_task_out = {}
+	_task_stop = []
+	# Not that it is urgent: tasks of low priority may use only a few of the
+	# threads, and the ground and its plants would wait seconds behind this one.
+	_task = WorkerThreadPool.add_task(work.bindv(with + [_task_out, _task_stop]), true, "clouds")
+
+
+# Gives the shader what a worker found.
+func _show(found: Dictionary) -> void:
+	var map := Cubemap.new()
+	var faces: Array[Image] = []
+	faces.assign(found["faces"])
+	if faces.is_empty():
+		for face in 6:
+			faces.append(_face(PackedFloat32Array([0.5]), PackedFloat32Array([0.0])))
+	map.create_from_images(faces)
+	_look.set_shader_parameter("land", map)
+	if found.has("highest"):
+		_look.set_shader_parameter("highest", found["highest"])
+		_look.set_shader_parameter("steepest", found["steepest"])
+
+
+# Call every frame with the planet nearest the ship (or null), its clouds
+# ("clouds" of its world in data/biomes.json, or empty) and its climate (or null:
+# the same clouds everywhere, over 0 m), the ship's position, the game time (s),
+# the scale the planet is drawn at, how the world is turned in the scene, the
+# sun's way in the scene, and the sky's colour by day and what is left of it at
+# night.
+func update(planet: Planet, clouds: Dictionary, climate: BiomeMap, x: float, y: float, z: float, time: float,
+		drawn: float, world: Basis, sun: Vector3, sky: Color, night: float) -> void:
 	visible = planet != null and not clouds.is_empty() and planet.atmosphere_height > 0.0
 	if not visible:
 		return
+	_follow(climate)
+	visible = climate == null or not _heights.is_empty()  # none until it is known where
 	var altitude := planet.altitude(x, y, z)
 	var up := Vector3(x - planet.x, y - planet.y, z - planet.z).normalized()
 	var own := planet.turned(x - planet.x, y - planet.y, z - planet.z, -planet.spin_angle)
-	var spin := Basis(Vector3(planet.axis_x, planet.axis_y, planet.axis_z).normalized(), planet.spin_angle) \
-			if planet.spin_rate != 0.0 else Basis.IDENTITY
+	var axis := Vector3(planet.axis_x, planet.axis_y, planet.axis_z).normalized()
+	var to_own := (world * Basis(axis, planet.spin_angle)).inverse()
 	_look.set_shader_parameter("up", world * up)
 	_look.set_shader_parameter("altitude", altitude)
 	_look.set_shader_parameter("radius", planet.radius)
 	_look.set_shader_parameter("base", clouds["base"])
 	_look.set_shader_parameter("top", clouds["top"])
-	_look.set_shader_parameter("cover", clouds["cover"])
+	_look.set_shader_parameter("cover", Vector2(clouds["cover"][0], clouds["cover"][1]))
+	_look.set_shader_parameter("known", _known)
+	_look.set_shader_parameter("to_own", to_own)
+	_look.set_shader_parameter("axis", axis)
 	_look.set_shader_parameter("drawn", drawn)
-	_look.set_shader_parameter("to_noise", _to_noise * (world * spin).inverse())
-	for i in 3:
-		var at := _place(own, SIZES[i])
-		_look.set_shader_parameter(["at_weather", "at_cloud", "at_edge"][i], Vector3(at[0], at[1], at[2]))
+	var to_noise: Array[Basis] = []
+	var at: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
+	for wind in 2:
+		# Turned back by how far the wind has blown them, to where they started.
+		var blown := fposmod(WINDS[wind] * WIND / planet.radius * time, TAU)
+		to_noise.append(Basis.from_euler(TURNS[wind]) * Basis(axis, blown) * to_own)
+		var start := planet.turned(own[0], own[1], own[2], blown)
+		for i in 3:
+			var place := _place(start, wind, i, time)
+			at[i].append(Vector3(place[0], place[1], place[2]))
+	_look.set_shader_parameter("to_noise", to_noise)
+	_look.set_shader_parameter("at_weather", at[0])
+	_look.set_shader_parameter("at_cloud", at[1])
+	_look.set_shader_parameter("at_edge", at[2])
 	_look.set_shader_parameter("sun", sun)
 	_look.set_shader_parameter("sky", sky)
 	_look.set_shader_parameter("night", night)
 	_look.set_shader_parameter("air", 1.0 - clampf(altitude / planet.atmosphere_height, 0.0, 1.0))
 
 
-# Where a point of the planet is in the noise, 0 to 1 each way: in double
+# Where a point is in one size of a wind's noise, 0 to 1 each way: in double
 # precision, or the clouds would jump by half a metre as the ship moves.
-func _place(own: PackedFloat64Array, size: float) -> PackedFloat64Array:
+static func _place(point: PackedFloat64Array, wind: int, size: int, time: float) -> PackedFloat64Array:
+	var turn := Basis.from_euler(TURNS[wind])
 	var at := PackedFloat64Array()
 	for i in 3:
-		at.append(fposmod((_to_noise.x[i] * own[0] + _to_noise.y[i] * own[1] + _to_noise.z[i] * own[2]) / size, 1.0))
+		at.append(fposmod((turn.x[i] * point[0] + turn.y[i] * point[1] + turn.z[i] * point[2]
+				- SLIDES[size][i] * time) / SIZES[size], 1.0))
 	return at
+
+
+# The way from a planet's centre to a point of the map of its land and moisture, in the
+# planet's own turning directions: `u` and `v` from -1 to 1 across a face, right
+# and down, the faces as a Cubemap's (+X, -X, +Y, -Y, +Z, -Z).
+static func map_way(face: int, u: float, v: float) -> Vector3:
+	match face:
+		0: return Vector3(1.0, -v, -u)
+		1: return Vector3(-1.0, -v, u)
+		2: return Vector3(u, 1.0, v)
+		3: return Vector3(u, -1.0, -v)
+		4: return Vector3(u, -v, 1.0)
+	return Vector3(-u, -v, -1.0)
+
+
+# The way to each point of a face of the map, unit length, one row after another.
+static func _ways(face: int) -> PackedVector3Array:
+	var ways := PackedVector3Array()
+	for j in MAP_SIDE:
+		for i in MAP_SIDE:
+			ways.append(map_way(face, 2.0 * (i + 0.5) / MAP_SIDE - 1.0, 2.0 * (j + 0.5) / MAP_SIDE - 1.0).normalized())
+	return ways
+
+
+# The broad height of a planet's land, the sea's 0 m, for a worker thread. Puts in
+# `out`: "heights", on each of the map's faces, "faces", the map's pictures, with
+# middling moisture, "highest", and "steepest", how fast it changes at most (m a
+# metre). Anything put in `stop` ends it early.
+#
+# Each point's is the middle one of it and those round it, which leaves out what
+# stands alone, as a volcano: clouds go round it, not over.
+static func find_land(climate: BiomeMap, out: Dictionary, stop: Array) -> void:
+	var apart := climate.radius * PI / 2.0 / MAP_SIDE
+	var heights: Array[PackedFloat32Array] = []
+	var faces: Array[Image] = []
+	var middling := PackedFloat32Array()
+	middling.resize(MAP_SIDE * MAP_SIDE)
+	middling.fill(0.5)
+	var highest := 0.0
+	var steepest := 0.0
+	for face in 6:
+		var ways := _ways(face)
+		var directions := PackedFloat64Array()
+		var details := PackedFloat64Array()
+		for way in ways:
+			directions.append_array([way.x, way.y, way.z])
+			details.append(apart)
+		var all := climate.heights(directions, details)
+		var broad := PackedFloat32Array()
+		for j in MAP_SIDE:
+			for i in MAP_SIDE:
+				var near: Array[float] = []
+				for v in range(maxi(j - 1, 0), mini(j + 2, MAP_SIDE)):
+					for u in range(maxi(i - 1, 0), mini(i + 2, MAP_SIDE)):
+						near.append(maxf(all[v * MAP_SIDE + u], 0.0))
+				near.sort()
+				var here := near[near.size() / 2]
+				var at := broad.size()
+				highest = maxf(highest, here)
+				if i > 0:
+					steepest = maxf(steepest, absf(here - broad[at - 1]) / (ways[at].distance_to(ways[at - 1]) * climate.radius))
+				if j > 0:
+					steepest = maxf(steepest, absf(here - broad[at - MAP_SIDE])
+							/ (ways[at].distance_to(ways[at - MAP_SIDE]) * climate.radius))
+				broad.append(here)
+			if not stop.is_empty():
+				return
+		heights.append(broad)
+		faces.append(_face(middling, broad))
+	out["heights"] = heights
+	out["faces"] = faces
+	out["highest"] = highest
+	# Slantwise both ways add up, twice as steep at most: near a cube's corners.
+	out["steepest"] = 2.0 * steepest
+
+
+# A planet's moisture, for a worker thread: seconds long. Puts in `out` "faces",
+# the map's pictures, with the land's heights as find_land() found them.
+static func find_moisture(climate: BiomeMap, heights: Array[PackedFloat32Array], out: Dictionary, stop: Array) -> void:
+	var apart := climate.radius * PI / 2.0 / MAP_SIDE
+	var faces: Array[Image] = []
+	for face in 6:
+		var wet := PackedFloat32Array()
+		for way in _ways(face):
+			wet.append(climate.sample(way.x, way.y, way.z, apart)[BiomeMap.MOISTURE])
+			if not stop.is_empty():
+				return
+		faces.append(_face(wet, heights[face]))
+	out["faces"] = faces
+
+
+# A face of the map: moisture in red, the land's height (m) in green.
+static func _face(wet: PackedFloat32Array, heights: PackedFloat32Array) -> Image:
+	var values := PackedFloat32Array()
+	for i in wet.size():
+		values.append(wet[i])
+		values.append(heights[i])
+	var side := roundi(sqrt(wet.size()))
+	var image := Image.create_from_data(side, side, false, Image.FORMAT_RGF, values.to_byte_array())
+	image.convert(Image.FORMAT_RGH)  # which every graphics card can blend between points
+	return image
 
 
 # A block of noise that repeats with no seam, 0 to 1 and 0.5 on average.

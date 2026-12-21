@@ -47,13 +47,38 @@ way down, as the sky fades in. The screen shows the air density as a percentage.
 Drawn only: they change nothing in flight or in combat.
 
 1. [x] Clouds with thickness, one way from every height
-2. [ ] Following the climate, drifting with its winds
+2. [x] Following the climate, drifting with its winds
 3. [ ] From space: large bands and swirls
 4. [ ] Their shadows on the ground
 
 - **Where**: a world's `clouds` in `data/biomes.json` (`biomes.md`): the layer
-  they are in and how much of the sky they hide. Cradle's are from 1.5 to 3 km
-  above 0 m and hide about half. A planet without air has none.
+  they are in and how much of the sky they hide where it is driest and wettest.
+  Cradle's are from 1.5 to 3 km above the sea or the land's broad height and
+  hide from about a fifth of the sky over deserts to three quarters over the
+  wettest land and sea. A planet without air has none.
+- **Over the land**: the layer rises and falls with the land's broad height: at
+  each point of a coarse map, the middle one of it and the eight round it, 156 km
+  apart; up to 5.9 km on Cradle. Above 0 m instead, 48% of the land
+  would be in the clouds or over them; so, about 1.5% is. Single mountains and
+  volcanoes, which the broad height leaves out, stand up through them.
+- **Climate**: as cloudy as `biome_map.gd` makes it moist.
+- **Their map**: the broad height and the moisture are worked out once, 64 x 64
+  points on each of a cube's six faces (156 km apart on Cradle), by a worker
+  thread. The heights take 0.1 s, or some seconds without the C++ extension,
+  with no clouds until then; the moisture 3 to 6 s, with clouds as over middling land until then, which fade to the climate's
+  in 2 s.
+- **Winds**: the climate's (`biomes.md`, "Where rain goes"): from the east up to
+  30 degrees from the equator, from the west to 60, from the east again to the
+  poles; 12 m/s at the equator, less farther from it. In game time, so fast
+  time drives them faster.
+  - Each wind turns its own clouds round the planet's axis as one. With a speed
+    for each latitude instead, they would be drawn out into streaks, more every
+    hour.
+  - Where two winds meet, over about 460 km, both winds' clouds count and pass
+    through each other, each by the square root of its share: by the plain share
+    there would be half as many (measured).
+  - The three sizes of noise slide over one another at 1.5 to 2.7 m/s, so clouds
+    change shape: their edges in some 13 minutes, wholly in about two hours.
 - **How** (`godot/clouds.gdshader`, `godot/clouds.gd`): over the whole screen,
   each pixel walks along its line of sight through the layer, adding up the
   cloud it crosses (ray marching), and stops at what is drawn there already.
@@ -63,6 +88,10 @@ Drawn only: they change nothing in flight or in combat.
     start) read at three sizes: 97 km (cloudier parts of the sky), 11.3 km (the
     clouds) and 2.1 km (their edges). It is turned off the planet's axes, or the
     ground would cut it along a side and show the same clouds in rows.
+  - Outside the layer, a step is as long as the layer cannot be nearer than,
+    from the height left and how steeply the line of sight and the land's broad
+    height go; where it gets in, the walk goes back to the layer's edge. It ends
+    once the line cannot meet the layer again.
   - Steps are long in clear air and short near and in a cloud, longer farther
     away, and never over a twelfth of the way through the layer: from 30 km up
     they jumped right over it. On entering a cloud the walk goes back to its
@@ -81,14 +110,17 @@ Drawn only: they change nothing in flight or in combat.
   - Drawn after the stars and the haze, before anything else one sees through
     (engines' flames, portals), by `render_priority`.
 - **Cost**: at 2560 x 1080 on the developer's PC (RTX 3060 Laptop): 2 to 2.5
-  ms looking at the horizon from the ground, 1.6 looking up, about 2.3 from 6
-  and 30 km up. The limit aimed for is 3; looking level low in the layer (1,700
-  m) it takes 2.5 to 3.4, by the way one looks. Working out the light less deep
-  into each cloud saves 0.3 of it, but shows as lines in their shading.
+  ms looking at the horizon from the ground, 2.5 looking up, 2.6 to 3 from 6 and
+  30 km up (about 3.5 where two winds meet). The limit aimed for is 3; looking
+  level in the layer it takes 2.5 to 4.6, by the way one looks and how cloudy it
+  is. The climate and the winds are 0.1 to 0.2 of it, following the land 0.3 to
+  0.6. Working out the light less deep into each cloud saves 0.3 of it, but shows
+  as lines in their shading.
 - **Limits**
-  - The layer is above 0 m, not above the ground: highlands over 3 km have
-    clear skies.
+  - Far clouds show faint level lines through the zoom, from the steps' length.
   - From about 1,000 km up the block of noise shows as a pattern (step 3).
+  - They come from noise, not weather: none gathers against a mountain or over
+    a coast by itself, and the climate they follow is 156 km coarse.
   - The sea does not reflect them, and they cast no shadow (step 4).
 
 Tested by `tests/clouds_test.gd` and, in a window, `tests/clouds_shader_test.gd`.
