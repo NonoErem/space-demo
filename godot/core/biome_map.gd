@@ -517,6 +517,11 @@ func heights(directions: PackedFloat64Array, details: PackedFloat64Array) -> Pac
 	return out
 
 
+# The planet's spin axis, unit length: latitude is measured from it.
+func axis() -> Vector3:
+	return _axis
+
+
 func has_fast() -> bool:
 	return _fast != null
 

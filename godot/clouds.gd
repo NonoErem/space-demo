@@ -18,6 +18,7 @@
 extends MeshInstance3D
 
 const BiomeMap := preload("res://core/biome_map.gd")
+const CloudSystems := preload("res://cloud_systems.gd")
 const Planet := preload("res://core/planet.gd")
 const CloudShader := preload("res://clouds.gdshader")
 
@@ -29,6 +30,7 @@ const WIND := 12.0  # m/s at the equator, less towards the poles
 # m/s, each size over the first, in the noise's own directions.
 const SLIDES: Array[Vector3] = [Vector3.ZERO, Vector3(0.9, -0.6, 1.0), Vector3(0.1, 1.9, 0.4)]
 const MAP_SIDE := 64  # points across each of a cube's six faces: 156 km apart on Cradle
+const SYSTEMS_SIDE := 256  # and of the weather systems' own: 39 km
 const MAP_FADE := 2.0  # s, for the climate to show once worked out
 const NOWHERE := {"faces": [], "highest": 0.0, "steepest": 0.0}  # no land known
 const EVERYWHERE := AABB(Vector3.ONE * -1e7, Vector3.ONE * 2e7)
@@ -67,6 +69,7 @@ func _process(delta: float) -> void:
 			_heights = _task_out["heights"]
 			_start(find_moisture, [_climate, _heights])
 		else:
+			_look.set_shader_parameter("systems", _cube(_task_out["systems"]))
 			_known = minf(delta / MAP_FADE, 1.0)
 	elif _task == -1 and _known > 0.0:
 		_known = minf(_known + delta / MAP_FADE, 1.0)
@@ -109,17 +112,23 @@ func _start(work: Callable, with: Array) -> void:
 
 # Gives the shader what a worker found.
 func _show(found: Dictionary) -> void:
-	var map := Cubemap.new()
-	var faces: Array[Image] = []
-	faces.assign(found["faces"])
+	var faces: Array = found["faces"]
 	if faces.is_empty():
+		faces = []
 		for face in 6:
 			faces.append(_face(PackedFloat32Array([0.5]), PackedFloat32Array([0.0])))
-	map.create_from_images(faces)
-	_look.set_shader_parameter("land", map)
+	_look.set_shader_parameter("land", _cube(faces))
 	if found.has("highest"):
 		_look.set_shader_parameter("highest", found["highest"])
 		_look.set_shader_parameter("steepest", found["steepest"])
+
+
+static func _cube(faces: Array) -> Cubemap:
+	var images: Array[Image] = []
+	images.assign(faces)
+	var map := Cubemap.new()
+	map.create_from_images(images)
+	return map
 
 
 # Call every frame with the planet nearest the ship (or null), its clouds
@@ -151,16 +160,19 @@ func update(planet: Planet, clouds: Dictionary, climate: BiomeMap, x: float, y: 
 	_look.set_shader_parameter("axis", axis)
 	_look.set_shader_parameter("drawn", drawn)
 	var to_noise: Array[Basis] = []
+	var to_start: Array[Basis] = []
 	var at: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
 	for wind in 2:
 		# Turned back by how far the wind has blown them, to where they started.
 		var blown := fposmod(WINDS[wind] * WIND / planet.radius * time, TAU)
 		to_noise.append(Basis.from_euler(TURNS[wind]) * Basis(axis, blown) * to_own)
+		to_start.append(Basis(axis, blown))
 		var start := planet.turned(own[0], own[1], own[2], blown)
 		for i in 3:
 			var place := _place(start, wind, i, time)
 			at[i].append(Vector3(place[0], place[1], place[2]))
 	_look.set_shader_parameter("to_noise", to_noise)
+	_look.set_shader_parameter("to_start", to_start)
 	_look.set_shader_parameter("at_weather", at[0])
 	_look.set_shader_parameter("at_cloud", at[1])
 	_look.set_shader_parameter("at_edge", at[2])
@@ -194,12 +206,13 @@ static func map_way(face: int, u: float, v: float) -> Vector3:
 	return Vector3(-u, -v, -1.0)
 
 
-# The way to each point of a face of the map, unit length, one row after another.
-static func _ways(face: int) -> PackedVector3Array:
+# The way to each point of a face of a map with `side` points a side, unit
+# length, one row after another.
+static func _ways(face: int, side := MAP_SIDE) -> PackedVector3Array:
 	var ways := PackedVector3Array()
-	for j in MAP_SIDE:
-		for i in MAP_SIDE:
-			ways.append(map_way(face, 2.0 * (i + 0.5) / MAP_SIDE - 1.0, 2.0 * (j + 0.5) / MAP_SIDE - 1.0).normalized())
+	for j in side:
+		for i in side:
+			ways.append(map_way(face, 2.0 * (i + 0.5) / side - 1.0, 2.0 * (j + 0.5) / side - 1.0).normalized())
 	return ways
 
 
@@ -256,7 +269,8 @@ static func find_land(climate: BiomeMap, out: Dictionary, stop: Array) -> void:
 
 
 # A planet's moisture, for a worker thread: seconds long. Puts in `out` "faces",
-# the map's pictures, with the land's heights as find_land() found them.
+# the map's pictures, with the land's heights as find_land() found them, and
+# "systems", those of its weather systems' map.
 static func find_moisture(climate: BiomeMap, heights: Array[PackedFloat32Array], out: Dictionary, stop: Array) -> void:
 	var apart := climate.radius * PI / 2.0 / MAP_SIDE
 	var faces: Array[Image] = []
@@ -267,7 +281,20 @@ static func find_moisture(climate: BiomeMap, heights: Array[PackedFloat32Array],
 			if not stop.is_empty():
 				return
 		faces.append(_face(wet, heights[face]))
+	var systems: Array[Image] = []
+	var its := CloudSystems.new(climate.axis(), climate.seed)
+	for face in 6:
+		var values := PackedByteArray()
+		for way in _ways(face, SYSTEMS_SIDE):
+			for wind in 2:
+				values.append(roundi(127.5 + 127.5 * its.at(way, wind)))
+			if not stop.is_empty():
+				return
+		var image := Image.create_from_data(SYSTEMS_SIDE, SYSTEMS_SIDE, false, Image.FORMAT_RG8, values)
+		image.generate_mipmaps()  # for what is far away
+		systems.append(image)
 	out["faces"] = faces
+	out["systems"] = systems
 
 
 # A face of the map: moisture in red, the land's height (m) in green.

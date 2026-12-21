@@ -1,7 +1,7 @@
 # Clouds as the graphics card draws them (clouds.gdshader): from under, in and
 # far above them, behind what is nearer, dark at night, turned with the world,
-# more of them where it is wet, as many where two winds meet, and over highlands
-# as over the sea. It needs a graphics card, so it runs in a window, not headless:
+# more of them where it is wet, as many where two winds meet, over highlands as
+# over the sea, and from space, where they are drawn flat, as from near. It needs a graphics card, so it runs in a window, not headless:
 # godot --path godot --resolution 400x300 --script res://tests/clouds_shader_test.gd
 extends SceneTree
 
@@ -15,6 +15,7 @@ const SIDE := 160  # the view's, in pixels
 const SKY := Color(0.0, 0.0, 0.5)  # behind them: no cloud has it
 const BY_DAY := Color(0.35, 0.58, 0.9)
 const NIGHT := 0.05
+const WHITE := 0.8  # a cloud's red by day, about, in linear light
 const MOST_TIME := 60000  # ms, for the climate to be worked out
 
 var _failures := 0
@@ -92,6 +93,20 @@ func _picture_over(way: Vector3, climate: PatchyClimate, cover: Array, time: flo
 	return _view.get_texture().get_image()
 
 
+# The same weather systems everywhere: -1 for the clearest, 1 for the cloudiest;
+# those of the wind from the east, and from the west.
+func _even_systems(east: float, west: float) -> void:
+	var faces: Array[Image] = []
+	for face in 6:
+		var image := Image.create(4, 4, true, Image.FORMAT_RG8)
+		image.fill(Color(0.5 + 0.5 * east, 0.5 + 0.5 * west, 0.0))
+		image.generate_mipmaps()
+		faces.append(image)
+	var map := Cubemap.new()
+	map.create_from_images(faces)
+	(_clouds.material_override as ShaderMaterial).set_shader_parameter("systems", map)
+
+
 # Lets the clouds work out a climate.
 func _learn(climate: PatchyClimate) -> void:
 	await _picture_over(Vector3.UP, climate, [0.0, 1.0], 0.0)
@@ -127,6 +142,16 @@ func _difference(one: Image, two: Image) -> float:
 	return sum / (SIDE * SIDE)
 
 
+# How much of the view they hide, a thin one less than a thick one. By day, where
+# they are about as bright everywhere. Light adds up in linear colours only.
+func _hidden(image: Image) -> float:
+	var sum := 0.0
+	for x in SIDE:
+		for y in SIDE:
+			sum += minf(image.get_pixel(x, y).srgb_to_linear().r / WHITE, 1.0)
+	return sum / (SIDE * SIDE)
+
+
 func _light(image: Image) -> float:
 	var sum := 0.0
 	for x in SIDE:
@@ -148,7 +173,7 @@ func _run() -> void:
 	# They stay on the way up, past where the ground is drawn as a sphere.
 	var shares: Array[float] = []
 	for up: float in [10000.0, 20000.0, 30000.0, 60000.0, 100000.0, 400000.0]:
-		shares.append(_clouded(await _picture(up, -90.0, 0.55)))
+		shares.append(_hidden(await _picture(up, -90.0, 0.55)))
 	_check(shares.min() > 0.2 and shares.max() < 0.95, "clouds at every height: %s" % [shares])
 	# Looking away from the planet, none.
 	_check(_clouded(await _picture(6000.0, 60.0, 1.0)) < 0.001, "none overhead from above them")
@@ -227,6 +252,24 @@ func _run() -> void:
 			continue
 		var share := _clouded(await _picture_over(way, climate, [0.0, 1.0], 0.0))
 		_check(share > 0.95 if side > 0.0 else share < 0.05, "clouds follow the climate, at %s: %.2f" % [way, share])
+	# Weather systems make it cloudier or clearer, from near and from space, but
+	# not where there are always or never clouds.
+	for up: float in [20000.0, 3000000.0]:
+		var by_system: Array[float] = []
+		for system: float in [-1.0, 0.0, 1.0]:
+			_even_systems(system, system)
+			by_system.append(_hidden(await _picture_over(Vector3.RIGHT, climate, [0.5, 0.5], 0.0, up)))
+		_check(by_system[0] < 0.15 and by_system[1] > by_system[0] + 0.15 and by_system[2] > by_system[1] + 0.15,
+				"clouds by weather system from %d km: %s" % [int(up / 1000.0), by_system])
+	_check(_clouded(await _picture_over(Vector3.RIGHT, climate, [0.0, 0.0], 0.0)) < 0.02, "none where there never are")
+	# Each wind's own: from the east near the equator, from the west at 45 degrees.
+	_even_systems(1.0, -1.0)
+	var level := _axis().cross(Vector3(0.1, 0.7, 0.7)).normalized()
+	var by_east := _hidden(await _picture_over(level, climate, [0.5, 0.5], 0.0))
+	var by_west := _hidden(await _picture_over(level + _axis(), climate, [0.5, 0.5], 0.0))
+	_check(by_east > 0.6 and by_west < 0.15, "each wind's weather systems: %.2f, %.2f" % [by_east, by_west])
+	_even_systems(0.0, 0.0)
+
 	# As many where two winds meet as in the middle of each.
 	var axis := _axis()
 	var out := axis.cross(Vector3(0.1, 0.7, 0.7)).normalized()
@@ -264,19 +307,39 @@ func _run() -> void:
 	var hilly: Array[float] = []
 	for found: Array in [[climate, flat], [highlands, hilly]]:
 		await _learn(found[0])
+		_even_systems(0.0, 0.0)
 		for way: Vector3 in [high, edge_of_them]:
 			for up: float in [20000.0, 400000.0, 3000000.0]:
-				found[1].append(_clouded(await _picture_over(way, found[0], [0.5, 0.5], 0.0, up)))
+				found[1].append(_hidden(await _picture_over(way, found[0], [0.5, 0.5], 0.0, up)))
 	for i in flat.size():
 		_check(flat[i] > 0.2 and absf(flat[i] - hilly[i]) < 0.1, "over highlands: %s, over the sea: %s" % [hilly, flat])
 	var under := _clouded(await _picture_over(high, highlands, [1.0, 1.0], 0.0, 5000.0, false))
 	var below_them := _clouded(await _picture_over(high, highlands, [1.0, 1.0], 0.0, 5000.0))
 	_check(under > 0.95 and below_them < 0.01, "clouds above one in highlands: %.2f, none below: %.2f" % [under, below_them])
 
+	# Walked through from 60 km up and drawn flat from 300 and 3,000, as many.
+	await _learn(climate)
+	_even_systems(0.0, 0.0)
+	var near_far: Array[Array] = []
+	for cover: float in [0.3, 0.5, 0.7]:
+		var by_height: Array[float] = []
+		for up: float in [60000.0, 300000.0, 3000000.0]:
+			var sum := 0.0
+			for i in 30:
+				var y := 1.0 - (2.0 * i + 1.0) / 30.0
+				var way := Vector3(cos(i * 2.4) * sqrt(1.0 - y * y), y, sin(i * 2.4) * sqrt(1.0 - y * y))
+				_eye.fov = 75.0 if up < 1e6 else 30.0
+				sum += _hidden(await _picture_over(way, climate, [cover, cover], 0.0, up)) / 30.0
+			by_height.append(sum)
+		near_far.append(by_height)
+		_check(by_height.max() - by_height.min() < 0.08, "as many from space as from near: %s" % [by_height])
+	_eye.fov = 75.0
+
 	_check(_errors.count == 0, "%d engine error(s)" % _errors.count)
 	print("into a cloud: ", fog, ", at 1.5 km: ", below, " ", above, ", far ", far, ", edge ", edge)
 	print("from 10 to 400 km: ", shares, ", day ", day, ", night ", night, ", turned ", other)
 	print("at 10, 30, 45 and 60 degrees: ", by_wind)
 	print("over highlands: ", hilly, ", over the sea: ", flat)
+	print("hidden from 60, 300 and 3,000 km: ", near_far)
 	print("OK" if _failures == 0 else "FAIL: %d check(s)" % _failures)
 	quit(0 if _failures == 0 else 1)

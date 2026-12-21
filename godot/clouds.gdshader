@@ -16,6 +16,17 @@ const float FIRST_STEP = 90.0; // m, and longer farther off:
 const float STEP_SHARE = 0.016;
 const float LONGEST_SKIP = 5.0; // steps at once, well clear of any cloud
 const float THICK = 0.016;     // of the light behind it a full cloud stops, each m
+const float SYSTEMS = 0.3;     // how much more or less cloudy the weather systems make it
+// Seen from so far that a pixel is this wide (m), they are no longer walked
+// through but drawn flat: from the first on, and wholly from the second.
+const float FLAT_FROM = 700.0;
+const float FLAT_FULL = 1800.0;
+// The weather's noise fades out as a pixel gets this wide (m): it repeats, and
+// from far away that shows as a weave.
+const float WEAVE_FROM = 2000.0;
+const float WEAVE_FULL = 7000.0;
+// How much of the noise each smaller copy leaves out (standard deviation).
+const float LEFT_OUT[7] = { 0.0, 0.023, 0.045, 0.075, 0.104, 0.119, 0.122 };
 const vec3 LIT = vec3(1.0, 0.99, 0.96);
 const vec3 SHADED = vec3(0.53, 0.60, 0.72);
 
@@ -41,7 +52,11 @@ uniform mat3 to_own;        // from the scene to the planet's own turning direct
 uniform vec3 axis;          // its spin axis, there
 // By direction: the climate's moisture (0 to 1), the land's broad height (m).
 uniform samplerCube land : filter_linear, repeat_disable;
-uniform float known;        // 0 to 1, how much the moisture counts: it takes a while to make
+uniform float known;        // 0 to 1, how much the moisture and the next count: they take a while to make
+// By direction, turned back with each wind: how cloudy its weather systems make
+// it (cloud_systems.gd), 0.5 for as usual: from the east in red, the west in green.
+uniform samplerCube systems : filter_linear_mipmap, repeat_disable;
+uniform mat3 to_start[2];   // from the planet's directions to where each wind's clouds started
 uniform vec3 sun;           // towards it, in the scene
 uniform vec3 sky : source_color;
 uniform float air;          // 0 to 1, how much of it is between, for the haze
@@ -88,11 +103,18 @@ vec3 weather_at(vec3 p, vec3 own, float wetness, float pixel) {
 	float east = smoothstep(-0.25, 0.25, (4.0 * c2 - 3.0) * (4.0 * c2 - 1.0));
 	vec2 winds = sqrt(vec2(east, 1.0 - east));
 	float wet = mix(0.5, wetness, known);
-	float sum = (mix(cover.x, cover.y, wet) - 0.5) * 0.7;
+	float share = mix(cover.x, cover.y, wet);
+	float sum = (share - 0.5) * 0.7;
+	// Less where there are always or never clouds.
+	float systems_here = known * SYSTEMS * 4.0 * share * (1.0 - share);
 	float copy = copy_for(pixel, sizes.x);
+	float even = smoothstep(WEAVE_FROM, WEAVE_FULL, pixel);
+	float map_copy = log2(max(pixel * float(textureSize(systems, 0).x) / (1.57 * radius), 1.0));
 	for (int i = 0; i < 2; i++) {
 		if (winds[i] > 0.0) {
-			sum += winds[i] * (textureLod(noise, at_weather[i] + to_noise[i] * p / sizes.x, copy).r - 0.5) * 0.7;
+			sum += winds[i] * (1.0 - even) * (textureLod(noise, at_weather[i] + to_noise[i] * p / sizes.x, copy).r - 0.5) * 0.7;
+			vec2 both = textureLod(systems, to_start[i] * own, map_copy).rg;
+			sum += winds[i] * ((i == 0 ? both.x : both.y) * 2.0 - 1.0) * systems_here;
 		}
 	}
 	return vec3(sum, winds);
@@ -104,8 +126,9 @@ float outside(float height) {
 }
 
 // How much cloud is at a point, `height` above the broad land: above 0 inside
-// one, up to 1; below 0, how far from any. Shapes finer than `blur` (m, the steps' length) are softened, and
-// than `pixel` (m) left out; `ragged`: 0 leaves out the edges, and their cost.
+// one, up to 1; below 0, how far from any. Shapes finer than `blur` (m, the
+// steps' length) are softened, and than `pixel` (m) left out; `ragged`: 0 leaves
+// out the edges, and their cost.
 float cloud(vec3 p, float height, vec3 weather, float blur, float pixel, float ragged) {
 	float h = (height - base) / (top - base);
 	if (h <= 0.0 || h >= 1.0) {
@@ -128,6 +151,39 @@ float cloud(vec3 p, float height, vec3 weather, float blur, float pixel, float r
 		d -= (textureLod(noise, at_edge[i] + to_noise[i] * p / sizes.z, copy_for(blur, sizes.z)).r - 0.5) * 0.28 * fine;
 	}
 	return min(d * 7.0, 1.0);
+}
+
+float left_out(float copy) {
+	int i = int(min(copy, 5.0));
+	return mix(LEFT_OUT[i], LEFT_OUT[i + 1], min(copy - float(i), 1.0));
+}
+
+// How much of a wide pixel clouds hide, 0 to 1. The noise too fine for it is
+// left out of the sum, so this is how likely that noise is to make a cloud
+// there: a grey veil over many small ones, not all or nothing.
+float hidden(vec3 p, vec3 weather, float pixel) {
+	float copy = copy_for(pixel, sizes.y);
+	float d = weather.x - 0.08; // as many as when walked through (measured)
+	for (int i = 0; i < 2; i++) {
+		if (weather[i + 1] > 0.0) {
+			d += weather[i + 1] * (textureLod(noise, at_cloud[i] + to_noise[i] * p / sizes.y, copy).r - 0.5);
+		}
+	}
+	float even = smoothstep(WEAVE_FROM, WEAVE_FULL, pixel);
+	float spread = length(vec2(left_out(copy), 0.7 * mix(left_out(copy_for(pixel, sizes.x)), LEFT_OUT[6], even)));
+	return 1.0 / (1.0 + exp(-1.7 * d / max(spread, 0.01)));
+}
+
+// As the sky darkens (main.gd), which is worked out in sRGB.
+float daylight(vec3 above) {
+	return pow(clamp(dot(above, sun) * 4.0 + 0.5, night, 1.0), 2.2);
+}
+
+// A cloud's colour through the air before it: `t` m of it from inside, and from
+// space more towards the planet's edge. `rise`: how steeply the line goes there.
+vec3 through_air(vec3 color, float day, float t, float rise) {
+	float haze = mix(1.0 - exp(-0.05 / max(abs(rise), 0.02)), 1.0 - exp(-t / 100000.0), air);
+	return mix(color, sky * day, haze);
 }
 
 void fragment() {
@@ -182,12 +238,40 @@ void fragment() {
 	vec3 light = vec3(0.0);
 	vec3 color = vec3(0.0);
 	float t = from;
+
+	// From far away, flat: where the line comes down into the thick of them.
+	// Not from under or in the layer, however few the pixels.
+	float flat_share = outer.x > 0.0 ? smoothstep(FLAT_FROM, FLAT_FULL, from * wide) : 0.0;
+	vec4 far_off = vec4(0.0);
+	if (flat_share > 0.0) {
+		float middle = base + 0.25 * (top - base);
+		vec2 at = crossings(eye, eye_height, way, middle);
+		// Over highlands at the planet's edge the line can miss it over the sea:
+		// the land is then the one it passes nearest.
+		float near_land = at.x <= at.y ? at.x : max(-(dot(eye, way) + dot(up, way) * (altitude + radius)), 0.0);
+		vec3 own = to_own * normalize(eye + way * near_land + up * (altitude + radius));
+		at = crossings(eye, eye_height, way, middle + textureLod(land, own, 0.0).g);
+		if (at.x <= at.y && at.x < limit) {
+			vec3 p = eye + way * at.x;
+			vec3 above = normalize(p + up * (altitude + radius));
+			float rise = dot(way, above);
+			own = to_own * above;
+			float pixel = at.x * wide;
+			vec3 weather = weather_at(p, own, textureLod(land, own, 0.0).r, pixel);
+			float share = hidden(p, weather, pixel);
+			// Seen slantwise, clouds hide more of what is between them.
+			far_off.a = 1.0 - pow(1.0 - share, min(0.7 + 0.3 / max(-rise, 0.05), 2.0));
+			float day = daylight(above);
+			far_off.rgb = through_air(mix(SHADED, LIT, 0.75 + 0.25 * share) * day, day, at.x, rise);
+		}
+	}
+
 	float jitter = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
 	float long_step = min(max(FIRST_STEP, t * STEP_SHARE), longest);
 	float before = -0.1;
 	float step_taken = 0.0;
 	float gone = 1.0; // m outside the layer, the last time it was; less than 0 since
-	for (int i = 0; i < STEPS; i++) {
+	for (int i = 0; i < STEPS && flat_share < 1.0; i++) {
 		vec3 p = eye + way * t;
 		vec3 above = normalize(p + up * (altitude + radius));
 		vec3 own = to_own * above;
@@ -235,15 +319,14 @@ void fragment() {
 			float part = d >= 0.0 ? 1.0 : before / (before - d);
 			float kept = exp(-(max(d, 0.0) + max(before, 0.0)) * 0.5 * part * step_taken * THICK);
 			if (left > 0.35) { // deeper, hardly seen: as the last
-				// As the sky darkens (main.gd), which is worked out in sRGB.
-				float day = pow(clamp(dot(above, sun) * 4.0 + 0.5, night, 1.0), 2.2);
+				float day = daylight(above);
 				// How much cloud is towards the sun: near, with its shape, then far.
 				vec3 near = p + sun * 150.0;
 				vec3 far = p + sun * 550.0;
 				float shade = max(cloud(near, height_of(near) - here.y, weather, blur, pixel, 1.0), 0.0)
 						+ 1.6 * max(cloud(far, height_of(far) - here.y, weather, max(blur, 250.0), pixel, 0.0), 0.0);
 				color = mix(SHADED, LIT, exp(-shade * 0.8)) * day;
-				color = mix(color, sky * day, air * (1.0 - exp(-t / 100000.0)));
+				color = through_air(color, day, t, dot(way, above));
 			}
 			light += color * (1.0 - kept) * left;
 			left *= kept;
@@ -277,6 +360,7 @@ void fragment() {
 		step_taken = min(step_taken, to - t); // the last, right up to what is seen
 		t += step_taken;
 	}
-	ALPHA = 1.0 - left;
-	ALBEDO = light / max(ALPHA, 0.0001);
+	vec4 near_by = vec4(light / max(1.0 - left, 0.0001), 1.0 - left);
+	ALPHA = mix(near_by.a, far_off.a, flat_share);
+	ALBEDO = mix(near_by.rgb * near_by.a, far_off.rgb * far_off.a, flat_share) / max(ALPHA, 0.0001);
 }

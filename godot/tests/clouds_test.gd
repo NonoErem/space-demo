@@ -8,6 +8,7 @@ extends SceneTree
 const BiomeMap := preload("res://core/biome_map.gd")
 const BiomeRules := preload("res://core/biome_rules.gd")
 const Clouds := preload("res://clouds.gd")
+const CloudSystems := preload("res://cloud_systems.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 const PatchyClimate := preload("res://tests/patchy_climate.gd")
 const Planet := preload("res://core/planet.gd")
@@ -28,6 +29,7 @@ func _initialize() -> void:
 	_test_place()
 	_test_winds()
 	_test_map()
+	_test_systems()
 	_main = load("res://main_full.tscn").instantiate()
 	root.add_child(_main)
 
@@ -121,7 +123,9 @@ func _test_winds() -> void:
 		var to := (up * cos(angle) + east * (sin(angle) * (-1.0 if wind == 0 else 1.0))) * (cradle.radius + 100.0)
 		_put(clouds, cradle, some, up * (cradle.radius + 100.0), 0.0)
 		var before: Vector3 = look.get_shader_parameter("at_weather")[wind]
+		var system := _system_over(look, wind, up)
 		_put(clouds, cradle, some, to, LATER)
+		_check(system.distance_to(_system_over(look, wind, to)) < 1e-4, "wind %d takes its weather systems along" % wind)
 		var off := _apart(before, look.get_shader_parameter("at_weather")[wind]) * Clouds.SIZES.x
 		_check(off < 10.0, "wind %d blows its clouds 12 km in %d s: %.1f m off" % [wind, int(LATER), off])
 		# A long time on, 2 km away.
@@ -137,6 +141,11 @@ func _test_winds() -> void:
 	_check(_apart(Vector3.ZERO, Vector3(slid[0], slid[1], slid[2])) * Clouds.SIZES.z > 500.0,
 			"edges change in ten minutes")
 	clouds.free()
+
+
+# Which point of a wind's map of weather systems is over there.
+func _system_over(look: ShaderMaterial, wind: int, at: Vector3) -> Vector3:
+	return (look.get_shader_parameter("to_start")[wind] as Basis) * (look.get_shader_parameter("to_own") as Basis) * at.normalized()
 
 
 func _cradle() -> Planet:
@@ -190,6 +199,14 @@ func _test_map() -> void:
 			if here[BiomeMap.HEIGHT] > 0.0:
 				land += 1
 				under += int(here[BiomeMap.HEIGHT] < pixel.g + 1500.0)
+	var cube: Array = wet["systems"]
+	_check(cube.size() == 6 and cube[0].get_width() == Clouds.SYSTEMS_SIDE and cube[0].has_mipmaps(), "six faces of weather systems")
+	var its := CloudSystems.new(climate.axis(), climate.seed)
+	for face in 6:
+		var way := Clouds.map_way(face, 101.0 / Clouds.SYSTEMS_SIDE - 1.0, 301.0 / Clouds.SYSTEMS_SIDE - 1.0).normalized()
+		var pixel: Color = cube[face].get_pixel(50, 150)
+		_check(absf(pixel.r * 2.0 - 1.0 - its.at(way, 0)) < 0.01 and absf(pixel.g * 2.0 - 1.0 - its.at(way, 1)) < 0.01,
+				"each wind's weather systems in the map")
 	_check(worst < 0.1 and least < 0.1 and most > 0.9, "the climate's moisture, %.3f off, from %.2f to %.2f" % [worst, least, most])
 	_check(under > 0.95 * land, "clouds over nearly all land: %d of %d" % [under, land])
 
@@ -206,6 +223,72 @@ func _test_map() -> void:
 	Clouds.find_land(climate, found, [true])
 	Clouds.find_moisture(climate, heights, found, [true])
 	_check(found.is_empty(), "stopped early")
+	# And in the weather systems, the longest part.
+	var stop := []
+	var task := WorkerThreadPool.add_task(Clouds.find_moisture.bind(patchy, heights, found, stop))
+	OS.delay_msec(700)
+	var started := Time.get_ticks_msec()
+	stop.append(true)
+	WorkerThreadPool.wait_for_task_completion(task)
+	_check(found.is_empty() and Time.get_ticks_msec() - started < 400,
+			"stopped in the weather systems, in %d ms" % (Time.get_ticks_msec() - started))
+
+
+# Weather systems: the same every time from the seed, as much cloud as clear sky,
+# drawn out along the winds, and storms that wind the way they should.
+func _test_systems() -> void:
+	var axis := Vector3(0.3, 1.0, -0.2).normalized()
+	var one := CloudSystems.new(axis, 7)
+	var same := CloudSystems.new(axis, 7)
+	var other := CloudSystems.new(axis, 8)
+	for wind in 2:
+		var sum := 0.0
+		var most := 0.0
+		var changed := 0.0
+		var along := 0.0
+		var across := 0.0
+		for i in 4000:
+			var y := 1.0 - (2.0 * i + 1.0) / 4000.0
+			var way := Vector3(cos(i * 2.4) * sqrt(1.0 - y * y), y, sin(i * 2.4) * sqrt(1.0 - y * y))
+			var here := one.at(way, wind)
+			_check(here == same.at(way, wind), "the same from the same seed")
+			sum += here / 4000.0
+			most = maxf(most, absf(here))
+			changed += absf(here - other.at(way, wind)) / 4000.0
+			if absf(way.dot(axis)) < 0.8:
+				var east := axis.cross(way).normalized()
+				along += absf(here - one.at((way + 0.03 * east).normalized(), wind))
+				across += absf(here - one.at((way + 0.03 * way.cross(east)).normalized(), wind))
+		_check(absf(sum) < 0.1 and most <= 1.0 and most > 0.9, "wind %d: %.3f on average, up to %.2f" % [wind, sum, most])
+		_check(changed > 0.2, "others from another seed: %.2f" % changed)
+		_check(across > 1.2 * along, "drawn out along the wind: %.0f across, %.0f along" % [across, along])
+
+		var storms: Array = one.get("_storms")[wind]
+		_check(storms.size() == CloudSystems.STORMS[wind], "all storms placed: %d" % storms.size())
+		# From one circle round a storm to a wider one, its arms trail behind: with
+		# the clock where it turns against it. Bands add noise to any one storm.
+		var trailing := 0.0
+		var leading := 0.0
+		for storm: Array in storms:
+			for i in 60:
+				var inner := _round(one, storm, wind, 0.5, i * TAU / 60.0)
+				trailing += inner * _round(one, storm, wind, 0.65, i * TAU / 60.0 - 0.7 * signf(storm[0].dot(axis)))
+				leading += inner * _round(one, storm, wind, 0.65, i * TAU / 60.0 + 0.7 * signf(storm[0].dot(axis)))
+		_check(trailing > leading + 30.0, "storms wound the right way: %.0f, %.0f the other" % [trailing, leading])
+		for storm: Array in storms:
+			var middle: Vector3 = storm[0]
+			var latitude := rad_to_deg(asin(middle.dot(axis)))
+			_check(absf(latitude) > CloudSystems.NEAREST[wind] - 0.1 and absf(latitude) < CloudSystems.FARTHEST[wind] + 0.1,
+					"a storm at %.1f degrees" % latitude)
+			_check(one.at(middle, wind) < -0.99, "a clear eye")
+
+
+# How cloudy it is on a circle round a storm, `far` of its size from its middle;
+# `angle` against the clock from the east, seen from above.
+func _round(systems: CloudSystems, storm: Array, wind: int, far: float, angle: float) -> float:
+	var middle: Vector3 = storm[0]
+	var way: Vector3 = middle + (storm[1] * cos(angle) + storm[2] * sin(angle)) * (far * float(storm[3]))
+	return systems.at(way.normalized(), wind)
 
 
 # Whether the ground under Cradle's clouds is drawn, once it is built: at its
