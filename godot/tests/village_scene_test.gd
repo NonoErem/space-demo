@@ -9,6 +9,8 @@ const Surface := preload("res://core/surface.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 const TownLooks := preload("res://town_looks.gd")
 const TownRules := preload("res://core/town_rules.gd")
+const TownPlan := preload("res://core/town_plan.gd")
+const ServiceLooks := preload("res://service_looks.gd")
 const VillageView := preload("res://village_view.gd")
 const PlantLooks := preload("res://plant_looks.gd")
 
@@ -122,6 +124,21 @@ func _physics_process(_delta: float) -> bool:
 				var material := _many("window").mesh.surface_get_material(k) as StandardMaterial3D
 				lit = lit or (material != null and material.emission_enabled)
 			_check(lit, "windows lit")
+			# The services' yards, the pad's blast walls and fuel point, the cabinets.
+			var town := place.town
+			_check(town.yards.size() == 5 and _count("yard_blast_wall") == town.blast_walls.size()
+					and town.blast_walls.size() > 20 and _count("yard_fuel_point") == 1 and _count("yard_gate") == 5
+					and _count("yard_reactor") == 1 and _count("yard_fuel_tank") == 2 and _count("yard_mast") == 1
+					and _count("yard_water_tank") == 1 and _count("yard_crane") == 1 and _count("yard_container") > 15,
+					"the services drawn: %d yards" % town.yards.size())
+			for model in ServiceLooks.models():
+				var many := _many("yard_" + model)
+				_check(many != null, "%s drawn" % model)
+				for k in (0 if many == null else many.mesh.get_surface_count()):
+					_check(many.mesh.surface_get_material(k).resource_name == "", "%s's surface %d has the game's material"
+							% [model, k])
+			var wrong := _yard_problem()
+			_check(wrong == "", "yards: %s" % wrong)
 			_check(_things() == 0, "no plants or rocks in it: %d" % _things())
 		50:
 			_above(1000.0, 300.0)
@@ -182,6 +199,33 @@ func _physics_process(_delta: float) -> bool:
 			var lamp := place.town.lamps[0]
 			var post := _from_ship(place, lamp[0], lamp[1], 1.0)
 			_check(_met(post + Vector3(3, 0, 0), post) == "a lamp post", "a lamp post is there")
+			# Each yard: its fence stops one, its gate lets one in; what is in it is solid.
+			for i in place.town.yards.size():
+				var yard := place.town.yards[i]
+				var service := place.town.yard_kinds[i]
+				var name: String = ServiceLooks.NAMES[service]
+				var out := yard[3] / 2.0
+				_check(_met(_in_yard(place, yard, yard[2] / 2.0 - 1.5, 1.2, out + 1.0),
+						_in_yard(place, yard, yard[2] / 2.0 - 1.5, 1.2, out - 1.0)) == name, "%s: a fence" % service)
+				for x: float in [-1.8, 0.0, 1.8]:
+					for y: float in [0.05, 1.2]:  # no step at its foot either
+						_check(_met(_in_yard(place, yard, x, y, out + 5.0), _in_yard(place, yard, x, y, out - 4.0)) == "",
+								"%s: in at the gate, %.1f m across, %.2f m up" % [service, x, y])
+				_check(_met(_in_yard(place, yard, 0.0, 50.0, 0.0), _in_yard(place, yard, 0.0, 50.0, -out)) == "",
+						"%s: nothing 50 m up" % service)
+			for piece in ServiceLooks.pieces("fuel", 2, 30.0, 22.0):
+				if piece["model"] == "fuel_tank":
+					var yard := place.town.yards[place.town.yard_kinds.find("fuel")]
+					var tank := (piece["transform"] as Transform3D).origin
+					_check(_met(_in_yard(place, yard, tank.x, 30.0, tank.z), _in_yard(place, yard, tank.x, 1.0, tank.z))
+							== "the fuel depot", "a tank is there")
+			var blast := place.town.blast_walls[0]
+			var low := _from_ship(place, blast[0], blast[1], 0.6)
+			_check(_met(low + Vector3.UP * 5.0, low) == "a blast wall", "a blast wall is there")
+			var fuel := _from_ship(place, place.town.fuel_point[0], place.town.fuel_point[1], 1.0)
+			_check(_met(fuel + Vector3.UP * 5.0, fuel) == "the fuel point", "the fuel point is there")
+			var box := _from_ship(place, place.town.cabinets[0][0], place.town.cabinets[0][1], 0.6)
+			_check(_met(box + Vector3.UP * 5.0, box) == "a cabinet", "a cabinet is there")
 			# Walk north into the house: the nose, -Z, is whatever way the ship faces.
 			var character: CharacterBody3D = _main.get("_character")
 			var wall := _from_ship(place, house[0], house[1], 0.0)
@@ -212,7 +256,8 @@ func _physics_process(_delta: float) -> bool:
 			var shown := (_main.get("_places")[0] as Place).residents.size()
 			var town := (_main.get("_places")[0] as Place)
 			_check(_main.get("_on_planet") == null
-					and shapes == town.houses.size() * 2 + town.trees.size() + town.town.lamps.size() + shown,
+					and shapes == town.houses.size() * 2 + town.trees.size() + town.town.lamps.size() + shown
+					+ _service_solids(town),
 					"aboard, shapes kept: %d" % shapes)
 			character.position = _main.get_node("Ship").layout.entry + Vector3(0.0, 0.01, 0.0)
 			_main.call("_go_out")
@@ -340,6 +385,82 @@ func _marker() -> String:
 func _many(model: String) -> MultiMesh:
 	var node := _village.get_node_or_null(model) as MultiMeshInstance3D
 	return null if node == null else node.multimesh
+
+
+func _count(model: String) -> int:
+	var many := _many(model)
+	return 0 if many == null else many.instance_count
+
+
+# A point of a yard, in its own frame, in the ship's.
+func _in_yard(place: Place, yard: PackedFloat64Array, x: float, y: float, z: float) -> Vector3:
+	var state: RefCounted = _ship.get_state()
+	var at := Vector3(place.x - state.x, place.y - state.y, place.z - state.z) \
+			+ place.frame() * (ServiceLooks.yard_at(place, yard) * Vector3(x, y, z))
+	return state.orientation.inverse() * at
+
+
+# How many solid shapes a town's services and what stands by its pad have.
+func _service_solids(place: Place) -> int:
+	var many := 0
+	var town := place.town
+	for i in town.yards.size():
+		for piece in ServiceLooks.pieces(town.yard_kinds[i], town.yard_units[i], town.yards[i][2], town.yards[i][3]):
+			many += ServiceLooks.solids(piece).size()
+	for piece in ServiceLooks.street_pieces(place):
+		many += ServiceLooks.solids(piece).size()
+	return many
+
+
+# What is wrong with the services' yards, each with any number of units its
+# data allows, or "": all inside its yard, the way in from the gate clear,
+# nothing standing in anything else, and solid as drawn.
+func _yard_problem() -> String:
+	# What may touch or cross something else: a crane spans its containers.
+	const JOINED: Array[String] = ["plinth", "fence", "gate", "pipe", "rail", "crane"]
+	var rules := TownRules.shared()
+	for model in ServiceLooks.models():
+		var drawn := _many("yard_" + model).mesh.get_aabb()
+		if model == "rail":
+			continue  # 6 cm high: not solid
+		if not ServiceLooks.SOLIDS.has(model):
+			return "%s is not solid" % model
+		var solid := AABB()
+		for part: Variant in ServiceLooks.SOLIDS[model]:
+			var box: AABB = part if part is AABB else AABB(part[0] - Vector3(part[1], 0.0, part[1]),
+					Vector3(part[1] * 2.0, part[2], part[1] * 2.0))
+			solid = box if solid.size == Vector3.ZERO else solid.merge(box)
+		if not drawn.grow(0.1).encloses(solid):
+			return "%s's solid %s is past what is drawn, %s" % [model, solid, drawn]
+		# On top: lights, vents, a mast's pole; a lamp's arm is out of reach.
+		solid.size.y += 5.0 if model == "mast" else 0.9
+		if model != "lamp" and not solid.grow(0.12).encloses(drawn):
+			return "%s is drawn, %s, past its solid, %s" % [model, drawn, solid]
+	for service: String in rules.services:
+		if not ServiceLooks.NAMES.has(service):
+			return "%s has no name" % service
+		var data: Dictionary = rules.services[service]
+		for units in range(1, int(data["most"]) + 1):
+			var width: float = data["ends"] + data["unit"] * units
+			var depth: float = data["depth"]
+			var room := AABB(Vector3(-width / 2.0, -0.01, -depth / 2.0), Vector3(width, 60.0, depth + TownPlan.SETBACK)).grow(0.001)
+			var way := AABB(Vector3(-TownPlan.GATE / 2.0 + 0.1, 0.0, depth / 2.0 - ServiceLooks.WAY_IN),
+					Vector3(TownPlan.GATE - 0.2, 4.0, ServiceLooks.WAY_IN + TownPlan.SETBACK))
+			var standing: Array[Array] = []
+			for piece in ServiceLooks.pieces(service, units, width, depth):
+				var model: String = piece["model"]
+				var box: AABB = (piece["transform"] as Transform3D) * _many("yard_" + model).mesh.get_aabb()
+				if not room.encloses(box):
+					return "%s x %d: %s, %s, is out of its yard, %s" % [service, units, model, box, room]
+				if not model in ["plinth", "gate"] and way.intersects(box):
+					return "%s x %d: %s, %s, is in the way in" % [service, units, model, box]
+				if model in JOINED:
+					continue
+				for other in standing:
+					if (other[1] as AABB).grow(-0.02).intersects(box):
+						return "%s x %d: %s in %s, %s, %s" % [service, units, model, other[0], box, other[1]]
+				standing.append([model, box])
+	return ""
 
 
 func _instance_scale(model: String) -> Vector3:

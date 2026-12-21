@@ -5,6 +5,7 @@ extends SceneTree
 const TownPlan := preload("res://core/town_plan.gd")
 const TownRules := preload("res://core/town_rules.gd")
 const BiomeRules := preload("res://core/biome_rules.gd")
+const Surface := preload("res://core/surface.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const SEED := 20261209
@@ -20,7 +21,8 @@ var _expected_errors := 0
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	for test: Callable in [_test_rules, _test_same, _test_clear, _test_districts, _test_people, _test_sizes,
-			_test_bad_rules, _test_shapes, _test_biomes, _test_pavements, _test_lamps]:
+			_test_bad_rules, _test_shapes, _test_biomes, _test_pavements, _test_lamps,
+			_test_services, _test_service_sizes, _test_pad, _test_cabinets]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -264,6 +266,16 @@ func _test_bad_rules() -> bool:
 		func(d: Dictionary) -> void: d["cultures"]["hamlet"]["walls"] = ["#nothex"],
 		func(d: Dictionary) -> void: d["cultures"]["hamlet"]["block"] = 10,
 		func(d: Dictionary) -> void: d["cultures"]["hamlet"]["moat"] = true,
+		func(d: Dictionary) -> void: d.erase("services"),
+		func(d: Dictionary) -> void: d["purposes"]["spaceport"]["services"] = ["moat"],
+		func(d: Dictionary) -> void: d["purposes"]["spaceport"]["services"] = ["power", "power"],
+		func(d: Dictionary) -> void: d["services"]["power"]["moat"] = 1,
+		func(d: Dictionary) -> void: d["services"]["power"].erase("people"),
+		func(d: Dictionary) -> void: d["services"]["power"]["people"] = 0,
+		func(d: Dictionary) -> void: d["services"]["power"]["most"] = 1.5,
+		func(d: Dictionary) -> void: d["services"]["power"]["depth"] = 5,
+		func(d: Dictionary) -> void: d["services"]["mast"]["unit"] = 4,
+		func(d: Dictionary) -> void: d["services"]["power"]["most"] = 40,
 	]
 	for change in changes:
 		var data: Dictionary = good.duplicate(true)
@@ -405,6 +417,205 @@ func _test_lamps() -> bool:
 	_check(plan._count == count and plan.pavements == pavements and plan.lamps == lamps,
 			"no number taken from the formula: %d, %d" % [count, plan._count])
 	return true
+
+
+# The game's rules with no services at all.
+func _bare_rules() -> TownRules:
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TownRules.FILE))
+	for purpose: String in data["purposes"]:
+		data["purposes"][purpose].erase("services")
+	return TownRules.from_data(data)
+
+
+# Each service in a yard along one road out: clear of everything, its gate on
+# the road. The rest of the town stays as it was without them.
+func _test_services() -> bool:
+	var rules := TownRules.shared()
+	for people: int in [200, 2000, 6000]:
+		var town := {"people": people, "purpose": "spaceport", "culture": "hamlet"}
+		var plan := _plan(town)
+		var wanted: Array = rules.purposes["spaceport"]["services"]
+		_check(plan.yard_kinds == Array(wanted, TYPE_STRING, "", null), "%d people: every service, the most important first: %s"
+				% [people, plan.yard_kinds])
+		_check(plan.yards.size() == plan.yard_kinds.size() and plan.yards.size() == plan.yard_units.size(), "all said of each")
+		var bare := TownPlan.make(SEED, "hamlet", town, _bare_rules(), PAD, RADIUS)
+		_check(bare.yards.is_empty() and bare.fuel_point.is_empty() and plan.buildings == bare.buildings
+				and plan.pavements == bare.pavements and plan.jobs == bare.jobs and plan.homes == bare.homes
+				and plan._count == bare._count, "%d people: the same town but for them" % people)
+		_check(plan.streets.size() == bare.streets.size() + 1 and plan.streets.slice(0, -1) == bare.streets,
+				"one road, longer")
+		var road := plan.streets[-1]
+		var a := Vector2(road[0], road[1])
+		var b := Vector2(road[2], road[3])
+		_check(bare.streets.any(func(s: PackedFloat64Array) -> bool: return Vector2(s[2], s[3]).distance_to(a) < 0.01),
+				"it carries on from a road out")
+		var lost := 0
+		for tree in bare.trees:
+			if not tree in plan.trees:
+				lost += 1
+				_check(_in_a_yard(plan, Vector2(tree[0], tree[1]), 3.0) or _in_street(Vector2(tree[0], tree[1]),
+						Vector2(tree[0], tree[1]), road, 3.0), "only trees in their way go")
+		_check(plan.trees.size() == bare.trees.size() - lost, "no new trees")
+		_check(bare.lamps.all(func(lamp: PackedFloat64Array) -> bool: return lamp in plan.lamps),
+				"every lamp where it was")
+		print("%d people: %s x %s, %.0f m of road, out to %.0f m, %d tree(s) gone" % [people, plan.yard_kinds,
+				plan.yard_units, a.distance_to(b), b.length(), lost])
+		var bad := 0
+		for i in plan.yards.size():
+			var y := plan.yards[i]
+			var middle := Vector2(y[0], y[1])
+			var half := Vector2(y[2], y[3]) / 2.0
+			for corner: Vector2 in [Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(-1, -1)]:
+				var at := middle + Vector2.from_angle(y[4]) * half.x * corner.x + TownPlan.front_of(y[4]) * half.y * corner.y
+				bad += 1 if at.length() > RADIUS else 0
+			for o in plan.buildings:
+				bad += 1 if TownPlan.boxes_overlap(middle, half, y[4], Vector2(o[0], o[1]), Vector2(o[2], o[3]) / 2.0, o[5], 0.9) else 0
+			for s in plan.streets:
+				bad += 1 if TownPlan.street_meets_box(Vector2(s[0], s[1]), Vector2(s[2], s[3]), s[4] / 2.0, middle, half, y[4]) else 0
+			for j in range(i + 1, plan.yards.size()):
+				var o := plan.yards[j]
+				bad += 1 if TownPlan.boxes_overlap(middle, half, y[4], Vector2(o[0], o[1]), Vector2(o[2], o[3]) / 2.0, o[4],
+						TownPlan.YARD_GAP - 0.1) else 0
+			for thing in plan.trees + plan.lamps:
+				bad += 1 if TownPlan.boxes_overlap(middle, half, y[4], Vector2(thing[0], thing[1]), Vector2.ZERO, 0.0, 0.4) else 0
+			# From its gate, straight onto the road, with no lamp in the way.
+			var gate := middle + TownPlan.front_of(y[4]) * half.y
+			_check(_in_street(gate, gate + TownPlan.front_of(y[4]) * (TownPlan.SETBACK + 1.0), road, 0.0),
+					"%s's gate onto the road" % plan.yard_kinds[i])
+			for lamp in plan.lamps:
+				bad += 1 if TownPlan.boxes_overlap(gate + TownPlan.front_of(y[4]), Vector2(TownPlan.GATE / 2.0, 1.0), y[4],
+						Vector2(lamp[0], lamp[1]), Vector2.ZERO, 0.0, 0.0) else 0
+		_check(bad == 0, "%d people: yards clear of everything: %d" % [people, bad])
+	return true
+
+
+func _in_a_yard(plan: TownPlan, at: Vector2, clear: float) -> bool:
+	return plan.yards.any(func(y: PackedFloat64Array) -> bool: return TownPlan.boxes_overlap(at, Vector2.ZERO, 0.0,
+			Vector2(y[0], y[1]), Vector2(y[2], y[3]) / 2.0, y[4], clear))
+
+
+# More people, more units and wider yards; where there is no room, the most
+# important first, or none.
+func _test_service_sizes() -> bool:
+	var rules := TownRules.shared()
+	var units: Array[int] = []
+	for people: int in [200, 2000, 6000]:
+		var plan := _plan({"people": people, "purpose": "spaceport", "culture": "hamlet"})
+		var total := 0
+		for i in plan.yards.size():
+			var service: Dictionary = rules.services[plan.yard_kinds[i]]
+			var enough := mini(ceili(people / float(service["people"])), int(service["most"]))
+			_check(plan.yard_units[i] == enough, "%d people: %d of %s" % [people, plan.yard_units[i], plan.yard_kinds[i]])
+			_check(is_equal_approx(plan.yards[i][2], service["ends"] + service["unit"] * plan.yard_units[i])
+					and is_equal_approx(plan.yards[i][3], service["depth"]), "as wide as they need")
+			total += plan.yard_units[i]
+		units.append(total)
+	_check(units[0] < units[1] and units[1] < units[2], "more for more people: %s" % [units])
+	var farming := _plan({"people": 500, "purpose": "farming", "culture": "hamlet"})
+	_check(farming.yard_kinds.has("water") and not farming.yard_kinds.has("fuel") and farming.fuel_point.is_empty(),
+			"no fuel in a farming town: %s" % [farming.yard_kinds])
+	# From no room to plenty: never past the edge, more as there is more room.
+	var counts: Array[int] = []
+	for radius: float in [330.0, 376.0, 400.0, 410.0, 420.0, 440.0, 460.0, 500.0]:
+		var plan := TownPlan.make(SEED, "hamlet", TOWN, rules, PAD, radius)
+		counts.append(plan.yards.size())
+		_check(plan.yard_kinds == Array(rules.purposes["spaceport"]["services"].slice(0, plan.yards.size()), TYPE_STRING, "",
+				null), "the most important kept, at %.0f m: %s" % [radius, plan.yard_kinds])
+		for y in plan.yards:
+			_check(Vector2(y[0], y[1]).length() < radius, "within %.0f m" % radius)
+	print("yards as the place gets wider: %s" % [counts])
+	_check(counts[0] == 0 and counts[-1] == 5 and counts.any(func(n: int) -> bool: return n > 0 and n < 5),
+			"none, some, then all: %s" % [counts])
+	return true
+
+
+# Round the pad: low walls with a way through to every main street and the
+# landmark, and the fuel point inside them.
+func _test_pad() -> bool:
+	for place: String in ["hamlet", "c", "g"]:
+		for pad: float in [TownPlan.LEAST_PAD, PAD]:
+			var plan := TownPlan.make(SEED, place, TOWN, TownRules.shared(), pad, RADIUS)
+			if pad == PAD:
+				_check(plan.blast_walls.size() > 20, "%s: walls: %d" % [place, plan.blast_walls.size()])
+			var blocked := 0
+			var ways := 0
+			for s in plan.streets:
+				var a := Vector2(s[0], s[1])
+				if is_equal_approx(s[4], TownPlan.MAIN_WIDTH) and absf(a.length() - plan.square) < 0.01:
+					ways += 1
+					# As wide as the street, from the pad to its start.
+					for w in plan.blast_walls:
+						if TownPlan.boxes_overlap(a.normalized() * (a.length() + pad) / 2.0,
+								Vector2(a.length() - pad, TownPlan.MAIN_WIDTH) / 2.0, a.angle(), Vector2(w[0], w[1]),
+								Vector2(w[2], TownPlan.WALL_THICK) / 2.0, w[3], 0.0):
+							blocked += 1
+			_check(ways >= 4 and blocked == 0, "%s, pad of %.0f m: %d ways into town, %d blocked" % [place, pad, ways, blocked])
+			var bad := 0
+			var door := plan.by_door(0)
+			for i in plan.blast_walls.size():
+				var w := plan.blast_walls[i]
+				var middle := Vector2(w[0], w[1])
+				var half := Vector2(w[2], TownPlan.WALL_THICK) / 2.0
+				# Off the pad, and past those who stand on it (Place.show_people()).
+				bad += 1 if middle.length() - half.y < maxf(pad, Surface.SOLID_CLEAR + 2.0 + 0.3) or door.distance_to(middle) < half.x + 1.0 else 0
+				bad += 1 if TownPlan.front_of(w[3]).dot(middle) > 0.0 else 0
+				for o in plan.buildings:
+					bad += 1 if TownPlan.boxes_overlap(middle, half, w[3], Vector2(o[0], o[1]), Vector2(o[2], o[3]) / 2.0, o[5], 0.4) else 0
+				for thing in plan.trees + plan.lamps:
+					bad += 1 if TownPlan.boxes_overlap(middle, half, w[3], Vector2(thing[0], thing[1]), Vector2.ZERO, 0.0, 0.5) else 0
+				for j in range(i + 1, plan.blast_walls.size()):
+					var o := plan.blast_walls[j]
+					bad += 1 if middle.distance_to(Vector2(o[0], o[1])) < TownPlan.WALL_LENGTH - 0.02 else 0
+			_check(bad == 0, "%s, pad of %.0f m: walls off the pad, clear of everything: %d" % [place, pad, bad])
+			if pad == PAD:
+				_check(plan.fuel_point.size() == 3, "%s: a fuel point" % place)
+			if plan.fuel_point.is_empty():
+				continue
+			var at := Vector2(plan.fuel_point[0], plan.fuel_point[1])
+			var clear := at.length() - TownPlan.FUEL_POINT.y / 2.0 > maxf(pad, Surface.SOLID_CLEAR + 2.0 + 0.3) and TownPlan.front_of(plan.fuel_point[2]).dot(at) < 0.0
+			for w in plan.blast_walls:
+				clear = clear and not TownPlan.boxes_overlap(at, TownPlan.FUEL_POINT / 2.0, plan.fuel_point[2],
+						Vector2(w[0], w[1]), Vector2(w[2], TownPlan.WALL_THICK) / 2.0, w[3], 0.1)
+			_check(clear, "%s: the fuel point by the pad, inside the walls" % place)
+			var road := plan.streets[-1]
+			_check(absf(angle_difference(at.angle(), Vector2(road[0], road[1]).angle())) < 0.6,
+					"%s: on the depot's side: %.2f rad" % [place, angle_difference(at.angle(), Vector2(road[0], road[1]).angle())])
+	var small := TownPlan.make(SEED, "hamlet", TOWN, TownRules.shared(), TownPlan.LEAST_PAD - 1.0, RADIUS)
+	_check(small.blast_walls.is_empty() and small.fuel_point.is_empty(), "none round a small pad")
+	var none := TownPlan.make(SEED, "hamlet", TOWN, TownRules.shared(), 0.0, RADIUS)
+	_check(none.blast_walls.is_empty() and none.fuel_point.is_empty() and none.yards.size() == 5, "no pad, no walls")
+	return true
+
+
+# Cabinets along the main streets, off the pavements, clear of all else.
+func _test_cabinets() -> bool:
+	for place: String in ["hamlet", "c", "g", "p26"]:
+		_check_cabinets(place, _plan(TOWN, place), 10)
+	# Where a ring street's outer pavement, widened round its curve, reached one.
+	_check_cabinets("p10", _plan({"people": 200, "purpose": "spaceport", "culture": "hamlet"}, "p10"), 3)
+	return true
+
+
+func _check_cabinets(place: String, plan: TownPlan, least: int) -> void:
+	_check(plan.cabinets.size() >= least, "%s: cabinets: %d" % [place, plan.cabinets.size()])
+	var bad := 0
+	for c in plan.cabinets:
+		var at := Vector2(c[0], c[1])
+		var half := TownPlan.CABINET / 2.0
+		for b in plan.buildings:
+			bad += 1 if TownPlan.boxes_overlap(at, half, c[2], Vector2(b[0], b[1]), Vector2(b[2], b[3]) / 2.0, b[5], 0.2) else 0
+		for thing in plan.trees + plan.lamps:
+			bad += 1 if TownPlan.boxes_overlap(at, half, c[2], Vector2(thing[0], thing[1]), Vector2.ZERO, 0.0, 0.2) else 0
+		for s in plan.streets:
+			bad += 1 if _in_street(at, at, s, half.y) else 0
+		for p in plan.pavements:  # it may touch its own street's
+			var a := Vector2(p[0], p[1])
+			var b := Vector2(p[2], p[3])
+			bad += 1 if TownPlan.boxes_overlap(at, half, c[2], (a + b) / 2.0, Vector2(a.distance_to(b), p[4]) / 2.0,
+					(b - a).angle(), -0.02) else 0
+		var front := at + TownPlan.front_of(c[2]) * (half.y + 0.5)
+		bad += 0 if _on_pavement(plan, front) else 1
+	_check(bad == 0, "%s: cabinets clear of all, facing a pavement: %d" % [place, bad])
 
 
 # Whether the line from a to b meets street piece s as drawn (lengthened by half

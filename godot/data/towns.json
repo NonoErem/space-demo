@@ -30,7 +30,8 @@
 			"core": {"shop": 3, "bar": 1, "market": 0.5, "flats": 4},
 			"mixed": {"house": 6, "flats": 3, "shop": 0.6, "workshop": 1, "bar": 0.3},
 			"homes": {"house": 12, "flats": 1, "shop": 0.2},
-			"edge": {"hangar": 2, "warehouse": 3, "workshop": 1, "farm": 1}
+			"edge": {"hangar": 2, "warehouse": 3, "workshop": 1, "farm": 1},
+			"services": ["power", "water", "fuel", "cargo", "mast"]
 		},
 		"farming": {
 			"landmark": "hall",
@@ -38,8 +39,16 @@
 			"core": {"shop": 3, "bar": 1, "market": 1, "house": 2},
 			"mixed": {"house": 8, "shop": 1, "workshop": 1},
 			"homes": {"house": 12},
-			"edge": {"farm": 5, "warehouse": 1}
+			"edge": {"farm": 5, "warehouse": 1},
+			"services": ["power", "water", "mast", "cargo"]
 		}
+	},
+	"services": {
+		"power": {"ends": 8, "unit": 18, "depth": 20, "people": 2500, "most": 4},
+		"water": {"ends": 2, "unit": 12, "depth": 14, "people": 2000, "most": 6},
+		"fuel": {"ends": 8, "unit": 11, "depth": 22, "people": 1000, "most": 6},
+		"cargo": {"ends": 13, "unit": 13.5, "depth": 26, "people": 1000, "most": 6},
+		"mast": {"ends": 0, "unit": 12, "depth": 12, "people": 100000, "most": 1}
 	},
 	"cultures": {
 		"hamlet": {

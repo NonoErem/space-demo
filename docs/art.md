@@ -82,8 +82,11 @@ Around them, a clean, light base so the faction colours stand out:
   (`#8a6a4a`), green (`#215a2b`) where planted. Concrete bases and steps
   (`#9a968e`), light concrete pavements and square (`#b5b1a8`), a dark grey
   pad (`#5a5c61`) with markings (`#e4e2dc`) and a ring in the town's colour.
+- **Freight:** containers in muted colours (`#a9a7a1`, `#4a5f73`, `#e4e2dc`,
+  `#7d3b2e`, `#4a4f55`, `#3e5a4c`) and the town's orange.
 - **Light:** exhaust orange-white (`#ffb060`, also the pad's lights),
-  thrusters cold blue (`#99bfff`), windows and street lamps warm (`#ffd9a0`).
+  thrusters cold blue (`#99bfff`), windows and street lamps warm (`#ffd9a0`),
+  warning lights on masts and tall tanks red (`#ff3b2a`).
 
 The build screen's cell colours (`cell_colors.gd`) are a tool, not the art:
 they can stay bright there.
@@ -147,6 +150,12 @@ windows set back in deep surrounds.
 Buildings meet the ground as real ones do: the ground floor on a concrete
 base, steps up to the door, pavements between them and the street, lamps
 along it. Kinds whose doors let vehicles in stand on the ground.
+
+What a town runs on is seen too, in fenced yards at its edge (`towns.md`,
+"Services"): a reactor, water and fuel tanks, freight under a crane, a mast.
+They are pale and clean, as ships are, with a ring in the town's colour; what
+stands high carries a red light. Each has its own outline, so that it reads
+from the air. Cables and pipes run underground.
 
 ## People
 

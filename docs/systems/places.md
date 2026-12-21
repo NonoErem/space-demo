@@ -65,7 +65,7 @@ in a town, `towns.md`).
   ship's surroundings stand still. It also remembers where residents stand.
 - `village_view.gd`: one MultiMesh for each kind of tree, from the plant kit
   (`plant_looks.gd`, `biomes.md`) scaled to its height, for streets, and for each
-  model of the buildings' kit (`towns.md`, "Drawing"), so that moving the
+  model of the buildings' kit and of the service yards (`towns.md`, "Drawing"), so that moving the
   world costs a few nodes however many things there are.
   Residents are the exception, with two nodes each.
 

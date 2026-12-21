@@ -2,7 +2,7 @@
 
 Status: built. Hamlet, on Cradle, is the first town made this way
 (`places.md`). Being made more realistic and futuristic, step by step
-("Realistic and futuristic", below): steps 1 and 2 built.
+("Realistic and futuristic", below): steps 1 to 3 built.
 
 ## The idea
 
@@ -22,14 +22,15 @@ A place describes its town in `places_full.json`:
   are as many as its beds, or as its jobs if there are more (some live
   outside it).
 - `purpose`: what the town is for. It says its landmark, the buildings it
-  needs, and which kinds are common in each district (`spaceport`,
-  `farming`).
+  needs, which kinds are common in each district, and its services
+  (`spaceport`, `farming`).
 - `culture`: its look and its layout: colours, how far apart its ring streets
   are, how much its streets bend, how many trees.
 
 What these mean is data, in `data/towns.json` (`core/town_rules.gd`, checked
-when loaded): building kinds, purposes and cultures. A new kind, purpose or
-culture needs no code.
+when loaded): building kinds, purposes, services and cultures. A new kind,
+purpose or culture needs no code. A new service needs code only for what
+stands in its yard (`service_looks.gd`).
 
 ## The rules, from the centre out (`core/town_plan.gd`)
 
@@ -98,9 +99,58 @@ culture needs no code.
    1.2 m in front of a building's front where its steps are, of trees
    (2.5 m) and of each other (12 m, where streets meet). Each faces its street:
    its arm reaches out over it.
+16. **Services** (`yards`, "Services" below): each in a yard along one road
+   out of town, lengthened for them.
+17. **Round the pad** (`blast_walls`): low walls, 1.2 m high, 3 m from the
+   pad's edge, in lengths of 3 m, to shield the town from a ship's exhaust.
+   They leave a way through at every main street, 1 m wider than it on each
+   side, and at the landmark. A pad under 15 m in radius has none: they
+   would be where people stand.
+18. **The fuel point** (`fuel_point`), if the town has a fuel depot and its
+   pad is 15 m in radius or more: inside the walls, beside the way to the main street the depot is on. The pipe between
+   them runs under that street, so it crosses none in the open.
+19. **Cabinets** (`cabinets`) for the cables, all of which run underground: one
+   on each main street between two ring streets, just off the pavement in the
+   first gap between buildings, if there is one.
 
-Pavements and lamps take no number from the formula, so adding them moved
-nothing else in the town.
+Rules 13 to 19 take no number from the formula, so adding them moved nothing
+else in the town. (A tree standing where a yard comes is left out.)
+
+## Services
+
+What a town runs on, sized by its people. `towns.json` gives each service's
+yard, and each purpose lists its own, the most important first:
+
+```json
+"water": {"ends": 2, "unit": 12, "depth": 14, "people": 2000, "most": 6}
+```
+
+One unit (a tank, a reactor...) serves `people`; a town has as many as it
+needs, at most `most`. The yard is `ends` + `unit` x units metres along the
+road, and `depth` away from it. The sizes are estimates, not measured from
+real towns: about 1 kW and 150 litres of water a day for each person.
+
+| Service | Yard for 2,000 people | One unit serves | What stands there |
+|---|---|---|---|
+| power | 26 x 20 m | 2,500 | a reactor of about 2 MW under a dome, with its cooling fins and three containers of batteries; a transformer |
+| water | 14 x 14 m | 2,000 | a raised tank of 300 m³, 18 m high, about a day's water |
+| fuel | 30 x 22 m | 1,000 | a tank 9 m across, all of them inside a low wall that would hold a leak; pumps |
+| cargo | 40 x 26 m | 1,000 | a bay of ten containers; a crane on rails over them all, a hut |
+| mast | 12 x 12 m | any town | a mast 40 m high with red lights, a hut |
+
+- **Which road**: the one out of town whose trade covers the most ground (its
+  hangars and warehouses). It is lengthened past the trade by as much as the
+  yards need: 70 m in Hamlet, whose yards reach 438 m from the centre.
+- **Where**: on both sides of it, 2 m from its edge, 4 m apart, each in turn
+  on the side with less in it so far. Each has a fence round it and a gate,
+  5 m wide, open onto the road; no lamp stands before a gate.
+- **No room**: the most important are placed first. At the first that would
+  reach past the place's radius, or onto something else, it and the rest are
+  left out: a narrow place keeps its power and water and loses the rest. A
+  town that fills its place, with no road out, has none.
+- A farming town has no fuel depot, so no fuel point at its pad.
+- **Looks only, for now**: no one works there, and nothing is bought, used or
+  broken. Jobs there would change which people hold the town's other jobs.
 
 The plan is made in one order. Each number it takes from the formula is the
 next one counted from the seed and the place's id (`Seeded.step`), so the
@@ -122,8 +172,8 @@ Two shapes are tested:
 
 ### Cost
 
-About 115 ms for Hamlet's 2,000 people (361 buildings, 206 street pieces, 323
-trees, 444 pavements, 236 lamps), once when the game loads: pavements take
+About 130 ms for Hamlet's 2,000 people (361 buildings, 207 street pieces, 323
+trees, 444 pavements, 202 lamps), once when the game loads: pavements take
 about 37 ms of it, lamps 22 ms. `town_test.gd` fails above 200 ms.
 
 ## Building kinds
@@ -168,7 +218,7 @@ hangs over their door. On foot, the help line names the nearest one, how far,
 and which way: "Nearest place to visit: Bar, 40 m to your left". At its door,
 "Here: Bar". Nothing can be done inside yet.
 
-## Drawing (`village_view.gd`, `town_looks.gd`, `village_solid.gd`)
+## Drawing (`village_view.gd`, `town_looks.gd`, `service_looks.gd`, `village_solid.gd`)
 
 Buildings are put together from a kit of models (`assets/models/town/`, made
 by `art/blender/town/kit.py`), so that they read by kind from 30 m. A
@@ -245,7 +295,7 @@ of a place with no town (in its old wall colour, under a dark roof).
   where it has walls or a roof. Hamlet's buildings take about 12,600 pieces
   and 460,000 triangles (half of them windows): 1,339 solar panels, 631 rows
   of them, 940 joints, 132 feet and 44 units of plant among them; and 444
-  pavements and 236 lamps (about 25,000 triangles). Windows, doors, pavements,
+  pavements and 202 lamps (about 25,000 triangles). Windows, doors, pavements,
   lamps and other small pieces are not drawn farther than 3 km from the
   camera; walls and roofs are. Making the view takes about 85 ms once, when
   the place is first shown. Measured on the developer's machine at 1280x720,
@@ -263,12 +313,25 @@ of a place with no town (in its old wall colour, under a dark roof).
   high, dark grey (`#5a5c61`), a ring in the town's colour at 80 to 86% of its
   radius, a light edge, a cross where ships set down. Lights set in its edge
   (`pad_light`), about 6 m apart, glow orange-white.
+- **Service yards** (`service_looks.gd` says which piece goes where, and which
+  box or cylinder of each is solid): a concrete slab 0.1 m high, a fence 2.2 m
+  high of bars in lengths of about 2.5 m, a gate standing open, a lamp, and
+  the units side by side at the back, with 4 m behind the gate kept clear.
+  Tanks and vessels are pale with a ring in the town's colour, the crane is
+  in the town's colour, containers in muted freight colours. The mast and the
+  water tanks carry red lights (`warning`, `#ff3b2a`). A service with no look
+  of its own is an empty yard.
+- **Cost of the services**: 16 more models, one MultiMesh each (named `yard_`
+  and the model); about 290 pieces and 33,000 triangles in Hamlet. No
+  difference in GPU time could be measured with and without them, in six
+  views at 1280x720.
 - **Solid on foot**: two shapes a building, as drawn: its walls, and a
   pitched roof (`TownLooks.roof_points`: one way, gable or barrel, panels
   and seams a few cm proud of it), a flat roof's low wall (the roof inside it as high as drawn,
   0.7 m under the top) or the tower's cab (on a shaft as narrow as drawn); and
   tree trunks, and lamp posts (0.21 m round, as their base, 6 m tall; not
-  their arms).
+  their arms), and what stands in a service yard, its fence and gate, the
+  blast walls, the fuel point and the cabinets.
   Streets, pavements, bases and steps are not solid: one's feet sink 0.12 m
   into a pavement, and one walks through steps. The models fit these shapes: nothing
   stands out but what `docs/art.md` allows (awnings, balconies, signs, the
@@ -304,14 +367,15 @@ Hamlet before: `art/previews/town_before.png`.
 1. [x] **Meeting the ground**: bases and steps, the square paved, pavements,
    street lamps, the pad's markings and lights (rules 13 to 15, "Drawing").
    In the game: `art/previews/town_square.png`. Blast walls round the pad
-   wait for step 3: in Hamlet the tower stands 4 m from the pad, and walls
-   would cut the way from the pad into town.
+   came with step 3.
 2. [x] **A modern prefab kit**: low metal roofs, all of them (agreed
    2026-12-20), with solar panels, joints between wall panels, deep
    windows, plant on flat roofs, a darker foot ("Drawing"). In the game:
    `art/previews/town_roofs.png`.
-3. [ ] **Services**: power yard, fuel depot with a pipe to the pad, water
-   tank, mast, cargo yard, sized by people (data in `towns.json`).
+3. [x] **Services**: power yard, fuel depot with a pipe to the pad, water
+   tank, mast, cargo yard, sized by people ("Services", rules 16 to 19), and
+   blast walls round the pad. The models: `art/previews/yard_kinds.png`. In
+   the game: `art/previews/town_services.png`.
 4. [ ] **Climate by biome**: the look follows the place's biome, never the
    other way round.
 5. [ ] **Sealed outposts** where the air cannot be breathed: domes and
@@ -320,6 +384,8 @@ Hamlet before: `art/previews/town_before.png`.
 ## Not yet
 
 - Going inside buildings; doing anything at a place to visit.
+- Vehicles: a step of their own, as they need to move to look right.
+- Services that matter: people working there, fuel to buy, power to lose.
 - People walking about through the day.
 - Hills: a town is laid on flat ground.
 - A town larger than the walking range of 1 km, which would need its

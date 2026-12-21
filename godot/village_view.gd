@@ -2,7 +2,8 @@
 # there. No game rules here.
 #
 # Buildings are put together from the town's kit of models (town_looks.gd says
-# which pieces go where; art/blender/town/kit.py makes them).
+# which pieces go where; art/blender/town/kit.py makes them), and so are its
+# service yards and what stands round the pad (service_looks.gd).
 #
 # A MultiMesh draws many copies of one mesh as a single node. The world is moved
 # around the ship every frame, and Godot updates each node it moves, so this
@@ -15,6 +16,7 @@ const Resident := preload("res://core/resident.gd")
 const Cast := preload("res://core/cast.gd")
 const Factions := preload("res://core/factions.gd")
 const TownLooks := preload("res://town_looks.gd")
+const ServiceLooks := preload("res://service_looks.gd")
 const BiomeRules := preload("res://core/biome_rules.gd")
 const PlantLooks := preload("res://plant_looks.gd")
 
@@ -50,12 +52,14 @@ const KIT := {
 	"marking": [Color("#e4e2dc"), 0.8, 0.0],
 	"solar": [Color("#1f2c45"), 0.25, 0.3],
 	"foot": [Color("#4a4c50"), 0.9, 0.0],
+	"warning": [Color("#ff3b2a"), 0.5, 0.0],
 }
 const PAINTED: Array[String] = ["wall", "roof"]
 const WINDOW_LIGHT := Color("#ffd9a0")  # windows lit warm from inside, always
 const WINDOW_GLOW := 0.2
 const BEACON_GLOW := 3.0
 const LAMP_GLOW := 3.0
+const WARNING_GLOW := 4.0  # red lights on the mast and the water tanks
 # Small pieces are not drawn farther than this from the camera: windows, doors
 # and signs cannot be seen from there. Walls and roofs are drawn to VIEW_RANGE.
 const DETAIL_RANGE := 3000.0  # m
@@ -128,6 +132,7 @@ func _init(place: Place) -> void:
 	var materials := _kit_materials(TRIM if town == null else town.trim)
 	_add_buildings(place, materials)
 	_add_street_things(place, materials)
+	_add_services(place, materials)
 
 	_people.name = "People"
 	add_child(_people)
@@ -259,6 +264,45 @@ func _add_street_things(place: Place, materials: Dictionary[String, StandardMate
 		node.visibility_range_end = DETAIL_RANGE
 
 
+# The town's service yards, the blast walls and the fuel point by the pad, and
+# the cabinets along its streets: one MultiMesh for each model, named "yard_"
+# and the model.
+func _add_services(place: Place, materials: Dictionary[String, StandardMaterial3D]) -> void:
+	if place.town == null:
+		return
+	var town := place.town
+	var transforms: Dictionary[String, Array] = {}
+	var colours: Dictionary[String, Array] = {}
+	for model in ServiceLooks.models():
+		transforms[model] = [] as Array[Transform3D]
+		colours[model] = []
+	for i in town.yards.size():
+		var yard := town.yards[i]
+		var at := ServiceLooks.yard_at(place, yard)
+		for piece in ServiceLooks.pieces(town.yard_kinds[i], town.yard_units[i], yard[2], yard[3]):
+			transforms[piece["model"]].append(at * (piece["transform"] as Transform3D))
+			colours[piece["model"]].append(piece["colour"])
+	for piece in ServiceLooks.street_pieces(place):
+		transforms[piece["model"]].append(piece["transform"])
+		colours[piece["model"]].append(piece["colour"])
+	var missing: Array[String] = []
+	for model in ServiceLooks.models():
+		var list: Array[Transform3D] = []
+		list.assign(transforms[model])
+		if list.is_empty():
+			continue
+		var mesh := _kit_mesh(model, materials)
+		if mesh == null:
+			missing.append(model)
+			continue
+		var node := _add_many(mesh, null, list, PackedColorArray(colours[model]))
+		node.name = "yard_" + model
+		if not model in ServiceLooks.BIG:
+			node.visibility_range_end = DETAIL_RANGE
+	if not missing.is_empty():
+		push_warning("Town models missing (%s): import them (CLAUDE.md)" % ", ".join(missing))
+
+
 # The kit's materials by name, for a town of that trim colour.
 static func _kit_materials(trim: Color) -> Dictionary[String, StandardMaterial3D]:
 	var materials: Dictionary[String, StandardMaterial3D] = {}
@@ -284,6 +328,9 @@ static func _kit_materials(trim: Color) -> Dictionary[String, StandardMaterial3D
 	materials["glow"].emission_enabled = true
 	materials["glow"].emission = KIT["glow"][0]
 	materials["glow"].emission_energy_multiplier = BEACON_GLOW
+	materials["warning"].emission_enabled = true
+	materials["warning"].emission = KIT["warning"][0]
+	materials["warning"].emission_energy_multiplier = WARNING_GLOW
 	materials["light"].emission_enabled = true
 	materials["light"].emission = KIT["light"][0]
 	materials["light"].emission_energy_multiplier = LAMP_GLOW

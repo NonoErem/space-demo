@@ -15,6 +15,8 @@
 #   at the bottom middle of the piece, out along +Z, as a building's front;
 # - a piece on a building (roof, gable, cab...): its origin at the middle of
 #   the top of the walls, front along +Z.
+# What stands on the ground (lamps, the services' tanks, masts...) has its
+# origin at its foot, in its middle, its front along +Z.
 #
 # Materials are named; the game sets them (godot/town_looks.gd): "wall" and
 # "roof" take each building's own colour, the others one colour for the town.
@@ -43,6 +45,7 @@ COLOURS = {
     "marking": ((0xe4, 0xe2, 0xdc), 0.8, 0.0),  # paint on the pad
     "solar": ((0x1f, 0x2c, 0x45), 0.25, 0.3),  # solar cells
     "foot": ((0x4a, 0x4c, 0x50), 0.9, 0.0),   # a darker foot along the walls
+    "warning": ((0xff, 0x3b, 0x2a), 0.5, 0.0),  # red lights on what stands high
 }
 # Roofs' shapes, as the game's (godot/town_looks.gd), which makes them solid:
 GABLE_RISE = 0.09  # a gable roof's ridge above the walls, per metre of width (about 10°)
@@ -639,6 +642,384 @@ def _post(p, a, b, w):
                 (b[0] + x1, b[1], b[2] + z1), (b[0] + x0, b[1], b[2] + z0)], "frame", middle)
 
 
+# --- the services' yards (godot/service_looks.gd puts them together, and says
+# which box or cylinder of each is solid)
+
+def _tube(p, foot, r0, r1, height, material, steps=16, top=None, bottom=None):
+    """A round piece standing on foot, from radius r0 to r1 over its height;
+    top, bottom: the material of a flat end, or None for open."""
+    x, y, z = foot
+    turn = lambda r, k: (x + r * math.cos(2 * math.pi * (k + 0.5) / steps), z + r * math.sin(2 * math.pi * (k + 0.5) / steps))
+    low = [turn(r0, k) for k in range(steps)]
+    high = [turn(r1, k) for k in range(steps)]
+    middle = (x, y + height / 2, z)
+    for k in range(steps):
+        a, b, c, d = low[k], low[(k + 1) % steps], high[(k + 1) % steps], high[k]
+        if r1 <= 0.0:
+            p.poly([(a[0], y, a[1]), (b[0], y, b[1]), (x, y + height, z)], material, (x, y, z))
+        else:
+            # A cone's inside is on its axis, at the height its sides point from.
+            p.poly([(a[0], y, a[1]), (b[0], y, b[1]), (c[0], y + height, c[1]), (d[0], y + height, d[1])],
+                   material, middle)
+    if top is not None:
+        p.poly([(q[0], y + height, q[1]) for q in high], top, (x, y, z))
+    if bottom is not None:
+        p.poly([(q[0], y, q[1]) for q in low], bottom, (x, y + height, z))
+
+
+def _bar(p, a, b, w, material):
+    """A square bar from a to b, any way it goes, its ends open."""
+    way = [b[i] - a[i] for i in range(3)]
+    length = math.sqrt(sum(c * c for c in way))
+    way = [c / length for c in way]
+    up = (0.0, 1.0, 0.0) if abs(way[1]) < 0.9 else (1.0, 0.0, 0.0)
+    cross = lambda u, v: [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+    side = cross(way, up)
+    size = math.sqrt(sum(c * c for c in side))
+    side = [c / size * w / 2 for c in side]
+    other = [c * w / 2 for c in cross(way, [c / (w / 2) for c in side])]
+    middle = [(a[i] + b[i]) / 2 for i in range(3)]
+    ring = lambda q: [tuple(q[i] + side[i] * s + other[i] * t for i in range(3)) for s, t in ((1, 1), (1, -1), (-1, -1), (-1, 1))]
+    low, high = ring(a), ring(b)
+    for k in range(4):
+        p.poly([low[k], low[(k + 1) % 4], high[(k + 1) % 4], high[k]], material, middle)
+
+
+FENCE_HEIGHT = 2.2
+
+
+def fence():
+    """A 2.5 m length of a yard's fence, 2.2 m high: upright bars between two
+    rails, a post at its left end only (the next length's, or a gate's, ends
+    it). Stretched a little along its length to fit."""
+    p = Piece()
+    p.box((-1.29, 0.0, -0.04), (-1.21, FENCE_HEIGHT + 0.05, 0.04), "frame", "y")
+    for y in (0.18, FENCE_HEIGHT - 0.2):
+        p.box((-1.21, y, -0.02), (1.21, y + 0.05, 0.02), "frame", "xX")
+    for k in range(1, 12):
+        x = -1.25 + 2.5 * k / 12
+        p.box((x - 0.014, 0.08, -0.012), (x + 0.014, FENCE_HEIGHT, 0.012), "metal", "yY")
+    return p
+
+
+GATE = 5.0  # m, as town_plan.gd's
+
+
+def gate():
+    """A yard's gate, standing open: two posts 5 m apart and two leaves turned
+    into the yard (-Z). The origin on the ground in its middle."""
+    p = Piece()
+    for side in (-1, 1):
+        x = side * GATE / 2
+        p.box((x - 0.09, 0.0, -0.09), (x + 0.09, 2.6, 0.09), "frame", "y")
+        p.box((x - 0.1, 2.35, -0.1), (x + 0.1, 2.5, 0.1), "trim", "")
+        for y in (0.15, 1.1, FENCE_HEIGHT - 0.2):
+            p.box((x - 0.025, y, -2.4), (x + 0.025, y + 0.06, -0.09), "frame", "Z")
+        for k in range(1, 11):
+            z = -0.09 - 2.31 * k / 10
+            p.box((x - 0.012, 0.1, z), (x + 0.012, FENCE_HEIGHT - 0.1, z + 0.028), "metal", "y")
+    return p
+
+
+def reactor():
+    """A small reactor in one prefab unit, 9 m by 8 m and 6 m high: a round
+    vessel under a dome, and the bank of fins that cools it."""
+    p = Piece()
+    p.box((-4.5, 0.0, -4.0), (4.5, 0.35, 4.0), "concrete", "y")
+    x = -1.8
+    _tube(p, (x, 0.35, 0.0), 2.5, 2.5, 4.0, "wall", 20)
+    _tube(p, (x, 3.3, 0.0), 2.54, 2.54, 0.35, "trim", 20, "trim", "trim")
+    for y, r0, r1, h in ((4.35, 2.5, 2.05, 0.75), (5.1, 2.05, 1.2, 0.5), (5.6, 1.2, 0.0, 0.2)):
+        _tube(p, (x, y, 0.0), r0, r1, h, "metal", 20)
+    _tube(p, (x, 0.35, 0.0), 2.62, 2.62, 0.4, "foot", 20, "foot")
+    # Its door, at the front, and a vent on top.
+    p.box((x - 0.7, 0.35, 2.3), (x + 0.7, 2.75, 2.95), "metal", "yz")
+    p.box((x - 0.5, 0.35, 2.95), (x + 0.5, 2.45, 2.98), "frame", "yz")
+    p.box((x - 0.35, 5.5, -0.35), (x + 0.35, 6.0, 0.35), "frame", "y")
+    # The fins, between a header at their foot and one at their top.
+    for y in (0.6, 5.2):
+        p.box((1.7, y, -3.7), (4.3, y + 0.35, 3.7), "frame", "")
+    for k in range(15):
+        z = -3.5 + 7.0 * k / 14
+        p.box((1.75, 0.95, z - 0.03), (4.25, 5.2, z + 0.03), "metal", "yY")
+    for z in (-2.9, 2.9):
+        p.box((2.8, 0.35, z - 0.15), (3.2, 0.6, z + 0.15), "frame", "yY")
+    # Pipes from the vessel to the fins.
+    for y, z in ((0.78, -1.0), (0.78, 1.0), (5.38, 0.0)):
+        p.box((x + 1.0, y - 0.15, z - 0.15), (1.7, y + 0.15, z + 0.15), "metal", "xX")
+    return p
+
+
+def battery():
+    """A container of batteries, 6 m by 2.4 m and 2.7 m high, doors along its
+    front, vents at the back and fans on top. Also the hut of the mast and of
+    the cargo yard."""
+    p = Piece()
+    p.box((-3.0, 0.15, -1.2), (3.0, 2.6, 1.2), "wall", "y")
+    p.box((-2.9, 0.0, -1.1), (2.9, 0.15, 1.1), "foot", "yY")
+    for k in range(5):
+        x = -2.9 + 5.8 * k / 4
+        p.box((x - 0.02, 0.3, 1.2), (x + 0.02, 2.5, 1.22), "frame", "z")
+    p.box((-2.88, 2.2, 1.2), (2.88, 2.32, 1.215), "trim", "zxX")
+    for x in (-1.45, 0.0, 1.45):
+        p.box((x - 0.5, 0.6, -1.23), (x + 0.5, 1.8, -1.2), "frame", "Z")
+        p.box((x - 0.4, 2.6, -0.4), (x + 0.4, 2.7, 0.4), "frame", "y")
+    return p
+
+
+def transformer():
+    """A transformer, 3 m by 2.6 m and 3.4 m high: a tank with cooling ribs on
+    both sides, three insulators on top."""
+    p = Piece()
+    p.box((-1.5, 0.0, -1.3), (1.5, 0.25, 1.3), "concrete", "y")
+    p.box((-0.8, 0.25, -0.95), (0.8, 2.3, 0.95), "metal", "y")
+    for side in (-1, 1):
+        for k in range(7):
+            z = -0.85 + 1.7 * k / 6
+            x0, x1 = sorted((side * 0.8, side * 1.35))
+            p.box((x0, 0.5, z - 0.03), (x1, 2.1, z + 0.03), "foot", "x" if side > 0 else "X")
+    for z in (-0.6, 0.0, 0.6):
+        _tube(p, (0.0, 2.3, z), 0.16, 0.12, 0.8, "wood", 8)
+        _tube(p, (0.0, 3.1, z), 0.05, 0.05, 0.3, "frame", 6, "frame")
+    return p
+
+
+def water_tank():
+    """A raised water tank of 300 m3 on one leg, 18 m high and 8.6 m across,
+    a ring in the town's colour round it, a red light on top."""
+    p = Piece()
+    _tube(p, (0.0, 0.0, 0.0), 2.0, 1.3, 1.6, "concrete", 24)
+    _tube(p, (0.0, 1.6, 0.0), 1.3, 1.3, 8.9, "wall", 24)
+    _tube(p, (0.0, 10.5, 0.0), 1.3, 4.3, 2.4, "wall", 24)
+    _tube(p, (0.0, 12.9, 0.0), 4.3, 4.3, 4.0, "wall", 24)
+    _tube(p, (0.0, 13.3, 0.0), 4.34, 4.34, 0.5, "trim", 24, "trim", "trim")
+    _tube(p, (0.0, 16.9, 0.0), 4.3, 0.0, 0.7, "metal", 24)
+    p.box((-0.12, 17.45, -0.12), (0.12, 17.9, 0.12), "warning", "y")
+    p.box((-0.5, 0.0, 1.55), (0.5, 2.3, 2.05), "metal", "yz")
+    p.box((-0.4, 0.0, 2.05), (0.4, 2.1, 2.08), "frame", "yz")
+    return p
+
+
+def fuel_tank():
+    """A fuel tank, 9 m across and 9 m high, a low cone and a vent on top, a
+    ring in the town's colour, a ladder up its front."""
+    p = Piece()
+    _tube(p, (0.0, 0.0, 0.0), 4.5, 4.5, 8.0, "wall", 28)
+    _tube(p, (0.0, 0.0, 0.0), 4.55, 4.55, 0.3, "foot", 28, "foot")
+    _tube(p, (0.0, 6.4, 0.0), 4.54, 4.54, 0.5, "trim", 28, "trim", "trim")
+    _tube(p, (0.0, 8.0, 0.0), 4.55, 0.0, 0.7, "metal", 28)
+    _tube(p, (0.0, 7.95, 0.0), 4.55, 4.55, 0.05, "metal", 28, None, "metal")
+    # Seams round it, where its plates are joined.
+    for y in (2.1, 4.2):
+        _tube(p, (0.0, y, 0.0), 4.52, 4.52, 0.05, "metal", 28)
+    for x in (-0.3, 0.3):
+        p.box((x - 0.03, 0.3, 4.55), (x + 0.03, 8.9, 4.61), "frame", "y")
+    for k in range(20):
+        p.box((-0.27, 0.6 + 0.38 * k, 4.56), (0.27, 0.63 + 0.38 * k, 4.6), "frame", "xX")
+    _tube(p, (0.0, 8.6, 0.0), 0.3, 0.3, 0.4, "frame", 8, "frame")
+    return p
+
+
+def pump():
+    """The fuel yard's pumps on their skid, 2.4 m by 3.4 m and 1.5 m high, the
+    pipe from the tanks coming in on the left, 0.6 m up, and one going down
+    to run under the street."""
+    p = Piece()
+    p.box((-1.2, 0.0, -1.7), (1.2, 0.2, 1.7), "foot", "y")
+    for z in (-0.95, 0.95):
+        p.box((-0.55, 0.2, z - 0.35), (0.75, 1.0, z + 0.35), "trim", "y")
+        p.box((-0.4, 1.0, z - 0.2), (0.3, 1.25, z + 0.2), "frame", "y")
+        p.box((-0.95, 0.5, z - 0.1), (-0.55, 0.7, z + 0.1), "metal", "xX")
+        p.box((0.75, 0.5, z - 0.1), (0.9, 0.7, z + 0.1), "metal", "xX")
+    p.box((-1.15, 0.45, -1.2), (-0.9, 0.75, 1.2), "metal", "")
+    p.box((0.9, 0.45, -1.2), (1.15, 0.75, 1.2), "metal", "")
+    p.box((0.92, 0.2, 1.2), (1.13, 0.7, 1.45), "metal", "yz")
+    p.box((-0.35, 0.2, -0.3), (0.35, 1.5, 0.3), "metal", "y")
+    p.box((-0.25, 0.9, 0.3), (0.25, 1.35, 0.32), "frame", "z")
+    return p
+
+
+def pipe():
+    """A 1 m length of pipe along X, 0.3 m across, its middle at the origin:
+    stretched along its length."""
+    p = Piece()
+    r, steps = 0.15, 8
+    at = lambda k: (r * math.cos(2 * math.pi * (k + 0.5) / steps), r * math.sin(2 * math.pi * (k + 0.5) / steps))
+    for k in range(steps):
+        (y0, z0), (y1, z1) = at(k), at(k + 1)
+        p.poly([(-0.5, y0, z0), (0.5, y0, z0), (0.5, y1, z1), (-0.5, y1, z1)], "metal", (0.0, 0.0, 0.0))
+    for x in (-0.5, 0.5):
+        p.poly([(x, *at(k)) for k in range(steps)], "metal", (0.0, 0.0, 0.0))
+    return p
+
+
+def rail():
+    """A 1 m length of a crane's rail, 6 cm high: stretched along its length."""
+    p = Piece()
+    p.box((-0.5, 0.0, -0.06), (0.5, 0.06, 0.06), "frame", "yxX")
+    return p
+
+
+def container():
+    """A freight container, 12.2 m by 2.44 m and 2.6 m high, in its own colour:
+    ribbed sides, dark corners, doors at one end (+X)."""
+    p = Piece()
+    x, z, h = 6.1, 1.22, 2.6
+    p.box((-x + 0.05, 0.05, -z + 0.05), (x - 0.05, h - 0.03, z - 0.05), "wall", "")
+    for k in range(14):
+        c = -x + 0.55 + (2 * x - 1.1) * k / 13
+        for side in (-1, 1):
+            z0, z1 = sorted((side * (z - 0.05), side * (z - 0.01)))
+            p.box((c - 0.18, 0.2, z0), (c + 0.18, h - 0.2, z1), "wall", "yYz" if side > 0 else "yYZ")
+    for side in (-1, 1):
+        for end in (-1, 1):
+            cx, cz = end * (x - 0.08), side * (z - 0.08)
+            p.box((cx - 0.08, 0.0, cz - 0.08), (cx + 0.08, h, cz + 0.08), "frame", "")
+        z0, z1 = sorted((side * (z - 0.1), side * z))
+        for y in (0.0, h - 0.16):
+            p.box((-x + 0.16, y, z0), (x - 0.16, y + 0.16, z1), "wall", "xX")
+    for c in (-0.75, -0.3, 0.3, 0.75):
+        p.box((x - 0.05, 0.15, c - 0.03), (x - 0.01, h - 0.15, c + 0.03), "metal", "x")
+    return p
+
+
+CRANE_SPAN = 15.0  # m between its rails
+
+
+def crane():
+    """A gantry crane on rails 15 m apart (along X), 11.6 m high and 6 m long:
+    four legs, two girders across, a trolley with the frame that lifts
+    containers, and a cab."""
+    p = Piece()
+    reach = CRANE_SPAN / 2
+    for z in (-reach, reach):
+        for x in (-2.6, 2.6):
+            _bar(p, (x, 0.5, z), (x * 0.55, 10.0, z), 0.42, "trim")
+            p.box((x - 0.4, 0.06, z - 0.25), (x + 0.4, 0.6, z + 0.25), "frame", "")
+        p.box((-2.6, 0.62, z - 0.18), (2.6, 1.0, z + 0.18), "trim", "")
+        p.box((-1.9, 6.0, z - 0.12), (1.9, 6.25, z + 0.12), "trim", "")
+    for x in (-1.4, 1.4):
+        p.box((x - 0.25, 10.0, -reach - 0.4), (x + 0.25, 10.9, reach + 0.4), "trim", "")
+    for z in (-reach, reach):
+        p.box((-1.15, 10.2, z - 0.2), (1.15, 10.7, z + 0.2), "trim", "xX")
+    p.box((-1.5, 10.9, -2.2), (1.5, 11.6, 0.2), "metal", "")
+    for x in (-0.9, 0.9):
+        for z in (-1.8, -0.2):
+            p.box((x - 0.03, 7.3, z - 0.03), (x + 0.03, 10.9, z + 0.03), "frame", "yY")
+    p.box((-1.2, 7.0, -2.1), (1.2, 7.3, 0.1), "frame", "")
+    p.box((0.4, 8.3, reach - 2.6), (1.9, 9.95, reach - 0.9), "wall", "")
+    p.box((0.38, 8.8, reach - 2.62), (1.92, 9.5, reach - 0.88), "glass", "yY")
+    return p
+
+
+MAST_HEIGHT = 40.0
+
+
+def mast():
+    """A radio mast, 40 m high, on four legs 3.2 m apart at its foot and
+    0.7 m at its top: braced steel, two dishes, aerials, and red lights."""
+    p = Piece()
+    top, levels = 36.0, 10
+    half = lambda y: 1.6 + (0.35 - 1.6) * y / top
+    corners = ((-1, -1), (1, -1), (1, 1), (-1, 1))
+    at = lambda k, y: (corners[k % 4][0] * half(y), y, corners[k % 4][1] * half(y))
+    for x, z in corners:
+        p.box((x * 1.6 - 0.3, 0.0, z * 1.6 - 0.3), (x * 1.6 + 0.3, 0.3, z * 1.6 + 0.3), "concrete", "y")
+    for k in range(4):
+        _bar(p, at(k, 0.0), at(k, top), 0.16, "metal")
+    for level in range(levels):
+        # Shorter towards the top, as it gets narrower.
+        y0 = top * (1 - (1 - level / levels) ** 1.25)
+        y1 = top * (1 - (1 - (level + 1) / levels) ** 1.25)
+        for k in range(4):
+            a, b = (k, k + 1) if (level + k) % 2 == 0 else (k + 1, k)
+            _bar(p, at(a, y0), at(b, y1), 0.07, "metal")
+            _bar(p, at(k, y1), at(k + 1, y1), 0.07, "metal")
+    _bar(p, (0.0, top - 0.5, 0.0), (0.0, MAST_HEIGHT, 0.0), 0.12, "frame")
+    p.box((-0.16, MAST_HEIGHT, -0.16), (0.16, MAST_HEIGHT + 0.35, 0.16), "warning", "")
+    for x, z in ((half(20.0), half(20.0)), (-half(20.0), -half(20.0))):
+        p.box((x - 0.14, 20.0, z - 0.14), (x + 0.14, 20.3, z + 0.14), "warning", "")
+    # Aerials near the top, one on each side.
+    for k in range(4):
+        x, z = ((0.0, 1.0), (1.0, 0.0), (0.0, -1.0), (-1.0, 0.0))[k]
+        r = half(33.5) + 0.2
+        p.box((x * r - 0.13, 32.4, z * r - 0.13), (x * r + 0.13, 34.6, z * r + 0.13), "wall", "")
+    # Dishes, facing out along +Z and +X, each a drum with a dark face.
+    for y, along in ((25.0, 2), (28.5, 0)):
+        r = half(y)
+        _drum(p, y, r + 0.1, r + 0.55, 0.8, along)
+    return p
+
+
+def _drum(p, y, near, far, radius, along, steps=14):
+    """A drum on its side, from near to far along +Z (along = 2) or +X (0)."""
+    def point(a, d):
+        u, v = radius * math.cos(a), y + radius * math.sin(a)
+        return (u, v, d) if along == 2 else (d, v, u)
+    middle = (0.0, y, (near + far) / 2) if along == 2 else ((near + far) / 2, y, 0.0)
+    ring = [2 * math.pi * k / steps for k in range(steps)]
+    for k in range(steps):
+        a, b = ring[k], ring[(k + 1) % steps]
+        p.poly([point(a, near), point(b, near), point(b, far), point(a, far)], "wall", middle)
+    p.poly([point(a, far) for a in ring], "metal", middle)
+    p.poly([point(a, near) for a in ring], "wall", middle)
+
+
+def cabinet():
+    """A street cabinet for the cables under it, 1.2 m wide, 0.5 m deep and
+    1.2 m high, two doors in its front."""
+    p = Piece()
+    p.box((-0.6, 0.0, -0.25), (0.6, 0.12, 0.25), "concrete", "y")
+    p.box((-0.55, 0.12, -0.2), (0.55, 1.12, 0.2), "metal", "y")
+    p.box((-0.59, 1.12, -0.24), (0.59, 1.2, 0.24), "foot", "")
+    p.box((-0.01, 0.2, 0.2), (0.01, 1.05, 0.21), "frame", "z")
+    p.box((-0.45, 0.85, 0.2), (-0.2, 1.0, 0.21), "trim", "z")
+    return p
+
+
+def fuel_point():
+    """Where ships are fuelled, by the pad: a housing 2.4 m wide, 1 m deep and
+    1.9 m high, two hose reels in its front, a lamp over them."""
+    p = Piece()
+    p.box((-1.2, 0.0, -0.5), (1.2, 0.2, 0.5), "concrete", "y")
+    p.box((-1.1, 0.2, -0.45), (1.1, 1.75, 0.25), "wall", "y")
+    p.box((-1.15, 1.75, -0.5), (1.15, 1.9, 0.45), "trim", "")
+    p.box((-1.0, 0.3, 0.25), (1.0, 1.6, 0.27), "frame", "z")
+    for x in (-0.5, 0.5):
+        ring = [2 * math.pi * k / 14 for k in range(14)]
+        for r, z0, z1, mat in ((0.42, 0.27, 0.42, "foot"), (0.16, 0.42, 0.46, "trim")):
+            circle = [(x + r * math.cos(a), 0.92 + r * math.sin(a)) for a in ring]
+            for k in range(14):
+                a, b = circle[k], circle[(k + 1) % 14]
+                p.poly([(*a, z0), (*b, z0), (*b, z1), (*a, z1)], mat, (x, 0.92, (z0 + z1) / 2))
+            p.poly([(*q, z1) for q in circle], mat, (x, 0.92, 0.0))
+    p.poly([(-0.9, 1.745, 0.28), (0.9, 1.745, 0.28), (0.9, 1.745, 0.42), (-0.9, 1.745, 0.42)], "light", (0.0, 3.0, 0.3))
+    return p
+
+
+def blast_wall():
+    """A 3 m length of the low wall round the pad, 1.2 m high and 0.5 m thick
+    at its foot, leaning back on both sides; a stripe in the town's colour
+    on the side of the pad (+Z)."""
+    p = Piece()
+    x = 1.47
+    # Its section, (z, y), from the front's foot over the top to the back's.
+    section = [(0.25, 0.0), (0.25, 0.2), (0.13, 0.5), (0.1, 1.2), (-0.1, 1.2), (-0.13, 0.5), (-0.25, 0.2), (-0.25, 0.0)]
+    for k in range(len(section) - 1):
+        (z0, y0), (z1, y1) = section[k], section[k + 1]
+        p.poly([(-x, y0, z0), (x, y0, z0), (x, y1, z1), (-x, y1, z1)], "concrete", (0.0, 0.5, 0.0))
+    for side in (-1, 1):
+        # In three, as its section is not convex.
+        for low, high in ((0, 1), (1, 2), (2, 3)):
+            (z0, y0), (z1, y1) = section[low], section[high]
+            p.poly([(side * x, y0, -z0), (side * x, y0, z0), (side * x, y1, z1), (side * x, y1, -z1)], "concrete",
+                   (0.0, 0.5, 0.0))
+    slope = lambda y: 0.13 + (0.1 - 0.13) * (y - 0.5) / 0.7 + 0.006
+    p.poly([(-x, 0.9, slope(0.9)), (x, 0.9, slope(0.9)), (x, 1.08, slope(1.08)), (-x, 1.08, slope(1.08))], "trim",
+           (0.0, 0.9, 0.0))
+    return p
+
+
 def _normal(points):
     """A flat polygon's normal by its winding (Newell's method)."""
     n = [0.0, 0.0, 0.0]
@@ -659,6 +1040,10 @@ PIECES = {
     "tower_cab": tower_cab, "plinth": plinth, "lamp": lamp, "pad": pad, "pad_light": pad_light,
     "roof_shed": roof_shed, "gable_shed": gable_shed, "solar": solar, "solar_row": solar_row,
     "plant": plant, "seam": seam, "foot": foot,
+    "fence": fence, "gate": gate, "reactor": reactor, "battery": battery, "transformer": transformer,
+    "water_tank": water_tank, "fuel_tank": fuel_tank, "pump": pump, "pipe": pipe, "rail": rail,
+    "container": container, "crane": crane, "mast": mast, "cabinet": cabinet, "fuel_point": fuel_point,
+    "blast_wall": blast_wall,
 }
 
 
@@ -678,7 +1063,7 @@ def material(name):
     shader.inputs["Base Color"].default_value = linear
     shader.inputs["Roughness"].default_value = roughness
     shader.inputs["Metallic"].default_value = metallic
-    if name in ("glass", "glow", "light"):
+    if name in ("glass", "glow", "light", "warning"):
         light = (1.0, 0.7, 0.36, 1.0) if name == "glass" else linear
         shader.inputs["Emission Color"].default_value = light
         shader.inputs["Emission Strength"].default_value = 0.12 if name == "glass" else 4.0
