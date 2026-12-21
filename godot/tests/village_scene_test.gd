@@ -9,6 +9,8 @@ const Surface := preload("res://core/surface.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 const TownLooks := preload("res://town_looks.gd")
 const TownRules := preload("res://core/town_rules.gd")
+const TownPlan := preload("res://core/town_plan.gd")
+const ServiceLooks := preload("res://service_looks.gd")
 const VillageView := preload("res://village_view.gd")
 const PlantLooks := preload("res://plant_looks.gd")
 
@@ -75,14 +77,34 @@ func _physics_process(_delta: float) -> bool:
 			_check(_many("trees_broadleaf") != null and _many("trees_broadleaf").instance_count == place.trees.size()
 					and _many("trees_broadleaf").mesh == PlantLooks.mesh("broadleaf"), "the trees, of the grassland's kind")
 			_check(_many("block").instance_count == place.houses.size(), "walls for every building")
+			# The square paved, pavements, street lamps and the pad's lights.
+			_check(_village.has_node("Square") and _many("pavements") != null
+					and _many("pavements").instance_count == place.town.pavements.size(), "the square and pavements")
+			_check(_many("lamp") != null and _many("lamp").instance_count == place.town.lamps.size()
+					and place.town.lamps.size() > 100, "street lamps: %d" % place.town.lamps.size())
+			_check(_many("pad_light") != null and _many("pad_light").instance_count >= 8, "lights round the pad")
+			_check((_village.get_node("Pad") as MeshInstance3D).scale.is_equal_approx(
+					Vector3(place.pad_radius, 1.0, place.pad_radius)), "the pad, with its markings, as wide as it is")
 			_check(_many("sign").instance_count == place.town.signs.size(), "a sign for every place to visit")
 			_check(_many("door").instance_count + _many("door_glass").instance_count + _many("shutter").instance_count
 					+ _many("barn_door").instance_count >= place.houses.size() - place.town.kinds.count("hangar"),
 					"a door on every building but hangars, whose door is big")
 			# Slopes are only lit rightly if not stretched across themselves.
 			var roof := _instance_scale("roof_gable")
-			_check(is_equal_approx(roof.x, roof.y), "roofs: %s" % roof)
+			var shed := _instance_scale("roof_shed")
+			_check(is_equal_approx(roof.x, roof.y) and is_equal_approx(shed.y, shed.z), "roofs: %s, %s" % [roof, shed])
 			var outside := _outside_box(place)
+			# A house on its base, its door on it, two steps up from the pavement.
+			var door_at := -1.0
+			var steps := 0
+			for piece in TownLooks.pieces("house", Vector3(9.0, 4.0, 9.0), false, false):
+				var origin := (piece["transform"] as Transform3D).origin
+				if piece["model"] == "door":
+					door_at = origin.y
+				elif piece["model"] == "plinth" and origin.z > 4.5:
+					steps += 1
+			_check(is_equal_approx(door_at, 0.45) and steps == 2, "a house's door on its base: %.2f m, %d steps"
+					% [door_at, steps])
 			_check(outside == "", "the buildings' pieces stay in their boxes: %s" % outside)
 			# The kit's materials are the game's: each copy's colour, lit windows.
 			for model in TownLooks.models():
@@ -102,6 +124,21 @@ func _physics_process(_delta: float) -> bool:
 				var material := _many("window").mesh.surface_get_material(k) as StandardMaterial3D
 				lit = lit or (material != null and material.emission_enabled)
 			_check(lit, "windows lit")
+			# The services' yards, the pad's blast walls and fuel point, the cabinets.
+			var town := place.town
+			_check(town.yards.size() == 5 and _count("yard_blast_wall") == town.blast_walls.size()
+					and town.blast_walls.size() > 20 and _count("yard_fuel_point") == 1 and _count("yard_gate") == 5
+					and _count("yard_reactor") == 1 and _count("yard_fuel_tank") == 2 and _count("yard_mast") == 1
+					and _count("yard_water_tank") == 1 and _count("yard_crane") == 1 and _count("yard_container") > 15,
+					"the services drawn: %d yards" % town.yards.size())
+			for model in ServiceLooks.models():
+				var many := _many("yard_" + model)
+				_check(many != null, "%s drawn" % model)
+				for k in (0 if many == null else many.mesh.get_surface_count()):
+					_check(many.mesh.surface_get_material(k).resource_name == "", "%s's surface %d has the game's material"
+							% [model, k])
+			var wrong := _yard_problem()
+			_check(wrong == "", "yards: %s" % wrong)
 			_check(_things() == 0, "no plants or rocks in it: %d" % _things())
 		50:
 			_above(1000.0, 300.0)
@@ -159,6 +196,36 @@ func _physics_process(_delta: float) -> bool:
 			var tree := place.trees[0]
 			var trunk := _from_ship(place, tree[0], tree[1], 0.5)
 			_check(_met(trunk + Vector3(3, 0, 0), trunk) == "a tree", "a trunk is there")
+			var lamp := place.town.lamps[0]
+			var post := _from_ship(place, lamp[0], lamp[1], 1.0)
+			_check(_met(post + Vector3(3, 0, 0), post) == "a lamp post", "a lamp post is there")
+			# Each yard: its fence stops one, its gate lets one in; what is in it is solid.
+			for i in place.town.yards.size():
+				var yard := place.town.yards[i]
+				var service := place.town.yard_kinds[i]
+				var name: String = ServiceLooks.NAMES[service]
+				var out := yard[3] / 2.0
+				_check(_met(_in_yard(place, yard, yard[2] / 2.0 - 1.5, 1.2, out + 1.0),
+						_in_yard(place, yard, yard[2] / 2.0 - 1.5, 1.2, out - 1.0)) == name, "%s: a fence" % service)
+				for x: float in [-1.8, 0.0, 1.8]:
+					for y: float in [0.05, 1.2]:  # no step at its foot either
+						_check(_met(_in_yard(place, yard, x, y, out + 5.0), _in_yard(place, yard, x, y, out - 4.0)) == "",
+								"%s: in at the gate, %.1f m across, %.2f m up" % [service, x, y])
+				_check(_met(_in_yard(place, yard, 0.0, 50.0, 0.0), _in_yard(place, yard, 0.0, 50.0, -out)) == "",
+						"%s: nothing 50 m up" % service)
+			for piece in ServiceLooks.pieces("fuel", 2, 30.0, 22.0):
+				if piece["model"] == "fuel_tank":
+					var yard := place.town.yards[place.town.yard_kinds.find("fuel")]
+					var tank := (piece["transform"] as Transform3D).origin
+					_check(_met(_in_yard(place, yard, tank.x, 30.0, tank.z), _in_yard(place, yard, tank.x, 1.0, tank.z))
+							== "the fuel depot", "a tank is there")
+			var blast := place.town.blast_walls[0]
+			var low := _from_ship(place, blast[0], blast[1], 0.6)
+			_check(_met(low + Vector3.UP * 5.0, low) == "a blast wall", "a blast wall is there")
+			var fuel := _from_ship(place, place.town.fuel_point[0], place.town.fuel_point[1], 1.0)
+			_check(_met(fuel + Vector3.UP * 5.0, fuel) == "the fuel point", "the fuel point is there")
+			var box := _from_ship(place, place.town.cabinets[0][0], place.town.cabinets[0][1], 0.6)
+			_check(_met(box + Vector3.UP * 5.0, box) == "a cabinet", "a cabinet is there")
 			# Walk north into the house: the nose, -Z, is whatever way the ship faces.
 			var character: CharacterBody3D = _main.get("_character")
 			var wall := _from_ship(place, house[0], house[1], 0.0)
@@ -188,7 +255,9 @@ func _physics_process(_delta: float) -> bool:
 			var shapes := _shapes()
 			var shown := (_main.get("_places")[0] as Place).residents.size()
 			var town := (_main.get("_places")[0] as Place)
-			_check(_main.get("_on_planet") == null and shapes == town.houses.size() * 2 + town.trees.size() + shown,
+			_check(_main.get("_on_planet") == null
+					and shapes == town.houses.size() * 2 + town.trees.size() + town.town.lamps.size() + shown
+					+ _service_solids(town),
 					"aboard, shapes kept: %d" % shapes)
 			character.position = _main.get_node("Ship").layout.entry + Vector3(0.0, 0.01, 0.0)
 			_main.call("_go_out")
@@ -318,14 +387,91 @@ func _many(model: String) -> MultiMesh:
 	return null if node == null else node.multimesh
 
 
+func _count(model: String) -> int:
+	var many := _many(model)
+	return 0 if many == null else many.instance_count
+
+
+# A point of a yard, in its own frame, in the ship's.
+func _in_yard(place: Place, yard: PackedFloat64Array, x: float, y: float, z: float) -> Vector3:
+	var state: RefCounted = _ship.get_state()
+	var at := Vector3(place.x - state.x, place.y - state.y, place.z - state.z) \
+			+ place.frame() * (ServiceLooks.yard_at(place, yard) * Vector3(x, y, z))
+	return state.orientation.inverse() * at
+
+
+# How many solid shapes a town's services and what stands by its pad have.
+func _service_solids(place: Place) -> int:
+	var many := 0
+	var town := place.town
+	for i in town.yards.size():
+		for piece in ServiceLooks.pieces(town.yard_kinds[i], town.yard_units[i], town.yards[i][2], town.yards[i][3]):
+			many += ServiceLooks.solids(piece).size()
+	for piece in ServiceLooks.street_pieces(place):
+		many += ServiceLooks.solids(piece).size()
+	return many
+
+
+# What is wrong with the services' yards, each with any number of units its
+# data allows, or "": all inside its yard, the way in from the gate clear,
+# nothing standing in anything else, and solid as drawn.
+func _yard_problem() -> String:
+	# What may touch or cross something else: a crane spans its containers.
+	const JOINED: Array[String] = ["plinth", "fence", "gate", "pipe", "rail", "crane"]
+	var rules := TownRules.shared()
+	for model in ServiceLooks.models():
+		var drawn := _many("yard_" + model).mesh.get_aabb()
+		if model == "rail":
+			continue  # 6 cm high: not solid
+		if not ServiceLooks.SOLIDS.has(model):
+			return "%s is not solid" % model
+		var solid := AABB()
+		for part: Variant in ServiceLooks.SOLIDS[model]:
+			var box: AABB = part if part is AABB else AABB(part[0] - Vector3(part[1], 0.0, part[1]),
+					Vector3(part[1] * 2.0, part[2], part[1] * 2.0))
+			solid = box if solid.size == Vector3.ZERO else solid.merge(box)
+		if not drawn.grow(0.1).encloses(solid):
+			return "%s's solid %s is past what is drawn, %s" % [model, solid, drawn]
+		# On top: lights, vents, a mast's pole; a lamp's arm is out of reach.
+		solid.size.y += 5.0 if model == "mast" else 0.9
+		if model != "lamp" and not solid.grow(0.12).encloses(drawn):
+			return "%s is drawn, %s, past its solid, %s" % [model, drawn, solid]
+	for service: String in rules.services:
+		if not ServiceLooks.NAMES.has(service):
+			return "%s has no name" % service
+		var data: Dictionary = rules.services[service]
+		for units in range(1, int(data["most"]) + 1):
+			var width: float = data["ends"] + data["unit"] * units
+			var depth: float = data["depth"]
+			var room := AABB(Vector3(-width / 2.0, -0.01, -depth / 2.0), Vector3(width, 60.0, depth + TownPlan.SETBACK)).grow(0.001)
+			var way := AABB(Vector3(-TownPlan.GATE / 2.0 + 0.1, 0.0, depth / 2.0 - ServiceLooks.WAY_IN),
+					Vector3(TownPlan.GATE - 0.2, 4.0, ServiceLooks.WAY_IN + TownPlan.SETBACK))
+			var standing: Array[Array] = []
+			for piece in ServiceLooks.pieces(service, units, width, depth):
+				var model: String = piece["model"]
+				var box: AABB = (piece["transform"] as Transform3D) * _many("yard_" + model).mesh.get_aabb()
+				if not room.encloses(box):
+					return "%s x %d: %s, %s, is out of its yard, %s" % [service, units, model, box, room]
+				if not model in ["plinth", "gate"] and way.intersects(box):
+					return "%s x %d: %s, %s, is in the way in" % [service, units, model, box]
+				if model in JOINED:
+					continue
+				for other in standing:
+					if (other[1] as AABB).grow(-0.02).intersects(box):
+						return "%s x %d: %s in %s, %s, %s" % [service, units, model, other[0], box, other[1]]
+				standing.append([model, box])
+	return ""
+
+
 func _instance_scale(model: String) -> Vector3:
 	return _many(model).get_instance_transform(0).basis.get_scale()
 
 
 # The first piece of a building that is not inside its solid walls and roof
 # (village_solid.gd), grown by what may stand out (docs/art.md): 0.15 m all
-# round, 1.1 m at the front for awnings and canopies, the tower's mast, and a
-# stair house on a flat roof. A pitched roof's pieces may reach its overhang.
+# round, 1.1 m at the front for awnings, canopies and steps, the tower's mast, and
+# what stands on a flat roof. A pitched roof's pieces, its solar panels with
+# them, may reach its overhang, a gable's eaves below the walls' top.
 func _outside_box(place: Place) -> String:
 	for i in place.houses.size():
 		var house := place.houses[i]
@@ -346,16 +492,23 @@ func _outside_box(place: Place) -> String:
 
 
 func _outside(kind: String, size: Vector3, flat: bool, has_sign: bool) -> String:
-	const ROOFS: Array[String] = ["roof_gable", "gable", "roof_arch", "gable_arch"]
+	const ROOFS: Array[String] = ["roof_gable", "gable", "roof_shed", "gable_shed", "roof_arch", "gable_arch", "solar"]
+	const ON_ROOF: Array[String] = ["rooftop", "plant", "solar_row"]
 	# The solid walls: a tower's shaft is narrower, under its cab (village_solid.gd).
 	var shaft := TownLooks.shaft(kind)
 	var top := TownLooks.walls_top(kind, size, flat) if TownLooks.has_cab(kind) else size.y
 	var walls := _grown(size.x * shaft, top, size.z * shaft)
 	var cab := _grown(size.x, size.y + 5.0, size.z)  # the tower's mast above it
 	var rooftop := _grown(size.x, size.y + 2.2, size.z)
-	var half := Vector2(size.x * VillageView.ROOF.x, size.z * VillageView.ROOF.z) / 2.0
-	var roof := AABB(Vector3(-half.x - 0.15, size.y - 0.15 - size.x * 0.05, -half.y - 0.15),
-			Vector3(2.0 * half.x + 0.3, size.x * (VillageView.ROOF.y + 0.05) + 0.3, 2.0 * half.y + 0.3))
+	var roof := AABB()
+	if not flat:
+		var points := TownLooks.roof_points(kind, size.x, size.z)
+		roof = AABB(points[0], Vector3.ZERO)
+		for point in points:
+			roof = roof.expand(point)
+		roof.position.y += size.y - size.x * 0.05
+		roof.size.y += size.x * 0.05
+		roof = roof.grow(0.15)
 	for piece in TownLooks.pieces(kind, size, flat, has_sign):
 		var model: String = piece["model"]
 		var many := _many(model)
@@ -365,17 +518,48 @@ func _outside(kind: String, size: Vector3, flat: bool, has_sign: bool) -> String
 		var room := walls
 		if model in ROOFS:
 			room = roof
+		elif model == "corner" and not flat:
+			room = walls.merge(roof)  # up to a one-way roof's underside
 		elif model == "tower_cab":
 			room = cab
-		elif model == "rooftop":
+		elif model in ON_ROOF:
 			room = rooftop
 		if not room.encloses(box):
 			return "%s of a %s %s, %s in %s" % [model, kind, size, box, room]
+		var wrong := _misplaced(kind, size, model, piece["transform"], box, roof)
+		if wrong != "":
+			return "%s of a %s %s: %s" % [model, kind, size, wrong]
+	return ""
+
+
+# Whether a piece on a roof is where it belongs, if it is one: a solar panel
+# lying on its pitched roof, what stands on a flat roof on it, and a roof's
+# top as high as its solid, give or take its seams (kit.py and town_looks.gd
+# agree).
+func _misplaced(kind: String, size: Vector3, model: String, transform: Transform3D, box: AABB,
+		roof: AABB) -> String:
+	var at := transform.origin
+	match model:
+		"solar":
+			var surface := size.y + TownLooks.GABLE_RISE * (size.x - 2.0 * absf(at.x))
+			if TownLooks.roof_shape(kind) == "shed":
+				surface = size.y + size.z * TownLooks.SHED_LIFT + TownLooks.SHED_RISE * (at.z + size.z / 2.0)
+			if absf(at.y - surface - TownLooks.PANEL_LIFT) > 0.01:
+				return "%.2f m up, the roof %.2f m" % [at.y, surface]
+		"solar_row", "plant":
+			if not is_equal_approx(at.y, size.y - TownLooks.ROOF_INSET):
+				return "%.2f m up, the roof %.2f m" % [at.y, size.y - TownLooks.ROOF_INSET]
+		"roof_shed", "roof_gable":
+			# The solid's top, as roof_points gives it (the room is grown by 0.15 m).
+			var top := roof.end.y - 0.15
+			var seams := 0.003 * (size.z if model == "roof_shed" else size.x)
+			if box.end.y < top - 0.01 or box.end.y > top + seams:
+				return "its top %.2f m up, its solid's %.2f m" % [box.end.y, top]
 	return ""
 
 
 # A box standing on the ground, grown by 0.15 m all round and 1.1 m more at the
-# front (+Z), for awnings and canopies.
+# front (+Z), for awnings, canopies and steps.
 static func _grown(width: float, height: float, depth: float) -> AABB:
 	return AABB(Vector3(-width / 2.0 - 0.15, -0.15, -depth / 2.0 - 0.15),
 			Vector3(width + 0.3, height + 0.3, depth + 0.3 + 1.1))

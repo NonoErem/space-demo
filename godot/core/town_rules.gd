@@ -5,7 +5,10 @@
 #       "roof": "pitched" or "flat", optionally "beds": [least, most],
 #       "jobs": [[job, how many], ...], "visit": "what a sign says" } },
 #   "purposes": { purpose: { "landmark": a kind, optionally "needs": [kind, ...],
-#       "core", "mixed", "homes", "edge": { kind: weight } } },
+#       "core", "mixed", "homes", "edge": { kind: weight }, optionally
+#       "services": [service, ...], the most important first } },
+#   "services": { service: { "ends", "unit", "depth": m, "people": how many one
+#       unit serves, "most": units } },
 #   "cultures": { culture: { "walls", "roofs", "flat_roofs": ["#rrggbb", ...],
 #       "trim": "#rrggbb", "block": m between ring streets, "gap": [least, most]
 #       m between buildings, "bend": 0 to 1, "trees": 0 to 4 } } }
@@ -14,6 +17,11 @@
 # one with jobs is a workplace; it may be both. A kind with "visit" is a place
 # to visit: a sign by its door says it. "needs" are built first in the core,
 # one of each, whatever the weights.
+#
+# A service is a yard outside the town (its power, its water...) with as many
+# units (a reactor, a tank...) as its people need: "ends" + "unit" x units m
+# along the road, "depth" away from it. What stands in it is service_looks.gd's,
+# made for the sizes in the file: change them there too.
 extends RefCounted
 
 const TownRules := preload("res://core/town_rules.gd")
@@ -23,9 +31,12 @@ const ROOFS: Array[String] = ["pitched", "flat"]
 const BIGGEST := 60.0   # m, across or high, for any building
 const MOST_BEDS := 200  # in one building
 const MOST_JOBS := 50   # of one kind in one building
+const LEAST_YARD := 10.0  # m, across or deep, for any service's yard: room for its gate
+const BIGGEST_YARD := 120.0  # m, across, with the most units
 
 var kinds: Dictionary[String, Dictionary] = {}     # kind -> its entry, as in the file
 var purposes: Dictionary[String, Dictionary] = {}  # purpose -> its entry
+var services: Dictionary[String, Dictionary] = {}  # service -> its entry
 var cultures: Dictionary[String, Dictionary] = {}  # culture -> its entry, colours as Color
 
 static var _shared: TownRules
@@ -54,6 +65,7 @@ static func from_data(data: Variant, where := "towns") -> TownRules:
 	var rules := TownRules.new()
 	rules.kinds.assign(data["kinds"])
 	rules.purposes.assign(data["purposes"])
+	rules.services.assign(data["services"])
 	for name: String in data["cultures"]:
 		var entry: Dictionary = data["cultures"][name].duplicate()
 		for part: String in ["walls", "roofs", "flat_roofs"]:
@@ -84,14 +96,18 @@ func town_problem(town: Variant) -> String:
 
 static func _problem(data: Variant) -> String:
 	if not data is Dictionary or not data.get("kinds") is Dictionary or not data.get("purposes") is Dictionary \
-			or not data.get("cultures") is Dictionary:
-		return "expected kinds, purposes and cultures"
+			or not data.get("services") is Dictionary or not data.get("cultures") is Dictionary:
+		return "expected kinds, purposes, services and cultures"
 	if data["kinds"].is_empty() or data["purposes"].is_empty() or data["cultures"].is_empty():
 		return "kinds, purposes and cultures may not be empty"
 	for name: Variant in data["kinds"]:
 		var problem := _kind_problem(data["kinds"][name])
 		if problem != "":
 			return "kind %s: %s" % [name, problem]
+	for name: Variant in data["services"]:
+		var problem := _service_problem(data["services"][name])
+		if problem != "":
+			return "service %s: %s" % [name, problem]
 	for name: Variant in data["purposes"]:
 		var purpose: Variant = data["purposes"][name]
 		if not purpose is Dictionary or not data["kinds"].has(purpose.get("landmark")):
@@ -99,8 +115,12 @@ static func _problem(data: Variant) -> String:
 		var needs: Variant = purpose.get("needs", [])
 		if not needs is Array or needs.any(func(kind: Variant) -> bool: return not data["kinds"].has(kind)):
 			return "purpose %s: needs must be a list of kinds" % name
+		var wanted: Variant = purpose.get("services", [])
+		if not wanted is Array or wanted.any(func(service: Variant) -> bool:
+				return not data["services"].has(service) or wanted.count(service) > 1):
+			return "purpose %s: services must be a list of services, each once" % name
 		for part: String in purpose:
-			if not part in ["landmark", "needs"] and not part in DISTRICTS:
+			if not part in ["landmark", "needs", "services"] and not part in DISTRICTS:
 				return "purpose %s has an unknown part, %s" % [name, part]
 		for district in DISTRICTS:
 			var weights: Variant = purpose.get(district)
@@ -141,6 +161,26 @@ static func _kind_problem(kind: Variant) -> String:
 		return "needs beds or jobs"
 	if kind.has("visit") and (not kind["visit"] is String or kind["visit"] == ""):
 		return "visit must be what its sign says"
+	return ""
+
+
+static func _service_problem(service: Variant) -> String:
+	if not service is Dictionary:
+		return "must be an object"
+	for part: String in service:
+		if not part in ["ends", "unit", "depth", "people", "most"]:
+			return "unknown part, %s" % part
+	for part: String in ["ends", "unit", "depth"]:
+		if not _is_number(service.get(part)) or service[part] < 0.0:
+			return "%s must be a number of metres" % part
+	for part: String in ["people", "most"]:
+		if not _is_count(service.get(part)) or service[part] < 1:
+			return "%s must be a whole number, 1 or more" % part
+	if service["depth"] < LEAST_YARD or service["depth"] > BIGGEST:
+		return "depth must be from %d to %d m" % [LEAST_YARD, BIGGEST]
+	if service["ends"] + service["unit"] < LEAST_YARD \
+			or service["ends"] + service["unit"] * service["most"] > BIGGEST_YARD:
+		return "ends + unit x units must be from %d to %d m" % [LEAST_YARD, BIGGEST_YARD]
 	return ""
 
 

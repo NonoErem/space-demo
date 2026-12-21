@@ -11,8 +11,11 @@ const Surface := preload("res://core/surface.gd")
 const Outdoors := preload("res://outdoors.gd")
 const VillageView := preload("res://village_view.gd")
 const TownLooks := preload("res://town_looks.gd")
+const ServiceLooks := preload("res://service_looks.gd")
 
 const BEYOND := 150.0  # m past walking range, still solid for thrown things
+const LAMP_RADIUS := 0.21  # m, a street lamp's post as solid: round its square base's corners
+const LAMP_HEIGHT := 6.0   # m, its post; its arm over the street is not solid
 
 # Those who are here, and where their feet are, in the ship's frame.
 var _residents: Array[Resident] = []
@@ -40,6 +43,7 @@ func build(places: Array[Place], ship: Ship) -> void:
 		var from_ship := Transform3D(to_ship * place.frame(), to_ship * offset)
 		var houses := _body("a house")
 		var trees := _body("a tree")
+		var lamps := _body("a lamp post")
 		var people := _body("somebody")
 		for i in place.houses.size():
 			var house := place.houses[i]
@@ -69,7 +73,7 @@ func build(places: Array[Place], ship: Ship) -> void:
 			elif flat:
 				_add(houses, _low_wall(size), Transform3D(turn, at))
 			else:
-				_add(houses, _roof(size.x, size.z), Transform3D(turn, at + Vector3.UP * size.y))
+				_add(houses, _roof(kind, size.x, size.z), Transform3D(turn, at + Vector3.UP * size.y))
 		for t in place.trees.size():
 			var tree := place.trees[t]
 			var at := place.local(tree[0], tree[1])
@@ -81,6 +85,14 @@ func build(places: Array[Place], ship: Ship) -> void:
 			trunk.height = VillageView.trunk_height(place.tree_kinds[t], tree[2])
 			_add(trees, trunk, Transform3D(Basis.IDENTITY, at + Vector3.UP * trunk.height / 2.0))
 		if place.town != null:
+			for lamp in place.town.lamps:
+				var at := place.local(lamp[0], lamp[1])
+				if _by_ship(from_ship * at, LAMP_RADIUS):
+					continue
+				var post := CylinderShape3D.new()
+				post.radius = LAMP_RADIUS
+				post.height = LAMP_HEIGHT
+				_add(lamps, post, Transform3D(Basis.IDENTITY, at + Vector3.UP * LAMP_HEIGHT / 2.0))
 			for i: int in place.town.signs:
 				var door := place.town.by_door(i)
 				_signs.append(place.town.signs[i])
@@ -100,8 +112,45 @@ func build(places: Array[Place], ship: Ship) -> void:
 		root.transform = from_ship
 		root.add_child(houses)
 		root.add_child(trees)
+		root.add_child(lamps)
 		root.add_child(people)
+		if place.town != null:
+			for body in _services(place, from_ship):
+				root.add_child(body)
 		add_child(root)  # last, so that the shapes enter the physics together
+
+
+# A town's service yards, each a body, and what stands by its pad and streets:
+# solid as service_looks.gd says.
+func _services(place: Place, from_ship: Transform3D) -> Array[StaticBody3D]:
+	var bodies: Array[StaticBody3D] = []
+	var town := place.town
+	for i in town.yards.size():
+		var yard := town.yards[i]
+		var body := _body(ServiceLooks.NAMES.get(town.yard_kinds[i], "a yard"))
+		var at := ServiceLooks.yard_at(place, yard)
+		for piece in ServiceLooks.pieces(town.yard_kinds[i], town.yard_units[i], yard[2], yard[3]):
+			_add_solids(body, piece, at, from_ship)
+		bodies.append(body)
+	var others: Dictionary[String, StaticBody3D] = {}
+	for piece in ServiceLooks.street_pieces(place):
+		var model: String = piece["model"]
+		if not others.has(model):
+			others[model] = _body(ServiceLooks.STREET_NAMES[model])
+			bodies.append(others[model])
+		_add_solids(others[model], piece, Transform3D.IDENTITY, from_ship)
+	return bodies
+
+
+# A piece's solid parts, but for those the ship stands on.
+func _add_solids(body: StaticBody3D, piece: Dictionary, at: Transform3D, from_ship: Transform3D) -> void:
+	for part in ServiceLooks.solids(piece):
+		var shape: Shape3D = part[0]
+		var there: Transform3D = at * (part[1] as Transform3D)
+		var across := Vector2((shape as BoxShape3D).size.x, (shape as BoxShape3D).size.z).length() / 2.0 \
+				if shape is BoxShape3D else (shape as CylinderShape3D).radius
+		if not _by_ship(from_ship * there.origin, across):
+			_add(body, shape, there)
 
 
 # Who the player, with their feet there in the ship's frame, can talk to, or null.
@@ -153,15 +202,10 @@ func _body(what: String) -> StaticBody3D:
 	return body
 
 
-# The shape of village_view.gd's roof, its base at the origin.
-func _roof(width: float, depth: float) -> ConvexPolygonShape3D:
-	var half := width * VillageView.ROOF.x / 2.0
-	var rise := width * VillageView.ROOF.y
-	var points := PackedVector3Array()
-	for z: float in [-depth * VillageView.ROOF.z / 2.0, depth * VillageView.ROOF.z / 2.0]:
-		points.append_array([Vector3(-half, 0.0, z), Vector3(half, 0.0, z), Vector3(0.0, rise, z)])
+# The shape of a kind's pitched roof (town_looks.gd), its base at the origin.
+func _roof(kind: String, width: float, depth: float) -> ConvexPolygonShape3D:
 	var shape := ConvexPolygonShape3D.new()
-	shape.points = points
+	shape.points = TownLooks.roof_points(kind, width, depth)
 	return shape
 
 

@@ -14,8 +14,8 @@ Only `main_full.tscn` has a place.
   press it twice.
 - The village is drawn within 20 km.
 - No plants or rocks of the ground's biome stand inside it (`biomes.md`).
-- On foot, buildings and tree trunks are solid: for the player, thrown objects
-  and bullets. A trunk is as wide as its kind's, scaled to the tree, and 30% of
+- On foot, buildings, tree trunks and lamp posts are solid: for the player,
+  thrown objects and bullets. A trunk is as wide as its kind's, scaled to the tree, and 30% of
   its height tall (a cactus all of it, a palm 90%). Crowns and
   streets are not, and one cannot go into a building.
 - On foot, the help line names the nearest place to visit (`towns.md`).
@@ -65,7 +65,7 @@ in a town, `towns.md`).
   ship's surroundings stand still. It also remembers where residents stand.
 - `village_view.gd`: one MultiMesh for each kind of tree, from the plant kit
   (`plant_looks.gd`, `biomes.md`) scaled to its height, for streets, and for each
-  model of the buildings' kit (`towns.md`, "Drawing"), so that moving the
+  model of the buildings' kit and of the service yards (`towns.md`, "Drawing"), so that moving the
   world costs a few nodes however many things there are.
   Residents are the exception, with two nodes each.
 

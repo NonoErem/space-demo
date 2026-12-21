@@ -1,7 +1,8 @@
 # Towns from a formula
 
 Status: built. Hamlet, on Cradle, is the first town made this way
-(`places.md`).
+(`places.md`). Being made more realistic and futuristic, step by step
+("Realistic and futuristic", below): steps 1 to 3 built.
 
 ## The idea
 
@@ -21,14 +22,15 @@ A place describes its town in `places_full.json`:
   are as many as its beds, or as its jobs if there are more (some live
   outside it).
 - `purpose`: what the town is for. It says its landmark, the buildings it
-  needs, and which kinds are common in each district (`spaceport`,
-  `farming`).
+  needs, which kinds are common in each district, and its services
+  (`spaceport`, `farming`).
 - `culture`: its look and its layout: colours, how far apart its ring streets
   are, how much its streets bend, how many trees.
 
 What these mean is data, in `data/towns.json` (`core/town_rules.gd`, checked
-when loaded): building kinds, purposes and cultures. A new kind, purpose or
-culture needs no code.
+when loaded): building kinds, purposes, services and cultures. A new kind,
+purpose or culture needs no code. A new service needs code only for what
+stands in its yard (`service_looks.gd`).
 
 ## The rules, from the centre out (`core/town_plan.gd`)
 
@@ -76,6 +78,79 @@ culture needs no code.
    thinned by as much): a forest town has all of them,
    Hamlet in grassland (broadleaf, 4 a hectare) over a quarter, a town on snow or rock
    none. On a planet without biomes they are broadleaf, as before.
+13. **The square** is paved, from the pad to the ring street round it
+   (`square`, that street's middle, 51.8 m from the centre in Hamlet).
+14. **Pavements** (`pavements`) line both sides of the town's streets, 2 m
+   wide: from the street's edge to the buildings' fronts, which stand that far
+   back. The roads out to the trade at the edge have none. Each is cut where
+   its middle line comes within half a pavement of another street's edge, then
+   lengthened back by as much (less where the streets meet slantwise, so as
+   not to reach onto it): at a junction it ends at the other street's edge,
+   and the corner is paved by both. Where a street bends, the pavement round
+   the outside of the bend is lengthened to meet the next piece's. A ring
+   street is made of straight pieces, inside its curve, so its pavement on
+   the outside is widened by as much as the curve bulges out from the piece
+   (its length² / 8 x its distance from the centre), to still reach the
+   buildings along the curve.
+15. **Street lamps** (`lamps`) stand along every street, about 30 m apart,
+   on its two sides in turn: on the pavement 0.5 m from the edge, or 1 m
+   beside a road out of town. Only where there is pavement (not across a
+   junction), and clear of buildings and other streets (0.5 m), of the
+   1.2 m in front of a building's front where its steps are, of trees
+   (2.5 m) and of each other (12 m, where streets meet). Each faces its street:
+   its arm reaches out over it.
+16. **Services** (`yards`, "Services" below): each in a yard along one road
+   out of town, lengthened for them.
+17. **Round the pad** (`blast_walls`): low walls, 1.2 m high, 3 m from the
+   pad's edge, in lengths of 3 m, to shield the town from a ship's exhaust.
+   They leave a way through at every main street, 1 m wider than it on each
+   side, and at the landmark. A pad under 15 m in radius has none: they
+   would be where people stand.
+18. **The fuel point** (`fuel_point`), if the town has a fuel depot and its
+   pad is 15 m in radius or more: inside the walls, beside the way to the main street the depot is on. The pipe between
+   them runs under that street, so it crosses none in the open.
+19. **Cabinets** (`cabinets`) for the cables, all of which run underground: one
+   on each main street between two ring streets, just off the pavement in the
+   first gap between buildings, if there is one.
+
+Rules 13 to 19 take no number from the formula, so adding them moved nothing
+else in the town. (A tree standing where a yard comes is left out.)
+
+## Services
+
+What a town runs on, sized by its people. `towns.json` gives each service's
+yard, and each purpose lists its own, the most important first:
+
+```json
+"water": {"ends": 2, "unit": 12, "depth": 14, "people": 2000, "most": 6}
+```
+
+One unit (a tank, a reactor...) serves `people`; a town has as many as it
+needs, at most `most`. The yard is `ends` + `unit` x units metres along the
+road, and `depth` away from it. The sizes are estimates, not measured from
+real towns: about 1 kW and 150 litres of water a day for each person.
+
+| Service | Yard for 2,000 people | One unit serves | What stands there |
+|---|---|---|---|
+| power | 26 x 20 m | 2,500 | a reactor of about 2 MW under a dome, with its cooling fins and three containers of batteries; a transformer |
+| water | 14 x 14 m | 2,000 | a raised tank of 300 m³, 18 m high, about a day's water |
+| fuel | 30 x 22 m | 1,000 | a tank 9 m across, all of them inside a low wall that would hold a leak; pumps |
+| cargo | 40 x 26 m | 1,000 | a bay of ten containers; a crane on rails over them all, a hut |
+| mast | 12 x 12 m | any town | a mast 40 m high with red lights, a hut |
+
+- **Which road**: the one out of town whose trade covers the most ground (its
+  hangars and warehouses). It is lengthened past the trade by as much as the
+  yards need: 70 m in Hamlet, whose yards reach 438 m from the centre.
+- **Where**: on both sides of it, 2 m from its edge, 4 m apart, each in turn
+  on the side with less in it so far. Each has a fence round it and a gate,
+  5 m wide, open onto the road; no lamp stands before a gate.
+- **No room**: the most important are placed first. At the first that would
+  reach past the place's radius, or onto something else, it and the rest are
+  left out: a narrow place keeps its power and water and loses the rest. A
+  town that fills its place, with no road out, has none.
+- A farming town has no fuel depot, so no fuel point at its pad.
+- **Looks only, for now**: no one works there, and nothing is bought, used or
+  broken. Jobs there would change which people hold the town's other jobs.
 
 The plan is made in one order. Each number it takes from the formula is the
 next one counted from the seed and the place's id (`Seeded.step`), so the
@@ -97,8 +172,9 @@ Two shapes are tested:
 
 ### Cost
 
-About 45 ms for Hamlet's 2,000 people (361 buildings, 206 street pieces, 299
-trees), once when the game loads. `town_test.gd` fails above 200 ms.
+About 130 ms for Hamlet's 2,000 people (361 buildings, 207 street pieces, 323
+trees, 444 pavements, 202 lamps), once when the game loads: pavements take
+about 37 ms of it, lamps 22 ms. `town_test.gd` fails above 200 ms.
 
 ## Building kinds
 
@@ -142,7 +218,7 @@ hangs over their door. On foot, the help line names the nearest one, how far,
 and which way: "Nearest place to visit: Bar, 40 m to your left". At its door,
 "Here: Bar". Nothing can be done inside yet.
 
-## Drawing (`village_view.gd`, `town_looks.gd`, `village_solid.gd`)
+## Drawing (`village_view.gd`, `town_looks.gd`, `service_looks.gd`, `village_solid.gd`)
 
 Buildings are put together from a kit of models (`assets/models/town/`, made
 by `art/blender/town/kit.py`), so that they read by kind from 30 m. A
@@ -150,56 +226,121 @@ building's size varies, so no model is a whole building
 (`town_looks.gd` says which piece goes where):
 
 - **Walls**: one box scaled to the building, in its wall colour.
+- **A base**: the ground floor stands on a concrete base, 0.08 m out of the
+  walls: 0.45 m under a house or the hall, 0.3 m under flats, the clinic and
+  the tower, 0.1 m under a shop, bar or market, which open level with the
+  pavement; none under workshops, warehouses, hangars and farms, whose doors
+  let vehicles in, nor under walls too low for a storey on it. In town a pavement 0.12 m high reaches the front, so steps of at most
+  0.18 m, 0.3 m deep, go up to the door from there (1.6 m wide, 2.8 m for
+  glass doors), the highest by the wall: one or two, up to 0.68 m out. Where
+  there is no pavement, the lowest is a 0.12 m step up from the ground.
+  Doors, windows and storeys start on the base.
 - **Kept at their size**: windows (1.6 m wide, 0.8 to 2.3 m above their
-  floor), doors, shutters, balconies and signs. They are spaced along each
+  floor, set back in a light surround 0.14 m deep), doors, shutters,
+  balconies and signs. They are spaced along each
   wall, a bay apart (about 3 m), one row per storey (3 to 4 m by kind), clear
   of the corners and of the door in the middle of the front. Height left over
   is plain wall.
 - **Stretched only along their length**: bands between storeys, bands of high
   windows, shop fronts, awnings, the low walls round flat roofs, corner posts,
   a hangar door's panels.
-- **Roofs**: pitched ones as before (scaled as much up as across, so their
-  slopes are lit right), with eaves and a light edge; their walls' triangles at
-  both ends in the wall colour. A hangar's roof is a ribbed barrel, as high as
-  a pitched one. A flat roof sits 0.7 m down inside a low wall, its top the
-  building's height.
+- **Roofs** are metal, dark, with standing seams down their slopes; pitched
+  ones are scaled as much up as along their slope, so that it is lit right:
+  - houses and bars: one way (`roof_shed`), about 8°, up to the front, whose
+    wall rises with it (`gable_shed`); it overhangs by 4% of the width at the
+    sides and 5% of the depth at the front and back (0.4 m on a house 8 m
+    deep);
+  - the hall and farms: a low gable (`roof_gable`), about 10°, its ridge from
+    front to back, its walls' triangles at both ends;
+  - hangars: a ribbed barrel, as high as 35% of the width, as wide as the
+    walls and 6% longer.
+  Roofs are drawn as metal (roughness 0.6, a little metallic), flat ones too.
+  Corner posts go up to a one-way roof's underside, higher at the front.
+  A flat roof sits 0.7 m down inside a low wall, its top the building's height.
+- **On roofs**: solar panels (`solar`, 1 m by 1.6 m) laid on a house's roof,
+  a row of up to 6 across its middle, and down the right-hand slope of the
+  hall's; rows of four on frames tilted 15° to the front (`solar_row`, 4.2 m
+  long, 2.4 m apart) on the flat roofs of flats, the market, workshops and
+  warehouses, from the back, behind what else stands there, to 0.6 m inside
+  the low wall; what cools a building (`plant`: a unit with two fans and a
+  vent pipe) in the back left corner of shops, the clinic, the market and
+  workshops.
+- **Walls**: joints between prefab panels (`seam`) on flats, between windows
+  (on the front above the ground floor), and every 3 m on the sides and back
+  of workshops, warehouses and hangars; a darker foot 0.4 m high (`foot`)
+  along the walls of workshops, warehouses, hangars and farms, which stand on
+  no base.
 
 | Kind | Looks |
 |---|---|
-| house | windows, an orange door under a canopy, pitched roof, corner posts |
-| flats | windows, a small balcony on every other upper bay of the front, bands between storeys, a stair house on the roof |
-| shop, bar, market | glass fronts with orange awnings, glass doors (a bar's roof pitched, a market's sides with high windows) |
-| clinic | a glass front, upper windows, a stair house on the roof |
-| hall | tall windows, bands, pitched roof |
-| workshop, warehouse | roller shutters (several along a warehouse), bands of high windows |
-| hangar | a panelled door across most of its front, high windows, barrel roof |
-| farm | a wooden barn door, windows on its other sides |
+| house | windows, an orange door under a canopy, a one-way roof with solar panels, corner posts |
+| flats | windows, a small balcony on every other upper bay of the front, bands between storeys, panel joints, a stair house and solar panels on the roof |
+| shop, bar, market | glass fronts with orange awnings, glass doors; plant on a shop's and a market's flat roof, a market's sides with high windows and solar panels on its roof; a bar's roof one way |
+| clinic | a glass front, upper windows, a stair house and plant on the roof |
+| hall | tall windows, bands, a low gable roof with solar panels |
+| workshop, warehouse | roller shutters (several along a warehouse), bands of high windows, panel joints, a dark foot, solar panels on the roof (and plant on a workshop's) |
+| hangar | a panelled door across most of its front, high windows, panel joints, a dark foot, barrel roof |
+| farm | a wooden barn door, windows on its other sides, a dark foot, a low gable roof |
 | tower | a shaft 70% as wide as its box under a glass cab as wide as it, a mast and a beacon |
 
 A kind with no look of its own is drawn as a house, and so is every building
-of a place with no town (in its old colours).
+of a place with no town (in its old wall colour, under a dark roof).
 
 - **Materials** are named in the models and set in the game: `wall` and
   `roof` in each building's own colour, `trim` in the culture's (doors,
   awnings, signs), dark frames, light grey metal, wood, glass lit warm from
-  inside, and the beacon's glow.
-- **Cost**: one MultiMesh for each model, 23 in all, with a colour per copy
-  where it has walls or a roof. Hamlet takes about 8,800 pieces and 315,000
-  triangles. Windows, doors and other small pieces are not drawn farther than
-  3 km from the camera; walls and roofs are. Making the view takes about
-  85 ms once, when the place is first shown. Measured on the developer's
-  machine at 1280x720: 2.3 to 3.5 ms of GPU a frame over and in the town,
-  with shadows.
-- **Streets** are dark strips just above the ground; trees as before.
+  inside, the beacon's glow, solar cells (`#1f2c45`) and the walls' foot
+  (`#4a4c50`).
+- **Cost**: one MultiMesh for each model, 33 in all, with a colour per copy
+  where it has walls or a roof. Hamlet's buildings take about 12,600 pieces
+  and 460,000 triangles (half of them windows): 1,339 solar panels, 631 rows
+  of them, 940 joints, 132 feet and 44 units of plant among them; and 444
+  pavements and 202 lamps (about 25,000 triangles). Windows, doors, pavements,
+  lamps and other small pieces are not drawn farther than 3 km from the
+  camera; walls and roofs are. Making the view takes about 85 ms once, when
+  the place is first shown. Measured on the developer's machine at 1280x720,
+  with shadows: 5.2 to 5.5 ms of GPU a frame over and in the town, 0.2 to
+  0.4 ms more than before the roofs' panels and plant, the joints and the
+  windows' surrounds (step 2 below).
+- **Streets** are dark strips just above the ground (their top 5 cm up);
+  trees as before.
+- **Pavements** are light concrete (`#b5b1a8`), 0.12 m high, so their kerb
+  shows; the square is paved in the same colour, 2 cm up, under the streets
+  and the pad.
+- **Street lamps** (`lamp`): a dark post 6 m tall on a base, an arm 1.35 m
+  out over the street, the head lit warm underneath (`#ffd9a0`).
+- **The pad** (`pad`, 1 m in radius, scaled across to the pad's, not up): 4 cm
+  high, dark grey (`#5a5c61`), a ring in the town's colour at 80 to 86% of its
+  radius, a light edge, a cross where ships set down. Lights set in its edge
+  (`pad_light`), about 6 m apart, glow orange-white.
+- **Service yards** (`service_looks.gd` says which piece goes where, and which
+  box or cylinder of each is solid): a concrete slab 0.1 m high, a fence 2.2 m
+  high of bars in lengths of about 2.5 m, a gate standing open, a lamp, and
+  the units side by side at the back, with 4 m behind the gate kept clear.
+  Tanks and vessels are pale with a ring in the town's colour, the crane is
+  in the town's colour, containers in muted freight colours. The mast and the
+  water tanks carry red lights (`warning`, `#ff3b2a`). A service with no look
+  of its own is an empty yard.
+- **Cost of the services**: 16 more models, one MultiMesh each (named `yard_`
+  and the model); about 290 pieces and 33,000 triangles in Hamlet. No
+  difference in GPU time could be measured with and without them, in six
+  views at 1280x720.
 - **Solid on foot**: two shapes a building, as drawn: its walls, and a
-  pitched roof, a flat roof's low wall (the roof inside it as high as drawn,
+  pitched roof (`TownLooks.roof_points`: one way, gable or barrel, panels
+  and seams a few cm proud of it), a flat roof's low wall (the roof inside it as high as drawn,
   0.7 m under the top) or the tower's cab (on a shaft as narrow as drawn); and
-  tree trunks. Streets are not solid. The models fit these shapes: nothing
+  tree trunks, and lamp posts (0.21 m round, as their base, 6 m tall; not
+  their arms), and what stands in a service yard, its fence and gate, the
+  blast walls, the fuel point and the cabinets.
+  Streets, pavements, bases and steps are not solid: one's feet sink 0.12 m
+  into a pavement, and one walks through steps. The models fit these shapes: nothing
   stands out but what `docs/art.md` allows (awnings, balconies, signs, the
-  tower's mast, a stair house on a flat roof), checked for every building and
+  tower's mast, what stands on a flat roof), checked for every building and
   for each kind at its smallest and largest (`village_scene_test.gd`). A
-  hangar's barrel roof is solid as a pitched one, so on top of it the player
-  stands a little inside the curve.
+  hangar's barrel roof is solid as drawn, its curve in 14 straight pieces.
+  The models' heights are checked too: solar panels lying on their roofs,
+  what stands on a flat roof on it, and a pitched roof's top as high as its
+  solid (so that `kit.py` and `town_looks.gd` agree).
 - **A sign** hangs over its door, or on the low wall of a flat roof when the
   building is too low for it there (a low shop).
 - **Small buildings** (a place with no town may have any size): a door
@@ -214,9 +355,37 @@ of a place with no town (in its old colours).
   `building_kinds.png`). Hamlet in the game: `art/previews/town_buildings_*.png`,
   screenshots taken by hand.
 
+## Realistic and futuristic (agreed 2026-12-20)
+
+Buildings that read as real (structure, how they meet the ground, the
+services around them) and of a near future (prefab, solar, a spaceport that
+looks like one), varying with the planet. Concepts:
+`art/previews/concept_buildings.png` (the two pictures `art/blender/town/concept.py`
+renders, one above the other), against
+Hamlet before: `art/previews/town_before.png`.
+
+1. [x] **Meeting the ground**: bases and steps, the square paved, pavements,
+   street lamps, the pad's markings and lights (rules 13 to 15, "Drawing").
+   In the game: `art/previews/town_square.png`. Blast walls round the pad
+   came with step 3.
+2. [x] **A modern prefab kit**: low metal roofs, all of them (agreed
+   2026-12-20), with solar panels, joints between wall panels, deep
+   windows, plant on flat roofs, a darker foot ("Drawing"). In the game:
+   `art/previews/town_roofs.png`.
+3. [x] **Services**: power yard, fuel depot with a pipe to the pad, water
+   tank, mast, cargo yard, sized by people ("Services", rules 16 to 19), and
+   blast walls round the pad. The models: `art/previews/yard_kinds.png`. In
+   the game: `art/previews/town_services.png`.
+4. [ ] **Climate by biome**: the look follows the place's biome, never the
+   other way round.
+5. [ ] **Sealed outposts** where the air cannot be breathed: domes and
+   modules under regolith, tubes, airlocks, radiators, a far pad.
+
 ## Not yet
 
 - Going inside buildings; doing anything at a place to visit.
+- Vehicles: a step of their own, as they need to move to look right.
+- Services that matter: people working there, fuel to buy, power to lose.
 - People walking about through the day.
 - Hills: a town is laid on flat ground.
 - A town larger than the walking range of 1 km, which would need its
