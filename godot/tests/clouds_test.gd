@@ -12,6 +12,7 @@ const CloudSystems := preload("res://cloud_systems.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 const Ground := preload("res://ground.gd")
 const PatchyClimate := preload("res://tests/patchy_climate.gd")
+const Weather := preload("res://core/weather.gd")
 const Planet := preload("res://core/planet.gd")
 const PlanetList := preload("res://core/planet_list.gd")
 
@@ -22,6 +23,13 @@ var _failures := 0
 var _errors := ErrorCounter.new()
 var _main: Node
 var _frames := 0
+var _jumps: Array[float] = [10.0 * 86400.0, -8.0 * 86400.0]  # s, still to make: ten days on, then back eight
+var _jumped := false
+var _jumped_at := 0  # ms
+var _faces: Array[Image] = []  # of the map shown
+var _next_faces: Array[Image] = []  # and of the next
+var _shown: Array[float] = []  # how cloudy at some points of the map, the frame before
+var _moments: Array[float] = []  # those the weather systems went on to
 
 
 func _initialize() -> void:
@@ -35,13 +43,16 @@ func _initialize() -> void:
 	root.add_child(_main)
 
 
-func _process(_delta: float) -> bool:
+func _process(delta: float) -> bool:
 	_frames += 1
 	if _frames < 5 or not _over_ground():
 		return false
 	if float((_main.get("_clouds") as Clouds).get("_known")) < 1.0 and Time.get_ticks_msec() < MOST_TIME:
 		return false
-	_check(float((_main.get("_clouds") as Clouds).get("_known")) == 1.0, "Cradle's climate known in the game")
+	if _moments.is_empty():
+		_check(float((_main.get("_clouds") as Clouds).get("_known")) == 1.0, "Cradle's climate known in the game")
+	if not _systems_change(delta):
+		return false
 	_test_planets()
 	_check(_errors.count == 0 and _errors.script_count == 0,
 			"%d error(s), %d script error(s)" % [_errors.count, _errors.script_count])
@@ -204,14 +215,24 @@ func _test_map() -> void:
 			if here[BiomeMap.HEIGHT] > 0.0:
 				land += 1
 				under += int(here[BiomeMap.HEIGHT] < pixel.g + 1500.0)
-	var cube: Array = wet["systems"]
+	var none: Array[PackedByteArray] = []
+	var first := {}
+	Clouds.find_systems(climate, 5000.0, none, first, [])
+	var second := {}
+	Clouds.find_systems(climate, 5000.0 + Clouds.SYSTEMS_EVERY, first["next"], second, [])
+	var alone: Color = first["systems"][3].get_pixel(50, 150)
+	_check(alone.r == alone.b and alone.g == alone.a and second["time"] == 5000.0 + Clouds.SYSTEMS_EVERY, "a first map of one moment")
+	var cube: Array = second["systems"]
 	_check(cube.size() == 6 and cube[0].get_width() == Clouds.SYSTEMS_SIDE and cube[0].has_mipmaps(), "six faces of weather systems")
-	var its := CloudSystems.new(climate.axis(), climate.seed)
+	var its := CloudSystems.new(climate.axis(), climate.seed, 5000.0)
+	var later := CloudSystems.new(climate.axis(), climate.seed, 5000.0 + Clouds.SYSTEMS_EVERY)
 	for face in 6:
 		var way := Clouds.map_way(face, 101.0 / Clouds.SYSTEMS_SIDE - 1.0, 301.0 / Clouds.SYSTEMS_SIDE - 1.0).normalized()
 		var pixel: Color = cube[face].get_pixel(50, 150)
 		_check(absf(pixel.r * 2.0 - 1.0 - its.at(way, 0)) < 0.01 and absf(pixel.g * 2.0 - 1.0 - its.at(way, 1)) < 0.01,
 				"each wind's weather systems in the map")
+		_check(absf(pixel.b * 2.0 - 1.0 - later.at(way, 0)) < 0.01 and absf(pixel.a * 2.0 - 1.0 - later.at(way, 1)) < 0.01,
+				"and those of the moment after")
 	_check(worst < 0.1 and least < 0.1 and most > 0.9, "the climate's moisture, %.3f off, from %.2f to %.2f" % [worst, least, most])
 	_check(under > 0.95 * land, "clouds over nearly all land: %d of %d" % [under, land])
 
@@ -227,16 +248,17 @@ func _test_map() -> void:
 	found = {}
 	Clouds.find_land(climate, found, [true])
 	Clouds.find_moisture(climate, heights, found, [true])
+	Clouds.find_systems(climate, 0.0, none, found, [true])
 	_check(found.is_empty(), "stopped early")
-	# And in the weather systems, the longest part.
+	# And part way through.
 	var stop := []
-	var task := WorkerThreadPool.add_task(Clouds.find_moisture.bind(patchy, heights, found, stop))
-	OS.delay_msec(700)
+	var task := WorkerThreadPool.add_task(Clouds.find_systems.bind(patchy, 0.0, none, found, stop))
+	OS.delay_msec(500)
 	var started := Time.get_ticks_msec()
 	stop.append(true)
 	WorkerThreadPool.wait_for_task_completion(task)
 	_check(found.is_empty() and Time.get_ticks_msec() - started < 400,
-			"stopped in the weather systems, in %d ms" % (Time.get_ticks_msec() - started))
+			"stopped part way through, in %d ms" % (Time.get_ticks_msec() - started))
 
 
 # Weather systems: the same every time from the seed, as much cloud as clear sky,
@@ -264,14 +286,25 @@ func _test_systems() -> void:
 				var east := axis.cross(way).normalized()
 				along += absf(here - one.at((way + 0.03 * east).normalized(), wind))
 				across += absf(here - one.at((way + 0.03 * way.cross(east)).normalized(), wind))
+		# The bands change with time, slowly: far from storms, in 3 hours and 6 days.
+		var soon := CloudSystems.new(axis, 7, Clouds.SYSTEMS_EVERY)
+		var late := CloudSystems.new(axis, 7, 6.0 * 86400.0)
+		var in_hours := 0.0
+		var in_days := 0.0
+		for i in 400:
+			var way := (axis + 0.25 * Vector3(cos(i * 2.4), 0.3, sin(i * 2.4)) * sqrt(i / 400.0)).normalized()
+			in_hours += absf(soon.at(way, wind) - one.at(way, wind)) / 400.0
+			in_days += absf(late.at(way, wind) - one.at(way, wind)) / 400.0
+		_check(in_hours > 0.001 and in_hours < 0.15 and in_days > 0.25, "bands change: %.3f, then %.3f" % [in_hours, in_days])
 		_check(absf(sum) < 0.1 and most <= 1.0 and most > 0.9, "wind %d: %.3f on average, up to %.2f" % [wind, sum, most])
 		_check(changed > 0.2, "others from another seed: %.2f" % changed)
 		_check(across > 1.2 * along, "drawn out along the wind: %.0f across, %.0f along" % [across, along])
 
 		var storms: Array = one.get("_storms")[wind]
-		_check(storms.size() == CloudSystems.STORMS[wind], "all storms placed: %d" % storms.size())
+		_check(storms.size() > Weather.STORMS[wind] / 2, "storms: %d" % storms.size())
 		# From one circle round a storm to a wider one, its arms trail behind: with
 		# the clock where it turns against it. Bands add noise to any one storm.
+		var strongest := 0
 		var trailing := 0.0
 		var leading := 0.0
 		for storm: Array in storms:
@@ -281,11 +314,10 @@ func _test_systems() -> void:
 				leading += inner * _round(one, storm, wind, 0.65, i * TAU / 60.0 + 0.7 * signf(storm[0].dot(axis)))
 		_check(trailing > leading + 30.0, "storms wound the right way: %.0f, %.0f the other" % [trailing, leading])
 		for storm: Array in storms:
-			var middle: Vector3 = storm[0]
-			var latitude := rad_to_deg(asin(middle.dot(axis)))
-			_check(absf(latitude) > CloudSystems.NEAREST[wind] - 0.1 and absf(latitude) < CloudSystems.FARTHEST[wind] + 0.1,
-					"a storm at %.1f degrees" % latitude)
-			_check(one.at(middle, wind) < -0.99, "a clear eye")
+			if storm[5] == 1.0:
+				strongest += 1
+				_check(one.at(storm[0], wind) < -0.99, "a clear eye")
+		_check(strongest > 0, "some at their strongest")
 
 
 # How cloudy it is on a circle round a storm, `far` of its size from its middle;
@@ -315,6 +347,51 @@ func _over_ground() -> bool:
 	var drawn: float = (clouds.material_override as ShaderMaterial).get_shader_parameter("cloud_drawn")
 	_check(ground.visible and drawn == 1.0, "over the ground, at their true distance: %f after %d frames" % [drawn, _frames])
 	return true
+
+
+# The weather systems go on with the game's time, with no jump in what is shown:
+# at x1000 for two moments, then with jumps of days on and back. True at the end.
+func _systems_change(delta: float) -> bool:
+	var clouds: Clouds = _main.get("_clouds")
+	var clock: Object = _main.get_node("Ship").call("time_warp")
+	var between: float = clouds.get("_between")
+	_check(between == (clouds.material_override as ShaderMaterial).get_shader_parameter("cloud_between"), "the shader told")
+	var to: float = clouds.get("_systems_to")
+	if _moments.is_empty() or _moments[-1] != to:
+		_moments.append(to)
+		_faces = _next_faces.duplicate()  # empty at first
+	# The map to come: headless, the one shown cannot be read back.
+	_next_faces.assign((clouds.get("_ahead") as Dictionary).get("systems", []))
+	var now: Array[float] = []
+	for face in _faces.size():
+		for k in 20:
+			var pixel := _faces[face].get_pixel(k * 12 + 5, k * 7 + 9)
+			now.append(lerpf(pixel.r, pixel.b, between))
+	for i in mini(_shown.size(), now.size()):
+		_check(absf(now[i] - _shown[i]) < maxf(delta / Clouds.SYSTEMS_FADE, 0.0) + 0.01,
+				"no jump: %.3f to %.3f in %.3f s" % [_shown[i], now[i], delta])
+	_shown = now
+	var time: float = clock.get("elapsed")
+	var settled: bool = time >= float(clouds.get("_systems_from")) and time < to \
+			and absf(between - (time - float(clouds.get("_systems_from"))) / (to - float(clouds.get("_systems_from")))) < 0.02
+	if not _jumped:
+		clock.set("elapsed", time + delta * 1000.0)
+		if time > 2.2 * Clouds.SYSTEMS_EVERY:
+			_check(now.size() == 120, "a map to look at")
+			_check(_moments.has(Clouds.SYSTEMS_EVERY) and _moments.has(2.0 * Clouds.SYSTEMS_EVERY) and settled,
+					"kept up with fast time: %s at %.0f s" % [_moments, time])
+			clock.set("elapsed", time + float(_jumps.pop_front()))
+			_jumped = true
+			_jumped_at = Time.get_ticks_msec()
+		return false
+	if not settled and Time.get_ticks_msec() - _jumped_at < 20000:
+		return false
+	_check(settled, "and with a jump: %s at %.0f s" % [_moments, time])
+	if _jumps.is_empty():
+		return true
+	clock.set("elapsed", time + float(_jumps.pop_front()))
+	_jumped_at = Time.get_ticks_msec()
+	return false
 
 
 # Near Cradle in the air and in space, by the sun or the moon none.

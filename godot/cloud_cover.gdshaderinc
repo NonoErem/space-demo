@@ -36,8 +36,10 @@ uniform vec3 cloud_axis;          // its spin axis, there
 uniform samplerCube cloud_land : filter_linear, repeat_disable;
 uniform float cloud_known;        // 0 to 1, how much the moisture and the next count: they take a while to make
 // By direction, turned back with each wind: how cloudy its weather systems make
-// it (cloud_systems.gd), 0.5 for as usual: from the east in red, the west in green.
+// it (cloud_systems.gd), 0.5 for as usual: from the east in red, the west in green;
+// and at a later time, in blue and alpha.
 uniform samplerCube cloud_systems : filter_linear_mipmap, repeat_disable;
+uniform float cloud_between;      // 0 to 1, how far on it is from the one time to the other
 uniform mat3 cloud_to_start[2];   // from the planet's directions to where each wind's clouds started
 uniform vec3 cloud_sun;           // towards it, in the scene
 uniform float cloud_shadows = 0.0; // 1: what is drawn is in their shadow
@@ -89,7 +91,8 @@ vec3 cloud_weather_at(vec3 p, vec3 own, float wetness, float pixel) {
 	for (int i = 0; i < 2; i++) {
 		if (winds[i] > 0.0) {
 			sum += winds[i] * (1.0 - even) * (textureLod(cloud_noise, cloud_at_weather[i] + cloud_to_noise[i] * p / cloud_sizes.x, copy).r - 0.5) * 0.7;
-			vec2 both = textureLod(cloud_systems, cloud_to_start[i] * own, map_copy).rg;
+			vec4 then = textureLod(cloud_systems, cloud_to_start[i] * own, map_copy);
+			vec2 both = mix(then.rg, then.ba, cloud_between);
 			sum += winds[i] * ((i == 0 ? both.x : both.y) * 2.0 - 1.0) * systems_here;
 		}
 	}

@@ -94,12 +94,15 @@ func _picture_over(way: Vector3, climate: PatchyClimate, cover: Array, time: flo
 
 
 # The same weather systems everywhere: -1 for the clearest, 1 for the cloudiest;
-# those of the wind from the east, and from the west.
-func _even_systems(east: float, west: float) -> void:
+# those of the wind from the east, and from the west; now, and later if given.
+# They stay so until _learn(): the clouds would go on to their own.
+func _even_systems(east: float, west: float, later := INF) -> void:
+	_clouds.set_process(false)
 	var faces: Array[Image] = []
 	for face in 6:
-		var image := Image.create(4, 4, true, Image.FORMAT_RG8)
-		image.fill(Color(0.5 + 0.5 * east, 0.5 + 0.5 * west, 0.0))
+		var image := Image.create(4, 4, true, Image.FORMAT_RGBA8)
+		image.fill(Color(0.5 + 0.5 * east, 0.5 + 0.5 * west,
+				0.5 + 0.5 * (east if later == INF else later), 0.5 + 0.5 * (west if later == INF else later)))
 		image.generate_mipmaps()
 		faces.append(image)
 	var map := Cubemap.new()
@@ -109,10 +112,12 @@ func _even_systems(east: float, west: float) -> void:
 
 # Lets the clouds work out a climate.
 func _learn(climate: PatchyClimate) -> void:
+	_clouds.set_process(true)
+	_clouds.call("_follow", null)  # from the start
 	await _picture_over(Vector3.UP, climate, [0.0, 1.0], 0.0)
 	var start := Time.get_ticks_msec()
 	while float(_clouds.get("_known")) < 1.0 and Time.get_ticks_msec() - start < MOST_TIME:
-		await process_frame
+		await _picture_over(Vector3.UP, climate, [0.0, 1.0], 0.0)  # as every frame of the game
 	_check(float(_clouds.get("_known")) == 1.0, "a climate worked out in time")
 
 
@@ -262,6 +267,14 @@ func _run() -> void:
 		_check(by_system[0] < 0.15 and by_system[1] > by_system[0] + 0.15 and by_system[2] > by_system[1] + 0.15,
 				"clouds by weather system from %d km: %s" % [int(up / 1000.0), by_system])
 	_check(_clouded(await _picture_over(Vector3.RIGHT, climate, [0.0, 0.0], 0.0)) < 0.02, "none where there never are")
+	# From one moment to the next, more and more.
+	_even_systems(-1.0, -1.0, 1.0)
+	var on_the_way: Array[float] = []
+	for between: float in [0.0, 0.5, 1.0]:
+		(_clouds.material_override as ShaderMaterial).set_shader_parameter("cloud_between", between)
+		on_the_way.append(_hidden(await _picture_over(Vector3.RIGHT, climate, [0.5, 0.5], 0.0)))
+	_check(on_the_way[0] < 0.15 and on_the_way[1] > on_the_way[0] + 0.15 and on_the_way[2] > on_the_way[1] + 0.15,
+			"clouds coming with time: %s" % [on_the_way])
 	# Each wind's own: from the east near the equator, from the west at 45 degrees.
 	_even_systems(1.0, -1.0)
 	var level := _axis().cross(Vector3(0.1, 0.7, 0.7)).normalized()

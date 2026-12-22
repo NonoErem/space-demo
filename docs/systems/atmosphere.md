@@ -65,18 +65,28 @@ Drawn only: they change nothing in flight or in combat.
 - **Their map**: the broad height and the moisture are worked out once, 64 x 64
   points on each of a cube's six faces (156 km apart on Cradle), by a worker
   thread. The heights take 0.1 s, or some seconds without the C++ extension,
-  with no clouds until then; the moisture and the weather systems 5 to 8 s, with
+  with no clouds until then; the moisture and the first weather systems 5 to 8 s, with
   clouds as over middling land until then, which fade to the climate's in 2 s.
 - **Weather systems** (`godot/cloud_systems.gd`): the largest shapes, hundreds
-  to thousands of kilometres across, which make it cloudy or clear for days on
-  the ground. Bands of noise drawn out along the winds, and storms with the
-  clouds wound round them, clear in the middle: 6 small ones 9 to 20 degrees
-  from the equator (320 to 510 km from the middle to where they fade), and 14
-  large ones at 36 to 57 degrees (570 to 1,080 km). They turn against the clock
+  to thousands of kilometres across, which make it cloudy or clear for hours to
+  days on the ground. Bands of noise drawn out along the winds, and storms with
+  the clouds wound round them, clear in the middle. They turn against the clock
   north of the equator, with it south. Each wind has its own, which turn with
-  it; the same every time from the world's seed. In a map of 256 x 256 points a
-  face (39 km apart), worked out after the moisture. They change nothing where
-  there are never or always clouds.
+  it. They change nothing where there are never or always clouds.
+  - **Storms** (`godot/core/weather.gd`) form, grow, last and fade, in 2 to 6
+    game days, each followed by another elsewhere in the same part of the sky, so
+    that no two are ever over one another. There is room for 8 small ones 9 to 20
+    degrees from the equator (320 to 510 km from the middle to where they fade)
+    and 16 large ones at 36 to 57 degrees (570 to 1,080 km), once grown: they form at half that size. On average two
+    thirds of their full strength is there.
+  - **The bands** change shape too, wholly in about 6 days.
+  - All of it comes from the world's seed and the time alone: the same moment
+    always has the same weather, and nothing is saved.
+  - They are drawn from a map of 256 x 256 points a face (39 km apart), which
+    takes a worker thread about 1.5 s. It holds two moments 3 game hours apart,
+    and the clouds go smoothly from one to the other; the map after is made
+    meanwhile. At x1000 the moments are 10.8 s apart, so it keeps up. If time
+    jumps farther, the clouds change to the new weather over a few seconds.
 - **Winds**: the climate's (`biomes.md`, "Where rain goes"): from the east up to
   30 degrees from the equator, from the west to 60, from the east again to the
   poles; 12 m/s at the equator, less farther from it. In game time, so fast
@@ -151,8 +161,8 @@ Drawn only: they change nothing in flight or in combat.
   each cloud saves 0.3 of it, but shows as lines in their shading.
 - **Limits**
   - Far clouds show faint level lines through the zoom, from the steps' length.
-  - Storms never form or fade: they go round the planet with their wind, and
-    lie over whatever land it takes them to.
+  - Storms go round the planet with their wind, and lie over whatever land it
+    takes them to: land neither feeds nor weakens them.
   - They come from noise, not weather: none gathers against a mountain or over
     a coast by itself, and the climate they follow is 156 km coarse.
   - The sea does not reflect them.
@@ -161,10 +171,24 @@ Drawn only: they change nothing in flight or in combat.
     sun is one day made to cast shadows, what is already in one would get too
     dark under a cloud.
 
-Tested by `tests/clouds_test.gd` and, in a window, `tests/clouds_shader_test.gd`
+Tested by `tests/weather_test.gd`, `tests/clouds_test.gd` and, in a window, `tests/clouds_shader_test.gd`
 and `tests/cloud_shadows_test.gd`.
+
+## Weather
+
+Worked out from the seed and the time, like the clouds. It changes only how
+things look, not flying or fighting.
+
+1. [x] Storms that form, grow and fade (above)
+2. [ ] Rain clouds: one rule for where it rains, darker clouds, and curtains of
+   rain under them seen from far away
+3. [ ] Being in it: rain or snow round the player, not indoors, with dimmer light
+   and a shorter view, also for the ship, people and buildings
+4. [ ] Wet ground, darker and shinier, which dries
+
+Not planned: lightning, snow that settles, rivers that fill, sound.
 
 ## Not included
 
-Re-entry heating, damage, wings and lift, wind, rain and storms, fog, and a hazy
+Re-entry heating, damage, wings and lift, wind that pushes, fog, and a hazy
 look on distant ground.

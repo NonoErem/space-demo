@@ -35,6 +35,11 @@ const SLIDES: Array[Vector3] = [Vector3.ZERO, Vector3(0.9, -0.6, 1.0), Vector3(0
 const MAP_SIDE := 64  # points across each of a cube's six faces: 156 km apart on Cradle
 const SYSTEMS_SIDE := 256  # and of the weather systems' own: 39 km
 const MAP_FADE := 2.0  # s, for the climate to show once worked out
+# The weather systems change all the time, and their map takes about 1.5 s to work
+# out: it is made for moments this far apart (s of game time), and shown between
+# the last and the next. At x1000 they are 10.8 s apart.
+const SYSTEMS_EVERY := 10800.0
+const SYSTEMS_FADE := 2.0  # s at least, from one to the next, if time has jumped
 const NOWHERE := {"faces": [], "highest": 0.0, "steepest": 0.0}  # no land known
 const EVERYWHERE := AABB(Vector3.ONE * -1e7, Vector3.ONE * 2e7)
 const DRAWN_AFTER := -1  # the stars and the air's haze, before all else one sees through
@@ -44,8 +49,16 @@ var _shared: Dictionary[StringName, Variant] = {}  # what cloud_cover.gdshaderin
 var _shaded: Array[ShaderMaterial] = []  # of what is in their shadow: given it too
 var _climate: BiomeMap  # whose land and moisture are shown, or being worked out
 var _heights: Array[PackedFloat32Array] = []  # the land's, once known (find_land())
-var _known := 0.0  # 0 to 1, how much the moisture shows
-var _task := -1  # the worker finding them, or -1
+var _moisture_known := false
+var _known := 0.0  # 0 to 1, how much it and the weather systems show
+# The weather systems' map holds two moments, the one it was and the one it will be.
+var _time := 0.0  # s, the game's
+var _systems_from := 0.0
+var _systems_to := 0.0
+var _systems_next: Array[PackedByteArray] = []  # the second's points on each face, to go on from; empty until known
+var _between := 0.0  # 0 to 1, how far on from the first to the second
+var _ahead: Dictionary = {}  # the next map, waiting for the second moment to come, or empty
+var _task := -1  # the worker finding any of these, or -1
 var _task_out: Dictionary = {}  # where it puts what it found
 var _task_stop: Array = []  # anything put in it stops the worker early
 
@@ -69,15 +82,53 @@ func _init() -> void:
 func _process(delta: float) -> void:
 	if _task != -1 and WorkerThreadPool.is_task_completed(_task):
 		_finish()
-		_show(_task_out)
-		if _heights.is_empty():
-			_heights = _task_out["heights"]
-			_start(find_moisture, [_climate, _heights])
+		if _task_out.has("systems"):
+			_ahead = _task_out
 		else:
-			_share("cloud_systems", _cube(_task_out["systems"]))
-			_known = minf(delta / MAP_FADE, 1.0)
-	elif _task == -1 and _known > 0.0:
+			_show(_task_out)
+			if _heights.is_empty():
+				_heights = _task_out["heights"]
+				_start(find_moisture, [_climate, _heights])
+			else:
+				_moisture_known = true
+	_change_systems(delta)
+	if not _systems_next.is_empty():
 		_known = minf(_known + delta / MAP_FADE, 1.0)
+
+
+# Goes on from one map of the weather systems to the next, and has the one after
+# made meanwhile.
+func _change_systems(delta: float) -> void:
+	if _climate == null or _heights.is_empty() or not visible:
+		return
+	if not _systems_next.is_empty():
+		# If time has jumped away from both, on to the second, then to a new one.
+		var on := 1.0
+		if _time >= _systems_from and _time < _systems_to:
+			on = (_time - _systems_from) / (_systems_to - _systems_from)
+		_between = move_toward(_between, on, delta / SYSTEMS_FADE)
+	if not _ahead.is_empty() and (_systems_next.is_empty() or _between == 1.0):
+		_systems_from = _systems_to if not _systems_next.is_empty() else _ahead["time"]
+		_systems_to = _ahead["time"]
+		_systems_next = _ahead["next"]
+		_between = 0.0
+		_share("cloud_systems", _cube(_ahead["systems"]))
+		_ahead = {}
+	_share("cloud_between", _between)
+	if _task == -1 and _moisture_known and _ahead.is_empty():
+		_start(find_systems, [_climate, _next_moment(), _systems_next])
+
+
+# The moment (s) to make the next map for: the one after those shown. At first, and
+# if time has jumped away from them either way, the last one gone by, then the one
+# after it.
+func _next_moment() -> float:
+	var last := floorf(_time / SYSTEMS_EVERY) * SYSTEMS_EVERY
+	if _systems_next.is_empty():
+		return last
+	if _systems_to == last or (_time >= _systems_from and _time < _systems_to):
+		return _systems_to + SYSTEMS_EVERY
+	return last
 
 
 func _exit_tree() -> void:
@@ -122,6 +173,10 @@ func _follow(climate: BiomeMap) -> void:
 	_climate = climate
 	_known = 0.0
 	_heights = []
+	_moisture_known = false
+	_systems_next = []
+	_ahead = {}
+	_between = 0.0
 	_show(NOWHERE)
 	if climate != null:
 		_start(find_land, [climate])
@@ -171,6 +226,7 @@ func update(planet: Planet, clouds: Dictionary, climate: BiomeMap, x: float, y: 
 	if not visible:
 		_share("cloud_shadows", 0.0)
 		return
+	_time = time
 	_follow(climate)
 	visible = climate == null or not _heights.is_empty()  # none until it is known where
 	_share("cloud_shadows", 1.0 if visible else 0.0)
@@ -299,8 +355,7 @@ static func find_land(climate: BiomeMap, out: Dictionary, stop: Array) -> void:
 
 
 # A planet's moisture, for a worker thread: seconds long. Puts in `out` "faces",
-# the map's pictures, with the land's heights as find_land() found them, and
-# "systems", those of its weather systems' map.
+# the map's pictures, with the land's heights as find_land() found them.
 static func find_moisture(climate: BiomeMap, heights: Array[PackedFloat32Array], out: Dictionary, stop: Array) -> void:
 	var apart := climate.radius * PI / 2.0 / MAP_SIDE
 	var faces: Array[Image] = []
@@ -311,19 +366,36 @@ static func find_moisture(climate: BiomeMap, heights: Array[PackedFloat32Array],
 			if not stop.is_empty():
 				return
 		faces.append(_face(wet, heights[face]))
+	out["faces"] = faces
+
+
+# A planet's weather systems at a time (s), for a worker thread: about 1.5 s long.
+# Puts in `out` "time", "next", their points on each face, both winds', and
+# "systems", the map's pictures: from those `before` (another time's "next", or
+# empty for the same) to these.
+static func find_systems(climate: BiomeMap, time: float, before: Array[PackedByteArray], out: Dictionary, stop: Array) -> void:
+	var its := CloudSystems.new(climate.axis(), climate.seed, time)
+	var next: Array[PackedByteArray] = []
 	var systems: Array[Image] = []
-	var its := CloudSystems.new(climate.axis(), climate.seed)
 	for face in 6:
-		var values := PackedByteArray()
+		var found := PackedByteArray()
 		for way in _ways(face, SYSTEMS_SIDE):
 			for wind in 2:
-				values.append(roundi(127.5 + 127.5 * its.at(way, wind)))
+				found.append(roundi(127.5 + 127.5 * its.at(way, wind)))
 			if not stop.is_empty():
 				return
-		var image := Image.create_from_data(SYSTEMS_SIDE, SYSTEMS_SIDE, false, Image.FORMAT_RG8, values)
+		var last := found if before.is_empty() else before[face]
+		var values := PackedByteArray()
+		values.resize(2 * found.size())
+		for i in SYSTEMS_SIDE * SYSTEMS_SIDE:
+			values.encode_u16(4 * i, last.decode_u16(2 * i))
+			values.encode_u16(4 * i + 2, found.decode_u16(2 * i))
+		var image := Image.create_from_data(SYSTEMS_SIDE, SYSTEMS_SIDE, false, Image.FORMAT_RGBA8, values)
 		image.generate_mipmaps()  # for what is far away
 		systems.append(image)
-	out["faces"] = faces
+		next.append(found)
+	out["time"] = time
+	out["next"] = next
 	out["systems"] = systems
 
 

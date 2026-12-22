@@ -129,6 +129,10 @@ models, let Godot import them, or the tests fail on loading them:
 ```
 
 ```powershell
+& "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --script res://tests/weather_test.gd
+```
+
+```powershell
 & "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --headless --path godot --script res://tests/sun_test.gd
 ```
 
