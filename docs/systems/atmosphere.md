@@ -49,7 +49,7 @@ Drawn only: they change nothing in flight or in combat.
 1. [x] Clouds with thickness, one way from every height
 2. [x] Following the climate, drifting with its winds
 3. [x] From space: large bands and swirls
-4. [ ] Their shadows on the ground
+4. [x] Their shadows on the ground
 
 - **Where**: a world's `clouds` in `data/biomes.json` (`biomes.md`): the layer
   they are in and how much of the sky they hide where it is driest and wettest.
@@ -89,6 +89,19 @@ Drawn only: they change nothing in flight or in combat.
     there would be half as many (measured).
   - The three sizes of noise slide over one another at 1.5 to 2.7 m/s, so clouds
     change shape: their edges in some 13 minutes, wholly in about two hours.
+- **Shadows**: on the land, the sea, plants and rocks near and far, and the
+  planet seen from space. What stands in one keeps about 40% of its light: the
+  sky's, and a third of the sun's, for clouds glow.
+  - Where clouds are is worked out by the same code for them and their shadows
+    (`godot/cloud_cover.gdshaderinc`), so the two match closely. Each pixel of the
+    ground looks once at where its way to the sun crosses the thick of the layer.
+  - They fall away from the sun, longer as it sets, and drift with the clouds.
+    Mountains over the clouds have none, nor what faces away from the sun.
+  - `clouds.gd` gives the clouds' values to the materials of the planet they are
+    on, and turns the shadows off in those it leaves.
+  - Near plants and rocks have a shader of their own (`godot/plant.gdshaderinc`)
+    that looks as their models' material does. With that one they stayed bright
+    in a dark forest, in a disc 290 m round the ship.
 - **How** (`godot/clouds.gdshader`, `godot/clouds.gd`): over the whole screen,
   each pixel walks along its line of sight through the layer, adding up the
   cloud it crosses (ray marching), and stops at what is drawn there already.
@@ -133,7 +146,7 @@ Drawn only: they change nothing in flight or in combat.
   km up (about 3.5 where two winds meet). The limit aimed for is 3; looking
   level in the layer it takes 2.5 to 4.6, by the way one looks and how cloudy it
   is. The climate and the winds are 0.1 to 0.2 of it, following the land 0.3 to
-  0.6, the weather systems up to 0.3. From space it falls: 3.4 from 400 km, 1.5
+  0.6, the weather systems up to 0.3, the shadows up to 0.5. From space it falls: 3.4 from 400 km, 1.5
   from 1,000, 0.3 from 1,500 and higher. Working out the light less deep into
   each cloud saves 0.3 of it, but shows as lines in their shading.
 - **Limits**
@@ -142,9 +155,14 @@ Drawn only: they change nothing in flight or in combat.
     lie over whatever land it takes them to.
   - They come from noise, not weather: none gathers against a mountain or over
     a coast by itself, and the climate they follow is 156 km coarse.
-  - The sea does not reflect them, and they cast no shadow (step 4).
+  - The sea does not reflect them.
+  - Buildings, towns' trees, people and ships stay as bright in their shadow.
+  - The shadow darkens a material's colour, so the sky's light on it too. If the
+    sun is one day made to cast shadows, what is already in one would get too
+    dark under a cloud.
 
-Tested by `tests/clouds_test.gd` and, in a window, `tests/clouds_shader_test.gd`.
+Tested by `tests/clouds_test.gd` and, in a window, `tests/clouds_shader_test.gd`
+and `tests/cloud_shadows_test.gd`.
 
 ## Not included
 

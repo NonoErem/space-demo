@@ -10,6 +10,7 @@ const BiomeRules := preload("res://core/biome_rules.gd")
 const Clouds := preload("res://clouds.gd")
 const CloudSystems := preload("res://cloud_systems.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
+const Ground := preload("res://ground.gd")
 const PatchyClimate := preload("res://tests/patchy_climate.gd")
 const Planet := preload("res://core/planet.gd")
 const PlanetList := preload("res://core/planet_list.gd")
@@ -122,19 +123,19 @@ func _test_winds() -> void:
 	for wind in 2:
 		var to := (up * cos(angle) + east * (sin(angle) * (-1.0 if wind == 0 else 1.0))) * (cradle.radius + 100.0)
 		_put(clouds, cradle, some, up * (cradle.radius + 100.0), 0.0)
-		var before: Vector3 = look.get_shader_parameter("at_weather")[wind]
+		var before: Vector3 = look.get_shader_parameter("cloud_at_weather")[wind]
 		var system := _system_over(look, wind, up)
 		_put(clouds, cradle, some, to, LATER)
 		_check(system.distance_to(_system_over(look, wind, to)) < 1e-4, "wind %d takes its weather systems along" % wind)
-		var off := _apart(before, look.get_shader_parameter("at_weather")[wind]) * Clouds.SIZES.x
+		var off := _apart(before, look.get_shader_parameter("cloud_at_weather")[wind]) * Clouds.SIZES.x
 		_check(off < 10.0, "wind %d blows its clouds 12 km in %d s: %.1f m off" % [wind, int(LATER), off])
 		# A long time on, 2 km away.
 		var there := to + Vector3(1200.0, -900.0, 1300.0)
 		_put(clouds, cradle, some, to, 3e6)
-		var here: Vector3 = look.get_shader_parameter("at_cloud")[wind]
-		var way: Vector3 = (look.get_shader_parameter("to_noise")[wind] as Basis) * (there - to) / Clouds.SIZES.y
+		var here: Vector3 = look.get_shader_parameter("cloud_at_cloud")[wind]
+		var way: Vector3 = (look.get_shader_parameter("cloud_to_noise")[wind] as Basis) * (there - to) / Clouds.SIZES.y
 		_put(clouds, cradle, some, there, 3e6)
-		off = _apart(here + way, look.get_shader_parameter("at_cloud")[wind]) * Clouds.SIZES.y
+		off = _apart(here + way, look.get_shader_parameter("cloud_at_cloud")[wind]) * Clouds.SIZES.y
 		_check(off < 3.0, "the same clouds from 2 km away, wind %d: %.1f m off" % [wind, off])
 	# Their shapes change: the sizes of noise slide over one another.
 	var slid := Clouds._place(PackedFloat64Array([0.0, 0.0, 0.0]), 0, 2, 600.0)
@@ -145,7 +146,7 @@ func _test_winds() -> void:
 
 # Which point of a wind's map of weather systems is over there.
 func _system_over(look: ShaderMaterial, wind: int, at: Vector3) -> Vector3:
-	return (look.get_shader_parameter("to_start")[wind] as Basis) * (look.get_shader_parameter("to_own") as Basis) * at.normalized()
+	return (look.get_shader_parameter("cloud_to_start")[wind] as Basis) * (look.get_shader_parameter("cloud_to_own") as Basis) * at.normalized()
 
 
 func _cradle() -> Planet:
@@ -160,6 +161,10 @@ func _cradle() -> Planet:
 
 func _put(clouds: Clouds, planet: Planet, some: Dictionary, at: Vector3, time: float) -> void:
 	clouds.update(planet, some, null, at.x, at.y, at.z, time, 1.0, Basis.IDENTITY, Vector3.UP, Color.BLUE, 0.05)
+
+
+func _or(value: Variant, otherwise: Variant) -> Variant:
+	return otherwise if value == null else value
 
 
 # How far apart two places in the noise are, round its edges.
@@ -307,7 +312,7 @@ func _over_ground() -> bool:
 	if not ground.visible and _frames < MOST_FRAMES:
 		return false
 	var clouds: Clouds = _main.get("_clouds")
-	var drawn: float = (clouds.material_override as ShaderMaterial).get_shader_parameter("drawn")
+	var drawn: float = (clouds.material_override as ShaderMaterial).get_shader_parameter("cloud_drawn")
 	_check(ground.visible and drawn == 1.0, "over the ground, at their true distance: %f after %d frames" % [drawn, _frames])
 	return true
 
@@ -328,12 +333,24 @@ func _test_planets() -> void:
 			_main.call("_draw_clouds")
 			if clouds.visible:
 				with.append("%s %d" % [planet.name, roundi(up)])
+			# In their shadow: what is drawn of that planet, and nothing of others.
+			var shaded := 0
+			for mesh: MeshInstance3D in _main.get("_planet_meshes"):
+				var sphere := mesh.material_override as ShaderMaterial
+				if sphere != null and float(_or(sphere.get_shader_parameter("cloud_shadows"), 0.0)) > 0.0:
+					shaded += 1
+					_check(planet.name == "Cradle" and mesh == _main.get("_planet_meshes")[planets.find(planet)], "only its own sphere")
+			_check(shaded == int(clouds.visible), "%s's sphere in the shade: %d" % [planet.name, shaded])
+			for look: ShaderMaterial in (_main.get("_ground") as Ground).shaded_looks():
+				_check(float(look.get_shader_parameter("cloud_shadows")) == (1.0 if clouds.visible else 0.0)
+						and look.get_shader_parameter("cloud_altitude") == (clouds.material_override as ShaderMaterial).get_shader_parameter("cloud_altitude"),
+						"the ground of %s in the shade" % planet.name)
 			if planet.name == "Cradle":
 				var look := clouds.material_override as ShaderMaterial
-				var drawn: float = look.get_shader_parameter("drawn")
+				var drawn: float = look.get_shader_parameter("cloud_drawn")
 				if up > 100000.0:
 					_check(drawn < 0.5, "from space, as small as the planet's sphere: %f" % drawn)
-				_check(absf(float(look.get_shader_parameter("altitude")) - up) < 0.01, "their distance from the ship")
+				_check(absf(float(look.get_shader_parameter("cloud_altitude")) - up) < 0.01, "their distance from the ship")
 	_check(with == ["Cradle 500", "Cradle 30000", "Cradle 400000"], "clouds on Cradle alone: %s" % [with])
 	# A world with clouds, but no air.
 	var bare := Planet.new("Bare", 0.0, 0.0, 0.0, 1e6, 5.0)

@@ -15,6 +15,9 @@
 # one, so that they are never drawn out into streaks, however long it blows;
 # where two winds meet, their clouds pass through each other (clouds.gdshader).
 # They change shape slowly, as the sizes of noise slide over one another.
+#
+# Their shadows are drawn by the shaders of what is in them, which include
+# cloud_cover.gdshaderinc and are given the same values.
 extends MeshInstance3D
 
 const BiomeMap := preload("res://core/biome_map.gd")
@@ -37,6 +40,8 @@ const EVERYWHERE := AABB(Vector3.ONE * -1e7, Vector3.ONE * 2e7)
 const DRAWN_AFTER := -1  # the stars and the air's haze, before all else one sees through
 
 var _look := ShaderMaterial.new()
+var _shared: Dictionary[StringName, Variant] = {}  # what cloud_cover.gdshaderinc is given, by name
+var _shaded: Array[ShaderMaterial] = []  # of what is in their shadow: given it too
 var _climate: BiomeMap  # whose land and moisture are shown, or being worked out
 var _heights: Array[PackedFloat32Array] = []  # the land's, once known (find_land())
 var _known := 0.0  # 0 to 1, how much the moisture shows
@@ -54,8 +59,8 @@ func _init() -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_look.shader = CloudShader
 	_look.render_priority = DRAWN_AFTER
-	_look.set_shader_parameter("noise", noise())
-	_look.set_shader_parameter("sizes", SIZES)
+	_share("cloud_noise", noise())
+	_share("cloud_sizes", SIZES)
 	_show(NOWHERE)
 	material_override = _look
 	visible = false
@@ -69,7 +74,7 @@ func _process(delta: float) -> void:
 			_heights = _task_out["heights"]
 			_start(find_moisture, [_climate, _heights])
 		else:
-			_look.set_shader_parameter("systems", _cube(_task_out["systems"]))
+			_share("cloud_systems", _cube(_task_out["systems"]))
 			_known = minf(delta / MAP_FADE, 1.0)
 	elif _task == -1 and _known > 0.0:
 		_known = minf(_known + delta / MAP_FADE, 1.0)
@@ -80,6 +85,26 @@ func _exit_tree() -> void:
 		_task_stop.append(true)
 		_finish()
 		_climate = null  # to start again if it comes back
+
+
+# Tells the clouds' shader, and those of what is in their shadow.
+func _share(what: StringName, value: Variant) -> void:
+	_shared[what] = value
+	_look.set_shader_parameter(what, value)
+	for look in _shaded:
+		look.set_shader_parameter(what, value)
+
+
+# What is in their shadow from now on. The rest is not any more.
+func _shade(looks: Array[ShaderMaterial]) -> void:
+	for look in _shaded:
+		if not looks.has(look):
+			look.set_shader_parameter("cloud_shadows", 0.0)
+	for look in looks:
+		if not _shaded.has(look):
+			for what in _shared:
+				look.set_shader_parameter(what, _shared[what])
+	_shaded = looks.duplicate()
 
 
 func _finish() -> void:
@@ -117,7 +142,7 @@ func _show(found: Dictionary) -> void:
 		faces = []
 		for face in 6:
 			faces.append(_face(PackedFloat32Array([0.5]), PackedFloat32Array([0.0])))
-	_look.set_shader_parameter("land", _cube(faces))
+	_share("cloud_land", _cube(faces))
 	if found.has("highest"):
 		_look.set_shader_parameter("highest", found["highest"])
 		_look.set_shader_parameter("steepest", found["steepest"])
@@ -135,30 +160,35 @@ static func _cube(faces: Array) -> Cubemap:
 # ("clouds" of its world in data/biomes.json, or empty) and its climate (or null:
 # the same clouds everywhere, over 0 m), the ship's position, the game time (s),
 # the scale the planet is drawn at, how the world is turned in the scene, the
-# sun's way in the scene, and the sky's colour by day and what is left of it at
-# night.
+# sun's way in the scene, the sky's colour by day and what is left of it at
+# night, and the materials of what is in their shadow, which include
+# cloud_cover.gdshaderinc.
 func update(planet: Planet, clouds: Dictionary, climate: BiomeMap, x: float, y: float, z: float, time: float,
-		drawn: float, world: Basis, sun: Vector3, sky: Color, night: float) -> void:
+		drawn: float, world: Basis, sun: Vector3, sky: Color, night: float,
+		shaded: Array[ShaderMaterial] = []) -> void:
+	_shade(shaded)
 	visible = planet != null and not clouds.is_empty() and planet.atmosphere_height > 0.0
 	if not visible:
+		_share("cloud_shadows", 0.0)
 		return
 	_follow(climate)
 	visible = climate == null or not _heights.is_empty()  # none until it is known where
+	_share("cloud_shadows", 1.0 if visible else 0.0)
 	var altitude := planet.altitude(x, y, z)
 	var up := Vector3(x - planet.x, y - planet.y, z - planet.z).normalized()
 	var own := planet.turned(x - planet.x, y - planet.y, z - planet.z, -planet.spin_angle)
 	var axis := Vector3(planet.axis_x, planet.axis_y, planet.axis_z).normalized()
 	var to_own := (world * Basis(axis, planet.spin_angle)).inverse()
-	_look.set_shader_parameter("up", world * up)
-	_look.set_shader_parameter("altitude", altitude)
-	_look.set_shader_parameter("radius", planet.radius)
-	_look.set_shader_parameter("base", clouds["base"])
-	_look.set_shader_parameter("top", clouds["top"])
-	_look.set_shader_parameter("cover", Vector2(clouds["cover"][0], clouds["cover"][1]))
-	_look.set_shader_parameter("known", _known)
-	_look.set_shader_parameter("to_own", to_own)
-	_look.set_shader_parameter("axis", axis)
-	_look.set_shader_parameter("drawn", drawn)
+	_share("cloud_up", world * up)
+	_share("cloud_altitude", altitude)
+	_share("cloud_radius", planet.radius)
+	_share("cloud_base", clouds["base"])
+	_share("cloud_top", clouds["top"])
+	_share("cloud_cover", Vector2(clouds["cover"][0], clouds["cover"][1]))
+	_share("cloud_known", _known)
+	_share("cloud_to_own", to_own)
+	_share("cloud_axis", axis)
+	_share("cloud_drawn", drawn)
 	var to_noise: Array[Basis] = []
 	var to_start: Array[Basis] = []
 	var at: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
@@ -171,12 +201,12 @@ func update(planet: Planet, clouds: Dictionary, climate: BiomeMap, x: float, y: 
 		for i in 3:
 			var place := _place(start, wind, i, time)
 			at[i].append(Vector3(place[0], place[1], place[2]))
-	_look.set_shader_parameter("to_noise", to_noise)
-	_look.set_shader_parameter("to_start", to_start)
-	_look.set_shader_parameter("at_weather", at[0])
-	_look.set_shader_parameter("at_cloud", at[1])
+	_share("cloud_to_noise", to_noise)
+	_share("cloud_to_start", to_start)
+	_share("cloud_at_weather", at[0])
+	_share("cloud_at_cloud", at[1])
 	_look.set_shader_parameter("at_edge", at[2])
-	_look.set_shader_parameter("sun", sun)
+	_share("cloud_sun", sun)
 	_look.set_shader_parameter("sky", sky)
 	_look.set_shader_parameter("night", night)
 	_look.set_shader_parameter("air", 1.0 - clampf(altitude / planet.atmosphere_height, 0.0, 1.0))

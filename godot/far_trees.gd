@@ -199,6 +199,11 @@ func _stand(surface: Dictionary, x: float, y: float, z: float, above: float, tur
 		look.set_shader_parameter("world", Vector3(radius, above, Raised.FIRST_STEP))
 
 
+# Each ring's material.
+func looks() -> Array[ShaderMaterial]:
+	return _looks.duplicate()
+
+
 # The ground's forests (`look` its material), where these trees are not: past
 # them, where they have not been found yet, or all. `ship` in the planet's own
 # coordinates.

@@ -71,6 +71,7 @@ var _planet: Planet
 var _map: BiomeMap  # null for plain ground
 var _plain := StandardMaterial3D.new()
 var _biomes: ShaderMaterial  # biome.gdshader, for _map
+var _plant_looks: Dictionary[String, ShaderMaterial] = {}  # the plants' and rocks' (plant_looks.gd)
 # The anchor, from the planet's centre, in the planet's own turning coordinates
 # (double precision).
 var _ax := 0.0
@@ -238,6 +239,16 @@ func update(planet: Planet, color: Color, x: float, y: float, z: float) -> bool:
 			_far.show_rest(_biomes, Vector3(dx, dy, dz))
 	visible = true
 	return true
+
+
+# The materials clouds cast a shadow on: the land's, the sea's, plants' and far
+# trees'.
+func shaded_looks() -> Array[ShaderMaterial]:
+	var looks := _far.looks()
+	looks.append_array(_plant_looks.values())
+	if _biomes != null:
+		looks.append(_biomes)
+	return looks
 
 
 # Starts building the raised ground round (gx, gy, gz): its heights first, a
@@ -548,7 +559,7 @@ func _kind(kind: String) -> MultiMeshInstance3D:
 	if _plants.has(kind):
 		return _plants[kind]
 	var ground: bool = _scatter.rules.kinds[kind]["ground"]
-	var mesh := PlantLooks.mesh(kind, ground)
+	var mesh := PlantLooks.shaded_mesh(kind, ground, _plant_looks)
 	if mesh == null:
 		_plants[kind] = null
 		return null

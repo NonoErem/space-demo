@@ -634,8 +634,8 @@ func _test_plants() -> void:
 	var grass: Color = BiomeRules.shared().biomes["grassland"]["colour"]
 	var rock := _color(many, 0)
 	_check(rock.g > rock.b and rock.g > rock.r, "a rock the colour of grass, a little: %s, grass %s" % [rock, grass])
-	var material := many.mesh.surface_get_material(0) as StandardMaterial3D
-	_check(material.vertex_color_use_as_albedo and material.albedo_color == Color.WHITE, "rocks all their own colour")
+	var material := many.mesh.surface_get_material(0) as ShaderMaterial
+	_check(material != null and material.get_shader_parameter("color") == Color.WHITE, "rocks all their own colour")
 	var shrubs: MultiMesh = (plants["shrub"] as MultiMeshInstance3D).multimesh
 	var shrub := _color(shrubs, 0)
 	_check(is_equal_approx(shrub.r, shrub.g) and absf(shrub.r - 1.0) <= BiomeScatter.SHADE + 0.001,

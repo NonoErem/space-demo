@@ -104,7 +104,7 @@ func _even_systems(east: float, west: float) -> void:
 		faces.append(image)
 	var map := Cubemap.new()
 	map.create_from_images(faces)
-	(_clouds.material_override as ShaderMaterial).set_shader_parameter("systems", map)
+	(_clouds.material_override as ShaderMaterial).set_shader_parameter("cloud_systems", map)
 
 
 # Lets the clouds work out a climate.

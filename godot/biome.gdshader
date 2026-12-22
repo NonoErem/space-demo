@@ -23,6 +23,7 @@ render_mode cull_back;
 #include "res://biome.gdshaderinc"
 #include "res://water.gdshaderinc"
 #include "res://canopy.gdshaderinc"
+#include "res://cloud_cover.gdshaderinc"
 
 uniform float raise = 0.0;     // 1: the points raised to their heights
 uniform float spacing = 1.0;   // m between the mesh's points, for raising them
@@ -134,4 +135,10 @@ void fragment() {
 		SPECULAR = 0.25;  // half what real water sends back: the sun would burn out the picture
 		ROUGHNESS = mix(clamp(sqrt(sqrt(2.0 * rough)), 0.12, 1.0), 1.0, foam);
 	}
+	// In the clouds' shadow.
+	float kept = cloud_kept((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz / cloud_drawn,
+			length(VERTEX) / cloud_drawn * cloud_pixel(PROJECTION_MATRIX, VIEWPORT_SIZE),
+			dot(NORMAL, mat3(VIEW_MATRIX) * cloud_sun));
+	ALBEDO *= kept;
+	SPECULAR *= kept;  // the glint far more, by its square: a cloud hides the sun's disc
 }

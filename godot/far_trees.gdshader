@@ -13,6 +13,8 @@
 shader_type spatial;
 render_mode cull_back, skip_vertex_transform;
 
+#include "res://cloud_cover.gdshaderinc"
+
 uniform mat3 upright = mat3(1.0);  // trees' axes in the world: y up
 // Each ring is drawn up to some way from the ship (whole to x m, gone at y),
 // and from the point its cells were found from (the same, along the ground);
@@ -142,6 +144,8 @@ void fragment() {
 	// Flat faces: from how the surface turns across the pixel, so that the
 	// faces can share their corners, four times fewer of them.
 	NORMAL = normalize(cross(dFdy(shape), dFdx(shape)));
-	ALBEDO = tint;
+	// In the clouds' shadow.
+	ALBEDO = tint * cloud_kept((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz,
+			length(VERTEX) * cloud_pixel(PROJECTION_MATRIX, VIEWPORT_SIZE), dot(NORMAL, mat3(VIEW_MATRIX) * cloud_sun));
 	ROUGHNESS = 0.8;  // as the kit's leaves, or they would be a stronger green
 }
