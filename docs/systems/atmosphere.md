@@ -171,8 +171,8 @@ Drawn only: they change nothing in flight or in combat.
     sun is one day made to cast shadows, what is already in one would get too
     dark under a cloud.
 
-Tested by `tests/weather_test.gd`, `tests/clouds_test.gd` and, in a window, `tests/clouds_shader_test.gd`
-and `tests/cloud_shadows_test.gd`.
+Tested by `tests/weather_test.gd`, `tests/clouds_test.gd` and, in a window, `tests/clouds_shader_test.gd`,
+`tests/cloud_shadows_test.gd` and `tests/rain_test.gd`.
 
 ## Weather
 
@@ -180,11 +180,34 @@ Worked out from the seed and the time, like the clouds. It changes only how
 things look, not flying or fighting.
 
 1. [x] Storms that form, grow and fade (above)
-2. [ ] Rain clouds: one rule for where it rains, darker clouds, and curtains of
+2. [x] Rain clouds: one rule for where it rains, darker clouds, and curtains of
    rain under them seen from far away
 3. [ ] Being in it: rain or snow round the player, not indoors, with dimmer light
    and a shorter view, also for the ship, people and buildings
 4. [ ] Wet ground, darker and shinier, which dries
+
+**Where it rains** (`rain_at()` in `godot/clouds.gd`, `cloud_rain()` in
+`godot/cloud_cover.gdshaderinc`: the same formula twice, for the processor and the
+graphics card): where it is cloudiest, by the noise that makes the clouds, the
+climate's moisture and the weather systems. A single cloud counts a third as much
+as how cloudy it is all round, or rain would stop and start every few minutes as
+clouds pass. Showers last some 17 minutes. Measured: about 9% of the time in Hamlet
+(over 30 days), 2% where the climate is driest, 21% where it is wettest.
+
+**How it is drawn** (`godot/clouds.gdshader`):
+
+- Rain clouds are up to 72% darker, but for their tops: from space they look like
+  the rest.
+- Below them, curtains to the ground, in streaks, trailing behind their cloud with
+  the wind. They hide half of what is behind 1.7 km of the hardest rain. None is
+  drawn farther than 70 km from the ship.
+- Each frame a small map of the rain round the ship is drawn first
+  (`godot/rain_map.gdshader`, 256 x 256 points, 550 m apart), and each pixel looks
+  up to 40 points of it along its line of sight, in 8 steps. Working out the rain for each of
+  them instead cost 1.3 to 1.8 ms; this costs about 0.4 (2560 x 1080, RTX 3060
+  Laptop).
+- Limits: rain falls as rain where it is cold too, and above the clouds' layer
+  between two parts of it, on the way past the horizon, there is none.
 
 Not planned: lightning, snow that settles, rivers that fill, sound.
 

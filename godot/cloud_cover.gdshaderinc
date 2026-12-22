@@ -15,6 +15,14 @@ const float CLOUD_WEAVE_FULL = 7000.0;
 // How much of the noise each smaller copy leaves out (standard deviation).
 const float CLOUD_LEFT_OUT[7] = { 0.0, 0.023, 0.045, 0.075, 0.104, 0.119, 0.122 };
 const float CLOUD_DARK = 0.65;   // of the sun's light a cloud keeps from the ground, its own glow counted
+const float CLOUD_RAINS_AT = 0.19; // how thick clouds are for it to rain half as hard as it can
+const float CLOUD_RAIN_EDGE = 0.06; // and how much more or less for hardly any, or its hardest
+// How much a single cloud counts for it, beside how cloudy it is all round: they
+// pass in minutes, which would make rain start and stop all day.
+const float CLOUD_RAIN_SINGLE = 0.35;
+const float CLOUD_RAIN_COPY = 2.0; // of the noise: showers have no shapes under some 500 m, or they would flicker as they pass
+const float CLOUD_RAIN_FROM = 0.15; // of the way up through the layer, where it falls from
+const float CLOUD_RAIN_FAR = 70000.0; // m from the ship, no rain is drawn farther
 const float CLOUD_AMBIENT = 0.07; // the light there is without the sun, beside it (main.tscn)
 
 uniform sampler3D cloud_noise : filter_linear_mipmap, repeat_enable;
@@ -42,6 +50,9 @@ uniform samplerCube cloud_systems : filter_linear_mipmap, repeat_disable;
 uniform float cloud_between;      // 0 to 1, how far on it is from the one time to the other
 uniform mat3 cloud_to_start[2];   // from the planet's directions to where each wind's clouds started
 uniform vec3 cloud_sun;           // towards it, in the scene
+uniform vec3 cloud_rain_right;    // the map of the rain's own directions (rain_map.gdshader), level
+uniform vec3 cloud_rain_ahead;
+uniform float cloud_rains = 1.0;  // 0: no rain, only clouds
 uniform float cloud_shadows = 0.0; // 1: what is drawn is in their shadow
 
 float cloud_height_of(vec3 p) {
@@ -120,6 +131,26 @@ float cloud_hidden(vec3 p, vec3 weather, float pixel) {
 		}
 	}
 	return 1.0 / (1.0 + exp(-1.7 * d / max(spread, 0.01)));
+}
+
+// How hard it rains where clouds are that thick, 0 to 1. As rain_at() in clouds.gd,
+// which must follow any change.
+float cloud_rain_of(float thick) {
+	return cloud_rains / (1.0 + exp(-1.7 * (thick - CLOUD_RAINS_AT) / CLOUD_RAIN_EDGE));
+}
+
+// How hard it rains from a point of the clouds.
+float cloud_rain(vec3 p, vec3 weather) {
+	float d = weather.x;
+	if (d < CLOUD_RAINS_AT - 0.3) {
+		return 0.0; // the clouds' noise never reaches it: saves reading it
+	}
+	for (int i = 0; i < 2; i++) {
+		if (weather[i + 1] > 0.0) {
+			d += CLOUD_RAIN_SINGLE * weather[i + 1] * (textureLod(cloud_noise, cloud_at_cloud[i] + cloud_to_noise[i] * p / cloud_sizes.y, CLOUD_RAIN_COPY).r - 0.5);
+		}
+	}
+	return cloud_rain_of(d);
 }
 
 // How wide a pixel is (m), a metre away.

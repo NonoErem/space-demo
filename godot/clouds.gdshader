@@ -19,6 +19,12 @@ const float THICK = 0.016;     // of the light behind it a full cloud stops, eac
 // through but drawn flat: from the first on, and wholly from the second.
 const float FLAT_FROM = 700.0;
 const float FLAT_FULL = 1800.0;
+// Rain is drawn as curtains from the clouds' base to the ground.
+const int RAIN_STEPS = 8;
+const int RAIN_READS = 5; // of the rain's map, each step
+const float RAIN_THICK = 0.0004; // of the light behind it the hardest stops, each m
+const vec3 RAIN = vec3(0.105, 0.155, 0.205);
+const float RAIN_DARK = 0.72;   // of its light a rain cloud loses, low down
 const vec3 LIT = vec3(1.0, 0.99, 0.96);
 const vec3 SHADED = vec3(0.53, 0.60, 0.72);
 
@@ -28,6 +34,9 @@ uniform sampler2D depths : hint_depth_texture, filter_nearest, repeat_disable;
 uniform float highest;      // m, the land's broad height at most
 uniform float steepest;     // m a metre, how fast that changes at most
 uniform vec3 at_edge[2];
+uniform vec3 rain_slant;      // how far its cloud has gone on, for each m it has fallen, near the ship
+uniform int rain_wind;        // whose clouds there are more of there
+uniform sampler2D rain_map : filter_linear, repeat_disable; // rain_map.gdshader
 uniform vec3 sky : source_color;
 uniform float air;          // 0 to 1, how much of it is between, for the haze
 uniform float night;        // the light left at night
@@ -45,7 +54,9 @@ float outside(float height) {
 // one, up to 1; below 0, how far from any. Shapes finer than `blur` (m, the
 // steps' length) are softened, and than `pixel` (m) left out; `ragged`: 0 leaves
 // out the edges, and their cost.
-float cloud(vec3 p, float height, vec3 weather, float blur, float pixel, float ragged) {
+// `thick`: how thick the clouds are round there, whatever the height, for its rain.
+float cloud(vec3 p, float height, vec3 weather, float blur, float pixel, float ragged, out float thick) {
+	thick = -1.0;
 	float h = (height - cloud_base) / (cloud_top - cloud_base);
 	if (h <= 0.0 || h >= 1.0) {
 		return -0.1;
@@ -57,6 +68,7 @@ float cloud(vec3 p, float height, vec3 weather, float blur, float pixel, float r
 			d += weather[i + 1] * (textureLod(cloud_noise, cloud_at_cloud[i] + cloud_to_noise[i] * p / cloud_sizes.y, copy).r - 0.5);
 		}
 	}
+	thick = mix(weather.x, d, CLOUD_RAIN_SINGLE);
 	// Flat below, heaped above: less and less of a cloud reaches higher, and
 	// none the top.
 	d -= 0.30 * (1.0 - smoothstep(0.0, 0.07, h)) + 0.10 * h + 0.55 * h * h * h;
@@ -79,6 +91,51 @@ float daylight(vec3 above) {
 vec3 through_air(vec3 color, float day, float t, float rise) {
 	float haze = mix(1.0 - exp(-0.05 / max(abs(rise), 0.02)), 1.0 - exp(-t / 100000.0), air);
 	return mix(color, sky * day, haze);
+}
+
+// The rain under the clouds along a line of sight, from `from` to `to` m: its
+// colour, and how much it hides of what is behind it. Steps get longer farther
+// off.
+vec4 rain(vec3 eye, vec3 way, float from, float to, float wide) {
+	vec4 sum = vec4(0.0);
+	float left = 1.0;
+	float before = from;
+	// Not a whole number, or where it changes would show as a line on the ground.
+	float steps = clamp((to - from) / 1500.0 + 1.0, 2.0, float(RAIN_STEPS));
+	vec2 on_map = vec2(dot(way, cloud_rain_right), dot(way, cloud_rain_ahead)) / CLOUD_RAIN_FAR * 0.5;
+	for (int i = 0; steps > float(i); i++) {
+		float share = min(float(i + 1) / steps, 1.0);
+		float next = mix(from, to, share * sqrt(share));
+		float t = 0.5 * (before + next);
+		vec3 p = eye + way * t;
+		vec3 above = normalize(p + cloud_up * (cloud_altitude + cloud_radius));
+		float height = cloud_height_of(p) - textureLod(cloud_land, cloud_to_own * above, 0.0).g;
+		// Up to where it falls from.
+		float fell = cloud_base + CLOUD_RAIN_FROM * (cloud_top - cloud_base) - height;
+		vec3 source = p + (above + rain_slant) * fell;
+		vec2 at = vec2(dot(source, cloud_rain_right), dot(source, cloud_rain_ahead)) / CLOUD_RAIN_FAR * 0.5 + 0.5;
+		// All along the step, not just at its middle: showers are shorter than the
+		// long ones, and would come and go as the ship moves.
+		float hard = 0.0;
+		for (int k = 0; k < RAIN_READS; k++) {
+			hard += texture(rain_map, at + on_map * ((float(k) + 0.5) / float(RAIN_READS) - 0.5) * (next - before)).r;
+		}
+		hard *= 1.0 / float(RAIN_READS) * (1.0 - smoothstep(cloud_base, cloud_base + 200.0, height))
+				* (1.0 - smoothstep(0.75, 1.0, t / CLOUD_RAIN_FAR));
+		if (hard > 0.01) {
+			// In streaks, all the way down.
+			float pixel = max(t * wide, 0.25 * (next - before));
+			float streak = textureLod(cloud_noise, at_edge[rain_wind] + cloud_to_noise[rain_wind] * source / cloud_sizes.z, cloud_copy_for(pixel, cloud_sizes.z)).r;
+			hard *= clamp(1.0 + (streak - 0.5) * 5.0, 0.1, 2.5);
+			float kept = exp(-hard * (next - before) * RAIN_THICK);
+			float day = daylight(above);
+			sum.rgb += through_air(RAIN * day, day, t, dot(way, above)) * left * (1.0 - kept);
+			left *= kept;
+		}
+		before = next;
+	}
+	sum.a = 1.0 - left;
+	return sum;
 }
 
 void fragment() {
@@ -121,14 +178,36 @@ void fragment() {
 	} else if (under && inner.y > 0.0) {
 		from = inner.y; // from below it
 	}
+	float wide = cloud_pixel(PROJECTION_MATRIX, VIEWPORT_SIZE);
+
+	// What of it is under the clouds' base, over the land's broad height: before
+	// them if the eye is there too, else behind.
+	vec2 raining = vec2(0.0); // from and to, m: none if the same
+	bool rain_first = false;
+	{
+		vec3 own = cloud_to_own * normalize(eye + cloud_up * (cloud_altitude + cloud_radius));
+		float land = textureLod(cloud_land, own, 0.0).g;
+		vec2 at = cloud_crossings(eye, eye_height, way, cloud_base + 200.0 + land);
+		rain_first = eye_height < cloud_base + land; // higher, the eye may be in a cloud
+		float start = max(at.x, 0.0);
+		if (at.x <= at.y && at.y > 0.0 && start < CLOUD_RAIN_FAR) {
+			float end = min(min(at.y, limit), CLOUD_RAIN_FAR);
+			vec2 ground = cloud_crossings(eye, eye_height, way, 0.0);
+			if (ground.x <= ground.y && ground.x > 0.0) {
+				end = min(end, ground.x);
+			}
+			raining = vec2(start, max(start, end));
+		}
+	}
+
 	// From far above, the steps must still be short beside the layer.
 	float longest = (to - from - max(gap.y - gap.x, 0.0)) / 12.0 * (cloud_top - cloud_base) / (ceiling - cloud_base);
 	to = min(to, limit);
-	if (outer.x > outer.y || to <= from) {
+	bool any = outer.x <= outer.y && to > from; // clouds, on the way
+	if (!any && raining.x == raining.y) {
 		discard;
 	}
-
-	float wide = cloud_pixel(PROJECTION_MATRIX, VIEWPORT_SIZE);
+	int steps = any ? STEPS : 0;
 	float left = 1.0;
 	vec3 light = vec3(0.0);
 	vec3 color = vec3(0.0);
@@ -138,7 +217,7 @@ void fragment() {
 	// Not from under or in the layer, however few the pixels.
 	float flat_share = outer.x > 0.0 ? smoothstep(FLAT_FROM, FLAT_FULL, from * wide) : 0.0;
 	vec4 far_off = vec4(0.0);
-	if (flat_share > 0.0) {
+	if (any && flat_share > 0.0) {
 		float middle = cloud_base + 0.25 * (cloud_top - cloud_base);
 		vec2 at = cloud_crossings(eye, eye_height, way, middle);
 		// Over highlands at the planet's edge the line can miss it over the sea:
@@ -165,8 +244,10 @@ void fragment() {
 	float long_step = min(max(FIRST_STEP, t * STEP_SHARE), longest);
 	float before = -0.1;
 	float step_taken = 0.0;
+	float thick = -1.0;
+	float unused;
 	float gone = 1.0; // m outside the layer, the last time it was; less than 0 since
-	for (int i = 0; i < STEPS && flat_share < 1.0; i++) {
+	for (int i = 0; i < steps && flat_share < 1.0; i++) {
 		vec3 p = eye + way * t;
 		vec3 above = normalize(p + cloud_up * (cloud_altitude + cloud_radius));
 		vec3 own = cloud_to_own * above;
@@ -180,7 +261,7 @@ void fragment() {
 		if (out_by <= 0.0) {
 			if (gone <= 0.0 || i == 0) {
 				weather = cloud_weather_at(p, own, here.x, pixel);
-				d = cloud(p, height, weather, blur, pixel, 1.0);
+				d = cloud(p, height, weather, blur, pixel, 1.0, thick);
 			}
 			if (gone > 0.0) {
 				// Into the layer: back to its edge, clear of clouds, and a short
@@ -218,9 +299,14 @@ void fragment() {
 				// How much cloud is towards the sun: near, with its shape, then far.
 				vec3 near = p + cloud_sun * 150.0;
 				vec3 far = p + cloud_sun * 550.0;
-				float shade = max(cloud(near, cloud_height_of(near) - here.y, weather, blur, pixel, 1.0), 0.0)
-						+ 1.6 * max(cloud(far, cloud_height_of(far) - here.y, weather, max(blur, 250.0), pixel, 0.0), 0.0);
+				float shade = max(cloud(near, cloud_height_of(near) - here.y, weather, blur, pixel, 1.0, unused), 0.0)
+						+ 1.6 * max(cloud(far, cloud_height_of(far) - here.y, weather, max(blur, 250.0), pixel, 0.0, unused), 0.0);
 				color = mix(SHADED, LIT, exp(-shade * 0.8)) * day;
+				// Rain clouds are dark, but for their tops.
+				float low = 1.0 - smoothstep(0.25, 0.8, (height - cloud_base) / (cloud_top - cloud_base));
+				if (low > 0.0 && thick > CLOUD_RAINS_AT - 0.12) {
+					color *= 1.0 - RAIN_DARK * low * cloud_rain_of(thick);
+				}
 				color = through_air(color, day, t, dot(way, above));
 			}
 			light += color * (1.0 - kept) * left;
@@ -256,6 +342,10 @@ void fragment() {
 		t += step_taken;
 	}
 	vec4 near_by = vec4(light / max(1.0 - left, 0.0001), 1.0 - left);
-	ALPHA = mix(near_by.a, far_off.a, flat_share);
-	ALBEDO = mix(near_by.rgb * near_by.a, far_off.rgb * far_off.a, flat_share) / max(ALPHA, 0.0001);
+	vec4 clouds = vec4(mix(near_by.rgb * near_by.a, far_off.rgb * far_off.a, flat_share), mix(near_by.a, far_off.a, flat_share));
+	// Not what they hide.
+	vec4 falling = raining.x < raining.y && (rain_first || clouds.a < 0.97) ? rain(eye, way, raining.x, raining.y, wide) : vec4(0.0);
+	vec4 all = rain_first ? falling + clouds * (1.0 - falling.a) : clouds + falling * (1.0 - clouds.a);
+	ALPHA = all.a;
+	ALBEDO = all.rgb / max(all.a, 0.0001);
 }

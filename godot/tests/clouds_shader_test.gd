@@ -57,6 +57,7 @@ func _initialize() -> void:
 	_box.material_override = red
 	_box.visible = false
 	_view.add_child(_box)
+	_clouds.rains = false
 	_view.add_child(_clouds)
 	root.add_child(_view)
 	_run()

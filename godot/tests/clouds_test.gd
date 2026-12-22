@@ -39,6 +39,7 @@ func _initialize() -> void:
 	_test_winds()
 	_test_map()
 	_test_systems()
+	_test_rain()
 	_main = load("res://main_full.tscn").instantiate()
 	root.add_child(_main)
 
@@ -318,6 +319,41 @@ func _test_systems() -> void:
 				strongest += 1
 				_check(one.at(storm[0], wind) < -0.99, "a clear eye")
 		_check(strongest > 0, "some at their strongest")
+
+
+# Rain falls under few clouds, more where it is wet and under cloudy weather, in
+# showers that pass, the same every time.
+func _test_rain() -> void:
+	var cradle := _cradle()
+	var axis := Vector3(cradle.axis_x, cradle.axis_y, cradle.axis_z)
+	var some: Array = BiomeRules.shared().worlds["cradle"]["clouds"]["cover"]
+	var cover := Vector2(some[0], some[1])
+	var often: Array[float] = []
+	for case: Vector2 in [Vector2(0.0, 0.0), Vector2(0.5, 0.0), Vector2(1.0, 0.0), Vector2(0.5, -1.0), Vector2(0.5, 1.0)]:
+		var sum := 0.0
+		for i in 3000:
+			var y := 1.0 - (2.0 * i + 1.0) / 3000.0
+			var own := PackedFloat64Array([cos(i * 2.4) * sqrt(1.0 - y * y) * cradle.radius, y * cradle.radius,
+					sin(i * 2.4) * sqrt(1.0 - y * y) * cradle.radius])
+			var hard := Clouds.rain_at(own, axis, cradle.radius, 5000.0, cover, case.x, Vector2(case.y, case.y))
+			_check(hard >= 0.0 and hard <= 1.0, "from none to its hardest: %f" % hard)
+			sum += hard / 3000.0
+		often.append(sum)
+	_check(often[0] < 0.01 and often[1] > 0.005 and often[1] < 0.1 and often[2] > often[1] + 0.02 and often[2] < 0.25,
+			"seldom in deserts, often in jungles: %s" % [often])
+	_check(often[3] < 0.001 and often[4] > 3.0 * often[1], "and by the weather: %s" % [often])
+	# Over one place, cloudy: it starts and stops, not at once.
+	var here := PackedFloat64Array([0.0, cradle.radius, 0.0])
+	var changes := 0
+	var fastest := 0.0
+	var before := -1.0
+	for minute in 1440:
+		var hard := Clouds.rain_at(here, axis, cradle.radius, 60.0 * minute, cover, 0.5, Vector2.ONE)
+		if before >= 0.0:
+			changes += int((hard > 0.5) != (before > 0.5))
+			fastest = maxf(fastest, absf(hard - before))
+		before = hard
+	_check(changes >= 6 and changes < 200 and fastest < 0.8, "%d starts and stops in a day, at most %.2f in a minute" % [changes, fastest])
 
 
 # How cloudy it is on a circle round a storm, `far` of its size from its middle;
