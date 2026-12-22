@@ -29,7 +29,7 @@ func _initialize() -> void:
 	_limits.lift_acceleration = 15.0
 	_limits.descent_rate = 0.25
 	_limits.level_altitude = 100.0
-	for test: Callable in [_test_orbit_of_the_moon, _test_assist_follows, _test_orbiting_the_moon,
+	for test: Callable in [_test_orbit_of_the_moon, _test_turned_orbit, _test_assist_follows, _test_orbiting_the_moon,
 			_test_landing_and_take_off, _test_unassisted_fall, _test_crossing_the_edge,
 			_test_cruise_there, _test_advice, _test_bad_moons]:
 		_reset()
@@ -104,6 +104,32 @@ func _test_orbit_of_the_moon() -> bool:
 	_check(absf(_moon.altitude(cradle.x, cradle.y, cradle.z) + _moon.radius - 6e5) < 1e-3, "at its distance")
 	_check(_moon.influence > 75000.0 and _moon.influence < 80000.0, "influence: %f" % _moon.influence)
 	return true
+
+
+# An orbit facing any way: tilted, then turned about Y.
+func _test_turned_orbit() -> bool:
+	var sun := Planet.new("s", 5e9, -2e9, 1e9, 1e6, 100.0)
+	var flat := Planet.new("a", 0.0, 0.0, 0.0, 1000.0, 5.0)
+	flat.orbit(sun, 1e9, 0.7, 0.5)
+	var body := Planet.new("b", 0.0, 0.0, 0.0, 1000.0, 5.0)
+	body.orbit(sun, 1e9, 0.7, 0.5, 1.1)
+	var turn := Basis(Vector3.UP, 1.1)
+	_check(body.orbit_normal().is_equal_approx(turn * flat.orbit_normal()), "its plane turned about Y")
+	_check(_way(body, sun).is_equal_approx(turn * _way(flat, sun)), "and its place on it")
+	_check(absf(_way(body, sun).dot(body.orbit_normal())) < 1e-6, "in its plane")
+	var going := Vector3(body.vx, body.vy, body.vz).normalized()
+	_check(going.is_equal_approx(body.orbit_normal().cross(_way(body, sun))), "going round anticlockwise")
+	var before := [body.x, body.y, body.z]
+	body.advance(1.0)
+	_check(Vector3(body.x - before[0], body.y - before[1], body.z - before[2]).normalized().distance_to(going) < 1e-3,
+			"moves the way its velocity says")
+	body.lock_to_parent()
+	_check(Vector3(body.axis_x, body.axis_y, body.axis_z).is_equal_approx(body.orbit_normal()), "locked about its normal")
+	return true
+
+
+func _way(body: Planet, from: Planet) -> Vector3:
+	return Vector3(body.x - from.x, body.y - from.y, body.z - from.z).normalized()
 
 
 func _test_assist_follows() -> bool:

@@ -48,6 +48,7 @@ var parent: RefCounted
 var orbit_distance := 0.0  # from the parent's centre
 var orbit_angle := 0.0     # rad, from +X towards -Z
 var orbit_tilt := 0.0      # rad, the orbit's plane turned about the X axis
+var orbit_turn := 0.0      # rad, and then about the Y axis, so that it can face any way
 var orbit_rate := 0.0      # rad/s
 var vx := 0.0              # m/s, zero without a parent
 var vy := 0.0
@@ -69,11 +70,13 @@ func _init(planet_name := "", px := 0.0, py := 0.0, pz := 0.0, planet_radius := 
 
 # Puts this body in orbit around another. Call once, after construction, and
 # after the parent has been put in its own orbit.
-func orbit(around: RefCounted, distance: float, angle: float, tilt := 0.0) -> void:
+func orbit(around: RefCounted, distance: float, angle: float, tilt := 0.0,
+		turn := 0.0) -> void:
 	parent = around
 	orbit_distance = distance
 	orbit_angle = angle
 	orbit_tilt = tilt
+	orbit_turn = turn
 	var parent_mu: float = around.surface_gravity * around.radius * around.radius
 	orbit_rate = sqrt(parent_mu / (distance * distance * distance))
 	var mu := surface_gravity * radius * radius
@@ -101,7 +104,8 @@ func set_spin(period: float, ax: float, ay: float, az: float) -> void:
 # Spins so as to keep the same face towards the parent. Call after orbit().
 func lock_to_parent() -> void:
 	if parent != null:
-		set_spin(TAU / orbit_rate, 0.0, cos(orbit_tilt), sin(orbit_tilt))
+		var axis := _orbit_way(0.0, cos(orbit_tilt), sin(orbit_tilt))
+		set_spin(TAU / orbit_rate, axis[0], axis[1], axis[2])
 
 
 # How fast the ground (or air) at a point moves around the body's centre, as
@@ -173,22 +177,29 @@ func motion(dt: float) -> PackedFloat64Array:
 
 # At right angles to the plane of the orbit, going round it anticlockwise.
 func orbit_normal() -> Vector3:
-	return Vector3(0.0, cos(orbit_tilt), sin(orbit_tilt))
+	var normal := _orbit_way(0.0, cos(orbit_tilt), sin(orbit_tilt))
+	return Vector3(normal[0], normal[1], normal[2])
 
 
-# From the parent to this body at an orbit angle, as [x, y, z]. At no tilt the orbit lies in
-# the XZ plane, going from +X towards -Z.
+# From the parent to this body at an orbit angle, as [x, y, z]. With no tilt or
+# turn the orbit lies in the XZ plane, going from +X towards -Z.
 func orbit_offset(angle: float) -> PackedFloat64Array:
 	var along := orbit_distance * cos(angle)
 	var across := orbit_distance * sin(angle)
-	return PackedFloat64Array([along, across * sin(orbit_tilt), -across * cos(orbit_tilt)])
+	return _orbit_way(along, across * sin(orbit_tilt), -across * cos(orbit_tilt))
 
 
 # Velocity around the parent at an orbit angle.
 func _orbit_velocity(angle: float) -> PackedFloat64Array:
 	var speed := orbit_distance * orbit_rate
-	return PackedFloat64Array([-speed * sin(angle), speed * cos(angle) * sin(orbit_tilt),
-			-speed * cos(angle) * cos(orbit_tilt)])
+	return _orbit_way(-speed * sin(angle), speed * cos(angle) * sin(orbit_tilt),
+			-speed * cos(angle) * cos(orbit_tilt))
+
+
+# The vector (a, b, c) of a tilted orbit, turned about the Y axis as the orbit is.
+func _orbit_way(a: float, b: float, c: float) -> PackedFloat64Array:
+	return PackedFloat64Array([a * cos(orbit_turn) + c * sin(orbit_turn), b,
+			c * cos(orbit_turn) - a * sin(orbit_turn)])
 
 
 # Gives the planet air. terminal_speed (m/s) is the speed at which drag at ground

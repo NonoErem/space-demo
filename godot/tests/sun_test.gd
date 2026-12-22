@@ -257,6 +257,7 @@ func _test_bad_data() -> bool:
 	_check(PlanetList.load_file(path).size() == 3, "accepts a good system")
 	for bad: Array in [
 			[planet.replace('"radius": 100,', '"radius": 100, "orbit_tilt": "1",'), 1],
+			[planet.replace('"radius": 100,', '"radius": 100, "orbit_turn": "1",'), 1],
 			[planet + ", " + moon.replace("600", "7000"), 2],  # beyond its parent's influence
 			[planet.replace('"parent": "s"', '"parent": "q"'), 1],
 			[planet.replace('"gravity": 10', '"gravity": 0.00001'), 1],

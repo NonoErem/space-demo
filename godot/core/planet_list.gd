@@ -9,7 +9,7 @@ const BiomeRules := preload("res://core/biome_rules.gd")
 #
 # A fixed body (the sun) has "position". An orbiting one has "parent" (the name
 # of a body listed before it), "orbit_distance", "orbit_angle" (degrees) and
-# optionally "orbit_tilt" (degrees) instead.
+# optionally "orbit_tilt" and "orbit_turn" (degrees, see Planet) instead.
 #
 # To spin, a body has "spin_period" (seconds) and "spin_axis" ([x, y, z]), or if
 # it orbits, "tidally_locked": true. Either kind may have air:
@@ -42,7 +42,7 @@ static func load_file(path: String) -> Array[Planet]:
 			_give_corotation(body, entry)
 			body.biomes = entry.get("biomes", "")
 			body.orbit(parent, entry["orbit_distance"], deg_to_rad(entry["orbit_angle"]),
-					deg_to_rad(entry.get("orbit_tilt", 0.0)))
+					deg_to_rad(entry.get("orbit_tilt", 0.0)), deg_to_rad(entry.get("orbit_turn", 0.0)))
 			if entry.get("tidally_locked", false):
 				body.lock_to_parent()
 			else:
@@ -143,9 +143,10 @@ static func _is_valid_orbit(entry: Dictionary, parent: Planet) -> bool:
 	for key: String in ["orbit_distance", "orbit_angle"]:
 		if not entry.get(key) is float or not is_finite(entry[key]):
 			return false
-	var tilt: Variant = entry.get("orbit_tilt", 0.0)
-	if not tilt is float or not is_finite(tilt):
-		return false
+	for key: String in ["orbit_tilt", "orbit_turn"]:
+		var turned: Variant = entry.get(key, 0.0)
+		if not turned is float or not is_finite(turned):
+			return false
 	return _has_name_and_size(entry) and _has_valid_air(entry) \
 			and entry["orbit_distance"] > parent.radius + entry["radius"]
 

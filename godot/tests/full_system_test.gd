@@ -30,6 +30,7 @@ func _physics_process(_delta: float) -> bool:
 	if _frames < 10:
 		return false
 	_test_start()
+	_test_year()
 	_test_drawing()
 	_test_cruise()
 	_check(_errors.count == 0 and _errors.script_count == 0,
@@ -57,6 +58,36 @@ func _test_start() -> void:
 	_check(state.reference_body(planets) == cradle and ship.get_speed() < 0.1, "at rest beside it")
 	_check(cradle.corotation(state.x, state.y, state.z) == 1.0, "with its turning air")
 	_check(ship.cruise_speed == 5.0e8, "the faster cruise")
+
+
+# Cradle leans to its orbit as Earth does, so the sun stays within 23.4 degrees
+# of its equator all year. It starts 20 degrees south, going north.
+func _test_year() -> void:
+	var planets := PlanetList.load_file("res://data/planets_full.json")
+	var cradle := planets[1]
+	var start := _sun_from(cradle, planets[0])
+	_check(absf(cradle.x) < 1.0 and absf(cradle.y + 6486000.0) < 1.0 and absf(cradle.z) < 1.0,
+			"Cradle under the start: %f, %f, %f" % [cradle.x, cradle.y, cradle.z])
+	_check(start.distance_to(Vector3(0.342, 0.604, 0.720)) < 0.002, "the sun up over Hamlet: %s" % start)
+	var north := Vector3(cradle.axis_x, cradle.axis_y, cradle.axis_z)
+	var days: Array[float] = []  # the sun's latitude, each day
+	for day in 366:
+		days.append(rad_to_deg(asin(north.dot(_sun_from(cradle, planets[0])))))
+		cradle.advance(86400.0)
+	_check(absf(days[0] + 20.0) < 0.1 and days[1] > days[0], "midwinter in the north, days getting longer: %f" % days[0])
+	_check(absf(days.max() - 23.4) < 0.1 and absf(days.min() + 23.4) < 0.1,
+			"summer at %f, winter at %f" % [days.max(), days.min()])
+	_check(absf(days[365] - days[0]) < 0.5, "the same after a year: %f" % days[365])
+	var ember := planets[2]
+	var leans := Vector3(ember.axis_x, ember.axis_y, ember.axis_z).angle_to(ember.orbit_normal())
+	_check(absf(rad_to_deg(leans) - 23.4) < 0.1, "Ember leans %f" % rad_to_deg(leans))
+	_check(ember.orbit_normal().is_equal_approx(cradle.orbit_normal()), "the planets in one plane")
+	var moon := rad_to_deg(planets[3].orbit_normal().angle_to(cradle.orbit_normal()))
+	_check(moon > 4.0 and moon < 6.0, "the moon near it: %f" % moon)
+
+
+func _sun_from(body: Planet, sun: Planet) -> Vector3:
+	return Vector3(sun.x - body.x, sun.y - body.y, sun.z - body.z).normalized()
 
 
 # Even the two bodies farthest apart stay within the cameras' reach.
