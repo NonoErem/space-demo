@@ -24,6 +24,7 @@ const int RAIN_STEPS = 8;
 const int RAIN_READS = 5; // of the rain's map, each step
 const float RAIN_THICK = 0.0004; // of the light behind it the hardest stops, each m
 const vec3 RAIN = vec3(0.105, 0.155, 0.205);
+const vec3 SNOW = vec3(0.36, 0.41, 0.47);
 const float RAIN_DARK = 0.72;   // of its light a rain cloud loses, low down
 const vec3 LIT = vec3(1.0, 0.99, 0.96);
 const vec3 SHADED = vec3(0.53, 0.60, 0.72);
@@ -36,7 +37,7 @@ uniform float steepest;     // m a metre, how fast that changes at most
 uniform vec3 at_edge[2];
 uniform vec3 rain_slant;      // how far its cloud has gone on, for each m it has fallen, near the ship
 uniform int rain_wind;        // whose clouds there are more of there
-uniform sampler2D rain_map : filter_linear, repeat_disable; // rain_map.gdshader
+uniform float rain_snow;       // 0 to 1, how much of it is snow, whiter
 uniform vec3 sky : source_color;
 uniform float air;          // 0 to 1, how much of it is between, for the haze
 uniform float night;        // the light left at night
@@ -118,7 +119,7 @@ vec4 rain(vec3 eye, vec3 way, float from, float to, float wide) {
 		// long ones, and would come and go as the ship moves.
 		float hard = 0.0;
 		for (int k = 0; k < RAIN_READS; k++) {
-			hard += texture(rain_map, at + on_map * ((float(k) + 0.5) / float(RAIN_READS) - 0.5) * (next - before)).r;
+			hard += texture(cloud_rain_map, at + on_map * ((float(k) + 0.5) / float(RAIN_READS) - 0.5) * (next - before)).r;
 		}
 		hard *= 1.0 / float(RAIN_READS) * (1.0 - smoothstep(cloud_base, cloud_base + 200.0, height))
 				* (1.0 - smoothstep(0.75, 1.0, t / CLOUD_RAIN_FAR));
@@ -129,7 +130,7 @@ vec4 rain(vec3 eye, vec3 way, float from, float to, float wide) {
 			hard *= clamp(1.0 + (streak - 0.5) * 5.0, 0.1, 2.5);
 			float kept = exp(-hard * (next - before) * RAIN_THICK);
 			float day = daylight(above);
-			sum.rgb += through_air(RAIN * day, day, t, dot(way, above)) * left * (1.0 - kept);
+			sum.rgb += through_air(mix(RAIN, SNOW, rain_snow) * day, day, t, dot(way, above)) * left * (1.0 - kept);
 			left *= kept;
 		}
 		before = next;

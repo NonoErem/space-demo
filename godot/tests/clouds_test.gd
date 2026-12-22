@@ -40,6 +40,7 @@ func _initialize() -> void:
 	_test_map()
 	_test_systems()
 	_test_rain()
+	_test_map_at()
 	_main = load("res://main_full.tscn").instantiate()
 	root.add_child(_main)
 
@@ -319,6 +320,25 @@ func _test_systems() -> void:
 				strongest += 1
 				_check(one.at(storm[0], wind) < -0.99, "a clear eye")
 		_check(strongest > 0, "some at their strongest")
+
+
+# A map by direction read on the processor: each way finds the point made for it,
+# and between two, what is between.
+func _test_map_at() -> void:
+	const SIDE := 32
+	var faces: Array[Image] = []
+	for face in 6:
+		var values := PackedFloat32Array()
+		for way: Vector3 in Clouds._ways(face, SIDE):
+			values.append_array([way.x, way.y, way.z, 1.0])
+		faces.append(Image.create_from_data(SIDE, SIDE, false, Image.FORMAT_RGBAF, values.to_byte_array()))
+	var worst := 0.0
+	for i in 2000:
+		var y := 1.0 - (2.0 * i + 1.0) / 2000.0
+		var way := Vector3(cos(i * 2.4) * sqrt(1.0 - y * y), y, sin(i * 2.4) * sqrt(1.0 - y * y))
+		var found := Clouds.map_at(faces, way)
+		worst = maxf(worst, Vector3(found.r, found.g, found.b).distance_to(way))
+	_check(worst < 1.0 / SIDE, "each way finds itself: %.4f off" % worst)
 
 
 # Rain falls under few clouds, more where it is wet and under cloudy weather, in

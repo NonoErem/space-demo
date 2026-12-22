@@ -107,7 +107,7 @@ func _test_map() -> void:
 		var right: Vector3 = world.inverse() * (look.get_shader_parameter("cloud_rain_right") as Vector3)
 		var ahead: Vector3 = world.inverse() * (look.get_shader_parameter("cloud_rain_ahead") as Vector3)
 		_check(absf(right.dot(over)) < 1e-4 and absf(ahead.dot(over)) < 1e-4 and absf(right.dot(ahead)) < 1e-4, "a level map")
-		var map := (look.get_shader_parameter("rain_map") as ViewportTexture).get_image()
+		var map := (look.get_shader_parameter("cloud_rain_map") as ViewportTexture).get_image()
 		var off := 0.0
 		var mirrored := 0.0
 		var wet := 0.0
@@ -251,7 +251,7 @@ func _test_climate() -> void:
 		var look := _clouds.material_override as ShaderMaterial
 		var right := look.get_shader_parameter("cloud_rain_right") as Vector3
 		var ahead := look.get_shader_parameter("cloud_rain_ahead") as Vector3
-		var map := (look.get_shader_parameter("rain_map") as ViewportTexture).get_image()
+		var map := (look.get_shader_parameter("cloud_rain_map") as ViewportTexture).get_image()
 		var off := 0.0
 		var without := 0.0
 		for i in 400:

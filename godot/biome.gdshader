@@ -140,5 +140,6 @@ void fragment() {
 			length(VERTEX) / cloud_drawn * cloud_pixel(PROJECTION_MATRIX, VIEWPORT_SIZE),
 			dot(NORMAL, mat3(VIEW_MATRIX) * cloud_sun));
 	ALBEDO *= kept;
-	SPECULAR *= kept;  // the glint far more, by its square: a cloud hides the sun's disc
+	// The glint far more, by its square: a cloud hides the sun's disc.
+	SPECULAR *= kept * sqrt(1.0 - cloud_dimmed);
 }

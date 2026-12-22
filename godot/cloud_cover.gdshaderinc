@@ -15,6 +15,7 @@ const float CLOUD_WEAVE_FULL = 7000.0;
 // How much of the noise each smaller copy leaves out (standard deviation).
 const float CLOUD_LEFT_OUT[7] = { 0.0, 0.023, 0.045, 0.075, 0.104, 0.119, 0.122 };
 const float CLOUD_DARK = 0.65;   // of the sun's light a cloud keeps from the ground, its own glow counted
+const float CLOUD_DARK_RAIN = 0.78; // and one it rains from
 const float CLOUD_RAINS_AT = 0.19; // how thick clouds are for it to rain half as hard as it can
 const float CLOUD_RAIN_EDGE = 0.06; // and how much more or less for hardly any, or its hardest
 // How much a single cloud counts for it, beside how cloudy it is all round: they
@@ -52,6 +53,9 @@ uniform mat3 cloud_to_start[2];   // from the planet's directions to where each 
 uniform vec3 cloud_sun;           // towards it, in the scene
 uniform vec3 cloud_rain_right;    // the map of the rain's own directions (rain_map.gdshader), level
 uniform vec3 cloud_rain_ahead;
+uniform sampler2D cloud_rain_map : filter_linear, repeat_disable, hint_default_black; // itself: not for rain_map.gdshader
+uniform float cloud_rain_shown;   // 0 to 1, how much the map counts: it is not made from space
+uniform float cloud_dimmed;       // 0 to 1, of the sun's light, how much is already taken from everything (main.gd)
 uniform float cloud_rains = 1.0;  // 0: no rain, only clouds
 uniform float cloud_shadows = 0.0; // 1: what is drawn is in their shadow
 
@@ -158,8 +162,9 @@ float cloud_pixel(mat4 projection, vec2 viewport) {
 	return 2.0 / (abs(projection[1][1]) * viewport.y);
 }
 
-// How much cloud there is between a point and the sun, 0 to 1: where the way to
-// it crosses the thick of them, as they are drawn from far away, once.
+// How much of its light clouds keep from a point, 0 to 1: where the way to the
+// sun crosses the thick of them, as they are drawn from far away, once. As
+// shade_at() in clouds.gd, which must follow any change.
 float cloud_shadow(vec3 p, float pixel) {
 	vec3 to_centre = cloud_up * (cloud_altitude + cloud_radius);
 	float middle = cloud_base + 0.25 * (cloud_top - cloud_base);
@@ -182,14 +187,20 @@ float cloud_shadow(vec3 p, float pixel) {
 	float share = cloud_hidden(q, cloud_weather_at(q, own, land.r, pixel), pixel);
 	// The lower the sun, the more of what is between them clouds hide too.
 	share = 1.0 - pow(1.0 - share, min(0.7 + 0.3 / max(dot(above, cloud_sun), 0.05), 2.0));
-	return share * (1.0 - smoothstep(cloud_base, middle, height - land.g)); // less in them
+	share *= 1.0 - smoothstep(cloud_base, middle, height - land.g); // less in them
+	vec2 at_rain = vec2(dot(q, cloud_rain_right), dot(q, cloud_rain_ahead)) / CLOUD_RAIN_FAR;
+	float near = cloud_rain_shown * (1.0 - smoothstep(0.75, 1.0, max(abs(at_rain.x), abs(at_rain.y))));
+	return share * mix(CLOUD_DARK, CLOUD_DARK_RAIN, near * texture(cloud_rain_map, at_rain * 0.5 + 0.5).r);
 }
 
 // How much of its light what is at a point keeps in their shadow; `facing`: how
 // much its surface faces the sun, -1 to 1. What the sun does not reach has none.
+// Above 1 where there is less cloud than over the ship, whose shade everything
+// is in already.
 float cloud_kept(vec3 p, float pixel, float facing) {
 	if (cloud_shadows == 0.0 || facing <= 0.0) {
 		return 1.0;
 	}
-	return 1.0 - cloud_shadows * cloud_shadow(p, pixel) * CLOUD_DARK * facing / (facing + CLOUD_AMBIENT);
+	float kept = 1.0 - cloud_shadows * cloud_shadow(p, pixel);
+	return (facing * kept + CLOUD_AMBIENT) / (facing * (1.0 - cloud_dimmed) + CLOUD_AMBIENT);
 }

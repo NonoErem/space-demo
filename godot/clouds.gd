@@ -42,6 +42,15 @@ const RAIN_COPY := 2        # of the clouds' noise, how many times halved: no sh
 const MAP_SIDE := 64  # points across each of a cube's six faces: 156 km apart on Cradle
 const SYSTEMS_SIDE := 256  # and of the weather systems' own: 39 km
 const RAIN_SLANT := 0.35  # m rain trails behind its cloud, each m it falls
+const RAIN_FROM := 0.15    # of the way up through the layer, where it falls from
+const RAIN_FAR := 70000.0  # m from the ship, how far its map goes
+const DARK := 0.65         # of the sun's light a cloud keeps off, and one it rains from
+const DARK_RAIN := 0.78
+const LOOK_EVERY := 0.1    # s, between two looks at the weather at the ship
+const FOLLOW := 0.8        # a second, how fast that is followed
+const COLD_EVERY := 500.0  # m, how far until it is worked out again how cold it is
+const ALL_SNOW := 0.0      # degrees C, no rain in it any more
+const ALL_RAIN := 3.0      # and no snow
 const RAIN_SIDE := 256  # points across the map of the rain round the ship: 550 m apart
 const RAIN_BELOW := 100000.0  # m, the ship's height to draw rain from
 const MAP_FADE := 2.0  # s, for the climate to show once worked out
@@ -60,6 +69,12 @@ var rains := true:
 		rains = value
 		_share("cloud_rains", 1.0 if value else 0.0)
 
+# The weather at the ship, for what is near it. They follow it in a second or so.
+var raining := 0.0  # how hard, 0 to 1
+var snowing := 0.0  # how much of that is snow, 0 to 1
+var shade := 0.0    # of the sun's light, how much clouds keep off, 0 to 1
+var rain_way := Vector3.DOWN  # which way it falls there, unit length, in the scene
+
 var _look := ShaderMaterial.new()
 var _rain_look := ShaderMaterial.new()
 var _rain := SubViewport.new()  # draws the map of the rain round the ship
@@ -72,6 +87,13 @@ var _moisture_known := false
 var _known := 0.0  # 0 to 1, how much it and the weather systems show
 # The weather systems' map holds two moments, the one it was and the one it will be.
 var _time := 0.0  # s, the game's
+var _land_faces: Array = []     # the pictures the map of the land and moisture was made from, or empty
+var _systems_faces: Array = []  # and the weather systems'
+var _raining_next := 0.0  # what `raining` is on its way to, and so on
+var _shade_next := 0.0
+var _snowing_next := 0.0
+var _until_look := 0.0  # s, until the weather at the ship is worked out again
+var _cold_at := Vector3.ZERO  # where it was last worked out how cold it is, from the planet's centre; or ZERO
 var _systems_from := 0.0
 var _systems_to := 0.0
 var _systems_next: Array[PackedByteArray] = []  # the second's points on each face, to go on from; empty until known
@@ -101,7 +123,7 @@ func _init() -> void:
 	sheet.material = _rain_look
 	_rain.add_child(sheet)
 	add_child(_rain)
-	_look.set_shader_parameter("rain_map", _rain.get_texture())
+	_share("cloud_rain_map", _rain.get_texture())
 	_share("cloud_noise", noise())
 	_share("cloud_sizes", SIZES)
 	_show(NOWHERE)
@@ -124,6 +146,11 @@ func _process(delta: float) -> void:
 	_change_systems(delta)
 	if not _systems_next.is_empty():
 		_known = minf(_known + delta / MAP_FADE, 1.0)
+	_until_look -= delta
+	raining = move_toward(raining, _raining_next, delta * FOLLOW)
+	shade = move_toward(shade, _shade_next, delta * FOLLOW)
+	# At once while none falls: a shower starts with its own kind.
+	snowing = move_toward(snowing, _snowing_next, delta * FOLLOW) if raining > 0.0 else _snowing_next
 
 
 # Goes on from one map of the weather systems to the next, and has the one after
@@ -142,7 +169,8 @@ func _change_systems(delta: float) -> void:
 		_systems_to = _ahead["time"]
 		_systems_next = _ahead["next"]
 		_between = 0.0
-		_share("cloud_systems", _cube(_ahead["systems"]))
+		_systems_faces = _ahead["systems"]
+		_share("cloud_systems", _cube(_systems_faces))
 		_ahead = {}
 	_share("cloud_between", _between)
 	if _task == -1 and _moisture_known and _ahead.is_empty():
@@ -172,7 +200,8 @@ func _exit_tree() -> void:
 func _share(what: StringName, value: Variant) -> void:
 	_shared[what] = value
 	_look.set_shader_parameter(what, value)
-	_rain_look.set_shader_parameter(what, value)
+	if what != &"cloud_rain_map":  # which it draws
+		_rain_look.set_shader_parameter(what, value)
 	for look in _shaded:
 		look.set_shader_parameter(what, value)
 
@@ -182,6 +211,7 @@ func _shade(looks: Array[ShaderMaterial]) -> void:
 	for look in _shaded:
 		if not looks.has(look):
 			look.set_shader_parameter("cloud_shadows", 0.0)
+			look.set_shader_parameter("cloud_dimmed", 0.0)
 	for look in looks:
 		if not _shaded.has(look):
 			for what in _shared:
@@ -206,8 +236,10 @@ func _follow(climate: BiomeMap) -> void:
 	_heights = []
 	_moisture_known = false
 	_systems_next = []
+	_systems_faces = []
 	_ahead = {}
 	_between = 0.0
+	_cold_at = Vector3.ZERO
 	_show(NOWHERE)
 	if climate != null:
 		_start(find_land, [climate])
@@ -224,6 +256,7 @@ func _start(work: Callable, with: Array) -> void:
 # Gives the shader what a worker found.
 func _show(found: Dictionary) -> void:
 	var faces: Array = found["faces"]
+	_land_faces = faces
 	if faces.is_empty():
 		faces = []
 		for face in 6:
@@ -257,11 +290,15 @@ func update(planet: Planet, clouds: Dictionary, climate: BiomeMap, x: float, y: 
 	_rain.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if not visible:
 		_share("cloud_shadows", 0.0)
+		_share("cloud_dimmed", 0.0)
+		_raining_next = 0.0
+		_shade_next = 0.0
 		return
 	_time = time
 	_follow(climate)
 	visible = climate == null or not _heights.is_empty()  # none until it is known where
 	_share("cloud_shadows", 1.0 if visible else 0.0)
+	_share("cloud_dimmed", shade)
 	var altitude := planet.altitude(x, y, z)
 	var up := Vector3(x - planet.x, y - planet.y, z - planet.z).normalized()
 	var own := planet.turned(x - planet.x, y - planet.y, z - planet.z, -planet.spin_angle)
@@ -269,6 +306,7 @@ func update(planet: Planet, clouds: Dictionary, climate: BiomeMap, x: float, y: 
 	var to_own := (world * Basis(axis, planet.spin_angle)).inverse()
 	if visible and altitude < RAIN_BELOW:
 		_rain.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_share("cloud_rain_shown", 1.0 - smoothstep(0.5 * RAIN_BELOW, 0.9 * RAIN_BELOW, altitude))
 	# Any level direction for the map, the same from one frame to the next.
 	var above := to_own * (world * up)
 	_rain_right = (_rain_right - above * _rain_right.dot(above)).normalized()
@@ -278,7 +316,13 @@ func update(planet: Planet, clouds: Dictionary, climate: BiomeMap, x: float, y: 
 	# Clouds of the wind from the west go east.
 	var across := above.dot(axis)
 	var from_west := 1.0 - _from_east(1.0 - across * across)
-	_look.set_shader_parameter("rain_slant", (world * axis.cross(up)) * ((2.0 * from_west - 1.0) * RAIN_SLANT))
+	var slant := axis.cross(up) * ((2.0 * from_west - 1.0) * RAIN_SLANT)
+	_look.set_shader_parameter("rain_slant", world * slant)
+	rain_way = (world * (slant - up)).normalized()
+	if _until_look <= 0.0:
+		_until_look = LOOK_EVERY
+		_look_up(own, axis, planet.radius, altitude, Basis(axis, -planet.spin_angle) * slant, to_own * sun, clouds)
+	_look.set_shader_parameter("rain_snow", snowing)
 	_look.set_shader_parameter("rain_wind", int(from_west > 0.5))
 	_share("cloud_rain_right", right)
 	_share("cloud_rain_ahead", (world * up).cross(right))
@@ -315,6 +359,101 @@ func update(planet: Planet, clouds: Dictionary, climate: BiomeMap, x: float, y: 
 	_look.set_shader_parameter("air", 1.0 - clampf(altitude / planet.atmosphere_height, 0.0, 1.0))
 
 
+# The weather at the ship: `own`, `slant` and `sun` in the planet's own turning
+# directions; the rest as in update().
+func _look_up(own: PackedFloat64Array, axis: Vector3, radius: float, altitude: float, slant: Vector3, sun: Vector3,
+		clouds: Dictionary) -> void:
+	if not visible:
+		_raining_next = 0.0
+		_shade_next = 0.0
+		return
+	var up := Vector3(own[0], own[1], own[2]).normalized()
+	var base: float = clouds["base"]
+	var top: float = clouds["top"]
+	var cover := Vector2(clouds["cover"][0], clouds["cover"][1])
+	var land := _land_at(up).g
+	var height := altitude - land
+	_raining_next = 0.0
+	if rains and height < base + 200.0:
+		# From where it left its cloud, as rain() in clouds.gdshader.
+		var from := _moved(own, (up + slant) * (base + RAIN_FROM * (top - base) - height))
+		var over := _weather_over(from)
+		_raining_next = rain_at(from, axis, radius, _time, cover, over[0], over[1]) \
+				* (1.0 - smoothstep(base, base + 200.0, height))
+	_shade_next = 0.0
+	var middle := base + 0.25 * (top - base)
+	# To where the way to the sun crosses the thick of them, then again with the
+	# land's height there.
+	var along := up.dot(sun) * (radius + altitude)
+	var far := 0.0
+	var at := own
+	for time in 2:
+		var climb := middle + land - altitude
+		if climb <= 0.0:
+			break
+		far = sqrt(maxf(along * along + climb * (2.0 * (radius + altitude) + climb), 0.0)) - along
+		at = _moved(own, sun * far)
+		land = _land_at(Vector3(at[0], at[1], at[2]).normalized()).g
+	if altitude - land < middle and far > 0.0:
+		var over := _weather_over(at)
+		var rain := 0.0
+		if rains and far < RAIN_FAR:
+			rain = rain_at(at, axis, radius, _time, cover, over[0], over[1]) * (1.0 - smoothstep(0.75, 1.0, far / RAIN_FAR))
+		_shade_next = shade_at(at, axis, radius, _time, cover, over[0], over[1], sun, rain) \
+				* (1.0 - smoothstep(base, middle, altitude - land))
+	if _climate != null and _cold_at.distance_to(up * radius) > COLD_EVERY:
+		_cold_at = up * radius
+		_snowing_next = 1.0 - smoothstep(ALL_SNOW, ALL_RAIN, _climate.sample(up.x, up.y, up.z, COLD_EVERY)[BiomeMap.TEMPERATURE])
+	elif _climate == null:
+		_snowing_next = 0.0
+
+
+static func _moved(point: PackedFloat64Array, by: Vector3) -> PackedFloat64Array:
+	return PackedFloat64Array([point[0] + by.x, point[1] + by.y, point[2] + by.z])
+
+
+# The climate's moisture over a point, and how cloudy each wind's weather systems
+# make it, as rain_at() takes them and as far as they are known.
+func _weather_over(own: PackedFloat64Array) -> Array:
+	var way := Vector3(own[0], own[1], own[2]).normalized()
+	var systems := Vector2.ZERO
+	if not _systems_faces.is_empty():
+		var axis := _climate.axis()
+		for wind in 2:
+			var start := _turned(PackedFloat64Array([way.x, way.y, way.z]), axis, WINDS[wind] * WIND / _climate.radius * _time)
+			var then := map_at(_systems_faces, Vector3(start[0], start[1], start[2]))
+			systems[wind] = lerpf(then.r, then.b, _between) if wind == 0 else lerpf(then.g, then.a, _between)
+		systems = (systems * 2.0 - Vector2.ONE) * _known
+	return [lerpf(0.5, _land_at(way).r, _known), systems]
+
+
+# The moisture (red) and the broad height of the land (green, m) that way.
+func _land_at(way: Vector3) -> Color:
+	return map_at(_land_faces, way) if not _land_faces.is_empty() else Color(0.5, 0.0, 0.0)
+
+
+# What a map by direction holds that way, blended between its four nearest points
+# (but not over a face's edge). map_way() the other way round.
+static func map_at(faces: Array, way: Vector3) -> Color:
+	var size := way.abs()
+	var face := 4 if way.z > 0.0 else 5
+	var at := Vector2(way.x if way.z > 0.0 else -way.x, -way.y) / size.z if size.z > 0.0 else Vector2.ZERO
+	if size.x >= size.y and size.x >= size.z:
+		face = 0 if way.x > 0.0 else 1
+		at = Vector2(-way.z if way.x > 0.0 else way.z, -way.y) / size.x
+	elif size.y >= size.z:
+		face = 2 if way.y > 0.0 else 3
+		at = Vector2(way.x, way.z if way.y > 0.0 else -way.z) / size.y
+	var image := faces[face] as Image
+	var side := image.get_width()
+	at = ((at + Vector2.ONE) * 0.5 * side - Vector2(0.5, 0.5)).clampf(0.0, side - 1.0)
+	var low := Vector2i(at)
+	var high := (low + Vector2i.ONE).min(Vector2i(side - 1, side - 1))
+	var part := at - Vector2(low)
+	return image.get_pixel(low.x, low.y).lerp(image.get_pixel(high.x, low.y), part.x) \
+			.lerp(image.get_pixel(low.x, high.y).lerp(image.get_pixel(high.x, high.y), part.x), part.y)
+
+
 # Where a point is in one size of a wind's noise, 0 to 1 each way: in double
 # precision, or the clouds would jump by half a metre as the ship moves.
 static func _place(point: PackedFloat64Array, wind: int, size: int, time: float) -> PackedFloat64Array:
@@ -335,6 +474,25 @@ static func _place(point: PackedFloat64Array, wind: int, size: int, time: float)
 # what is drawn has them nearer 0.5 and 0.
 static func rain_at(own: PackedFloat64Array, axis: Vector3, radius: float, time: float, cover: Vector2,
 		wet: float, systems: Vector2) -> float:
+	return 1.0 / (1.0 + exp(-1.7 * (_thick_at(own, axis, radius, time, cover, wet, systems, RAIN_SINGLE, RAIN_COPY) - RAINS_AT) / RAIN_EDGE))
+
+
+# How much of the sun's light the clouds at a point keep from what is behind them,
+# 0 to 1, as cloud_shadow() in cloud_cover.gdshaderinc. `sun`: towards it, in the
+# planet's own turning directions; `rain`: how hard it rains there; the rest as in
+# rain_at().
+static func shade_at(own: PackedFloat64Array, axis: Vector3, radius: float, time: float, cover: Vector2,
+		wet: float, systems: Vector2, sun: Vector3, rain: float) -> float:
+	var hidden := 1.0 / (1.0 + exp(-1.7 * (_thick_at(own, axis, radius, time, cover, wet, systems, 1.0, 0) - 0.01) / 0.01))
+	var up := Vector3(own[0], own[1], own[2]).normalized()
+	hidden = 1.0 - pow(1.0 - hidden, minf(0.7 + 0.3 / maxf(up.dot(sun), 0.05), 2.0))
+	return hidden * lerpf(DARK, DARK_RAIN, rain)
+
+
+# How thick the clouds are at a point, about 0; `single`: how much a single cloud
+# counts, beside how cloudy it is all round, and `copy` of the noise it is from.
+static func _thick_at(own: PackedFloat64Array, axis: Vector3, radius: float, time: float, cover: Vector2,
+		wet: float, systems: Vector2, single: float, copy: int) -> float:
 	var way := Vector3(own[0], own[1], own[2]).normalized()
 	var across := way.dot(axis)
 	var c2 := 1.0 - across * across
@@ -348,8 +506,8 @@ static func rain_at(own: PackedFloat64Array, axis: Vector3, radius: float, time:
 		var start := _turned(own, axis, WINDS[wind] * WIND / radius * time)
 		d += part * 0.7 * (_noise_at(_place(start, wind, 0, time), 0) - 0.5)
 		d += part * systems[wind] * SYSTEMS_SHARE * 4.0 * share * (1.0 - share)
-		d += part * RAIN_SINGLE * (_noise_at(_place(start, wind, 1, time), RAIN_COPY) - 0.5)
-	return 1.0 / (1.0 + exp(-1.7 * (d - RAINS_AT) / RAIN_EDGE))
+		d += part * single * (_noise_at(_place(start, wind, 1, time), copy) - 0.5)
+	return d
 
 
 # How much of the clouds there are the wind's from the east, 0 to 1; `c2`: the

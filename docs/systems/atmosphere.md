@@ -166,13 +166,16 @@ Drawn only: they change nothing in flight or in combat.
   - They come from noise, not weather: none gathers against a mountain or over
     a coast by itself, and the climate they follow is 156 km coarse.
   - The sea does not reflect them.
-  - Buildings, towns' trees, people and ships stay as bright in their shadow.
+  - Buildings, towns' trees, people and ships are all in the shade that is over
+    the ship, not each in its own (Weather, below).
   - The shadow darkens a material's colour, so the sky's light on it too. If the
     sun is one day made to cast shadows, what is already in one would get too
     dark under a cloud.
 
-Tested by `tests/weather_test.gd`, `tests/clouds_test.gd` and, in a window, `tests/clouds_shader_test.gd`,
-`tests/cloud_shadows_test.gd` and `tests/rain_test.gd`.
+Tested by `tests/weather_test.gd`, `tests/clouds_test.gd`,
+`tests/rain_scene_test.gd` and, in a window, `tests/clouds_shader_test.gd`,
+`tests/cloud_shadows_test.gd`, `tests/rain_test.gd` and
+`tests/rainfall_test.gd`.
 
 ## Weather
 
@@ -182,7 +185,7 @@ things look, not flying or fighting.
 1. [x] Storms that form, grow and fade (above)
 2. [x] Rain clouds: one rule for where it rains, darker clouds, and curtains of
    rain under them seen from far away
-3. [ ] Being in it: rain or snow round the player, not indoors, with dimmer light
+3. [x] Being in it: rain or snow round the player, not indoors, with dimmer light
    and a shorter view, also for the ship, people and buildings
 4. [ ] Wet ground, darker and shinier, which dries
 
@@ -206,8 +209,36 @@ clouds pass. Showers last some 17 minutes. Measured: about 9% of the time in Ham
   up to 40 points of it along its line of sight, in 8 steps. Working out the rain for each of
   them instead cost 1.3 to 1.8 ms; this costs about 0.4 (2560 x 1080, RTX 3060
   Laptop).
-- Limits: rain falls as rain where it is cold too, and above the clouds' layer
-  between two parts of it, on the way past the horizon, there is none.
+- Limits: above the clouds' layer between two parts of it, on the way past the
+  horizon, there is none. Near and far it is all as much rain or snow as at the ship.
+
+**Being in it.** Ten times a second `clouds.gd` works out the weather at the ship
+(`_look_up()`, 0.15 ms), and follows it within a second or so:
+
+- `raining`: how hard, by `rain_at()`, from where the drops left their cloud.
+- `snowing`: how much of it is snow: all under 0 degrees C, none over 3, by the
+  climate's temperature there.
+- `shade`: how much of the sun's light the clouds keep off, by `shade_at()`, which
+  is `cloud_shadow()` in `cloud_cover.gdshaderinc` for the processor: up to 65%, and
+  78% where it rains hard.
+
+`main.gd` dims the sun itself by `shade`, for what has no shadow of the clouds of
+its own: the ship, people, buildings. Land, sea and plants do have one, for each
+pixel: `cloud_kept()` allows for what is already taken (`cloud_dimmed`), so they are
+no darker for it, and still in full sun where there is a gap in the clouds. The view
+is shorter by the curtains, which begin at the eye.
+
+**Drops and flakes** (`rainfall.gd`, `rainfall.gdshader`): 24,000 at most, in a box
+of 24 m round the camera that repeats, all worked out on the graphics card. They
+stay over the ground as the ship moves, streak past in flight, and fade from 150 to
+500 m/s, too fast to see. None falls through the ship's hull (its solid boxes; the
+48 largest, with a warning if there are more; the starter has 16): it is dry inside and under
+it. They lean forward with the wind, while the curtains trail behind their cloud,
+as in reality: lower drops left it earlier.
+
+- Limits: everything near the ship is in the ship's shade, also a building a street
+  away in a gap in the clouds. Moons and stations are dimmed with the sun. Trees,
+  roofs and awnings keep no rain off.
 
 Not planned: lightning, snow that settles, rivers that fill, sound.
 

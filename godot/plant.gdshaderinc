@@ -16,5 +16,5 @@ void fragment() {
 			length(VERTEX) * cloud_pixel(PROJECTION_MATRIX, VIEWPORT_SIZE), dot(NORMAL, mat3(VIEW_MATRIX) * cloud_sun));
 	ALBEDO = color * COLOR.rgb * kept;
 	ROUGHNESS = roughness;
-	SPECULAR = 0.5 * kept;
+	SPECULAR = 0.5 * kept * sqrt(1.0 - cloud_dimmed);
 }

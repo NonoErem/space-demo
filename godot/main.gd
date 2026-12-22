@@ -35,6 +35,7 @@ const Ground := preload("res://ground.gd")
 const OrbitGuide := preload("res://core/orbit_guide.gd")
 const Haze := preload("res://haze.gdshader")
 const Clouds := preload("res://clouds.gd")
+const Rainfall := preload("res://rainfall.gd")
 const OrbitMap := preload("res://orbit_map.gd")
 const TimeWarp := preload("res://core/time_warp.gd")
 const Surface := preload("res://core/surface.gd")
@@ -179,6 +180,8 @@ var _talking := false  # on foot, to somebody; docked talk goes with the dock
 var _target := 0  # planets first, then stations, portals and places
 var _ground := Ground.new()
 var _clouds := Clouds.new()
+var _rainfall := Rainfall.new()
+var _sunlight := 1.0  # the sun's, with no cloud before it
 var _landed_ground: LocalGround  # around the ship, made on first going out after landing
 var _height_maps: Dictionary[Planet, BiomeMap] = {}  # each planet's heights, made with its look
 var _dust := MultiMesh.new()
@@ -233,6 +236,8 @@ func _ready() -> void:
 	_world.add_child(_ground)
 	_world.add_child(_stars)
 	add_child(_clouds)
+	add_child(_rainfall)
+	_sunlight = _sun.light_energy
 	add_child(_talk_screen)
 	_talk_screen.quests = _quests
 	_pause_menu.game = self
@@ -294,6 +299,7 @@ func _ready() -> void:
 	_ship.add_child(_gun_camera)
 	_ship.add_child(_outdoors)
 	_outdoors.add_hull(_ship.hull)
+	_rainfall.set_roofs(_ship.hull.solid)
 	_ship.add_child(_loose)
 	_ship.add_child(_solid)
 	_character.clicked.connect(_throw)
@@ -571,6 +577,7 @@ func _process(delta: float) -> void:
 	_draw_ground()
 	_draw_sky()
 	_draw_clouds()
+	_draw_rainfall(delta)
 	_zoom()
 	_draw_stations()
 	_draw_portals()
@@ -1385,8 +1392,27 @@ func _draw_clouds() -> void:
 	var sphere := _planet_meshes[_planets.find(planet)].material_override as ShaderMaterial if planet != null else null
 	if sphere != null:
 		shaded.append(sphere)
+	# Everything is in the shade of the clouds over the ship: near it all that is
+	# lit is. What is in the clouds' shadow by itself (the ground) allows for it.
+	_sun.light_energy = _sunlight * (1.0 - _clouds.shade)
 	_clouds.update(planet, clouds, _height_maps.get(planet), state.x, state.y, state.z,
 			_ship.time_warp().elapsed, drawn, _world.global_basis, _sun.global_basis.z.normalized(), SKY_COLOR, NIGHT_LIGHT, shaded)
+
+
+# The rain or snow round the camera.
+func _draw_rainfall(delta: float) -> void:
+	var state := _ship.get_state()
+	var planet := state.nearest_planet(_planets)
+	var camera := get_viewport().get_camera_3d()
+	if planet == null or camera == null:
+		_rainfall.visible = false
+		return
+	var to_scene := _world.global_basis * _spin_basis(planet)
+	var own := planet.turned(state.x - planet.x, state.y - planet.y, state.z - planet.z, -planet.spin_angle)
+	var up := -(_world.global_basis * _offset_to(planet)).normalized()
+	var light := clampf(up.dot(_sun.global_basis.z) * 4.0 + 0.5, NIGHT_LIGHT, 1.0) * (1.0 - 0.3 * _clouds.shade)
+	_rainfall.update(_clouds.raining, _clouds.snowing, _clouds.rain_way, own, to_scene, _ship.global_transform,
+			camera.global_position, light, delta)
 
 
 # Holding the right button looks through a glass, from wherever one looks.

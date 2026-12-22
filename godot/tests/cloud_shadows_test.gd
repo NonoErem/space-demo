@@ -60,6 +60,7 @@ func _initialize() -> void:
 	_world.basis = Basis(WORLD.normalized(), 2.0)
 	_view.add_child(_world)
 	_world.add_child(_sun)
+	_clouds.rains = false  # the shade of plain ones: rainfall_test.gd has the rest
 	_eye.near = 0.5
 	_eye.far = 2000000.0
 	_view.add_child(_eye)
@@ -77,6 +78,7 @@ func _check(passed: bool, what: String) -> void:
 func _put(way: Vector3, up: float, sun: Vector3, cover: float, shaded: Array[ShaderMaterial], drawn := 1.0) -> void:
 	_sun.basis = Basis.looking_at(-sun, way.cross(Vector3(0.2, 0.9, 0.3)))
 	var at := way * (_cradle.radius + up)
+	_sun.light_energy = 1.0 - _clouds.shade  # as main.gd does
 	_clouds.update(_cradle, {"base": 1500, "top": 3000, "cover": [cover, cover]}, null, at.x, at.y, at.z, 0.0, drawn,
 			_world.basis, _world.basis * sun, Color(0.35, 0.58, 0.9), 0.05, shaded)
 
