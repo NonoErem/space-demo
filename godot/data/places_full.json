@@ -10,5 +10,11 @@
 		"id": "cistern",
 		"town": {"people": 600, "purpose": "spaceport", "culture": "cistern"},
 		"people": {"faction": "cistern", "names": "cradle", "jobs": [["pad_warden", 1], ["gunner", 1], ["pilot", 1]], "household": [1, 6]}
+	},
+	{
+		"name": "Firn", "body": "Cradle", "direction": [0.45345, 0.73895, 0.49833], "radius": 450, "pad_radius": 24,
+		"id": "firn",
+		"town": {"people": 400, "purpose": "mining", "culture": "firn"},
+		"people": {"faction": "firn", "names": "cradle", "jobs": [["pad_warden", 1], ["gunner", 1], ["pilot", 1]], "household": [1, 5]}
 	}
 ]

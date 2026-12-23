@@ -1,0 +1,47 @@
+{
+	"id": "firn_villager",
+	"for": ["faction firn", "not job pad_warden", "not job gunner", "not job pilot"],
+	"greetings": [
+		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["opinion < 0"], "node": "cold"},
+		{"node": "hello"}
+	],
+	"nodes": {
+		"hello": {
+			"text": "{first_name}. You are not dressed for this. What is it?",
+			"replies": [
+				{"text": "What is it like, living here?", "next": "life"},
+				{"text": "Nice to meet you, {first_name}.", "next": "bye", "do": ["opinion +1 you were friendly"]},
+				{"text": "I would not live here if you paid me.", "do": ["opinion -1 you looked down on us"]},
+				{"text": "Goodbye."}
+			]
+		},
+		"life": {
+			"text": "You learn your neighbours' footsteps. We paint the houses bright so you can find yours in a storm. Mine you could find in two.",
+			"replies": [
+				{"text": "They look good against the snow.", "next": "bye", "do": ["opinion +1 you liked our houses"]},
+				{"text": "Thanks.", "next": "bye"}
+			]
+		},
+		"cold": {
+			"text": "Oh. You. Mind the ice.",
+			"replies": [
+				{"text": "I was rude before. Sorry.", "next": "bye", "do": ["opinion +1 you apologised"]},
+				{"text": "Goodbye."}
+			]
+		},
+		"bye": {
+			"text": "Go in somewhere warm.",
+			"replies": [
+				{"text": "(End the conversation)"}
+			]
+		},
+		"gunpoint": {
+			"text": "If you are cold, say so. You do not need that to be let in.",
+			"replies": [
+				{"text": "(Holster the gun) Sorry.", "next": "bye", "do": ["holster", "opinion +1 you put the gun away"]},
+				{"text": "(Leave)"}
+			]
+		}
+	}
+}

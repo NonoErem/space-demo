@@ -22,7 +22,7 @@ func _initialize() -> void:
 	OS.add_logger(_errors)
 	for test: Callable in [_test_rules, _test_same, _test_clear, _test_districts, _test_people, _test_sizes,
 			_test_bad_rules, _test_shapes, _test_biomes, _test_pavements, _test_lamps,
-			_test_services, _test_service_sizes, _test_pad, _test_cabinets, _test_climates]:
+			_test_services, _test_service_sizes, _test_pad, _test_cabinets, _test_climates, _test_cold]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -280,7 +280,11 @@ func _test_bad_rules() -> bool:
 		func(d: Dictionary) -> void: d["climates"] = [],
 		func(d: Dictionary) -> void: d["climates"]["hot_dry"]["moat"] = true,
 		func(d: Dictionary) -> void: d["climates"]["hot_dry"].erase("biomes"),
-		func(d: Dictionary) -> void: d["climates"]["cold"] = {"biomes": ["snow", "desert"]},
+		func(d: Dictionary) -> void: d["climates"]["cold"] = {"biomes": ["taiga", "desert"]},
+		func(d: Dictionary) -> void: d["climates"]["cold_snowy"]["pitched"] = ["house"],
+		func(d: Dictionary) -> void: d["climates"]["hot_dry"]["flat"] = ["flats"],
+		func(d: Dictionary) -> void: d["climates"]["cold_snowy"]["raised"] = {"moat": 0.3},
+		func(d: Dictionary) -> void: d["climates"]["cold_snowy"]["raised"] = {"house": 3.0},
 		func(d: Dictionary) -> void: d["climates"]["hot_dry"]["flat"] = ["castle"],
 		func(d: Dictionary) -> void: d["climates"]["hot_dry"]["units"] = {"moat": 2},
 		func(d: Dictionary) -> void: d["climates"]["hot_dry"]["units"] = {"water": 0},
@@ -681,6 +685,30 @@ func _test_climates() -> bool:
 				"%s: three times the water" % place)
 		_check(dry.sails.size() > 50, "%s: %d sails" % [place, dry.sails.size()])
 		_check(_sail_problem(dry) == "", "%s: %s" % [place, _sail_problem(dry)])
+	return true
+
+
+# In the snow: flats, shops and clinics have pitched roofs too, ground floors
+# are raised, and there is more power for heating.
+func _test_cold() -> bool:
+	var rules := TownRules.shared()
+	var plain := _plan()
+	var cold := TownPlan.make(SEED, "hamlet", TOWN, rules, PAD, RADIUS, BiomeRules.shared(), "snow")
+	var climate: Dictionary = rules.climates["cold_snowy"]
+	_check(cold.climate == "cold_snowy" and cold.kinds == plain.kinds and cold.sails.is_empty(), "the same town")
+	var wrong := 0
+	for i in cold.buildings.size():
+		var pitched: bool = cold.kinds[i] in climate["pitched"]
+		var higher: float = climate["raised"].get(cold.kinds[i], 0.0) - (TownPlan.LOW_WALL if pitched else 0.0)
+		if cold.flat[i] != (0 if pitched else plain.flat[i]) \
+				or not is_equal_approx(cold.buildings[i][4], plain.buildings[i][4] + higher):
+			wrong += 1
+		for part: int in [0, 1, 2, 3, 5]:
+			if cold.buildings[i][part] != plain.buildings[i][part]:
+				wrong += 1
+	_check(wrong == 0 and cold.flat.count(1) < plain.flat.count(1), "pitched and raised: %d wrong" % wrong)
+	_check(cold.yard_units[cold.yard_kinds.find("power")] == 2 * plain.yard_units[plain.yard_kinds.find("power")],
+			"twice the power")
 	return true
 
 

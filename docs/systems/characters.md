@@ -138,7 +138,8 @@ aboard to see it, reacted to by faction.
 | Hamlet | Lantern Authority | Raiders |
 | Lantern Authority | Hamlet | Raiders |
 | Cistern | | Raiders |
-| Raiders | | Hamlet, Lantern Authority, Cistern |
+| Firn | | Raiders |
+| Raiders | | Hamlet, Lantern Authority, Cistern, Firn |
 
 Ties go both ways, and the file is refused if they do not match.
 
@@ -152,7 +153,7 @@ Ties go both ways, and the file is refused if they do not match.
 - What changes it:
   - a conversation (`standing N REASON`, `dialogue.md`), each reply once;
   - each enemy ship shot down: -2 with the Raiders, so +1 with Hamlet,
-    Lantern and Cistern.
+    Lantern, Cistern and Firn.
 - A character's **attitude** is their opinion, plus the standing with their
   faction, plus how they take the player's looks (below). Their mood, shown
   as they talk, and whether they would join the crew follow it. Greetings
@@ -160,8 +161,8 @@ Ties go both ways, and the file is refused if they do not match.
   alone.
 - Neither opinion nor standing goes beyond -100 or 100. The ripple still
   spreads from a faction already at the limit: with the Raiders at -100, each
-  ship shot down still pleases Hamlet, Lantern and
-  Cistern.
+  ship shot down still pleases Hamlet, Lantern,
+  Cistern and Firn.
 - The pause menu's Factions page lists each standing and why. The crew page
   gives each member's attitude, opinion, standing and, if it counts, looks.
 - Not saved when the game closes.
@@ -187,6 +188,7 @@ What others see of the player, as tags:
 | Hamlet | `gun_drawn`, `armour`, `plain` | -1, -1, +1 |
 | Lantern Authority | `gun_drawn`, `wealthy` | -2, +1 |
 | Cistern | `gun_drawn`, `wealthy` | -2, +1 |
+| Firn | `gun_drawn`, `plain` | -2, +1 |
 | nervous | `armed`, `gun_drawn`, `armour` | -1, -2 more, -1 |
 | cautious, kind | `gun_drawn` | -1 |
 | stern | `armed`, `armour` | -1, -1 |
@@ -217,7 +219,7 @@ What others see of the player, as tags:
 
 Villagers and crew wear their faction's colour (`"colour"` in
 `data/factions.json`): orange for Hamlet, blue for Lantern, teal for
-Cistern, red for the Raiders.
+Cistern, yellow for Firn, red for the Raiders.
 
 ### At gunpoint
 
@@ -231,6 +233,8 @@ Cistern, red for the Raiders.
   - Hamlet's pad warden, asked who is worth robbing: -2, and -1 with Hamlet.
   - Cistern's pad warden, asked the price of the water tank: -2, and -1 with
     Cistern.
+  - Firn's pad warden, told the reactor could be shut down: -2, and -1 with
+    Firn.
   - A pilot, told to fly the player off at gunpoint: -2, they refuse.
   - A proud gunner, told to hand over their rifle: -3.
   - Marr, told to open the station stores: -3, and -3 with Lantern (so -1

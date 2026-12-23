@@ -18,7 +18,7 @@ var _errors := ErrorCounter.new()
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	for test: Callable in [_test_data, _test_reach, _test_turning, _test_poles, _test_bad_data, _test_shown, _test_town,
-			_test_cistern]:
+			_test_cistern, _test_firn]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -37,7 +37,7 @@ func _check(passed: bool, what: String) -> void:
 
 func _test_data() -> bool:
 	var systems := SystemList.load_file("res://data/systems_full.json")
-	_check(systems[0].places.size() == 2 and systems[1].places.is_empty(), "two places, at home")
+	_check(systems[0].places.size() == 3 and systems[1].places.is_empty(), "three places, at home")
 	var village := systems[0].places[0]
 	_check(village.name == "Hamlet" and village.body == systems[0].planets[1], "on Cradle")
 	_check(village.town != null and village.houses == village.town.buildings and village.trees == village.town.trees
@@ -102,18 +102,41 @@ func _test_cistern() -> bool:
 			"%d people of its own faction" % cistern.people.count)
 	_check(cistern.town.trim != hamlet.town.trim, "its own colours")
 	_check(cistern.residents.size() == Place.SHOWN, "a few are shown: %d" % cistern.residents.size())
-	# They talk as people of Cistern, but for the gunner, whose past is aboard ships.
-	for resident in cistern.residents:
+	_check_voices(cistern, "Cistern")
+	return true
+
+
+# The third, a mining town in the snow.
+func _test_firn() -> bool:
+	var system := SystemList.load_file("res://data/systems_full.json")[0]
+	var hamlet := system.places[0]
+	var firn := system.places[2]
+	_check(firn.id == "firn" and firn.name == "Firn" and firn.body == hamlet.body, "on Cradle too")
+	var apart := hamlet.distance(firn.x, firn.y, firn.z)
+	_check(absf(apart - 4600000.0) < 50000.0, "%.0f km from Hamlet" % (apart / 1000.0))
+	_check(firn.biome == "snow" and firn.trees.is_empty() and firn.town.climate == "cold_snowy", "in the snow, no trees")
+	for kind: String in ["tower", "hall", "clinic", "market", "bar"]:
+		_check(kind in firn.town.kinds, "a %s" % kind)
+	_check(firn.town.yards.size() == 5, "all its services: %s" % [firn.town.yard_kinds])
+	_check(firn.people.count >= 400 and firn.people.count < 500 and firn.people.faction == "firn",
+			"%d people of its own faction" % firn.people.count)
+	_check(firn.residents.size() == Place.SHOWN, "a few are shown: %d" % firn.residents.size())
+	_check_voices(firn, "Firn")
+	return true
+
+
+# Its people talk as people of their town, but for the gunner, whose past is
+# aboard ships.
+func _check_voices(place: Place, name: String) -> void:
+	for resident in place.residents:
 		var who := Cast.shared().find(resident.character)
-		_check(who.id.begins_with("cistern/") and who.home == "Cistern", "%s lives there" % who.id)
+		_check(who.id.begins_with(place.id + "/") and who.home == name, "%s lives there" % who.id)
 		var says := Dialogue.for_character(who)
 		if who.job != "gunner":
-			var own: String = {"pad_warden": "cistern_warden", "pilot": "cistern_pilot"}.get(who.job, "cistern_villager")
-			_check(says.id == own,
-					"%s, %s, speaks for Cistern: %s" % [who.id, who.job, says.id])
-	_check(Cast.shared().find("cistern/0").job == "pad_warden" and Cast.shared().find("cistern/0").faction == "cistern",
-			"its pad warden is its own")
-	return true
+			var own: String = {"pad_warden": "_warden", "pilot": "_pilot"}.get(who.job, "_villager")
+			_check(says.id == place.id + own, "%s, %s, speaks for %s: %s" % [who.id, who.job, name, says.id])
+	var warden := Cast.shared().find(place.id + "/0")
+	_check(warden.job == "pad_warden" and warden.faction == place.id, "%s's pad warden is its own" % name)
 
 
 # It rides the turning ground, and stays exact at full size.

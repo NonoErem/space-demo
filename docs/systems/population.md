@@ -192,6 +192,7 @@ Today's files:
 | `bram_okafor.json` | `pilot.json`, for `job pilot` |
 | (new) | `villager.json`, for anyone else |
 | (new) | `cistern_warden.json`, for `job pad_warden`, `faction cistern`; `cistern_pilot.json`, for its pilot; `cistern_villager.json`, for its others but the gunner |
+| (new) | `firn_warden.json`, `firn_pilot.json` and `firn_villager.json`, the same for `faction firn` |
 | `station_master.json` (Marr) | stays hers, as a notable |
 
 Their lines mostly stay, names made placeholders. The lines that named other

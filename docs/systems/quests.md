@@ -86,8 +86,8 @@ in `godot/data/characters.json`, so the contact role finds her.
 
 Conversations still name some people in their own words: Marr's line says the
 message is "from the pad warden in Hamlet", the warden's names "Ilse Marr".
-Right while only Hamlet's warden offers the errand (Cistern's has a
-conversation of their own, without it) and there is one Marr; conversations
+Right while only Hamlet's warden offers the errand (Cistern's and
+Firn's have conversations of their own, without it) and there is one Marr; conversations
 will need quest placeholders once there are more.
 
 ## In code

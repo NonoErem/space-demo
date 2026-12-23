@@ -8,13 +8,17 @@ radius with a control tower, and around it some 360 buildings, streets and
 trees, all within 800 m. The second is **Cistern**, a trading town of about 600
 people in the desert, 1,820 km from Hamlet and 1,436 m up: 125 buildings and
 cacti, within 500 m, with colours, a faction and conversations of its own.
+The third is **Firn**, a mining town of about 400 people in the snow, 4,700 km
+from Hamlet over the ground, 4,455 m up and at -6 °C: 103 buildings, within
+450 m, with its own colours, faction and conversations too.
 
 ## In the game
 
 Only `main_full.tscn` has places.
 
 - T cycles through planets, stations, portals and then places: from the start,
-  press it twice for Hamlet, three times for Cistern.
+  press it twice for Hamlet, three times for Cistern, four
+  times for Firn.
 - A place is drawn within 20 km.
 - No plants or rocks of the ground's biome stand inside it (`biomes.md`).
 - On foot, buildings, tree trunks and lamp posts are solid: for the player,

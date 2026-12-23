@@ -13,7 +13,7 @@
 #       "trim": "#rrggbb", "block": m between ring streets, "gap": [least, most]
 #       m between buildings, "bend": 0 to 1, "trees": 0 to 4 } },
 #   optionally "climates": { climate: { "biomes": [biome, ...], optionally
-#       "flat": [kind, ...], "units": { service: times }, "sails": bool } } }
+#       "flat": [kind, ...], "pitched": [kind, ...], "raised": { kind: m }, "units": { service: times }, "sails": bool } } }
 #
 # Width runs along the street, depth away from it. A kind with beds is a home;
 # one with jobs is a workplace; it may be both. A kind with "visit" is a place
@@ -21,7 +21,8 @@
 # one of each, whatever the weights.
 #
 # A climate is how a town is built on some biomes, whatever its culture: kinds
-# with pitched roofs that have flat ones there, services with so many times the
+# with pitched roofs that have flat ones there, kinds with flat ones that have
+# pitched ones, kinds whose ground floor is raised by so much more, services with so many times the
 # units, and shade sails over its streets. A biome is in one climate at most; in
 # none, towns are built as the rest says. How its buildings look is
 # town_looks.gd's.
@@ -166,7 +167,7 @@ static func _climate_problem(climate: Variant, data: Dictionary, settled: Array[
 	if not climate is Dictionary:
 		return "must be an object"
 	for part: String in climate:
-		if not part in ["biomes", "flat", "units", "sails"]:
+		if not part in ["biomes", "flat", "pitched", "raised", "units", "sails"]:
 			return "unknown part, %s" % part
 	if not climate.get("biomes") is Array or climate["biomes"].is_empty():
 		return "needs some biomes"
@@ -174,9 +175,18 @@ static func _climate_problem(climate: Variant, data: Dictionary, settled: Array[
 		if not biome is String or biome in settled:
 			return "biomes must be a list of biomes, each in one climate"
 		settled.append(biome)
-	var made_flat: Variant = climate.get("flat", [])
-	if not made_flat is Array or made_flat.any(func(kind: Variant) -> bool: return not data["kinds"].has(kind)):
-		return "flat must be a list of kinds"
+	# Each roof is changed from the other shape only: the tower's flat top is its cab.
+	for shape: String in ["flat", "pitched"]:
+		var changed: Variant = climate.get(shape, [])
+		if not changed is Array or changed.any(func(kind: Variant) -> bool:
+				return not data["kinds"].has(kind) or data["kinds"][kind]["roof"] == shape):
+			return "%s must be a list of kinds with the other roof" % shape
+	var raised: Variant = climate.get("raised", {})
+	if not raised is Dictionary:
+		return "raised must be an object"
+	for kind: Variant in raised:
+		if not data["kinds"].has(kind) or not raised[kind] is float or raised[kind] < 0.0 or raised[kind] > 1.0:
+			return "raised must be kinds, each with 0 to 1 m"
 	var units: Variant = climate.get("units", {})
 	if not units is Dictionary:
 		return "units must be an object"

@@ -42,7 +42,7 @@ func _physics_process(_delta: float) -> bool:
 			_hamlet = _main.get("_places")[0]
 			_cistern = _main.get("_places")[1]
 			_views = _main.get("_village_views")
-			_check(_cistern.id == "cistern" and _views.size() == 2, "two towns, each drawn")
+			_check(_cistern.id == "cistern" and _views.size() == 3, "three towns, each drawn")
 			_main.call("_set_seated", true)
 		15, 20, 25, 30, 35, 40, 45, 50, 55, 60:
 			# T goes through every target and round to the first.
@@ -54,14 +54,16 @@ func _physics_process(_delta: float) -> bool:
 		70:
 			var many: int = _main.call("_target_count")
 			_check(_aimed == many, "every target seen: %d of %d" % [_aimed, many])
-			for name: String in ["Hamlet", "Cistern"]:
+			for name: String in ["Hamlet", "Cistern", "Firn"]:
 				_check(_names.filter(func(text: String) -> bool: return text.contains(name)).size() == 1,
 						"%s is one of them: %s" % [name, _names])
 			_check(_cistern.level > 1000.0 and absf(_cistern.level - _hamlet.level) > 500.0,
 					"on its own terrace: %.0f m" % _cistern.level)
+			var firn: Place = _main.get("_places")[2]
+			_check(firn.level > 4300.0 and firn.level < 4600.0, "Firn high up: %.0f m" % firn.level)
 			_land()
 		200:
-			_check(_views[1].visible and not _views[0].visible, "only the town landed at is drawn")
+			_check(_views[1].visible and not _views[0].visible and not _views[2].visible, "only the town landed at is drawn")
 			_check(_cistern.shown_hour >= 0 and _cistern.residents[0].character == WARDEN, "its people are out")
 			_check(_ship.get_state().landed_on == _cistern.body, "landed")
 			_main.call("_set_seated", false)

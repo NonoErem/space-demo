@@ -625,8 +625,13 @@ func _add(kind_name: String, district: int, middle: Vector2, width: float, depth
 	var kind := _rules.kinds[kind_name]
 	var index := buildings.size()
 	var made_flat: bool = kind["roof"] == "pitched" and kind_name in _climate.get("flat", [])
+	var made_pitched: bool = kind["roof"] == "flat" and kind_name in _climate.get("pitched", [])
+	# As much room inside as under its usual roof, and on its usual floor.
 	if made_flat:
-		height += LOW_WALL  # as much room inside as under its pitched roof
+		height += LOW_WALL
+	elif made_pitched:
+		height -= LOW_WALL
+	height += _climate.get("raised", {}).get(kind_name, 0.0)
 	buildings.append(PackedFloat64Array([middle.x, middle.y, width, depth, height, turn]))
 	kinds.append(kind_name)
 	districts.append(district)
@@ -634,7 +639,7 @@ func _add(kind_name: String, district: int, middle: Vector2, width: float, depth
 		_needs.erase(kind_name)
 	var walls_from: Array[Color] = _culture["walls"]
 	walls.append(walls_from[_pick(walls_from.size())])
-	var is_flat: bool = kind["roof"] == "flat" or made_flat
+	var is_flat: bool = made_flat or (kind["roof"] == "flat" and not made_pitched)
 	var roofs_from: Array[Color] = _culture["flat_roofs"] if is_flat else _culture["roofs"]
 	roofs.append(roofs_from[_pick(roofs_from.size())])
 	flat.append(1 if is_flat else 0)

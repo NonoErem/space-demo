@@ -46,11 +46,15 @@ COLOURS = {
     "solar": ((0x1f, 0x2c, 0x45), 0.25, 0.3),  # solar cells
     "foot": ((0x4a, 0x4c, 0x50), 0.9, 0.0),   # a darker foot along the walls
     "warning": ((0xff, 0x3b, 0x2a), 0.5, 0.0),  # red lights on what stands high
+    "snow": ((0xee, 0xf2, 0xf5), 0.9, 0.0),  # on roofs, sills and beside walls
     "cloth": ((0xef, 0xe3, 0xcb), 0.9, 0.0),  # shade sails, each in its colour
 }
 # Roofs' shapes, as the game's (godot/town_looks.gd), which makes them solid:
 GABLE_RISE = 0.09  # a gable roof's ridge above the walls, per metre of width (about 10°)
 ARCH_RISE = 0.35   # a hangar's barrel roof's top, per metre of width
+STEEP_RISE = 0.36  # a steep roof's ridge, per metre of width (about 36°), its snow included
+STEEP_WALLS = 0.028  # how far under it the walls stop, per metre of width
+STEEP_SNOW = 0.022  # how thick the snow on it is, straight up, per metre of width
 SHED_RISE = 0.14   # a one-way roof's rise per metre of depth, up to the front (about 8°)
 SHED_LIFT = 0.02   # its top above the walls at the back wall, per metre of depth
 SHED_T = 0.012     # its thickness, per metre of depth
@@ -462,6 +466,159 @@ def sail_post():
     return p
 
 
+# --- the pieces for cold, snowy places (town_looks.gd, CLIMATES)
+
+def window_cold():
+    """A small window that keeps the heat in: 0.9 m by 0.95 m, 1.05 m above
+    its floor, in a wide pale surround, snow on its sill."""
+    p = Piece()
+    p.frame(-0.4, 0.4, 1.1, 1.95, 0.05, 0.05, inside=True)
+    _surround(p, -0.45, 0.45, 1.05, 2.0, 0.12, 0.12, "marking")
+    p.box((-0.42, 1.05, 0.05), (0.42, 1.13, 0.14), "snow", "")
+    return p
+
+
+def porch():
+    """A little pitched roof over a door, 2.5 m wide and 1.05 m out, its eaves
+    2.6 m up, on two brackets, with snow on it. For a house's door: a glass
+    door has a canopy of its own."""
+    p = Piece()
+    half, low, high, out = 1.25, 2.6, 3.1, 1.05
+    for s in (-1, 1):
+        top = [(s * half, low, 0.0), (s * half, low, out), (0.0, high, out), (0.0, high, 0.0)]
+        _slab(p, top, 0.08, "wood", "wood")
+        edge = s * half * 0.88
+        rise = low + (high - low) * 0.12
+        _slab(p, [(edge, rise + 0.12, 0.0), (edge, rise + 0.12, out - 0.03), (0.0, high + 0.12, out - 0.03),
+                  (0.0, high + 0.12, 0.0)], 0.12, "snow", "snow")
+        x = s * 1.05
+        p.box((x - 0.05, low - 0.1, 0.0), (x + 0.05, low, 0.95), "wood", "")
+        _bar(p, (x, 1.85, 0.03), (x, low - 0.06, 0.85), 0.09, "wood")
+    return p
+
+
+def heater():
+    """What takes heat from the air for a building, hung on its back wall above
+    the snow and people's heads: a unit 1.2 m wide and 0.9 m high on two
+    brackets, two fans in its front, snow on top; 0.55 m out. Its origin at
+    its foot, on the wall."""
+    p = Piece()
+    for x in (-0.45, 0.45):
+        p.box((x - 0.03, -0.08, 0.0), (x + 0.03, 0.0, 0.5), "frame", "")
+    p.box((-0.6, 0.0, 0.04), (0.6, 0.9, 0.54), "marking", "")
+    p.box((-0.58, 0.9, 0.06), (0.58, 0.98, 0.52), "snow", "y")
+    for x in (-0.29, 0.29):
+        ring = [(x + 0.24 * math.cos(math.pi * k / 6), 0.46 + 0.24 * math.sin(math.pi * k / 6), 0.55) for k in range(12)]
+        p.poly(ring, "frame", (x, 0.46, 0.0))
+    return p
+
+
+def flue():
+    """A building's metal flue, 0.3 m across, through a steep roof: 1.5 m of it
+    above the origin, on the snow, and 0.6 m below; a cap over it."""
+    p = Piece()
+    p.box((-0.15, -0.6, -0.15), (0.15, 1.3, 0.15), "metal", "y")
+    p.box((-0.09, 1.3, -0.09), (0.09, 1.4, 0.09), "frame", "yY")
+    p.box((-0.22, 1.4, -0.22), (0.22, 1.5, 0.22), "metal", "")
+    return p
+
+
+def drift():
+    """Snow that slid from a steep roof, along the foot of the wall below it:
+    1 m long, stretched along it, 0.7 m high and 0.8 m out, thin at its ends."""
+    p = Piece()
+    section = [(0.0, 0.7), (0.22, 0.64), (0.48, 0.4), (0.8, 0.0)]  # (z, y)
+    n = 12
+    def ring(k):
+        x = k / n - 0.5
+        s = max(0.02, (1.0 - abs(2.0 * x) ** 5) * (0.88 + 0.12 * math.cos(9.0 * x)))
+        return [(x, y * s, z * (0.4 + 0.6 * s)) for z, y in section]
+    for k in range(n):
+        a, b = ring(k), ring(k + 1)
+        for j in range(len(section) - 1):
+            p.poly([a[j], b[j], b[j + 1]], "snow", (0.0, -5.0, -5.0))
+            p.poly([a[j], b[j + 1], a[j + 1]], "snow", (0.0, -5.0, -5.0))
+    return p
+
+
+def _steep(x):
+    """A steep roof's top at x, for walls 1 m wide."""
+    return STEEP_RISE * (1.0 - 2.0 * abs(x))
+
+
+def roof_steep():
+    """A steep gable roof with its snow, for walls 1 m wide and 1 m deep,
+    scaled as roof_gable: metal, showing along the eaves where the snow has
+    slid off. It overhangs by 4% all round; its top, snow included, as high as
+    the solid roof."""
+    p = Piece()
+    ends = 0.54
+    metal = lambda x: _steep(x) - STEEP_SNOW
+    under = lambda x: metal(x) - 0.012
+    # The snow's lower edge, wavy, at 12 places along the roof.
+    edge = [0.445, 0.43, 0.45, 0.47, 0.44, 0.42, 0.435, 0.465, 0.45, 0.425, 0.44, 0.46, 0.45]
+    for s in (-1, 1):
+        inside = (0.0, 0.0, 0.0)
+        p.poly([(s * 0.54, metal(0.54), -ends), (s * 0.54, metal(0.54), ends), (0.0, metal(0.0), ends),
+                (0.0, metal(0.0), -ends)], "roof", inside)
+        p.poly([(s * 0.54, under(0.54), -ends), (s * 0.54, under(0.54), ends), (0.0, under(0.0), ends),
+                (0.0, under(0.0), -ends)], "metal", (s * 2.0, 5.0, 0.0))
+        p.poly([(s * 0.54, under(0.54), -ends), (s * 0.54, under(0.54), ends), (s * 0.54, metal(0.54), ends),
+                (s * 0.54, metal(0.54), -ends)], "metal", inside)
+        for z in (-ends, ends):
+            p.poly([(s * 0.54, under(0.54), z), (s * 0.54, metal(0.54), z), (0.0, metal(0.0), z), (0.0, under(0.0), z)],
+                   "metal", inside)
+        for k in range(len(edge) - 1):
+            z0, z1 = (-ends + 2 * ends * j / (len(edge) - 1) for j in (k, k + 1))
+            z0, z1 = max(z0, -ends + 0.008), min(z1, ends - 0.008)
+            x0, x1 = (edge[k], edge[k + 1]) if s > 0 else (edge[-1 - k], edge[-2 - k])
+            p.poly([(s * x0, _steep(x0), z0), (s * x1, _steep(x1), z1), (0.0, _steep(0.0), z1), (0.0, _steep(0.0), z0)],
+                   "snow", inside)
+            p.poly([(s * x0, _steep(x0), z0), (s * x1, _steep(x1), z1), (s * (x1 + 0.012), metal(x1 + 0.012), z1),
+                    (s * (x0 + 0.012), metal(x0 + 0.012), z0)], "snow", inside)
+            for z, x, last in ((z0, x0, k == 0), (z1, x1, k == len(edge) - 2)):
+                if last:
+                    p.poly([(s * x, _steep(x), z), (0.0, _steep(0.0), z), (0.0, metal(0.0), z), (s * x, metal(x), z)],
+                           "snow", inside)
+    return p
+
+
+def gable_steep():
+    """The walls' triangles under a steep roof, at both ends. The walls stop
+    STEEP_WALLS short of their full height, inside the metal of the roof, which
+    is lower there than the snow would be; these start from there."""
+    p = Piece()
+    down = STEEP_WALLS
+    for z in (-0.5, 0.5):
+        p.poly([(-0.5, -down, z), (0.5, -down, z), (0.0, STEEP_RISE - down, z)], "wall", (0.0, 0.01, 0.0))
+    return p
+
+
+def roof_arch_snow():
+    return roof_arch(True)
+
+
+def slab_snow():
+    """A flat roof under snow, as slab."""
+    p = Piece()
+    p.box((-0.5, -1.0, -0.5), (0.5, 0.0, 0.5), "snow", "y")
+    return p
+
+
+def parapet_snow():
+    """A flat roof's low wall, as parapet, snow lying along its top."""
+    p = Piece()
+    p.box((-0.5, 0.0, -0.3), (0.5, 0.7, 0.0), "wall", "yY")
+    section = [(0.04, 0.7), (0.02, 0.8), (-0.08, 0.86), (-0.22, 0.86), (-0.32, 0.8), (-0.34, 0.7)]
+    middle = (0.0, 0.72, -0.15)
+    for (z0, y0), (z1, y1) in zip(section, section[1:]):
+        p.poly([(-0.5, y0, z0), (0.5, y0, z0), (0.5, y1, z1), (-0.5, y1, z1)], "snow", middle)
+    p.poly([(-0.5, 0.7, -0.34), (0.5, 0.7, -0.34), (0.5, 0.7, 0.04), (-0.5, 0.7, 0.04)], "snow", (0.0, 5.0, 0.0))
+    for x in (-0.5, 0.5):
+        p.poly([(x, y, z) for z, y in section], "snow", middle)
+    return p
+
+
 # --- the pieces on buildings
 
 def roof_gable():
@@ -628,9 +785,10 @@ def _arch_points(steps, grow=0.0):
             for k in range(steps + 1)], (0.0, cy)
 
 
-def roof_arch():
+def roof_arch(snow=False):
     """A hangar's barrel roof, scaled as roof_gable: as wide as the walls, 6%
-    longer, its top 35% of its width up, with ribs across it."""
+    longer, its top 35% of its width up, with ribs across it; or with snow
+    over its middle, where it does not slide off."""
     p = Piece()
     steps = 14
     # Its top on the arc as high as the solid roof, its underside below it.
@@ -641,13 +799,16 @@ def roof_arch():
     ends = 0.53
     for k in range(steps):
         (a, b), (c, d) = outer[k], outer[k + 1]
-        p.poly([(a, b, -ends), (c, d, -ends), (c, d, ends), (a, b, ends)], "roof", middle)
+        p.poly([(a, b, -ends), (c, d, -ends), (c, d, ends), (a, b, ends)],
+               "snow" if snow and 3 <= k < steps - 3 else "roof", middle)
         (a2, b2), (c2, d2) = inner[k], inner[k + 1]
         # The underside, seen from below where it overhangs: towards the middle.
         far = (2 * (a2 + c2) - centre[0] * 3, 2 * (b2 + d2) - centre[1] * 3, 0.0)
         p.poly([(a2, b2, -ends), (c2, d2, -ends), (c2, d2, ends), (a2, b2, ends)], "metal", far)
         for z in (-ends, ends):
             p.poly([(a2, b2, z), (c2, d2, z), (c, d, z), (a, b, z)], "metal", (0.0, 0.0, 0.0))
+        if snow and 3 <= k < steps - 3:
+            continue
         # Ribs across the roof, a little proud of it.
         (a, b), (c, d) = ribs[k], ribs[k + 1]
         for z0 in (-0.35, -0.12, 0.12, 0.35):
@@ -1199,6 +1360,9 @@ PIECES = {
     "window_deep": window_deep, "window_slit": window_slit, "screen": screen, "portal": portal,
     "pilaster": pilaster, "parapet_plain": parapet_plain, "pergola": pergola, "roof_tank": roof_tank,
     "sail": sail, "sail_post": sail_post,
+    "window_cold": window_cold, "porch": porch, "heater": heater, "flue": flue, "drift": drift,
+    "roof_steep": roof_steep, "gable_steep": gable_steep, "roof_arch_snow": roof_arch_snow,
+    "slab_snow": slab_snow, "parapet_snow": parapet_snow,
 }
 
 
@@ -1229,7 +1393,7 @@ def material(name):
 # Z). Godot multiplies the normals of a MultiMesh's copies by their stretch,
 # where a slope's should be divided by it: theirs are divided by it twice here,
 # so that they come out right in the game.
-STRETCHED = {"sail": (8.0, 1.0, 6.0), "pilaster": (1.0, 10.0, 1.0)}
+STRETCHED = {"sail": (8.0, 1.0, 6.0), "pilaster": (1.0, 10.0, 1.0), "drift": (8.0, 1.0, 1.0)}
 
 
 def _correct_normals(mesh, stretch):

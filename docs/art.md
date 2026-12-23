@@ -68,6 +68,7 @@ Faction colours come from `godot/data/factions.json` and stay the source:
 | Hamlet | `#e8800d` warm orange | doors, trim, the pad's lamps, clothes |
 | Lantern Authority | `#2f6fd6` blue | station stripes, uniforms, signs |
 | Cistern | `#1f8a8c` teal | doors, trim, the pad's ring, clothes |
+| Firn | `#f0c419` yellow | doors, trim, the pad's ring, clothes |
 | Raiders | `#b3261e` red | marks of paint on their hulls |
 
 Around them, a clean, light base so the faction colours stand out:
@@ -152,7 +153,10 @@ Buildings suit their climate, whatever their town's colours (`towns.md`,
 "Climates"). Where it is hot and dry: thick, plain walls that lean out at the
 foot, flat pale roofs with a rounded edge, small deep windows under wooden
 slats, lattices, solar panels to sit under, water tanks on roofs, and cloth
-sails that shade the streets.
+sails that shade the streets. Where it is cold and snowy: steep roofs under
+snow, raised floors, small windows in wide pale surrounds, heat units and
+flues, drifts along the walls, and houses painted in strong colours (Firn's
+red, blue, green and ochre are its own, `towns.json`).
 
 Buildings meet the ground as real ones do: the ground floor on a concrete
 base, steps up to the door, pavements between them and the street, lamps

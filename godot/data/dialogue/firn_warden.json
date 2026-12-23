@@ -1,0 +1,123 @@
+{
+	"id": "firn_warden",
+	"for": ["job pad_warden", "faction firn"],
+	"greetings": [
+		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["heard friend bad", "not fact self.spoke_for_friend"], "node": "for_friend"},
+		{"when": ["opinion < 0"], "node": "cold"},
+		{"when": ["opinion > 0"], "node": "welcome_back"},
+		{"node": "hello"}
+	],
+	"nodes": {
+		"hello": {
+			"text": "Down in one piece. Good. Welcome to {place}. Keep your engines warm or they will not start again.",
+			"replies": [
+				{"text": "Thank you for keeping the pad clear.", "next": "town", "do": ["opinion +1 you thanked me for clearing the pad"]},
+				{"text": "What is this place?", "next": "town"},
+				{"text": "Is it always this miserable?", "next": "miserable", "do": ["opinion -1 you called our home miserable"]}
+			]
+		},
+		"welcome_back": {
+			"text": "You again, by choice. The stove is on, and you know where the door is.",
+			"replies": [
+				{"text": "How is the town?", "next": "town"},
+				{"text": "What do you do here?", "next": "job"},
+				{"text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "when": ["offers find_gunner", "not fact crew_joined:gunner"]},
+				{"text": "Just passing through.", "next": "bye"}
+			]
+		},
+		"cold": {
+			"text": "Pad is clear. That is all I owe you.",
+			"replies": [
+				{"text": "I was rude. Sorry.", "next": "forgiven", "do": ["opinion +2 you apologised"]},
+				{"text": "Right."}
+			]
+		},
+		"town": {
+			"text": "A mine, a stove in every house, and four hundred people who close doors behind them. We dig up ore and melt snow to drink.",
+			"replies": [
+				{"text": "Why live up here?", "next": "why", "do": ["opinion +1 you asked why we stay"]},
+				{"text": "What do you do here?", "next": "job"},
+				{"text": "Do you know Cistern?", "next": "cistern"},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"why": {
+			"text": "The ore is here, so we are here. And nobody in {place} has ever been left outside. Ask anyone if they can say that where they come from.",
+			"replies": [
+				{"text": "That is worth staying for.", "next": "bye"},
+				{"text": "What do you do here?", "next": "job"}
+			]
+		},
+		"cistern": {
+			"text": "The ones who sell water? I am standing on more of it than they will ever see. We should talk, them and us.",
+			"replies": [
+				{"text": "I will tell them you said so.", "next": "bye"},
+				{"text": "What do you do here?", "next": "job"}
+			]
+		},
+		"job": {
+			"text": "I clear the pad. Then it snows, and I clear the pad. If you hear a shovel at night, that is me, and you are welcome.",
+			"replies": [
+				{"text": "Tell me about the town.", "next": "town"},
+				{"text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "when": ["offers find_gunner", "not fact crew_joined:gunner"]},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"miserable": {
+			"text": "No. Some days there is wind as well.",
+			"replies": [
+				{"text": "I did not mean it like that. Sorry.", "next": "forgiven", "do": ["opinion +1 you took it back about our home"]},
+				{"text": "(Say nothing)"}
+			]
+		},
+		"forgiven": {
+			"text": "Done, then. It is too cold up here to stay angry for long.",
+			"replies": [
+				{"text": "Thanks."}
+			]
+		},
+		"crew_hint": {
+			"text": "There is a gunner in town who came for a week and got snowed in. That was three winters ago. They might like a reason to leave.",
+			"replies": [
+				{"text": "I will ask around.", "next": "bye", "do": ["start find_gunner"]},
+				{"text": "Maybe later.", "next": "bye"}
+			]
+		},
+		"bye": {
+			"text": "Knock the ice off your landing legs before you go.",
+			"replies": [
+				{"text": "(End the conversation)"}
+			]
+		},
+		"gunpoint": {
+			"text": "Your hands will freeze to that before I am frightened of it. Put it away and come inside.",
+			"replies": [
+				{"text": "(Holster the gun) Sorry.", "next": "calmer", "do": ["holster", "opinion +1 you put the gun away"]},
+				{"text": "I could shut your reactor down.", "next": "threat", "do": ["opinion -2 you threatened our heat", "standing -1 you threatened Firn's heat"]},
+				{"text": "(Leave)"}
+			]
+		},
+		"calmer": {
+			"text": "There. Now, what do you need?",
+			"replies": [
+				{"text": "What is this place?", "next": "town"},
+				{"text": "What do you do here?", "next": "job"},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"threat": {
+			"text": "Then four hundred people die by morning, and I will have your name. Get off my pad.",
+			"replies": [
+				{"text": "(Leave)"}
+			]
+		},
+		"for_friend": {
+			"text": "{friend} told me how you treated them. In {place} we share walls, stoves and stories. That one went round quickly.",
+			"replies": [
+				{"text": "I was wrong. I will make it right.", "next": "bye", "do": ["set self.spoke_for_friend", "opinion +1 you owned up to how you treated my friend"]},
+				{"text": "None of your business.", "do": ["set self.spoke_for_friend", "opinion -1 you shrugged off how you treated my friend"]}
+			]
+		}
+	}
+}

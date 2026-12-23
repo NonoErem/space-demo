@@ -69,6 +69,7 @@ const KIT := {
 	"solar": [Color("#1f2c45"), 0.25, 0.3],
 	"foot": [Color("#4a4c50"), 0.9, 0.0],
 	"warning": [Color("#ff3b2a"), 0.5, 0.0],
+	"snow": [Color("#eef2f5"), 0.9, 0.0],
 }
 const PAINTED: Array[String] = ["wall", "roof", "cloth"]
 const CLOTH_THROUGH := Color(0.55, 0.5, 0.42)  # the share of the sun's light that comes through a shade sail
@@ -81,7 +82,7 @@ const WARNING_GLOW := 4.0  # red lights on the mast and the water tanks
 # and signs cannot be seen from there. Walls and roofs are drawn to VIEW_RANGE.
 const DETAIL_RANGE := 3000.0  # m
 const BIG: Array[String] = ["block", "slab", "roof_gable", "gable", "roof_shed", "gable_shed", "roof_arch",
-	"gable_arch", "tower_cab"]
+	"gable_arch", "tower_cab", "roof_steep", "gable_steep", "roof_arch_snow", "slab_snow"]
 const PAD_MODEL := "pad"  # from the town's kit, 1 m in radius
 const STREET_MODELS: Array[String] = ["lamp", "pad_light"]  # from the kit too
 const COAT := Color(0.95, 0.5, 0.05)  # bright, to be found; for those of no faction with a colour

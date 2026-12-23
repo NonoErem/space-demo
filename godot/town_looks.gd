@@ -53,10 +53,11 @@ const PLANT_DEPTH := 1.24  # m: the plant, across the roof
 # How wide each piece on a wall is, with what must stay clear around it (m).
 const WIDTH := {"window": 1.9, "window_tall": 1.5, "shopfront": 3.0, "door": 1.9,
 	"door_glass": 3.2, "shutter": 3.9, "barn_door": 3.5,
-	"window_deep": 1.25, "window_slit": 1.0, "screen": 1.7}
+	"window_deep": 1.25, "window_slit": 1.0, "screen": 1.7, "window_cold": 1.2}
 # How tall the pieces of a ground floor are, from the floor: they are left out
 # of walls lower than that.
-const TALL := {"window": 2.5, "window_tall": 3.1, "shopfront": 3.1, "window_deep": 2.35, "window_slit": 3.15, "screen": 2.45}
+const TALL := {"window": 2.5, "window_tall": 3.1, "shopfront": 3.1, "window_deep": 2.35, "window_slit": 3.15, "screen": 2.45,
+	"window_cold": 2.15}
 # How tall a door is, its canopy or box included: a sign goes above it.
 const DOOR_TOP := {"door": 2.5, "door_glass": 2.85, "shutter": 3.95, "barn_door": 3.35}
 
@@ -110,7 +111,11 @@ const DEFAULT := "house"  # for a kind with no look of its own yet
 # More parts of a style:
 # - portal: a thick wall round the door;
 # - pergola: on a flat roof, solar panels on posts, to sit under;
-# - tank: its own water on a flat roof, in the back right corner.
+# - tank: its own water on a flat roof, in the back right corner;
+# - roof "steep": a steep gable under snow; attic: windows in its ends;
+#   drifts: the snow that slid from it, along the walls below; flue: on it;
+# - porch: a little roof over a "door" (a glass one has its own canopy); heater: on the back wall;
+# - rise: how high a step up to the door may be, if not RISE.
 const CLIMATES := {
 	"hot_dry": {
 		"swap": {"window": "window_deep", "window_tall": "window_slit", "balcony": "screen", "corner": "pilaster",
@@ -127,7 +132,33 @@ const CLIMATES := {
 			"farm": {"tank": true},
 		},
 	},
+	"cold_snowy": {
+		"swap": {"window": "window_cold", "window_tall": "window_slit", "balcony": "window_cold",
+			"parapet": "parapet_snow", "slab": "slab_snow", "roof_arch": "roof_arch_snow"},
+		"without": ["awnings", "bands", "solar"],
+		"as_ever": [],
+		"kinds": {
+			"house": {"roof": "steep", "base": 0.75, "rise": 0.21, "porch": true, "attic": true, "drifts": true,
+				"heater": true, "flue": true},
+			"flats": {"roof": "steep", "base": 0.75, "rise": 0.21, "attic": true, "drifts": true,
+				"heater": true, "flue": true},
+			"hall": {"roof": "steep", "base": 0.75, "rise": 0.21, "attic": true, "drifts": true, "flue": true},
+			"clinic": {"roof": "steep", "base": 0.75, "rise": 0.21, "drifts": true, "heater": true, "flue": true},
+			"shop": {"roof": "steep", "base": 0.5, "rise": 0.21, "drifts": true, "heater": true, "flue": true},
+			"bar": {"roof": "steep", "base": 0.45, "rise": 0.21, "drifts": true, "heater": true, "flue": true},
+			"farm": {"roof": "steep", "drifts": true},
+			"market": {"base": 0.45, "rise": 0.21},
+		},
+	},
 }
+const STEEP_RISE := 0.36  # a steep roof's ridge, snow included, per metre of width (kit.py)
+const STEEP_WALLS := 0.028  # the walls stop so far under it, inside its metal, per metre of width (kit.py)
+const EAVES := 0.04       # how far it overhangs, per metre
+const STEEP_THICK := 0.036 # a steep roof with its snow, straight down, per metre of width
+const ATTIC_CLEAR := 0.2  # m kept beside an attic's window, under the roof
+const HEATER_UP := 2.25   # m above the ground: over people's heads
+const HEATER := Vector2(1.2, 1.0)  # m, across and up
+const FLUE_AT := Vector2(0.17, -0.22)  # from a steep roof's middle, per metre of width and depth
 const PERGOLA := Vector2(4.2, 3.0)  # m, across and along
 const TANK_AT := 1.3    # m in from a flat roof's back right corner, the tank's middle
 const TANK_RADIUS := 0.7
@@ -157,24 +188,31 @@ static func style_of(kind: String, climate := "") -> Dictionary:
 	return _styles[key]
 
 
-# The shape of a kind's roof if it is pitched: "shed", "gable" or "arch".
-static func roof_shape(kind: String) -> String:
-	return (STYLES.get(kind, STYLES[DEFAULT]) as Dictionary).get("roof", "gable")
+# The shape of a kind's roof if it is pitched: "shed", "gable", "arch" or "steep".
+static func roof_shape(kind: String, climate := "") -> String:
+	return style_of(kind, climate).get("roof", "gable")
 
 
 # The corners of a pitched roof as solid, over walls that wide and deep, the
 # walls' top at the origin: what it is drawn in, but for a gable's eaves
 # below the walls' top and its seams and panels a few cm proud. A barrel's
 # curve is followed by its straight pieces.
-static func roof_points(kind: String, width: float, depth: float) -> PackedVector3Array:
+static func roof_points(kind: String, width: float, depth: float, climate := "") -> PackedVector3Array:
 	var points := PackedVector3Array()
-	if roof_shape(kind) == "shed":
+	var shape := roof_shape(kind, climate)
+	if shape == "steep":
+		# Its slopes go on past the walls, down to its eaves.
+		var half := Vector2(width, depth) * (0.5 + EAVES)
+		for z: float in [-half.y, half.y]:
+			points.append_array([Vector3(-half.x, -2.0 * EAVES * STEEP_RISE * width, z),
+					Vector3(half.x, -2.0 * EAVES * STEEP_RISE * width, z), Vector3(0.0, STEEP_RISE * width, z)])
+	elif shape == "shed":
 		var half := Vector2(width * SHED_OVER.x, depth * SHED_OVER.y) / 2.0
 		for z: float in [-half.y, half.y]:
 			var high := depth * SHED_LIFT + SHED_RISE * (z + depth / 2.0)
 			for x: float in [-half.x, half.x]:
 				points.append_array([Vector3(x, 0.0, z), Vector3(x, high, z)])
-	elif roof_shape(kind) == "arch":
+	elif shape == "arch":
 		# A circle's arc through the walls' top edges and the top.
 		var radius := (0.25 + ARCH_RISE * ARCH_RISE) / (2.0 * ARCH_RISE)
 		var half_angle := asin(0.5 / radius)
@@ -214,7 +252,8 @@ static func models() -> Array[String]:
 		"parapet", "corner", "band", "seam", "foot", "window", "window_tall", "strip", "shopfront", "balcony",
 		"door", "door_glass", "shutter", "barn_door", "hangar_panel", "awning", "sign", "rooftop", "tower_cab",
 		"solar", "solar_row", "plant", "window_deep", "window_slit", "screen", "portal", "pilaster", "parapet_plain",
-		"pergola", "roof_tank"]
+		"pergola", "roof_tank", "window_cold", "porch", "heater", "flue", "drift", "roof_steep", "gable_steep",
+		"roof_arch_snow", "slab_snow", "parapet_snow"]
 
 
 # The pieces of a building of that kind and size (width along its front,
@@ -235,7 +274,10 @@ static func pieces(kind: String, size: Vector3, flat: bool, has_sign: bool, clim
 	# The walls: a tower's shaft is narrower than its cab.
 	var wall_w := width * shaft(kind)
 	var wall_d := depth * shaft(kind)
-	_add(out, "block", Vector3(0.0, 0.0, 0.0), Vector3(wall_w, top, wall_d), 0.0, Paint.WALL)
+	var drawn_top := top
+	if not flat and roof_shape(kind, climate) == "steep":
+		drawn_top -= STEEP_WALLS * width
+	_add(out, "block", Vector3(0.0, 0.0, 0.0), Vector3(wall_w, drawn_top, wall_d), 0.0, Paint.WALL)
 	# The ground floor on a concrete base, standing a little out of the walls;
 	# none under walls too low for a storey on it.
 	var base: float = style.get("base", 0.0)
@@ -249,7 +291,7 @@ static func pieces(kind: String, size: Vector3, flat: bool, has_sign: bool, clim
 		# As wide and deep as the tower: the two differ by a few percent at most.
 		_add(out, "tower_cab", Vector3(0.0, top, 0.0), Vector3(width, CAB_WIDTH * cab, depth) / CAB_WIDTH)
 	elif flat:
-		_add(out, "slab", Vector3(0.0, height - ROOF_INSET, 0.0), Vector3(width - 0.1, height - ROOF_INSET - top + 0.2, depth - 0.1),
+		_add(out, swap.get("slab", "slab"), Vector3(0.0, height - ROOF_INSET, 0.0), Vector3(width - 0.1, height - ROOF_INSET - top + 0.2, depth - 0.1),
 				0.0, Paint.ROOF)
 		for side in _sides(width, depth):
 			var along: float = side["length"]
@@ -280,8 +322,15 @@ static func pieces(kind: String, size: Vector3, flat: bool, has_sign: bool, clim
 					_add(out, "solar_row", Vector3((n - (per_row - 1) / 2.0) * SOLAR_ROW, on_roof, z))
 				z += SOLAR_APART
 	else:
-		var shape := roof_shape(kind)
-		if shape == "shed":
+		var shape := roof_shape(kind, climate)
+		if shape == "steep":
+			# As much up as across, as a gable.
+			_add(out, "roof_steep", Vector3(0.0, top, 0.0), Vector3(width, width, depth), 0.0, Paint.ROOF)
+			_add(out, "gable_steep", Vector3(0.0, top, 0.0), Vector3(width, width, depth), 0.0, Paint.WALL)
+			if style.get("flue", false):
+				var at := Vector2(width * FLUE_AT.x, depth * FLUE_AT.y)
+				_add(out, "flue", Vector3(at.x, top + STEEP_RISE * (width - 2.0 * at.x), at.y))
+		elif shape == "shed":
 			# As much up as along: the slope stays as made.
 			_add(out, "roof_shed", Vector3(0.0, top, 0.0), Vector3(width, depth, depth), 0.0, Paint.ROOF)
 			_add(out, "gable_shed", Vector3(0.0, top, 0.0), Vector3(width, depth, depth), 0.0, Paint.WALL)
@@ -289,17 +338,17 @@ static func pieces(kind: String, size: Vector3, flat: bool, has_sign: bool, clim
 			var roof := "roof_arch" if shape == "arch" else "roof_gable"
 			var ends := "gable_arch" if shape == "arch" else "gable"
 			# As much up as across: the slopes stay as made.
-			_add(out, roof, Vector3(0.0, top, 0.0), Vector3(width, width, depth), 0.0, Paint.ROOF)
+			_add(out, swap.get(roof, roof), Vector3(0.0, top, 0.0), Vector3(width, width, depth), 0.0, Paint.ROOF)
 			_add(out, ends, Vector3(0.0, top, 0.0), Vector3(width, width, depth), 0.0, Paint.WALL)
 		if style.get("solar", false):
 			_panels(out, shape, top, width, depth)
 
 	if style.get("corners", false):
-		var post := height if flat and not style.get("cab", false) else top
+		var post := height if flat and not style.get("cab", false) else drawn_top
 		for x: float in [-1.0, 1.0]:
 			for z: float in [-1.0, 1.0]:
 				var tall := post
-				if not flat and roof_shape(kind) == "shed":
+				if not flat and roof_shape(kind, climate) == "shed":
 					# Up to the roof's underside, higher at the front.
 					tall = top + depth * (SHED_LIFT + SHED_RISE * (z + 1.0) / 2.0 - SHED_T)
 				if swap.has("corner"):
@@ -342,9 +391,9 @@ static func pieces(kind: String, size: Vector3, flat: bool, has_sign: bool, clim
 				var count := maxi(1, roundi(length / 3.0))
 				for k in range(1, count):
 					joints.append(-length / 2.0 + length * k / count)
-			if from < top:
+			if from < drawn_top:
 				for x in joints:
-					_add(out, "seam", _on(side, x, from), Vector3(1.0, top - from, 1.0), side["turn"])
+					_add(out, "seam", _on(side, x, from), Vector3(1.0, drawn_top - from, 1.0), side["turn"])
 		# The ground floor: on the front, to either side of the door.
 		var ground: String = style["front"] if front else style["sides"]
 		if base + TALL.get(ground, 0.0) > top:
@@ -387,6 +436,28 @@ static func pieces(kind: String, size: Vector3, flat: bool, has_sign: bool, clim
 				_add(out, piece, _on(side, spots[n], floor_at), Vector3.ONE, side["turn"],
 						Paint.WALL if piece in WALLED else Paint.NONE)
 
+		# In a steep roof's ends, as many as fit under its slopes.
+		if style.get("attic", false) and not flat and fmod(absf(side["turn"]), PI) < 0.01 and TALL.has(upper):
+			var floor_at := top
+			while true:
+				var high: float = floor_at - top + TALL[upper]
+				var half := width / 2.0 - (high + STEEP_THICK * width) / (2.0 * STEEP_RISE) - ATTIC_CLEAR
+				var spots := _spots(2.0 * (half + MARGIN), style["bay"], WIDTH[upper], 0.0)
+				if spots.is_empty():
+					break
+				for x in spots:
+					_add(out, upper, _on(side, x, floor_at), Vector3.ONE, side["turn"],
+							Paint.WALL if upper in WALLED else Paint.NONE)
+				floor_at += storey
+		if style.get("drifts", false) and not flat and fmod(absf(side["turn"]), PI) > 0.01:
+			_add(out, "drift", _on(side, 0.0, 0.0), Vector3(length, 1.0, 1.0), side["turn"])
+		if style.get("heater", false) and is_equal_approx(absf(side["turn"]), PI) and HEATER_UP + HEATER.y < top:
+			# Between the two windows nearest the middle, if there is room.
+			var spots := _spots(length, style["bay"], WIDTH[ground], 0.0) if ground != "" else PackedFloat64Array()
+			var x := (spots[spots.size() / 2 - 1] + spots[spots.size() / 2]) / 2.0 if spots.size() > 1 else 0.0
+			if spots.size() > 1 and style["bay"] >= WIDTH[ground] + HEATER.x:
+				_add(out, "heater", _on(side, x, HEATER_UP), Vector3.ONE, side["turn"])
+
 	# The front's door, big doors and sign.
 	var front_side := _sides(wall_w, wall_d)[0]
 	if door != "":
@@ -394,11 +465,13 @@ static func pieces(kind: String, size: Vector3, flat: bool, has_sign: bool, clim
 		if style.get("portal", false) and PORTAL.has(door):
 			var stretch: Vector2 = PORTAL[door]
 			_add(out, "portal", _on(front_side, 0.0, base), Vector3(stretch.x, stretch.y, 1.0), 0.0, Paint.WALL)
+		if style.get("porch", false) and door == "door":
+			_add(out, "porch", _on(front_side, 0.0, base), Vector3.ONE, 0.0)
 		# Steps up to it from the pavement, the highest by the wall; each stands
 		# on the ground, and the lowest is a step up from the ground where there
 		# is no pavement.
 		if base > PAVEMENT_TOP:
-			var count := ceili((base - PAVEMENT_TOP) / RISE - 0.001)
+			var count := ceili((base - PAVEMENT_TOP) / float(style.get("rise", RISE)) - 0.001)
 			var rise := (base - PAVEMENT_TOP) / count
 			for k in count:
 				_add(out, "plinth", _on(front_side, 0.0, 0.0) + Vector3(0.0, 0.0, PLINTH_OUT + (k + 0.5) * TREAD),
@@ -418,7 +491,8 @@ static func pieces(kind: String, size: Vector3, flat: bool, has_sign: bool, clim
 		# Over the door, or, on a flat roof's low wall if there is no room for it
 		# there (a low shop): never through the door's canopy.
 		var over: float = base + DOOR_TOP.get(door, 2.5) + 0.15
-		if over + SIGN_HEIGHT + 0.1 > top:
+		# A steep roof's end goes on above the walls.
+		if over + SIGN_HEIGHT + 0.1 > top and (flat or roof_shape(kind, climate) != "steep"):
 			over = top + 0.04 if flat and not style.get("cab", false) else top - SIGN_HEIGHT - 0.1
 		_add(out, "sign", _on(front_side, 0.0, over), Vector3.ONE, 0.0)
 	return out

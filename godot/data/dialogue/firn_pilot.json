@@ -1,0 +1,98 @@
+{
+	"id": "firn_pilot",
+	"for": ["job pilot", "faction firn"],
+	"greetings": [
+		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["crew", "attitude <= -3"], "node": "unhappy"},
+		{"when": ["heard rival good", "not fact self.rival_noted"], "node": "rival_praised"},
+		{"node": "hello"}
+	],
+	"nodes": {
+		"hello": {
+			"text": "{name}. I fly ore down and oranges up. The oranges are the part people thank me for.",
+			"replies": [
+				{"text": "Where did you learn to fly?", "next": "story", "do": ["opinion +1 you asked how I learned to fly"]},
+				{"text": "Are you looking for work?", "next": "work"},
+				{"text": "What do you make of {rival}?", "next": "about_rival", "when": ["met rival"]},
+				{"text": "I need a pilot. Will you join my crew?", "next": "joined", "when": ["attitude >= 1"], "join": true, "full": "no_room"},
+				{"text": "You can go home now, {first_name}. Thank you.", "next": "farewell", "leave": true},
+				{"text": "Goodbye."}
+			]
+		},
+		"story": {
+			"text": "Up here, in cloud, with the wind trying to help. After that everywhere else is just parking.",
+			"replies": [
+				{"text": "Landing in that takes nerve.", "next": "hello", "do": ["opinion +1 you respected my flying"]},
+				{"text": "Goodbye."}
+			]
+		},
+		"work": {
+			"text": "I could be. The ore will still be there when I get back. Tell me who I would be flying with.",
+			"replies": [
+				{"text": "Fair enough.", "next": "hello"},
+				{"text": "Goodbye."}
+			]
+		},
+		"joined": {
+			"text": "Somewhere warm, please, at least once. I will be aboard your ship.",
+			"replies": [
+				{"text": "Welcome aboard."}
+			]
+		},
+		"no_room": {
+			"text": "You have no seat for me, and I am not riding with the cargo. Come back when there is room.",
+			"replies": [
+				{"text": "Understood."}
+			]
+		},
+		"farewell": {
+			"text": "The snow will have missed me. Call on me again.",
+			"replies": [
+				{"text": "Take care."}
+			]
+		},
+		"gunpoint": {
+			"text": "I land on ice in the dark for a living. You will have to do better than that.",
+			"replies": [
+				{"text": "(Holster the gun) Sorry.", "next": "calmer", "do": ["holster", "opinion +1 you put the gun away"]},
+				{"text": "Fly me out of here. Now.", "next": "refused", "do": ["opinion -2 you tried to make me fly at gunpoint"]},
+				{"text": "(Leave)"}
+			]
+		},
+		"calmer": {
+			"text": "Thank you. What did you want to ask?",
+			"replies": [
+				{"text": "Where did you learn to fly?", "next": "story"},
+				{"text": "Are you looking for work?", "next": "work"},
+				{"text": "Goodbye."}
+			]
+		},
+		"refused": {
+			"text": "No. And you do not want an angry pilot on that descent, believe me.",
+			"replies": [
+				{"text": "(Leave)"}
+			]
+		},
+		"unhappy": {
+			"text": "I have flown for worse, but not for long. Do that again and I go back to the ore.",
+			"replies": [
+				{"text": "Tell me what I did wrong.", "next": "hello", "do": ["opinion +1 you asked what was wrong"]},
+				{"text": "Then walk.", "do": ["opinion -1 you told me to walk"]}
+			]
+		},
+		"rival_praised": {
+			"text": "They say you have been good to {rival}. So you will be wanting them at your side, and me back in the snow.",
+			"replies": [
+				{"text": "I could use you both.", "next": "hello", "do": ["set self.rival_noted", "opinion +1 you said you could use us both"]},
+				{"text": "Maybe I do.", "next": "hello", "do": ["set self.rival_noted", "opinion -1 you said you would rather have my rival"]}
+			]
+		},
+		"about_rival": {
+			"text": "{rival}? Complains about the cold more than anyone I know, and I know everyone. We do not get on.",
+			"replies": [
+				{"text": "I see.", "next": "hello"},
+				{"text": "Goodbye."}
+			]
+		}
+	}
+}

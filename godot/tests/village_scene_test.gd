@@ -51,7 +51,7 @@ func _physics_process(_delta: float) -> bool:
 	match _frames:
 		10:
 			_ship = _main.get_node("Ship")
-			_check(_main.get("_places").size() == 2, "two places here")
+			_check(_main.get("_places").size() == 3, "three places here")
 			_village = _main.get("_village_views")[0]
 			_check(not _village.visible, "not drawn from 115 km up")
 			_main.call("_set_seated", true)
@@ -70,17 +70,17 @@ func _physics_process(_delta: float) -> bool:
 			var away := _village.global_position.length()
 			_check(absf(away - 300.0) < 2.0, "300 m below: %f" % away)
 			var place: Place = _main.get("_places")[0]
-			var cistern: Place = _main.get("_places")[1]
-			var here := _models_of(place)
-			var there := _models_of(cistern)
-			for model in here:
-				_check(_village.has_node(model), "the buildings' %s" % model)
-			for model in there:
-				_check((_main.get("_village_views")[1] as Node3D).has_node(model), "Cistern's buildings' %s" % model)
+			var used: Array[Dictionary] = []  # by place
+			for p in 3:
+				var there: Place = _main.get("_places")[p]
+				used.append(_models_of(there))
+				for model: String in used[p]:
+					_check((_main.get("_village_views")[p] as Node3D).has_node(model), "%s's buildings' %s" % [there.name, model])
 			for model in TownLooks.models():
-				_check(here.has(model) or there.has(model), "%s is used" % model)
-			_check(there.has("window_deep") and not there.has("roof_shed") and not here.has("window_deep"),
-					"built for their climates")
+				_check(used.any(func(models: Dictionary) -> bool: return models.has(model)), "%s is used" % model)
+			_check(used[1].has("window_deep") and not used[1].has("roof_shed") and not used[0].has("window_deep")
+					and used[2].has("roof_steep") and used[2].has("drift") and not used[2].has("roof_shed")
+					and not used[0].has("roof_steep"), "built for their climates")
 			_check(_village.has_node("Pad") and _village.has_node("People") and _village.has_node("streets"),
 					"the pad, people and streets")
 			# Hamlet stands in grassland: its trees are broadleaf, from the plant kit.
@@ -103,7 +103,7 @@ func _physics_process(_delta: float) -> bool:
 			var roof := _instance_scale("roof_gable")
 			var shed := _instance_scale("roof_shed")
 			_check(is_equal_approx(roof.x, roof.y) and is_equal_approx(shed.y, shed.z), "roofs: %s, %s" % [roof, shed])
-			var outside := _outside_box([place, _main.get("_places")[1]])
+			var outside := _outside_box([place, _main.get("_places")[1], _main.get("_places")[2]])
 			# A house on its base, its door on it, two steps up from the pavement.
 			var door_at := -1.0
 			var steps := 0
@@ -497,13 +497,19 @@ func _outside_box(places: Array[Place]) -> String:
 	var rules := TownRules.shared()
 	for climate: String in [""] + rules.climates.keys():
 		var made_flat: Array = rules.climates.get(climate, {}).get("flat", [])
+		var made_pitched: Array = rules.climates.get(climate, {}).get("pitched", [])
+		var raised: Dictionary = rules.climates.get(climate, {}).get("raised", {})
 		for kind: String in rules.kinds:
 			var data: Dictionary = rules.kinds[kind]
 			for end in 2:
 				var size := Vector3(data["width"][end], data["height"][end], data["depth"][end])
 				if kind in made_flat:
 					size.y += TownPlan.LOW_WALL
-				var outside := _outside(kind, size, data["roof"] == "flat" or kind in made_flat, true, climate)
+				elif kind in made_pitched:
+					size.y -= TownPlan.LOW_WALL
+				size.y += raised.get(kind, 0.0)
+				var flat: bool = (data["roof"] == "flat" and not kind in made_pitched) or kind in made_flat
+				var outside := _outside(kind, size, flat, true, climate)
 				if outside != "":
 					return "%s: %s" % [climate, outside]
 	return ""
@@ -533,7 +539,7 @@ func _box_of(model: String) -> AABB:
 
 
 func _outside(kind: String, size: Vector3, flat: bool, has_sign: bool, climate: String) -> String:
-	const ROOFS: Array[String] = ["roof_gable", "gable", "roof_shed", "gable_shed", "roof_arch", "gable_arch", "solar"]
+	const ROOFS: Array[String] = ["roof_steep", "gable_steep", "roof_arch_snow", "roof_gable", "gable", "roof_shed", "gable_shed", "roof_arch", "gable_arch", "solar"]
 	const ON_ROOF: Array[String] = ["rooftop", "plant", "solar_row", "pergola", "roof_tank"]
 	# The solid walls: a tower's shaft is narrower, under its cab (village_solid.gd).
 	var shaft := TownLooks.shaft(kind)
@@ -544,7 +550,7 @@ func _outside(kind: String, size: Vector3, flat: bool, has_sign: bool, climate: 
 	var rooftop := _grown(size.x, size.y + 2.2, size.z)  # 2.35 m above the low wall at most
 	var roof := AABB()
 	if not flat:
-		var points := TownLooks.roof_points(kind, size.x, size.z)
+		var points := TownLooks.roof_points(kind, size.x, size.z, climate)
 		roof = AABB(points[0], Vector3.ZERO)
 		for point in points:
 			roof = roof.expand(point)
@@ -566,11 +572,22 @@ func _outside(kind: String, size: Vector3, flat: bool, has_sign: bool, climate: 
 			room = cab
 		elif model == "window_deep":
 			room = shades
+		elif model == "heater":
+			# Over people's heads, as it is not solid.
+			room = AABB(walls.position + Vector3(0.0, 2.2, -0.45), walls.size + Vector3(0.0, -2.2, 0.45))
+		elif model == "drift":
+			room = walls.grow(0.7)  # snow, that one's feet sink into
+		elif model == "flue":
+			room = roof.grow(1.6)
+		elif TownLooks.roof_shape(kind, climate) == "steep" and not flat \
+				and model in ["window_cold", "window_slit", "porch", "sign"]:
+			# In its ends too, the porch and sign as far out as canopies are.
+			room = walls.merge(AABB(roof.position, roof.size)) if model == "sign" or model == "porch" else roof.merge(walls)
 		elif model in ON_ROOF:
 			room = rooftop
 		if not room.grow(0.001).encloses(box):
 			return "%s of a %s %s, %s in %s" % [model, kind, size, box, room]
-		var wrong := _misplaced(kind, size, model, piece["transform"], box, roof)
+		var wrong := _misplaced(kind, size, model, piece["transform"], box, roof, climate)
 		if wrong != "":
 			return "%s of a %s %s: %s" % [model, kind, size, wrong]
 	return ""
@@ -581,7 +598,7 @@ func _outside(kind: String, size: Vector3, flat: bool, has_sign: bool, climate: 
 # top as high as its solid, give or take its seams (kit.py and town_looks.gd
 # agree).
 func _misplaced(kind: String, size: Vector3, model: String, transform: Transform3D, box: AABB,
-		roof: AABB) -> String:
+		roof: AABB, climate: String) -> String:
 	var at := transform.origin
 	match model:
 		"solar":
@@ -593,7 +610,23 @@ func _misplaced(kind: String, size: Vector3, model: String, transform: Transform
 		"solar_row", "plant", "pergola", "roof_tank":
 			if not is_equal_approx(at.y, size.y - TownLooks.ROOF_INSET):
 				return "%.2f m up, the roof %.2f m" % [at.y, size.y - TownLooks.ROOF_INSET]
-		"roof_shed", "roof_gable":
+		"block", "corner", "seam":
+			# Under the metal of a steep roof, lower than its snow at the walls (kit.py).
+			if roof.size != Vector3.ZERO and TownLooks.roof_shape(kind, climate) == "steep" \
+					and box.end.y > size.y - 0.022 * size.x:
+				return "through its roof"
+		"flue":
+			var surface := size.y + TownLooks.STEEP_RISE * (size.x - 2.0 * absf(at.x))
+			if absf(at.y - surface) > 0.01:
+				return "%.2f m up, the snow %.2f m" % [at.y, surface]
+		"window_cold", "window_slit":
+			# An attic's window under its slopes.
+			if at.y + TownLooks.TALL[model] > size.y and TownLooks.roof_shape(kind, climate) == "steep":
+				var side := maxf(absf(box.position.x), absf(box.end.x)) if absf(box.position.z) > size.z / 2.0 - 0.3 \
+						or box.end.z > size.z / 2.0 - 0.3 else INF
+				if box.end.y > size.y + TownLooks.STEEP_RISE * (size.x - 2.0 * side) - 0.03 * size.x:
+					return "through its roof"
+		"roof_shed", "roof_gable", "roof_steep":
 			# The solid's top, as roof_points gives it (the room is grown by 0.15 m).
 			var top := roof.end.y - 0.15
 			var seams := 0.003 * (size.z if model == "roof_shed" else size.x)

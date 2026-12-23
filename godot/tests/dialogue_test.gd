@@ -315,7 +315,8 @@ func _someone(job: String, traits: Array[String], number := 3) -> Character:
 # a notable speaks from their own file.
 func _test_templates() -> bool:
 	var ids := Dialogue.templates().map(func(d: Dialogue) -> String: return d.id)
-	_check(ids == ["cistern_pilot", "cistern_villager", "cistern_warden", "elder", "gunner", "pad_warden", "pilot", "proud_gunner", "villager"], "the templates: %s" % [ids])
+	_check(ids == ["cistern_pilot", "cistern_villager", "cistern_warden", "elder", "firn_pilot", "firn_villager", "firn_warden",
+			"gunner", "pad_warden", "pilot", "proud_gunner", "villager"], "the templates: %s" % [ids])
 	_check(Dialogue.load_file(MARR).is_template == false, "Marr's is her own")
 	var cases: Array = [["gunner", ["blunt", "warm"], "gunner"], ["gunner", ["proud", "warm"], "proud_gunner"],
 			["pilot", ["proud", "warm"], "pilot"], ["pad_warden", ["curious", "warm"], "pad_warden"],

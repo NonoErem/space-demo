@@ -21,10 +21,17 @@
 			"reacts": { "gun_drawn": -2, "wealthy": 1 },
 			"colour": "#1f8a8c"
 		},
+		"firn": {
+			"name": "Firn",
+			"about": "A mining town in Cradle's high snow. It digs, melts and hauls, and looks after whoever the weather leaves at its door.",
+			"ties": { "raiders": "enemy" },
+			"reacts": { "gun_drawn": -2, "plain": 1 },
+			"colour": "#f0c419"
+		},
 		"raiders": {
 			"name": "Raiders",
 			"about": "Armed ships that prey on anyone flying alone.",
-			"ties": { "hamlet": "enemy", "lantern": "enemy", "cistern": "enemy" },
+			"ties": { "hamlet": "enemy", "lantern": "enemy", "cistern": "enemy", "firn": "enemy" },
 			"colour": "#b3261e"
 		}
 	}

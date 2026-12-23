@@ -1,8 +1,8 @@
 # Towns from a formula
 
 Status: built. Hamlet, on Cradle, is the first town made this way, and
-Cistern, in Cradle's desert, the second (`places.md`). Being made more realistic and futuristic, step by step
-("Realistic and futuristic", below): steps 1 to 3 built.
+Cistern, in Cradle's desert, and Firn, in its snow, came after (`places.md`). Being made more realistic and futuristic, step by step
+("Realistic and futuristic", below): steps 1 to 4 built.
 
 ## The idea
 
@@ -21,6 +21,8 @@ Cistern is a spaceport too, of 600 people, with its own culture: sand-coloured
 walls, pale roofs, a teal trim, and streets that bend more. Its site was chosen
 where the formula makes flat desert (within 1.1 km, at most 14 m above
 or below its centre), so the place follows the biome, not the other way round.
+Firn is a mining town of 400, in strong colours that can be found in a storm,
+with a yellow trim, on snow level to 16 m within 500 m of its centre.
 
 - `people`: how many should live there. The town grows ring by ring until its
   homes have beds for them, then stops, so it has a few more beds. Its people
@@ -28,7 +30,7 @@ or below its centre), so the place follows the biome, not the other way round.
   outside it).
 - `purpose`: what the town is for. It says its landmark, the buildings it
   needs, which kinds are common in each district, and its services
-  (`spaceport`, `farming`).
+  (`spaceport`, `farming`, `mining`).
 - `culture`: its look and its layout: colours, how far apart its ring streets
   are, how much its streets bend, how many trees.
 
@@ -145,6 +147,9 @@ town put there later is built for it without being told. `towns.json`:
   walls are 0.8 m higher, for the low wall round the roof.
 - `units`: services with so many times the units. Cistern has three water tanks.
 - `sails`: shade sails over the streets (rule 20).
+- `pitched`: kinds with flat roofs elsewhere that have pitched ones here; their
+  walls are 0.8 m lower, as there is no low wall.
+- `raised`: kinds whose ground floor is so much higher, and their walls with it.
 
 Streets, buildings and people come out the same in any climate: it takes no
 number from the formula. Only the road to the yards is as long as they need.
@@ -162,6 +167,24 @@ stand in for others, parts left out, and what changes for a kind. For
   to sit under in the shade;
 - hangars, warehouses and workshops stay as they are, hangars with their
   barrel roofs.
+
+For **cold, snowy** places, `snow` and `tundra`
+(`art/previews/town_cold_snowy.png`):
+
+- steep roofs, about 36°, on every kind people live in or visit but the
+  market, with snow on them that has slid off along the eaves, and lies in
+  drifts along the walls below, away from the door in the gable's end;
+  windows in the attics of houses, flats and the hall;
+- floors 0.75 m up (0.45 to 0.5 m for shops, bars and the market), on steeper
+  steps; a little roof over the doors of houses;
+- small windows in wide pale surrounds; tall slits for the hall; no awnings,
+  balconies nor solar panels;
+- a heat unit on the back wall, 2.25 m up, where there is room between two
+  windows, and a flue on the roof;
+- snow on flat roofs and their low walls, and over the middle of hangars' roofs;
+- twice the reactors, for heating.
+
+The snow is there all year: it does not follow the weather.
 
 ## Services
 
@@ -221,7 +244,7 @@ Two shapes are tested:
 
 About 130 ms for Hamlet's 2,000 people (361 buildings, 207 street pieces, 323
 trees, 444 pavements, 202 lamps), once when the game loads: pavements take
-about 37 ms of it, lamps 22 ms. Cistern takes about 60 ms; shade
+about 37 ms of it, lamps 22 ms. Cistern and Firn take about 60 ms each; shade
 sails would take about 18 ms in a desert town as large as Hamlet.
 `town_test.gd` fails above 200 ms.
 
@@ -347,7 +370,7 @@ of a place with no town (in its old wall colour, under a dark roof).
   pavements and 202 lamps (about 25,000 triangles). Windows, doors, pavements,
   lamps and other small pieces are not drawn farther than 3 km from the
   camera; walls and roofs are. Making the views takes about 220 ms for Hamlet
-  and 65 ms for Cistern, once when the game loads: about 125 ms of the first is
+  and about 65 ms for Cistern and for Firn, once when the game loads: about 125 ms of the first is
   reading the models, which are kept for every town after it. Measured on the developer's machine at 1280x720,
   with shadows: 5.2 to 5.5 ms of GPU a frame over and in the town, 0.2 to
   0.4 ms more than before the roofs' panels and plant, the joints and the
@@ -381,8 +404,11 @@ of a place with no town (in its old wall colour, under a dark roof).
   colour. Godot lights the slopes of a stretched copy wrongly, so the cloth's
   normals, and those of a hot, dry town's corners, are made in `kit.py` for
   their stretch (`STRETCHED`). Their posts are solid; the cloth is not: a ship goes through it.
+- **Snow** (`#eef2f5`) is part of the models. Drifts are not solid, as steps
+  are not: one's feet sink into them. Nor are heat units, over one's head, the
+  roofs over doors, nor flues.
 - **Solid on foot**: two shapes a building, as drawn: its walls, and a
-  pitched roof (`TownLooks.roof_points`: one way, gable or barrel, panels
+  pitched roof (`TownLooks.roof_points`: one way, gable, steep or barrel, panels
   and seams a few cm proud of it), a flat roof's low wall (the roof inside it as high as drawn,
   0.7 m under the top) or the tower's cab (on a shaft as narrow as drawn); and
   tree trunks, and lamp posts (0.21 m round, as their base, 6 m tall; not
@@ -434,13 +460,13 @@ Hamlet before: `art/previews/town_before.png`.
    tank, mast, cargo yard, sized by people ("Services", rules 16 to 19), and
    blast walls round the pad. The models: `art/previews/yard_kinds.png`. In
    the game: `art/previews/town_services.png`.
-4. [ ] **Climate by biome**: the look follows the place's biome, never the
+4. [x] **Climate by biome**: the look follows the place's biome, never the
    other way round. In three parts (agreed 2026-12-23):
    - [x] a second town, in the desert: Cistern;
    - [x] a look for hot, dry places (flat pale roofs, thick walls, small deep
      windows, shade): "Climates". Hamlet stays as it is;
-   - [ ] a small town in the snow, with a look for cold, snowy places (steep
-     roofs, raised floors, small windows, snow).
+   - [x] a small town in the snow, Firn, with a look for cold, snowy places (steep
+     roofs, raised floors, small windows, snow): "Climates".
 5. [ ] **Sealed outposts** where the air cannot be breathed: domes and
    modules under regolith, tubes, airlocks, radiators, a far pad.
 
