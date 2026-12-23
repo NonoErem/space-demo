@@ -16,5 +16,11 @@
 		"id": "firn",
 		"town": {"people": 400, "purpose": "mining", "culture": "firn"},
 		"people": {"faction": "firn", "names": "cradle", "jobs": [["pad_warden", 1], ["gunner", 1], ["pilot", 1]], "household": [1, 5]}
+	},
+	{
+		"name": "Bobbin", "body": "Thimble", "direction": [0.73687, 0.40283, 0.54291], "radius": 270, "pad_radius": 20,
+		"id": "bobbin",
+		"outpost": {"people": 40},
+		"people": {"faction": "lantern", "names": "cradle", "jobs": [["pad_crew", 1]], "household": [1, 3]}
 	}
 ]

@@ -10,6 +10,7 @@ const Resident := preload("res://core/resident.gd")
 const Population := preload("res://core/population.gd")
 const Seeded := preload("res://core/seeded.gd")
 const TownPlan := preload("res://core/town_plan.gd")
+const OutpostPlan := preload("res://core/outpost_plan.gd")
 const Terraces := preload("res://core/terraces.gd")
 const Place := preload("res://core/place.gd")
 
@@ -35,6 +36,8 @@ var level := 0.0
 # Its town, from the formula: its buildings are the houses above, its trees the
 # trees. null for a place laid out by hand.
 var town: TownPlan
+# Or its sealed outpost, from another: it has no houses nor trees. null for none.
+var outpost: OutpostPlan
 # Jobs on the pad, as the data gives them: [job, how many], the first of the
 # people's jobs. The town's jobs follow, none of them the same.
 var pad_jobs: Array[Array] = []
@@ -120,6 +123,12 @@ func frame() -> Basis:
 	return Basis(Vector3(body.axis_x, body.axis_y, body.axis_z).normalized(), body.spin_angle) * own
 
 
+# The turn about up that looks from here towards a body, as they are now.
+func turn_to(other: Planet) -> float:
+	var way := frame().inverse() * Vector3(other.x - x, other.y - y, other.z - z)
+	return atan2(way.x, way.z)
+
+
 # A point in the place's frame, `height` above the curving ground.
 func local(east: float, north: float, height := 0.0) -> Vector3:
 	var away := sqrt(east * east + north * north)
@@ -135,6 +144,7 @@ func _from_body() -> PackedFloat64Array:
 # pad, then others from the formula, each by a house, SHOWN at most. The
 # choice changes with the hour of game time, but only when this is called:
 # call it when the ship lands, so that nobody vanishes in front of the player.
+# At an outpost, the others are at its spots outside (_show_outside()).
 # Those away (the crew, by id) are not shown. Residents written in the data
 # stay.
 func show_people(hour: int, away: Array[String] = []) -> void:
@@ -149,13 +159,15 @@ func show_people(hour: int, away: Array[String] = []) -> void:
 	var numbers: Array[int] = []
 	var spots: Array[Vector2] = []
 	var on_pad := 0
-	for job: Array in (pad_jobs if town != null else people.jobs):
+	for job: Array in (pad_jobs if town != null or outpost != null else people.jobs):
 		on_pad += int(job[1])
 	for n in mini(on_pad, SHOWN):
 		if not people.id_of(n) in away:
 			numbers.append(n)
 			spots.append(_spot(n, true))
-	var others := people.count - on_pad
+	if outpost != null:
+		_show_outside(hour, on_pad, away, numbers, spots)
+	var others := 0 if outpost != null else people.count - on_pad
 	# In a town, every other one tried works there: they stand by their doors.
 	var working := 0
 	for job: Array in people.jobs:
@@ -182,6 +194,24 @@ func show_people(hour: int, away: Array[String] = []) -> void:
 		resident.east = spots[i].x
 		resident.north = spots[i].y
 		residents.append(resident)
+
+
+# At an outpost, all but those on the pad live inside. One of its workers is at
+# each of the spots outside but one, which changes with the hour.
+func _show_outside(hour: int, on_pad: int, away: Array[String], numbers: Array[int], spots: Array[Vector2]) -> void:
+	var working := -on_pad
+	for job: Array in people.jobs:
+		working += int(job[1])
+	var empty := Seeded.pick(outpost.spots.size(), people.seed, [id, hour, "empty"])
+	for i in outpost.spots.size():
+		if i == empty or working <= 0 or numbers.size() >= SHOWN:
+			continue
+		for tries in 8:
+			var n := on_pad + Seeded.pick(working, people.seed, [id, hour, i, tries, "outside"])
+			if not n in numbers and not people.id_of(n) in away:
+				numbers.append(n)
+				spots.append(outpost.spots[i])
+				break
 
 
 # The building person n works in, from the town, or -1: on the pad, out of

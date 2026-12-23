@@ -439,6 +439,54 @@ of a place with no town (in its old wall colour, under a dark roof).
   `building_kinds.png`). Hamlet in the game: `art/previews/town_buildings_*.png`,
   screenshots taken by hand.
 
+## Sealed outposts
+
+Where there is no air, a place has an outpost instead of a town
+(`core/outpost_plan.gd`, `core/outpost_rules.gd`, `data/outposts.json`),
+from a formula of its own: no streets, no houses. A place asks for one with
+`"outpost": {"people": 40}`; it is refused on a body with air. The first is
+**Bobbin**, on Thimble (`places.md`). A preview: `art/previews/outpost.png`.
+
+The layout, round the hub:
+
+1. The pad is at the place's centre and the **hub** 150 m from it, any way:
+   with no air to stop it, the dust a ship kicks up flies far. Banks of soil
+   stand round the pad's near side.
+2. The hub is a round hall under a dome, its **airlock** facing the pad.
+3. Up to five **arms**, 60° apart, each a tube and a module, and a second of
+   both past five modules: ten at most. Every arm ends in an airlock, so that
+   nobody is cut off.
+4. The **modules**, in an order from the seed: one of each kind in `needs`
+   (greenhouse, workshop, laboratory, stores) and as many habitats of 8 beds as
+   its people need, so 48 people at most. Each kind brings its jobs.
+5. A **path** with lights leads from the pad to the hub's airlock, and another
+   goes round the arms' ends and to each way out.
+6. **Yards** outside that ring, away from the arms, on one side or the other:
+   the mast and a dish, three tanks, solar panels, and, farthest from the pad,
+   the reactor behind banks of soil, but for the side away from the base, with
+   the radiators that shed its heat.
+
+The look (`outpost_looks.gd`, models from `art/blender/town/outpost.py`):
+
+- modules lie under soil of the ground's own colour, against radiation, held
+  by a wall at each end; windows reach out through it. The greenhouse alone is
+  glass, its lamps always on;
+- doors and stripes are in the colour of its people's faction;
+- the panels face the sun as it is when the game starts, and the dish the body
+  the moon goes round. They do not turn.
+
+Everything but the lights along the paths is solid, as drawn but for small
+things (steps, pipes). Soil is up to 0.2 m lower than its solid.
+
+**People**: all stay inside, but for those with a job on the pad and four of its
+workers, by the hub's airlock and the yards; which four changes with the
+hour. Outside, they wear pressure suits, with a band in their faction's colour.
+The player's readouts say "helmet on" where there is no air: nothing else
+comes of it yet, as air and suits are not in the game.
+
+**Cost**: Bobbin's plan takes 0.3 ms and its view 5 ms (24 ms with reading its
+models), once when the game loads: 160 pieces of 16 models, 17,000 triangles.
+
 ## Realistic and futuristic (agreed 2026-12-20)
 
 Buildings that read as real (structure, how they meet the ground, the
@@ -467,8 +515,13 @@ Hamlet before: `art/previews/town_before.png`.
      windows, shade): "Climates". Hamlet stays as it is;
    - [x] a small town in the snow, Firn, with a look for cold, snowy places (steep
      roofs, raised floors, small windows, snow): "Climates".
-5. [ ] **Sealed outposts** where the air cannot be breathed: domes and
-   modules under regolith, tubes, airlocks, radiators, a far pad.
+5. [ ] **Sealed outposts** where the air cannot be breathed: "Sealed
+   outposts". In three parts (agreed 2026-12-23):
+   - [x] the outside: the layout, the models, what is solid, and Bobbin, on
+     Thimble;
+   - [ ] the inside: walking through an airlock, the tubes, the hub and the
+     modules, where most of its people are. One room first, to try it;
+   - [ ] its life: a faction and conversations of its own, an errand to a town.
 
 ## Not yet
 

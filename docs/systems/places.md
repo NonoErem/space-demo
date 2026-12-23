@@ -11,6 +11,11 @@ cacti, within 500 m, with colours, a faction and conversations of its own.
 The third is **Firn**, a mining town of about 400 people in the snow, 4,700 km
 from Hamlet over the ground, 4,455 m up and at -6 °C: 103 buildings, within
 450 m, with its own colours, faction and conversations too.
+The fourth is **Bobbin**, a sealed outpost of 40 people on Thimble, Cradle's
+moon, where there is no air (`towns.md`, "Sealed outposts"): a hub and nine
+modules under soil, 150 m from its pad, on dust level to 4 m within 300 m,
+below hills 1,800 m high. Cradle always hangs halfway up its sky. For now it is
+the Lantern Authority's, and its people say what any villager does.
 
 ## In the game
 
@@ -18,7 +23,7 @@ Only `main_full.tscn` has places.
 
 - T cycles through planets, stations, portals and then places: from the start,
   press it twice for Hamlet, three times for Cistern, four
-  times for Firn.
+  times for Firn, five for Bobbin.
 - A place is drawn within 20 km.
 - No plants or rocks of the ground's biome stand inside it (`biomes.md`).
 - On foot, buildings, tree trunks and lamp posts are solid: for the player,

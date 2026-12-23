@@ -84,6 +84,10 @@ Around them, a clean, light base so the faction colours stand out:
   (`#8a6a4a`), green (`#215a2b`) where planted. Concrete bases and steps
   (`#9a968e`), light concrete pavements and square (`#b5b1a8`), a dark grey
   pad (`#5a5c61`) with markings (`#e4e2dc`) and a ring in the town's colour.
+- **Sealed outposts:** soil in the ground's own colour, off-white shells
+  (`#e4e2dc`), grey ribs, printed walls in concrete, greenhouse glass lit pale
+  green (`#c4e09a`), doors and stripes in the faction's colour. Suits are
+  off-white with a band of it, the visor dark gold (`#3a2c12`).
 - **Freight:** containers in muted colours (`#a9a7a1`, `#4a5f73`, `#e4e2dc`,
   `#7d3b2e`, `#4a4f55`, `#3e5a4c`) and the town's orange.
 - **Light:** exhaust orange-white (`#ffb060`, also the pad's lights),

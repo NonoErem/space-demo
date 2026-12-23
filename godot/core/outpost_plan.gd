@@ -1,0 +1,192 @@
+# The layout of a sealed outpost, for people where the air cannot be breathed,
+# from a formula: the same seed, place and rules always give the same one.
+#
+# Everything is in the place's frame, metres east and north of the landing pad
+# at its centre. The base stands apart from the pad, for the dust that ships
+# kick up: a round hub with its airlock facing the pad, and up to five arms
+# around it. An arm is a tube, a module, a tube, a module, then a second way
+# out. A path runs from the pad to the hub's airlock, crossing one that rings
+# the arms' ends; what is dangerous or tall stands in yards outside that ring.
+#
+# Turns are about up, in radians, as Godot's: at turn t the front (+Z) of what
+# stands there looks along (sin t, -cos t) in (east, north).
+#
+# How it all looks, and what is solid, is outpost_looks.gd's, made for the
+# sizes here: change them there and in art/blender/town/outpost.py too.
+extends RefCounted
+
+const OutpostPlan := preload("res://core/outpost_plan.gd")
+const OutpostRules := preload("res://core/outpost_rules.gd")
+const Seeded := preload("res://core/seeded.gd")
+
+const APART := 150.0      # m from the pad's middle to the hub's
+const HUB_RADIUS := 10.0  # m, its wall
+const HUB_FOOT := 13.5    # m, the soil heaped round it
+const TUBE := 8.0         # m long
+const MODULE := 14.0      # m, along its arm and, with its soil, across it
+const AIRLOCK := 4.0      # m, along its arm
+const PORTS := 6          # round the hub: the first is its airlock's, the others the arms'
+const ARM_ORDER: Array[int] = [2, 4, 3, 1, 5]  # the ports arms are built on, in turn
+const PATH := 3.0         # m wide
+const RING_CLEAR := 5.0   # m from the arms' ends to the middle of the ring path
+const RING_PIECES := 24
+const MARKER_EVERY := 9.0  # m along the path to the pad
+const BANK := 4.0         # m, a length of soil bank
+const BANK_DEEP := 5.0    # m, across it
+const BANK_OUT := 9.0     # m from the pad's edge to the bank that stops its dust
+const BANK_GAP := deg_to_rad(9.0)   # either side of the path, as seen from the pad
+const BANK_ENDS := deg_to_rad(60.0)
+# Outside the ring: how far round it from the pad's side (degrees), width along
+# it and depth away from it (m).
+const YARDS: Dictionary[String, Array] = {
+	"mast": [30.0, 14.0, 12.0],
+	"tanks": [90.0, 22.0, 10.0],
+	"power": [150.0, 42.0, 28.0],
+	"solar": [270.0, 38.0, 24.0],
+}
+const YARD_CLEAR := 1.0  # m from the ring path's edge to a yard
+
+var hub := Vector2.ZERO
+var facing := 0.0  # turn of the hub's airlock, towards the pad
+var modules: Array[PackedFloat64Array] = []   # east, north (its middle), turn (outwards)
+var kinds: Array[String] = []                 # each module's
+var tubes: Array[PackedFloat64Array] = []     # the same, TUBE long
+var airlocks: Array[PackedFloat64Array] = []  # the same, the hub's first
+var yards: Array[PackedFloat64Array] = []     # east, north (its middle), turn (towards the hub), width, depth
+var yard_kinds: Array[String] = []            # each yard's, of YARDS
+var banks: Array[PackedFloat64Array] = []     # by the pad: east, north, turn (towards it)
+var paths: Array[PackedFloat64Array] = []     # from east, north to east, north, and how wide
+var markers: Array[Vector2] = []              # small lights along the paths
+var spots: Array[Vector2] = []                # where those outside stand
+var sun_turn := 0.0   # towards the sun as the game starts, for its panels (place_list.gd)
+var home_turn := 0.0  # towards the body it goes round, for its dish
+var beds := 0
+var jobs: Array[Array] = []  # [job, how many], each once
+var ring := 0.0   # m, the ring path's radius round the hub
+var reach := 0.0  # m from the pad's middle to the farthest thing here
+
+
+# `outpost` is a place's entry, checked (outpost_problem()).
+static func make(seed: int, id: String, outpost: Dictionary, rules: OutpostRules, pad_radius: float) -> OutpostPlan:
+	var plan := OutpostPlan.new()
+	var way := TAU * Seeded.unit(seed, [id, "outpost", "way"])  # from the pad to the hub, from east to north
+	var side := 1.0 if Seeded.pick(2, seed, [id, "outpost", "side"]) == 0 else -1.0
+	plan.hub = Vector2(cos(way), sin(way)) * APART
+	var home := way + PI  # from the hub to the pad
+	plan.facing = _turn(home)
+	plan._add_jobs(rules.hub)
+
+	# The kinds of module, shuffled, onto the arms: the near ones first.
+	var list: Array[String] = rules.needs.duplicate()
+	for i in rules.habitats(int(outpost["people"])):
+		list.append(OutpostRules.HOME)
+	for i in range(list.size() - 1, 0, -1):
+		var other := Seeded.pick(i + 1, seed, [id, "outpost", i, "module"])
+		var kept := list[i]
+		list[i] = list[other]
+		list[other] = kept
+	plan._add_way_out(home, HUB_RADIUS, true)
+	var arms := ARM_ORDER.size()
+	var step := TUBE + MODULE
+	for i in list.size():
+		var angle := home + side * TAU * ARM_ORDER[i % arms] / PORTS
+		var from := HUB_RADIUS + step * (i / arms)
+		plan.tubes.append(plan._at(angle, from + TUBE / 2.0))
+		plan.modules.append(plan._at(angle, from + TUBE + MODULE / 2.0))
+		plan.kinds.append(list[i])
+		plan._add_jobs(rules.modules[list[i]])
+		plan.beds += int(rules.modules[list[i]].get("beds", 0))
+		if i + arms >= list.size():
+			plan._add_way_out(angle, from + step, false)
+	var deep := ceili(list.size() / float(arms))
+	plan.ring = HUB_RADIUS + step * deep + AIRLOCK + RING_CLEAR
+
+	# The paths: from the pad to the hub's airlock, round, and to each way out.
+	var out := Vector2(cos(home), sin(home))
+	var main_end := HUB_RADIUS + TUBE + AIRLOCK
+	plan._add_path(plan.hub + out * (APART - pad_radius), plan.hub + out * main_end)
+	for k in RING_PIECES:
+		plan._add_path(plan._on_ring(home + TAU * k / RING_PIECES, plan.ring),
+				plan._on_ring(home + TAU * (k + 1) / RING_PIECES, plan.ring))
+	for i in range(1, plan.airlocks.size()):
+		var door := Vector2(plan.airlocks[i][0], plan.airlocks[i][1])
+		var away := (door - plan.hub).normalized()
+		plan._add_path(door + away * AIRLOCK / 2.0, plan.hub + away * plan.ring)
+	var beside := out.orthogonal() * (PATH / 2.0 + 0.7)
+	var along := main_end + 2.0
+	while along < APART - pad_radius - 2.0:
+		if absf(along - plan.ring) > PATH / 2.0 + 1.5:
+			plan.markers.append(plan.hub + out * along + beside)
+			plan.markers.append(plan.hub + out * along - beside)
+		along += MARKER_EVERY
+	for k in RING_PIECES:
+		plan.markers.append(plan._on_ring(home + TAU * (k + 0.5) / RING_PIECES, plan.ring - PATH / 2.0 - 0.7))
+
+	# The yards, and somebody outside by the hub's airlock and by each of them.
+	plan.spots.append(plan.hub + out * (main_end + 3.0) + out.orthogonal() * side * (PATH / 2.0 + 1.6))
+	for kind: String in YARDS:
+		var yard: Array = YARDS[kind]
+		var angle: float = home + side * deg_to_rad(yard[0])
+		var middle: Vector2 = plan._on_ring(angle, plan.ring + PATH / 2.0 + YARD_CLEAR + yard[2] / 2.0)
+		plan.yards.append(PackedFloat64Array([middle.x, middle.y, _turn(angle + PI), yard[1], yard[2]]))
+		plan.yard_kinds.append(kind)
+		plan.spots.append(plan._on_ring(angle + 0.04, plan.ring))
+		for x: float in [-0.5, 0.5]:
+			for z: float in [-0.5, 0.5]:
+				var corner: Vector2 = middle + Vector2(cos(angle), sin(angle)) * yard[2] * z \
+						+ Vector2(-sin(angle), cos(angle)) * yard[1] * x
+				plan.reach = maxf(plan.reach, corner.length())
+	plan.reach = maxf(plan.reach, APART + plan.ring + PATH / 2.0)
+
+	# Banks of soil round the pad's near side, the path between them.
+	var far := pad_radius + BANK_OUT
+	var each := BANK / far
+	for s: float in [-1.0, 1.0]:
+		var angle := BANK_GAP + each / 2.0
+		while angle < BANK_ENDS:
+			var at := Vector2(cos(way + s * angle), sin(way + s * angle)) * far
+			plan.banks.append(PackedFloat64Array([at.x, at.y, _turn(way + s * angle + PI)]))
+			angle += each
+	return plan
+
+
+# The largest landing pad whose banks still stand clear of the base.
+func widest_pad() -> float:
+	return APART - ring - PATH / 2.0 - BANK_OUT - BANK_DEEP / 2.0
+
+
+# The turn that looks along this angle, measured from east to north.
+static func _turn(angle: float) -> float:
+	return wrapf(angle + PI / 2.0, -PI, PI)
+
+
+func _on_ring(angle: float, away: float) -> Vector2:
+	return hub + Vector2(cos(angle), sin(angle)) * away
+
+
+# Something on an arm, looking outwards.
+func _at(angle: float, away: float) -> PackedFloat64Array:
+	var at := _on_ring(angle, away)
+	return PackedFloat64Array([at.x, at.y, _turn(angle)])
+
+
+func _add_way_out(angle: float, from: float, tube: bool) -> void:
+	if tube:
+		tubes.append(_at(angle, from + TUBE / 2.0))
+		from += TUBE
+	airlocks.append(_at(angle, from + AIRLOCK / 2.0))
+
+
+func _add_path(a: Vector2, b: Vector2) -> void:
+	paths.append(PackedFloat64Array([a.x, a.y, b.x, b.y, PATH]))
+
+
+func _add_jobs(entry: Dictionary) -> void:
+	for job: Array in entry.get("jobs", []):
+		var known := false
+		for given in jobs:
+			if given[0] == job[0]:
+				given[1] += int(job[1])
+				known = true
+		if not known:
+			jobs.append([job[0], int(job[1])])

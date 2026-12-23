@@ -12,6 +12,7 @@ const Outdoors := preload("res://outdoors.gd")
 const VillageView := preload("res://village_view.gd")
 const TownLooks := preload("res://town_looks.gd")
 const ServiceLooks := preload("res://service_looks.gd")
+const OutpostLooks := preload("res://outpost_looks.gd")
 
 const BEYOND := 150.0  # m past walking range, still solid for thrown things
 const LAMP_RADIUS := 0.21  # m, a street lamp's post as solid: round its square base's corners
@@ -117,6 +118,8 @@ func build(places: Array[Place], ship: Ship) -> void:
 		if place.town != null:
 			for body in _services(place, from_ship):
 				root.add_child(body)
+		for body in _outpost(place, from_ship):
+			root.add_child(body)
 		add_child(root)  # last, so that the shapes enter the physics together
 
 
@@ -130,7 +133,7 @@ func _services(place: Place, from_ship: Transform3D) -> Array[StaticBody3D]:
 		var body := _body(ServiceLooks.NAMES.get(town.yard_kinds[i], "a yard"))
 		var at := ServiceLooks.yard_at(place, yard)
 		for piece in ServiceLooks.pieces(town.yard_kinds[i], town.yard_units[i], yard[2], yard[3]):
-			_add_solids(body, piece, at, from_ship)
+			_add_solids(body, ServiceLooks.solids(piece), at, from_ship)
 		bodies.append(body)
 	var others: Dictionary[String, StaticBody3D] = {}
 	for piece in ServiceLooks.street_pieces(place):
@@ -140,17 +143,36 @@ func _services(place: Place, from_ship: Transform3D) -> Array[StaticBody3D]:
 		if not others.has(model):
 			others[model] = _body(ServiceLooks.STREET_NAMES[model])
 			bodies.append(others[model])
-		_add_solids(others[model], piece, Transform3D.IDENTITY, from_ship)
+		_add_solids(others[model], ServiceLooks.solids(piece), Transform3D.IDENTITY, from_ship)
 	return bodies
 
 
+# A sealed outpost: a body for all that is called the same.
+func _outpost(place: Place, from_ship: Transform3D) -> Array[StaticBody3D]:
+	var bodies: Dictionary[String, StaticBody3D] = {}
+	for piece in OutpostLooks.pieces(place):
+		if not piece["solid"]:
+			continue
+		var what: String = piece["what"]
+		if not bodies.has(what):
+			bodies[what] = _body(what)
+		_add_solids(bodies[what], OutpostLooks.solids(piece), Transform3D.IDENTITY, from_ship)
+	return bodies.values()
+
+
 # A piece's solid parts, but for those the ship stands on.
-func _add_solids(body: StaticBody3D, piece: Dictionary, at: Transform3D, from_ship: Transform3D) -> void:
-	for part in ServiceLooks.solids(piece):
+func _add_solids(body: StaticBody3D, parts: Array[Array], at: Transform3D, from_ship: Transform3D) -> void:
+	for part in parts:
 		var shape: Shape3D = part[0]
 		var there: Transform3D = at * (part[1] as Transform3D)
-		var across := Vector2((shape as BoxShape3D).size.x, (shape as BoxShape3D).size.z).length() / 2.0 \
-				if shape is BoxShape3D else (shape as CylinderShape3D).radius
+		var across := 0.0
+		if shape is BoxShape3D:
+			across = Vector2((shape as BoxShape3D).size.x, (shape as BoxShape3D).size.z).length() / 2.0
+		elif shape is CylinderShape3D:
+			across = (shape as CylinderShape3D).radius
+		else:
+			for point in (shape as ConvexPolygonShape3D).points:
+				across = maxf(across, Vector2(point.x, point.z).length())
 		if not _by_ship(from_ship * there.origin, across):
 			_add(body, shape, there)
 

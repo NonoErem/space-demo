@@ -37,7 +37,7 @@ func _check(passed: bool, what: String) -> void:
 
 func _test_data() -> bool:
 	var systems := SystemList.load_file("res://data/systems_full.json")
-	_check(systems[0].places.size() == 3 and systems[1].places.is_empty(), "three places, at home")
+	_check(systems[0].places.size() == 4 and systems[1].places.is_empty(), "four places, at home")
 	var village := systems[0].places[0]
 	_check(village.name == "Hamlet" and village.body == systems[0].planets[1], "on Cradle")
 	_check(village.town != null and village.houses == village.town.buildings and village.trees == village.town.trees

@@ -1,0 +1,11 @@
+{
+	"hub": {"jobs": [["engineer", 2], ["cook", 1], ["medic", 1]]},
+	"modules": {
+		"habitat": {"beds": 8},
+		"greenhouse": {"jobs": [["grower", 3]]},
+		"workshop": {"jobs": [["mechanic", 3]]},
+		"lab": {"jobs": [["geologist", 4]]},
+		"stores": {"jobs": [["storekeeper", 1]]}
+	},
+	"needs": ["greenhouse", "workshop", "lab", "stores"]
+}

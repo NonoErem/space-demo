@@ -17,6 +17,7 @@ const Cast := preload("res://core/cast.gd")
 const Factions := preload("res://core/factions.gd")
 const TownLooks := preload("res://town_looks.gd")
 const ServiceLooks := preload("res://service_looks.gd")
+const OutpostLooks := preload("res://outpost_looks.gd")
 const BiomeRules := preload("res://core/biome_rules.gd")
 const PlantLooks := preload("res://plant_looks.gd")
 const WetFilm := preload("res://wet_film.gdshader")
@@ -70,11 +71,16 @@ const KIT := {
 	"foot": [Color("#4a4c50"), 0.9, 0.0],
 	"warning": [Color("#ff3b2a"), 0.5, 0.0],
 	"snow": [Color("#eef2f5"), 0.9, 0.0],
+	"soil": [Color("#9a9792"), 1.0, 0.0],  # its ground's own at a sealed outpost
+	"shell": [Color("#e4e2dc"), 0.6, 0.0],
+	"grow": [Color("#c4e09a"), 0.3, 0.0],  # a greenhouse's glass
 }
 const PAINTED: Array[String] = ["wall", "roof", "cloth"]
 const CLOTH_THROUGH := Color(0.55, 0.5, 0.42)  # the share of the sun's light that comes through a shade sail
 const WINDOW_LIGHT := Color("#ffd9a0")  # windows lit warm from inside, always
 const WINDOW_GLOW := 0.2
+const GROW_GLOW := 0.35
+const PACKED := 0.75  # how much of the soil's colour its paths keep
 const BEACON_GLOW := 3.0
 const LAMP_GLOW := 3.0
 const WARNING_GLOW := 4.0  # red lights on the mast and the water tanks
@@ -92,6 +98,9 @@ const SKIN := Color(0.6, 0.42, 0.32)
 const BODY_RADIUS := 0.3
 const BODY_HEIGHT := 1.5
 const HEAD_RADIUS := 0.17
+const HELMET_RADIUS := 0.24
+const SUIT := Color("#e4e2dc")
+const VISOR := Color("#3a2c12")
 
 static var _models: Dictionary[String, Mesh] = {}  # each model's mesh, read once for all towns
 
@@ -122,15 +131,21 @@ func _init(place: Place) -> void:
 			var along := Basis(Vector3.UP, atan2(b.y - a.y, b.x - a.x))
 			pavements.append(Transform3D(along * Basis.from_scale(Vector3(a.distance_to(b), KERB, piece[4])),
 					place.local(middle.x, middle.y, KERB / 2.0)))
-		for piece in town.streets:
-			var a := Vector2(piece[0], piece[1])
-			var b := Vector2(piece[2], piece[3])
-			var middle := (a + b) / 2.0
-			var way := b - a
-			# Lengthened by half its width, so that pieces meet at their corners.
-			var along := Basis(Vector3.UP, atan2(way.y, way.x))
-			streets.append(Transform3D(along * Basis.from_scale(Vector3(way.length() + piece[4] * 0.5, 0.02, piece[4])),
-					place.local(middle.x, middle.y, STREET_HEIGHT)))
+	var ways: Array[PackedFloat64Array] = []
+	if town != null:
+		ways = town.streets
+	elif place.outpost != null:
+		ways = place.outpost.paths
+	for piece in ways:
+		var a := Vector2(piece[0], piece[1])
+		var b := Vector2(piece[2], piece[3])
+		var middle := (a + b) / 2.0
+		var way := b - a
+		# Lengthened, so that pieces meet at their corners: a town's by half its
+		# width, an outpost's ring, whose corners are slight, by less.
+		var along := Basis(Vector3.UP, atan2(way.y, way.x))
+		streets.append(Transform3D(along * Basis.from_scale(Vector3(way.length() + piece[4] * (0.5 if town != null else 0.13), 0.02, piece[4])),
+				place.local(middle.x, middle.y, STREET_HEIGHT)))
 
 	# Trees, of the kinds of the place's biome (Place.tree_kinds), from the
 	# plant kit, scaled to their height.
@@ -151,7 +166,8 @@ func _init(place: Place) -> void:
 			var transforms: Array[Transform3D] = []
 			transforms.assign(trees[kind])
 			_add_many(model, null, transforms).name = "trees_" + kind
-	var laid := _add_many(box, STREET, streets)
+	var soil := _soil(place)
+	var laid := _add_many(box, STREET if place.outpost == null else Color(soil.r * PACKED, soil.g * PACKED, soil.b * PACKED), streets)
 	laid.name = "streets"
 	_wets_too("street", laid.material_override)
 	if not pavements.is_empty():
@@ -159,7 +175,8 @@ func _init(place: Place) -> void:
 		paved.name = "pavements"
 		_wets_too("pavement", paved.material_override)
 		paved.visibility_range_end = DETAIL_RANGE
-	var materials := _kit_materials(TRIM if town == null else town.trim)
+	var materials := _kit_materials(_trim(place))
+	materials["soil"].albedo_color = soil
 	for name in materials:
 		if WETS.has(name):
 			_wets_too(name, materials[name])
@@ -172,13 +189,32 @@ func _init(place: Place) -> void:
 	update_people()
 
 
+# The colour of doors and signs: its town's, or at an outpost its people's faction's.
+static func _trim(place: Place) -> Color:
+	if place.town != null:
+		return place.town.trim
+	if place.outpost != null and place.people != null:
+		return Factions.shared().colours.get(place.people.faction, TRIM)
+	return TRIM
+
+
+# The ground's colour, that of its biome.
+static func _soil(place: Place) -> Color:
+	var biomes := BiomeRules.shared().biomes
+	return biomes[place.biome]["colour"] if biomes.has(place.biome) else KIT["soil"][0]
+
+
 # Draws who stands at the place now: some may have come or gone.
 func update_people() -> void:
 	for child in _people.get_children():
 		_people.remove_child(child)
 		child.queue_free()
 	for resident in _place.residents:
-		add_person(_people, _place.local(resident.east, resident.north), coat_of(resident))
+		var at := _place.local(resident.east, resident.north)
+		if _place.body.atmosphere_height > 0.0:
+			add_person(_people, at, coat_of(resident))
+		else:
+			add_suited(_people, at, coat_of(resident))
 
 
 # What someone wears: their faction's colour.
@@ -197,6 +233,36 @@ static func add_person(parent: Node3D, at: Vector3, coat := COAT) -> void:
 	head.height = HEAD_RADIUS * 2.0
 	add_mesh(parent, torso, coat, at + Vector3.UP * BODY_HEIGHT / 2.0)
 	add_mesh(parent, head, SKIN, at + Vector3.UP * (BODY_HEIGHT + HEAD_RADIUS))
+
+
+# The same where there is no air: a pressure suit with a band of that colour, a
+# helmet, its visor towards the landing pad (the origin), and a pack of air.
+static func add_suited(parent: Node3D, at: Vector3, coat := COAT) -> void:
+	var someone := Node3D.new()
+	someone.position = at
+	someone.rotation.y = atan2(-at.x, -at.z)
+	parent.add_child(someone)
+	var torso := CapsuleMesh.new()
+	torso.radius = BODY_RADIUS
+	torso.height = BODY_HEIGHT
+	add_mesh(someone, torso, SUIT, Vector3.UP * BODY_HEIGHT / 2.0)
+	var band := CylinderMesh.new()
+	band.top_radius = BODY_RADIUS + 0.01
+	band.bottom_radius = BODY_RADIUS + 0.01
+	band.height = 0.14
+	add_mesh(someone, band, coat, Vector3.UP * 1.12)
+	var helmet := SphereMesh.new()
+	helmet.radius = HELMET_RADIUS
+	helmet.height = HELMET_RADIUS * 2.0
+	add_mesh(someone, helmet, SUIT, Vector3.UP * (BODY_HEIGHT + HEAD_RADIUS))
+	var visor := SphereMesh.new()
+	visor.radius = HELMET_RADIUS * 0.8
+	visor.height = HELMET_RADIUS * 1.3
+	add_mesh(someone, visor, VISOR, Vector3(0.0, BODY_HEIGHT + HEAD_RADIUS, HELMET_RADIUS * 0.35))
+	((someone.get_child(-1) as MeshInstance3D).material_override as StandardMaterial3D).roughness = 0.1
+	var pack := BoxMesh.new()
+	pack.size = Vector3(0.42, 0.6, 0.2)
+	add_mesh(someone, pack, SUIT, Vector3(0.0, 1.1, -BODY_RADIUS - 0.04))
 
 
 # Each building from the town's kit (town_looks.gd): one MultiMesh for each
@@ -301,28 +367,29 @@ func _add_street_things(place: Place, materials: Dictionary[String, StandardMate
 
 
 # The town's service yards, the blast walls and the fuel point by the pad, and
-# the cabinets along its streets: one MultiMesh for each model, named "yard_"
+# the cabinets along its streets, or all of a sealed outpost: one MultiMesh for each model, named "yard_"
 # and the model.
 func _add_services(place: Place, materials: Dictionary[String, StandardMaterial3D]) -> void:
-	if place.town == null:
+	if place.town == null and place.outpost == null:
 		return
 	var town := place.town
+	var models := ServiceLooks.models() + OutpostLooks.MODELS
 	var transforms: Dictionary[String, Array] = {}
 	var colours: Dictionary[String, Array] = {}
-	for model in ServiceLooks.models():
+	for model in models:
 		transforms[model] = [] as Array[Transform3D]
 		colours[model] = []
-	for i in town.yards.size():
+	for i in (0 if town == null else town.yards.size()):
 		var yard := town.yards[i]
 		var at := ServiceLooks.yard_at(place, yard)
 		for piece in ServiceLooks.pieces(town.yard_kinds[i], town.yard_units[i], yard[2], yard[3]):
 			transforms[piece["model"]].append(at * (piece["transform"] as Transform3D))
 			colours[piece["model"]].append(piece["colour"])
-	for piece in ServiceLooks.street_pieces(place):
+	for piece in ServiceLooks.street_pieces(place) + OutpostLooks.pieces(place):
 		transforms[piece["model"]].append(piece["transform"])
 		colours[piece["model"]].append(piece["colour"])
 	var missing: Array[String] = []
-	for model in ServiceLooks.models():
+	for model in models:
 		var list: Array[Transform3D] = []
 		list.assign(transforms[model])
 		if list.is_empty():
@@ -333,7 +400,7 @@ func _add_services(place: Place, materials: Dictionary[String, StandardMaterial3
 			continue
 		var node := _add_many(mesh, null, list, PackedColorArray(colours[model]))
 		node.name = "yard_" + model
-		if not model in ServiceLooks.BIG:
+		if not model in ServiceLooks.BIG and not model in OutpostLooks.BIG:
 			node.visibility_range_end = DETAIL_RANGE
 	if not missing.is_empty():
 		push_warning("Town models missing (%s): import them (CLAUDE.md)" % ", ".join(missing))
@@ -365,6 +432,9 @@ static func _kit_materials(trim: Color) -> Dictionary[String, StandardMaterial3D
 	materials["glass"].emission_enabled = true
 	materials["glass"].emission = WINDOW_LIGHT
 	materials["glass"].emission_energy_multiplier = WINDOW_GLOW
+	materials["grow"].emission_enabled = true
+	materials["grow"].emission = KIT["grow"][0]
+	materials["grow"].emission_energy_multiplier = GROW_GLOW
 	materials["glow"].emission_enabled = true
 	materials["glow"].emission = KIT["glow"][0]
 	materials["glow"].emission_energy_multiplier = BEACON_GLOW

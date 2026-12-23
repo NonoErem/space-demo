@@ -51,7 +51,7 @@ func _physics_process(_delta: float) -> bool:
 	match _frames:
 		10:
 			_ship = _main.get_node("Ship")
-			_check(_main.get("_places").size() == 3, "three places here")
+			_check(_main.get("_places").size() == 4, "four places here")
 			_village = _main.get("_village_views")[0]
 			_check(not _village.visible, "not drawn from 115 km up")
 			_main.call("_set_seated", true)

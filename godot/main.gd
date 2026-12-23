@@ -1578,6 +1578,8 @@ func _draw_hud() -> void:
 	if quest != "":
 		_label.text += "\n" + quest
 	_label.text += "\n" + _relations.looks.text()
+	if _on_planet != null and _on_planet.atmosphere_height <= 0.0:
+		_label.text += ", helmet on"
 	var flying := _ship.docked_at == null
 	_label.visible = flying
 	_draw_marker(speed)

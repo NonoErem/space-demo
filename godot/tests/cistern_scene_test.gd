@@ -42,7 +42,7 @@ func _physics_process(_delta: float) -> bool:
 			_hamlet = _main.get("_places")[0]
 			_cistern = _main.get("_places")[1]
 			_views = _main.get("_village_views")
-			_check(_cistern.id == "cistern" and _views.size() == 3, "three towns, each drawn")
+			_check(_cistern.id == "cistern" and _views.size() == 4, "four places, each drawn")
 			_main.call("_set_seated", true)
 		15, 20, 25, 30, 35, 40, 45, 50, 55, 60:
 			# T goes through every target and round to the first.
@@ -54,7 +54,7 @@ func _physics_process(_delta: float) -> bool:
 		70:
 			var many: int = _main.call("_target_count")
 			_check(_aimed == many, "every target seen: %d of %d" % [_aimed, many])
-			for name: String in ["Hamlet", "Cistern", "Firn"]:
+			for name: String in ["Hamlet", "Cistern", "Firn", "Bobbin"]:
 				_check(_names.filter(func(text: String) -> bool: return text.contains(name)).size() == 1,
 						"%s is one of them: %s" % [name, _names])
 			_check(_cistern.level > 1000.0 and absf(_cistern.level - _hamlet.level) > 500.0,

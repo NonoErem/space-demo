@@ -9,6 +9,8 @@ const Population := preload("res://core/population.gd")
 const Factions := preload("res://core/factions.gd")
 const TownPlan := preload("res://core/town_plan.gd")
 const TownRules := preload("res://core/town_rules.gd")
+const OutpostPlan := preload("res://core/outpost_plan.gd")
+const OutpostRules := preload("res://core/outpost_rules.gd")
 const BiomeMap := preload("res://core/biome_map.gd")
 const BiomeRules := preload("res://core/biome_rules.gd")
 const Seeded := preload("res://core/seeded.gd")
@@ -27,7 +29,9 @@ const LARGEST := 0.1  # of the planet's radius
 # "town" (town_rules.gd): its buildings, streets and trees come from the
 # formula (town_plan.gd), and so do its people's count, from its beds (or its
 # jobs, if more), and their jobs, after those in "people", which work on the
-# pad. "people" then gives no count, and no job of the town's. Each place's people join
+# pad. "people" then gives no count, and no job of the town's. "outpost"
+# (outpost_rules.gd) is the same for a sealed outpost (outpost_plan.gd), on a
+# body without air only. Each place's people join
 # the cast (Cast.shared()), so that their ids can be found, and the first are
 # shown.
 #
@@ -76,15 +80,19 @@ static func _place(entry: Variant, planets: Array[Planet]) -> Place:
 	var id: String = entry.get("id", String(entry["name"]).to_lower().replace(" ", "_"))
 	if id == "" or id.contains(" ") or id.contains("/") or id.contains(".") or id.contains(":"):
 		return null
-	if entry.has("town") and (entry.has("houses") or entry.has("trees") or not entry.get("people") is Dictionary
-			or entry["people"].has("count")):
-		push_error("%s: a town has people, and its houses, trees and count from the formula" % entry["name"])
+	var made_up: bool = entry.has("town") or entry.has("outpost")  # from a formula
+	if made_up and (entry.has("houses") or entry.has("trees") or not entry.get("people") is Dictionary
+			or entry["people"].has("count") or (entry.has("town") and entry.has("outpost"))):
+		push_error("%s: a town or an outpost has people, and its houses, trees and count from the formula" % entry["name"])
+		return null
+	if entry.has("outpost") and OutpostRules.shared().outpost_problem(entry["outpost"]) != "":
+		push_error("%s: %s" % [entry["name"], OutpostRules.shared().outpost_problem(entry["outpost"])])
 		return null
 	if entry.has("town") and TownRules.shared().town_problem(entry["town"]) != "":
 		push_error("%s: %s" % [entry["name"], TownRules.shared().town_problem(entry["town"])])
 		return null
 	var people_data: Variant = entry.get("people")
-	if entry.has("town") and people_data is Dictionary:
+	if made_up and people_data is Dictionary:
 		people_data = people_data.duplicate(true)
 		people_data["count"] = Population.MOST_PEOPLE  # checked as if, then from its beds
 	if entry.has("people") and Population.problem(people_data, Factions.shared()) != "":
@@ -110,6 +118,9 @@ static func _place(entry: Variant, planets: Array[Planet]) -> Place:
 			continue
 		if radius > body.radius * LARGEST:
 			return null
+		if entry.has("outpost") and body.atmosphere_height > 0.0:
+			push_error("%s: an outpost is for a body without air, not %s" % [entry["name"], body.name])
+			return null
 		var place := Place.new(body, a / length, b / length, c / length)
 		place.name = entry["name"]
 		place.id = id
@@ -126,18 +137,37 @@ static func _place(entry: Variant, planets: Array[Planet]) -> Place:
 			place.houses = place.town.buildings
 			place.trees = place.town.trees
 			place.tree_kinds = place.town.tree_kinds
+		if entry.has("outpost"):
+			place.outpost = OutpostPlan.make(Population.GAME_SEED, id, entry["outpost"], OutpostRules.shared(), pad)
+			if place.outpost.reach > radius:
+				push_error("%s: radius too small for its outpost, at least %d m" % [entry["name"],
+						ceili(place.outpost.reach)])
+				return null
+			if pad > place.outpost.widest_pad():
+				push_error("%s: pad too large for its outpost, at most %d m" % [entry["name"],
+						floori(place.outpost.widest_pad())])
+				return null
+			var sun := body
+			while sun.parent != null:
+				sun = sun.parent
+			if sun != body:
+				place.outpost.sun_turn = place.turn_to(sun)
+				place.outpost.home_turn = place.turn_to(body.parent)
+		if made_up:
+			var own_jobs := place.town.jobs if place.town != null else place.outpost.jobs
+			var beds := place.town.beds if place.town != null else place.outpost.beds
 			place.pad_jobs.assign(people_data.get("jobs", []))
 			var jobs: Array = []
 			var working := 0
-			for job: Array in place.pad_jobs + place.town.jobs:
+			for job: Array in place.pad_jobs + own_jobs:
 				if jobs.any(func(given: Array) -> bool: return given[0] == job[0]):
-					push_error("%s: job %s is both on the pad and in the town" % [entry["name"], job[0]])
+					push_error("%s: job %s is both on the pad and in the rest" % [entry["name"], job[0]])
 					return null
 				jobs.append([job[0], int(job[1])])
 				working += int(job[1])
 			people_data["jobs"] = jobs
 			# Those who work there and live elsewhere count too.
-			people_data["count"] = maxi(place.town.beds, working)
+			people_data["count"] = maxi(beds, working)
 			var problem := Population.problem(people_data, Factions.shared())
 			if problem != "":
 				push_error("%s: %s" % [entry["name"], problem])

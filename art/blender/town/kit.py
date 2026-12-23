@@ -1382,7 +1382,7 @@ def material(name):
     shader.inputs["Base Color"].default_value = linear
     shader.inputs["Roughness"].default_value = roughness
     shader.inputs["Metallic"].default_value = metallic
-    if name in ("glass", "glow", "light", "warning"):
+    if name in ("glass", "glow", "light", "warning", "grow"):
         light = (1.0, 0.7, 0.36, 1.0) if name == "glass" else linear
         shader.inputs["Emission Color"].default_value = light
         shader.inputs["Emission Strength"].default_value = 0.12 if name == "glass" else 4.0
@@ -1446,8 +1446,8 @@ def triangles(piece):
     return sum(len(points) - 2 for points, _ in piece.polygons)
 
 
-def export(out=OUT):
-    """Makes and exports every piece, in a background Blender only."""
+def export(out=OUT, pieces=None):
+    """Makes and exports every piece (PIECES unless given), in a background Blender only."""
     if not bpy.app.background:
         raise RuntimeError("run in the background: blender --background --factory-startup --python kit.py")
     os.makedirs(out, exist_ok=True)
@@ -1455,7 +1455,7 @@ def export(out=OUT):
     for obj in list(scene.objects):
         bpy.data.objects.remove(obj)
     made = {}
-    for name, build in PIECES.items():
+    for name, build in (pieces or PIECES).items():
         piece = build()
         obj = make(name, piece, scene)
         for other in scene.objects:

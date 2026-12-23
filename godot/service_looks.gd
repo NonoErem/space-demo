@@ -139,19 +139,27 @@ static func yard_at(place: Place, yard: PackedFloat64Array) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, yard[4]), place.local(yard[0], yard[1]))
 
 
-# The solid parts of a piece in its yard's frame: each [shape, transform].
-static func solids(piece: Dictionary) -> Array[Array]:
+# The solid parts of a piece in its yard's frame: each [shape, transform]. In
+# `table`, as SOLIDS, a part may also be the points a bent shape goes round.
+static func solids(piece: Dictionary, table: Dictionary[String, Array] = SOLIDS) -> Array[Array]:
 	var out: Array[Array] = []
 	var at: Transform3D = piece["transform"]
 	var scale := at.basis.get_scale()
 	if not piece["solid"]:
 		return out
 	var turn := at.basis.orthonormalized()
-	for part: Variant in SOLIDS.get(piece["model"], []):
+	for part: Variant in table.get(piece["model"], []):
 		if part is AABB:
 			var box := BoxShape3D.new()
 			box.size = part.size * scale
 			out.append([box, Transform3D(turn, at * (part as AABB).get_center())])
+		elif part is PackedVector3Array:
+			var hull := ConvexPolygonShape3D.new()
+			var points := PackedVector3Array()
+			for point: Vector3 in part:
+				points.append(point * scale)
+			hull.points = points
+			out.append([hull, Transform3D(turn, at.origin)])
 		else:
 			var round_part := CylinderShape3D.new()
 			round_part.radius = part[1] * scale.x
