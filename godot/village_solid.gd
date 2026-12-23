@@ -13,8 +13,12 @@ const VillageView := preload("res://village_view.gd")
 const TownLooks := preload("res://town_looks.gd")
 const ServiceLooks := preload("res://service_looks.gd")
 const OutpostLooks := preload("res://outpost_looks.gd")
+const OutpostPlan := preload("res://core/outpost_plan.gd")
+const Airlock := preload("res://core/airlock.gd")
+const LooseBody := preload("res://loose_body.gd")
 
 const BEYOND := 150.0  # m past walking range, still solid for thrown things
+const DOORWAY := Vector3(1.7, 2.2, 0.5)  # m, what must be clear for a door to shut
 const LAMP_RADIUS := 0.21  # m, a street lamp's post as solid: round its square base's corners
 const LAMP_HEIGHT := 6.0   # m, its post; its arm over the street is not solid
 
@@ -24,6 +28,11 @@ var _feet := PackedVector3Array()
 # Places to visit, what their signs say, and the spots by their doors in the ship's frame.
 var _signs: Array[String] = []
 var _doors := PackedVector3Array()
+# Sealed outposts here, where each is in the ship's frame, and the halves of
+# their airlocks' doors that work, four each (OutpostLooks.moving_leaves()).
+var _outposts: Array[Place] = []
+var _outposts_at: Array[Transform3D] = []
+var _leaves: Array[Array] = []
 
 
 func is_built() -> bool:
@@ -120,6 +129,8 @@ func build(places: Array[Place], ship: Ship) -> void:
 				root.add_child(body)
 		for body in _outpost(place, from_ship):
 			root.add_child(body)
+		if place.outpost != null:
+			_add_airlocks(place, from_ship, root)
 		add_child(root)  # last, so that the shapes enter the physics together
 
 
@@ -158,6 +169,102 @@ func _outpost(place: Place, from_ship: Transform3D) -> Array[StaticBody3D]:
 			bodies[what] = _body(what)
 		_add_solids(bodies[what], OutpostLooks.solids(piece), Transform3D.IDENTITY, from_ship)
 	return bodies.values()
+
+
+func _add_airlocks(place: Place, from_ship: Transform3D, root: Node3D) -> void:
+	var leaves: Array[CollisionShape3D] = []
+	var body := _body("an airlock's door")
+	for i in place.airlocks.size():
+		for at in OutpostLooks.moving_leaves(place, i):
+			var shape := BoxShape3D.new()
+			shape.size = OutpostLooks.LEAF.size
+			_add(body, shape, at * Transform3D(Basis.IDENTITY, OutpostLooks.LEAF.get_center()))
+			leaves.append(body.get_child(-1))
+	root.add_child(body)
+	_outposts.append(place)
+	_outposts_at.append(from_ship)
+	_leaves.append(leaves)
+
+
+# Runs the airlocks here. `feet`: the player's, in the ship's frame.
+func advance(delta: float, feet: Vector3) -> void:
+	for n in _outposts.size():
+		var place := _outposts[n]
+		for i in place.airlocks.size():
+			var lock := place.airlocks[i]
+			if lock.is_ready():
+				continue
+			lock.advance(delta, _is_clear(n, i, OutpostLooks.INNER_DOOR, feet), _is_clear(n, i, OutpostLooks.OUTER_DOOR, feet))
+			var at := OutpostLooks.moving_leaves(place, i)
+			for k in 4:
+				(_leaves[n][i * 4 + k] as CollisionShape3D).transform = at[k] \
+						* Transform3D(Basis.IDENTITY, OutpostLooks.LEAF.get_center())
+
+
+# Whether neither the player nor anything loose is in that doorway.
+func _is_clear(n: int, i: int, door: float, feet: Vector3) -> bool:
+	var spot := _spot_in(n, feet)
+	var at := _outposts[n].outpost.along_airlock(i, Vector2(spot.x, spot.z))
+	if absf(at.x) < DOORWAY.x / 2.0 + VillageView.BODY_RADIUS and absf(at.y - door) < DOORWAY.z / 2.0 + VillageView.BODY_RADIUS \
+			and spot.y < DOORWAY.y:
+		return false
+	var query := PhysicsShapeQueryParameters3D.new()
+	var box := BoxShape3D.new()
+	box.size = DOORWAY
+	query.shape = box
+	var lock := OutpostLooks.airlock_at(_outposts[n], i)
+	query.transform = global_transform * _outposts_at[n] * lock \
+			* Transform3D(Basis.IDENTITY, Vector3(0.0, DOORWAY.y / 2.0 + OutpostLooks.FLOOR + 0.02, door))
+	query.collision_mask = LooseBody.LAYER
+	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+
+
+# A point of the ship's frame as east, height over the ground, north in a place.
+func _spot_in(n: int, from: Vector3) -> Vector3:
+	var at := _outposts_at[n].affine_inverse() * from
+	return Vector3(at.x, at.y - _outposts[n].local(at.x, -at.z).y, -at.z)
+
+
+# The airlock that someone with their feet there can work, and how they stand to
+# it (OutpostPlan.Near); [] for none.
+func airlock_by(feet: Vector3) -> Array:
+	for n in _outposts.size():
+		var spot := _spot_in(n, feet)
+		for i in _outposts[n].airlocks.size():
+			var near := _outposts[n].outpost.near_airlock(i, Vector2(spot.x, spot.z), spot.y)
+			if near != OutpostPlan.Near.NONE:
+				return [_outposts[n].airlocks[i], near]
+	return []
+
+
+# The sealed outpost that someone with their feet there is in, or null; and
+# whether there is air: an airlock's chamber is in it, but may be empty.
+func outpost_around(feet: Vector3) -> Place:
+	for n in _outposts.size():
+		var spot := _spot_in(n, feet)
+		var there := Vector2(spot.x, spot.z)
+		if _outposts[n].outpost.is_indoors(there, spot.y) or _chamber(n, there, spot.y) != null:
+			return _outposts[n]
+	return null
+
+
+func has_air(feet: Vector3) -> bool:
+	for n in _outposts.size():
+		var spot := _spot_in(n, feet)
+		var there := Vector2(spot.x, spot.z)
+		var chamber := _chamber(n, there, spot.y)
+		if chamber != null:
+			return chamber.air >= 1.0
+		if _outposts[n].outpost.is_indoors(there, spot.y):
+			return true
+	return false
+
+
+func _chamber(n: int, there: Vector2, height: float) -> Airlock:
+	for i in _outposts[n].airlocks.size():
+		if _outposts[n].outpost.in_airlock(i, there, height):
+			return _outposts[n].airlocks[i]
+	return null
 
 
 # A piece's solid parts, but for those the ship stands on.
@@ -208,6 +315,9 @@ func clear() -> void:
 	_feet.clear()
 	_signs.clear()
 	_doors.clear()
+	_outposts.clear()
+	_outposts_at.clear()
+	_leaves.clear()
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()

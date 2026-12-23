@@ -31,6 +31,8 @@ const Crew := preload("res://core/crew.gd")
 const CrewView := preload("res://crew_view.gd")
 const Interior := preload("res://interior.gd")
 const Character := preload("res://character.gd")
+const Airlock := preload("res://core/airlock.gd")
+const OutpostPlan := preload("res://core/outpost_plan.gd")
 const Ground := preload("res://ground.gd")
 const OrbitGuide := preload("res://core/orbit_guide.gd")
 const Haze := preload("res://haze.gdshader")
@@ -348,6 +350,8 @@ func _physics_process(delta: float) -> void:
 			_loose.drop_held()
 		if _gun.drawn:
 			_draw_gun(false)
+	if _on_planet != null:
+		_solid.advance(delta, _character.position)
 	_loose.follow(_character)
 	_aboard.follow(_character)
 	_trigger = _trigger and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
@@ -473,7 +477,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if _on_planet != null:
 		if key.physical_keycode == KEY_F:
-			_get_in()
+			if _can_get_in():
+				_get_in()
+			else:
+				_use_airlock()
 		elif key.physical_keycode == KEY_E:
 			# A drawn gun stays drawn to talk: they see it (Conversation).
 			var resident := _resident_to_talk_to()
@@ -759,6 +766,18 @@ func _clear_outside() -> void:
 	_loose.clear()
 	_gun.clear_outside()
 	_solid.clear()
+
+
+func _can_get_in() -> bool:
+	return Surface.can_get_in(Vector2(_character.position.x, _character.position.z), _ship.door_outside())
+
+
+# Asks an outpost's airlock for the other side, or to come to this one.
+func _use_airlock() -> void:
+	var found := _solid.airlock_by(_character.position)
+	if not found.is_empty():
+		var lock: Airlock = found[0]
+		lock.ask(lock.side_for(found[1]))
 
 
 func _get_in() -> void:
@@ -1596,7 +1615,7 @@ func _draw_hud() -> void:
 	if quest != "":
 		_label.text += "\n" + quest
 	_label.text += "\n" + _relations.looks.text()
-	if _on_planet != null and _on_planet.atmosphere_height <= 0.0:
+	if _on_planet != null and _on_planet.atmosphere_height <= 0.0 and not _solid.has_air(_character.position):
 		_label.text += ", helmet on"
 	var flying := _ship.docked_at == null
 	_label.visible = flying
@@ -1845,8 +1864,10 @@ func _generator_text() -> String:
 
 
 func _surface_text() -> String:
-	var air := "air" if _on_planet.atmosphere_height > 0.0 else "no air"
-	var text := "Outside on %s: gravity %.1f m/s2, %s" % [_on_planet.name, _on_planet.surface_gravity, air]
+	var air := "air" if _on_planet.atmosphere_height > 0.0 or _solid.has_air(_character.position) else "no air"
+	var around := _solid.outpost_around(_character.position)
+	var text := "%s: gravity %.1f m/s2, %s" % ["Outside on %s" % _on_planet.name if around == null
+			else "Inside %s" % around.name, _on_planet.surface_gravity, air]
 	text += "\n%s %s %s %s %s, mouse look, right button zoom, Esc free the mouse" % [
 		_key_name(KEY_W), _key_name(KEY_A), _key_name(KEY_S), _key_name(KEY_D),
 		"swim" if _character.swimming else "walk, Space jump"]
@@ -2074,8 +2095,10 @@ func _draw_prompt() -> void:
 		elif thing != null:
 			var verb := "pick up the" if thing is LooseBody else "take a"
 			lines.append("Press %s to %s %s" % [_key_name(KEY_E), verb, _loose.kind_of(thing).name])
-		if Surface.can_get_in(Vector2(_character.position.x, _character.position.z), _ship.door_outside()):
+		if _can_get_in():
 			lines.append("Press %s to get back in" % _key_name(KEY_F))
+		else:
+			lines.append_array(_airlock_lines())
 		_prompt.text = "
 ".join(lines)
 	elif not _sitting():
@@ -2105,6 +2128,24 @@ func _draw_prompt() -> void:
 				_prompt.text = "%s: fly through the ring" % portal.name
 	var screen := get_viewport().get_visible_rect().size
 	_prompt.position = Vector2((screen.x - _prompt.get_minimum_size().x) / 2.0, screen.y * 0.7)
+
+
+# What the airlock nearby is doing, and what one can ask of it.
+func _airlock_lines() -> PackedStringArray:
+	var lines := PackedStringArray()
+	var found := _solid.airlock_by(_character.position)
+	if found.is_empty():
+		return lines
+	var lock: Airlock = found[0]
+	if not lock.is_ready():
+		lines.append(lock.text())
+	var side := lock.side_for(found[1])
+	if side != lock.side:
+		var what := "open the airlock"
+		if found[1] == OutpostPlan.Near.CHAMBER:
+			what = "go out" if side == Airlock.Side.OUTSIDE else "go in"
+		lines.append("Press %s to %s" % [_key_name(KEY_F), what])
+	return lines
 
 
 # Name, distance and rough time left, placed over the target.

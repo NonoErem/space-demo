@@ -11,6 +11,7 @@ const Population := preload("res://core/population.gd")
 const Seeded := preload("res://core/seeded.gd")
 const TownPlan := preload("res://core/town_plan.gd")
 const OutpostPlan := preload("res://core/outpost_plan.gd")
+const Airlock := preload("res://core/airlock.gd")
 const Terraces := preload("res://core/terraces.gd")
 const Place := preload("res://core/place.gd")
 
@@ -38,6 +39,8 @@ var level := 0.0
 var town: TownPlan
 # Or its sealed outpost, from another: it has no houses nor trees. null for none.
 var outpost: OutpostPlan
+# Its airlocks that work, the first of the plan's: the hub's alone so far.
+var airlocks: Array[Airlock] = []
 # Jobs on the pad, as the data gives them: [job, how many], the first of the
 # people's jobs. The town's jobs follow, none of them the same.
 var pad_jobs: Array[Array] = []

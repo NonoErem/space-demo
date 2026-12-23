@@ -25,6 +25,11 @@ MODULE = 14.0    # m long
 TUBE = 8.0       # m long
 AIRLOCK = 4.0    # m long
 SIDES = 24       # of the hub
+# Inside. The floor is a little above the ground, and one can walk on it.
+FLOOR = 0.1      # m
+DOOR = (0.85, 2.3)  # m, half a doorway's width, and its height
+WALL_IN = 9.7    # m, the hub's wall from inside
+DOME_IN = [(WALL_IN, HUB_WALL), (9.0, 4.8), (7.4, 6.5), (4.9, 7.75)]
 
 kit.COLOURS.update({
     "soil": ((0x9a, 0x97, 0x92), 1.0, 0.0),   # the ground's colour, in the game
@@ -53,6 +58,39 @@ def _arch(half, foot, top, steps=8):
         a = math.pi * (1 - k / steps)
         points.append((half * math.cos(a), foot + (top - foot) * math.sin(a)))
     return points + [(half, 0.0)]
+
+
+def _inside(p, points, material, middle):
+    """A polygon seen from the middle of a room."""
+    q = Piece()
+    q.poly(points, material, middle)
+    p.polygons.append((q.polygons[0][0][::-1], material))
+
+
+def _hoop(p, outer, inner, z0, z1, material):
+    """A band along an outline (x, y), its ends open to what goes through it:
+    inner is the same outline, smaller, where it meets what it is round."""
+    _sweep(p, outer, z0, z1, material)
+    for z, back in ((z0, z1), (z1, z0)):
+        for a, b, c, d in zip(outer, outer[1:], inner[1:], inner):
+            p.poly([(a[0], a[1], z), (b[0], b[1], z), (c[0], c[1], z), (d[0], d[1], z)], material,
+                   ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, back))
+
+
+def _doorway(p, half, top, z, material, back, foot=0.0):
+    """A wall across Z with a doorway in it, seen from the side away from back
+    (a z): half wide, up to top."""
+    w, h = DOOR
+    for x0, x1, y0, y1 in ((-half, -w, foot, h), (w, half, foot, h), (-half, half, h, top)):
+        p.poly([(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], material, ((x0 + x1) / 2, (y0 + y1) / 2, back))
+
+
+def _reveal(p, z0, z1, material):
+    """The sides, top and sill of a doorway through a wall."""
+    w, h = DOOR
+    middle = (0.0, 1.2, (z0 + z1) / 2)
+    for a, b in (((-w, FLOOR), (-w, h)), ((-w, h), (w, h)), ((w, h), (w, FLOOR)), ((w, FLOOR), (-w, FLOOR))):
+        _inside(p, [(a[0], a[1], z0), (b[0], b[1], z0), (b[0], b[1], z1), (a[0], a[1], z1)], material, middle)
 
 
 def module():
@@ -127,7 +165,7 @@ def tube():
     _sweep(p, _arch(1.55, 1.5, 2.95, 8), -h, h, "shell")
     rib = _arch(1.66, 1.5, 3.06, 8)
     for z in (-3.86, -2.0, 0.0, 2.0, 3.86):
-        _sweep(p, rib, z - 0.12, z + 0.12, "metal", "zZ")
+        _hoop(p, rib, _arch(1.55, 1.5, 2.95, 8), z - 0.12, z + 0.12, "metal")
     for s in (-1, 1):
         _sweep(p, [(s * 1.5, 1.0), (s * 2.9, 0.0)], -h, h, "soil")
         for z in (-h, h):
@@ -135,61 +173,198 @@ def tube():
     return p
 
 
+def tube_in():
+    """The inside of a tube one can walk through."""
+    p = Piece()
+    h = TUBE / 2
+    outline = [(-1.35, FLOOR)] + [(x, y) for x, y in _arch(1.35, 1.5, 2.6, 8) if y > 0.0] + [(1.35, FLOOR)]
+    middle = (0.0, 1.3, 0.0)
+    for (ax, ay), (bx, by) in zip(outline, outline[1:]):
+        _inside(p, [(ax, ay, -h), (bx, by, -h), (bx, by, h), (ax, ay, h)], "shell", middle)
+    _inside(p, [(-1.35, FLOOR, -h), (1.35, FLOOR, -h), (1.35, FLOOR, h), (-1.35, FLOOR, h)], "pad", middle)
+    for s in (-1, 1):
+        lo, hi = sorted((s * 1.35, s * 1.31))
+        p.box((lo, FLOOR, -h), (hi, 0.35, h), "metal", "yzZ")
+    for z in (-2.0, 0.0, 2.0):
+        p.box((-0.12, 2.52, z - 0.6), (0.12, 2.6, z + 0.6), "light", "Y")
+    return p
+
+
 def airlock():
-    """A way out: a chamber 4.4 m wide with its outer door at +Z, a lamp and a
-    light over it."""
+    """A way out: a chamber 4.4 m wide, its outer doorway at +Z, a lamp and a
+    light over it. Its doors are apart (airlock_leaf): they move."""
     p = Piece()
     h = AIRLOCK / 2
     x, top = 2.2, 3.4
     outline = [(-x, 0.0), (-x, 2.7), (-x + 0.7, top), (x - 0.7, top), (x, 2.7), (x, 0.0)]
-    _sweep(p, outline, -h, h - 0.12, "shell", "zZ")
-    rim = [(a * 1.04, b * 1.03) for a, b in outline]
-    for z in (-h + 0.15, 0.0, h - 0.3):
-        _sweep(p, rim, z - 0.12, z + 0.12, "metal", "zZ")
     z = h - 0.12
+    _sweep(p, outline, -h, z, "shell")
+    rim = [(a * 1.04, b * 1.03) for a, b in outline]
+    for at in (-h + 0.15, 0.0, h - 0.3):
+        _hoop(p, rim, outline, at - 0.12, at + 0.12, "metal")
+    # Both end walls, from outside: the inner one meets the tube.
+    _doorway(p, x, 2.7, z, "shell", 0.0)
+    p.poly([(-x, 2.7, z), (-x + 0.7, top, z), (x - 0.7, top, z), (x, 2.7, z)], "shell", (0.0, 1.0, 0.0))
+    _doorway(p, x, 2.7, -h, "shell", 0.0)
+    p.poly([(-x, 2.7, -h), (-x + 0.7, top, -h), (x - 0.7, top, -h), (x, 2.7, -h)], "shell", (0.0, 1.0, 0.0))
+    _reveal(p, 1.66, z, "metal")
     p.box((-1.15, 0.0, z), (-0.85, 2.6, h + 0.1), "frame", "yz")
     p.box((0.85, 0.0, z), (1.15, 2.6, h + 0.1), "frame", "yz")
     p.box((-0.85, 2.3, z), (0.85, 2.6, h + 0.1), "frame", "zxX")
-    p.box((-0.85, 0.0, z), (0.85, 2.3, z + 0.08), "trim", "yz")
-    p.box((-0.3, 1.35, z + 0.08), (0.3, 1.8, z + 0.11), "glass", "z")
-    p.box((-0.5, 0.95, z + 0.08), (0.5, 1.05, z + 0.16), "metal", "z")
     p.box((-0.6, 2.72, z), (0.6, 2.86, h + 0.18), "light", "z")
     p.box((1.35, 1.2, z), (1.7, 1.75, h), "frame", "z")
     p.box((1.44, 1.52, h), (1.61, 1.66, h + 0.02), "warning", "z")
-    p.box((-1.3, 0.0, h), (1.3, 0.12, h + 1.0), "metal", "yz")
+    # A ramp up to its floor.
+    ramp = [(1.3, FLOOR, z), (-1.3, FLOOR, z), (-1.3, 0.0, h + 1.0), (1.3, 0.0, h + 1.0)]
+    p.poly(ramp, "metal", (0.0, -1.0, h))
+    for s in (-1.3, 1.3):
+        p.poly([(s, 0.0, z), (s, FLOOR, z), (s, 0.0, h + 1.0)], "metal", (0.0, 0.05, h))
     return p
+
+
+def airlock_in():
+    """The inside of an airlock's chamber, but for its doors."""
+    p = Piece()
+    x, top, z0, z1 = 1.9, 2.7, -1.66, 1.66
+    middle = (0.0, 1.4, 0.0)
+    for s in (-x, x):
+        _inside(p, [(s, FLOOR, z0), (s, top, z0), (s, top, z1), (s, FLOOR, z1)], "shell", middle)
+    _inside(p, [(-x, top, z0), (x, top, z0), (x, top, z1), (-x, top, z1)], "shell", middle)
+    _inside(p, [(-x, FLOOR, z0), (x, FLOOR, z0), (x, FLOOR, z1), (-x, FLOOR, z1)], "pad", middle)
+    _doorway(p, x, top, z1, "metal", 3.0, FLOOR)
+    _doorway(p, x, top, z0, "metal", -3.0, FLOOR)
+    _reveal(p, -2.0, z0, "metal")
+    # Marks on the floor by both doors, handrails, and lights along the ceiling.
+    for s in (-1, 1):
+        lo, hi = sorted((s * 1.3, s * 1.45))
+        p.box((-1.1, FLOOR, lo), (1.1, FLOOR + 0.004, hi), "trim", "y")
+        lo, hi = sorted((s * 1.86, s * 1.81))
+        p.box((lo, 1.0, -1.2), (hi, 1.06, 1.2), "trim", "")
+        for z in (-1.1, 1.1):
+            lo, hi = sorted((s * x, s * 1.84))
+            p.box((lo, 1.0, z - 0.04), (hi, 1.06, z + 0.04), "frame", "")
+        p.box((s * 1.2 - 0.1, top - 0.06, -1.1), (s * 1.2 + 0.1, top, 1.1), "light", "Y")
+    return p
+
+
+def airlock_leaf():
+    """Half of an airlock's door: the edge that meets the other half at the
+    origin, the rest of it along +X. It slides that way."""
+    p = Piece()
+    w, h = DOOR[0] + 0.03, DOOR[1] + 0.03
+    p.box((0.0, FLOOR + 0.005, -0.05), (w, h, 0.05), "trim", "")
+    for z0, z1, skip in ((-0.06, -0.05, "Z"), (0.05, 0.06, "z")):
+        p.box((0.2, 1.4, z0), (0.62, 1.85, z1), "glass", skip)
+        p.box((0.0, 0.95, z0 * 1.3), (w, 1.05, z1 * 1.3), "metal", "xX")
+    return p
+
+
+def _at_port(p, port, build):
+    """What build makes along +Z, turned to one of the hub's six ports."""
+    piece = Piece()
+    build(piece)
+    c, s = math.cos(math.pi * port / 3), math.sin(math.pi * port / 3)
+    for points, material in piece.polygons:
+        p.poly([(x * c + z * s, y, z * c - x * s) for x, y, z in points], material)
+
+
+def _around(ring, k):
+    """The k-th corner of the hub's ring (radius, height). A flat side is in the
+    middle of each port: +Z's is between corners 5 and 6."""
+    a = 2 * math.pi * (k + 0.5) / SIDES
+    return (ring[0] * math.cos(a), ring[1], ring[0] * math.sin(a))
+
+
+def _band(p, low, high, material, inside=False, skip=()):
+    """The hub's sides from one ring to another, but for those in skip."""
+    middle = (0.0, (low[1] + high[1]) / 2 - (0.0 if low[1] != high[1] else 1.0), 0.0)
+    for k in range(SIDES):
+        if k not in skip:
+            points = [_around(low, k), _around(low, k + 1), _around(high, k + 1), _around(high, k)]
+            (_inside if inside else p.poly)(*(([p] if inside else []) + [points, material, middle]))
+
+
+PORT_SIDES = [k for k in range(SIDES) if (k - 5) % 4 == 0]  # the sides the arms meet:
+# each has a tube, as outposts have five modules at least (outpost_rules.gd)
 
 
 def hub():
     """The round hub: a wall with soil heaped against it, under a dome with a
     ring of windows, a collar at each of its six ports, where the arms meet it:
-    its flat sides are nearer than its corners, and a tube starts at those."""
+    its flat sides are nearer than its corners, and a tube starts at those.
+    From inside, its windows are open to see through: only their outer face is
+    drawn."""
     p = Piece()
-    _tube(p, (0, 0, 0), HUB_FOOT, HUB + 0.6, 2.3, "soil", SIDES)
-    _tube(p, (0, 2.3, 0), HUB + 0.6, HUB, 0.12, "soil", SIDES)
-    _tube(p, (0, 2.2, 0), HUB, HUB, HUB_WALL - 2.2, "shell", SIDES)
-    _tube(p, (0, HUB_WALL - 0.55, 0), HUB + 0.06, HUB + 0.06, 0.3, "trim", SIDES, "trim", "trim")
+    _band(p, (HUB_FOOT, 0.0), (HUB + 0.6, 2.3), "soil", skip=PORT_SIDES)
+    _band(p, (HUB + 0.6, 2.3), (HUB, 2.42), "soil", skip=PORT_SIDES)
+    _band(p, (HUB, 2.2), (HUB, HUB_WALL), "shell", skip=PORT_SIDES)
+    y = HUB_WALL - 0.55
+    _band(p, (HUB + 0.06, y), (HUB + 0.06, y + 0.3), "trim")
+    _band(p, (HUB, y + 0.3), (HUB + 0.06, y + 0.3), "trim")
     for port in range(6):
-        collar = Piece()
-        _sweep(collar, _arch(1.8, 1.5, 3.16, 8), HUB - 0.35, HUB + 0.1, "metal", "zZ")
-        c, s = math.cos(math.pi * port / 3), math.sin(math.pi * port / 3)
-        for points, material in collar.polygons:
-            p.poly([(x * c + z * s, y, z * c - x * s) for x, y, z in points], material)
+        _at_port(p, port, lambda c: _hoop(c, _arch(1.8, 1.5, 3.16, 8), _arch(1.4, 1.5, 2.7, 8),
+                HUB - 0.35, HUB + 0.1, "metal"))
+        # The wall over the collar.
+        _at_port(p, port, lambda c: c.poly([(-1.3, 2.95, 9.914), (1.3, 2.95, 9.914), (1.3, HUB_WALL, 9.914),
+                (-1.3, HUB_WALL, 9.914)], "shell", (0.0, 3.0, 0.0)))
     # The dome: windows all round, then panels up to a cap.
     rings = [(HUB, HUB_WALL), (9.3, 4.9), (7.6, 6.7), (5.0, 8.0), (1.8, 8.7)]
     for k, ((r0, y0), (r1, y1)) in enumerate(zip(rings, rings[1:])):
         _tube(p, (0, y0, 0), r0, r1, y1 - y0, "glass" if k == 0 else "shell", SIDES)
     _tube(p, (0, 8.6, 0), 1.9, 1.7, 0.5, "metal", SIDES, "metal")
     _tube(p, (0, 9.1, 0), 0.25, 0.2, 0.5, "glow", 8, "glow")
-    turn = lambda r, k: (r * math.cos(2 * math.pi * (k + 0.5) / SIDES), r * math.sin(2 * math.pi * (k + 0.5) / SIDES))
-    for (r0, y0), (r1, y1) in zip(rings, rings[1:]):
+    for low, high in zip(rings, rings[1:]):
         for k in range(0, SIDES, 2):
-            (ax, az), (bx, bz) = turn(r0, k), turn(r1, k)
-            _bar(p, (ax, y0, az), (bx, y1, bz), 0.16, "metal")
-        if y0 > HUB_WALL:
+            _bar(p, _around(low, k), _around(high, k), 0.16, "metal")
+        if low[1] > HUB_WALL:
             for k in range(SIDES):
-                (ax, az), (bx, bz) = turn(r0, k), turn(r0, k + 1)
-                _bar(p, (ax, y0, az), (bx, y0, bz), 0.16, "metal")
+                _bar(p, _around(low, k), _around(low, k + 1), 0.16, "metal")
+    return p
+
+
+def hub_in():
+    """The inside of the hub, bare: a floor, a wall with a doorway at +Z and a
+    shut door at each other port, windows all round and a ceiling."""
+    p = Piece()
+    up = (0.0, 3.0, 0.0)
+    for k in range(SIDES):
+        _inside(p, [(0.0, FLOOR, 0.0), _around((WALL_IN, FLOOR), k), _around((WALL_IN, FLOOR), k + 1)], "pad", up)
+    here = PORT_SIDES[1]  # +Z's
+    assert abs(_around((1, 0), here)[0] + _around((1, 0), here + 1)[0]) < 1e-6 and _around((1, 0), here)[2] > 0
+    _band(p, (WALL_IN, FLOOR), (WALL_IN, HUB_WALL), "shell", True, [here])
+    _band(p, (WALL_IN - 0.03, FLOOR), (WALL_IN - 0.03, 0.35), "metal", True, [here])
+    _band(p, (WALL_IN, HUB_WALL), (HUB, HUB_WALL), "metal", True)  # the windows' sill
+    _band(p, DOME_IN[1], (9.3, 4.9), "metal", True)
+    for low, high in zip(DOME_IN[1:], DOME_IN[2:]):
+        _band(p, low, high, "shell", True)
+    _inside(p, [_around(DOME_IN[-1], k) for k in range(SIDES)], "shell", up)
+    # The way to the airlock: the wall from both sides, and through it.
+    flat = math.cos(math.pi / SIDES)
+    inner, outer, half = WALL_IN * flat, HUB, WALL_IN * math.sin(math.pi / SIDES)
+    _doorway(p, half, HUB_WALL, inner, "shell", HUB + 5.0, FLOOR)
+    _doorway(p, 1.36, 2.62, outer, "shell", 0.0, FLOOR)
+    _reveal(p, inner, outer, "metal")
+    w, h = DOOR
+    for port in range(6):
+        def frame(c):
+            z0, z1 = inner - 0.08, inner
+            for s in (-1, 1):
+                lo, hi = sorted((s * w, s * (w + 0.18)))
+                c.box((lo, FLOOR, z0), (hi, h + 0.18, z1), "frame", "yZ")
+            c.box((-w, h, z0), (w, h + 0.18, z1), "frame", "xXZ")
+            if port != 0:
+                c.box((-w, FLOOR, z1 - 0.04), (w, h, z1), "trim", "xXyYZ")
+                c.box((-0.015, FLOOR, z1 - 0.05), (0.015, h, z1 - 0.04), "frame", "yYZ")
+                for s in (-1, 1):
+                    lo, hi = sorted((s * 0.2, s * 0.62))
+                    c.box((lo, 1.4, z1 - 0.05), (hi, 1.85, z1 - 0.04), "glass", "Z")
+        _at_port(p, port, frame)
+    # Lights: a ring on the ceiling.
+    for k in range(0, SIDES, 2):
+        a = 2 * math.pi * k / SIDES
+        c, s = math.cos(a), math.sin(a)
+        at = lambda r, t: (r * c - t * s, 7.72, r * s + t * c)
+        _inside(p, [at(4.0, -0.7), at(4.0, 0.7), at(4.3, 0.7), at(4.3, -0.7)], "light", up)
     return p
 
 
@@ -305,7 +480,8 @@ def marker():
 
 PIECES = {
     "hub": hub, "module": module, "light_well": light_well, "greenhouse": greenhouse, "tube": tube,
-    "airlock": airlock, "bank": bank, "radiator": radiator, "sun_panel": sun_panel,
+    "tube_in": tube_in, "airlock": airlock, "airlock_in": airlock_in, "airlock_leaf": airlock_leaf, "hub_in": hub_in,
+    "bank": bank, "radiator": radiator, "sun_panel": sun_panel,
     "sphere_tank": sphere_tank, "dish": dish, "marker": marker,
 }
 

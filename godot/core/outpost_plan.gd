@@ -25,6 +25,10 @@ const HUB_FOOT := 13.5    # m, the soil heaped round it
 const TUBE := 8.0         # m long
 const MODULE := 14.0      # m, along its arm and, with its soil, across it
 const AIRLOCK := 4.0      # m, along its arm
+const LOCK_DOORS := 1.58  # m from an airlock's middle to each of its doors, along it
+const LOCK_HALF := 2.25   # m, half an airlock's width
+const TUBE_HALF := 1.5    # m, half a tube's
+const LOW_ROOF := 2.0     # m: feet higher than this are on an airlock or a tube, not in it
 const PORTS := 6          # round the hub: the first is its airlock's, the others the arms'
 const ARM_ORDER: Array[int] = [2, 4, 3, 1, 5]  # the ports arms are built on, in turn
 const PATH := 3.0         # m wide
@@ -45,6 +49,12 @@ const YARDS: Dictionary[String, Array] = {
 	"solar": [270.0, 38.0, 24.0],
 }
 const YARD_CLEAR := 1.0  # m from the ring path's edge to a yard
+
+# Where someone is who can work an airlock: by its inner door, in its chamber or
+# by its outer door.
+enum Near { NONE, INSIDE, CHAMBER, OUTSIDE }
+
+const LOCK_REACH := 2.5  # m from an airlock's end, near enough to work it
 
 var hub := Vector2.ZERO
 var facing := 0.0  # turn of the hub's airlock, towards the pad
@@ -153,6 +163,47 @@ static func make(seed: int, id: String, outpost: Dictionary, rules: OutpostRules
 # The largest landing pad whose banks still stand clear of the base.
 func widest_pad() -> float:
 	return APART - ring - PATH / 2.0 - BANK_OUT - BANK_DEEP / 2.0
+
+
+# Whether feet there are in the hub or the tube to its airlock, where there is
+# air: the parts one can go into so far. Not on their roofs.
+func is_indoors(spot: Vector2, height: float) -> bool:
+	var in_tube := _along(tubes[0], spot)
+	if absf(in_tube.x) <= TUBE_HALF and in_tube.y >= -TUBE / 2.0 and height < LOW_ROOF \
+			and in_tube.y <= TUBE / 2.0 + AIRLOCK / 2.0 - LOCK_DOORS:  # up to the inner door
+		return true
+	# Under the dome, which comes down towards the wall.
+	var away := spot.distance_to(hub)
+	return away <= HUB_RADIUS and height < 3.0 + (HUB_RADIUS - away) * 0.55
+
+
+# Whether feet there are in this airlock's chamber, between its doors.
+func in_airlock(i: int, spot: Vector2, height: float) -> bool:
+	var at := along_airlock(i, spot)
+	return absf(at.x) <= LOCK_HALF and absf(at.y) < LOCK_DOORS and height < LOW_ROOF
+
+
+# How feet there stand to this airlock. By its inner door is only inside: not
+# against the tube, out in the open.
+func near_airlock(i: int, spot: Vector2, height: float) -> OutpostPlan.Near:
+	if in_airlock(i, spot, height):
+		return Near.CHAMBER
+	var at := along_airlock(i, spot)
+	if absf(at.x) > LOCK_HALF or absf(at.y) > AIRLOCK / 2.0 + LOCK_REACH or height >= LOW_ROOF:
+		return Near.NONE
+	if at.y > 0.0:
+		return Near.OUTSIDE
+	return Near.INSIDE if is_indoors(spot, height) else Near.NONE
+
+
+# How far aside of an airlock's middle a spot is, and how far out along it.
+func along_airlock(i: int, spot: Vector2) -> Vector2:
+	return _along(airlocks[i], spot)
+
+
+static func _along(piece: PackedFloat64Array, spot: Vector2) -> Vector2:
+	var from := spot - Vector2(piece[0], piece[1])
+	return Vector2(from.dot(Vector2(cos(piece[2]), sin(piece[2]))), from.dot(Vector2(sin(piece[2]), -cos(piece[2]))))
 
 
 # The turn that looks along this angle, measured from east to north.

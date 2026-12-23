@@ -18,6 +18,7 @@ const Factions := preload("res://core/factions.gd")
 const TownLooks := preload("res://town_looks.gd")
 const ServiceLooks := preload("res://service_looks.gd")
 const OutpostLooks := preload("res://outpost_looks.gd")
+const Interior := preload("res://interior.gd")
 const BiomeRules := preload("res://core/biome_rules.gd")
 const PlantLooks := preload("res://plant_looks.gd")
 const WetFilm := preload("res://wet_film.gdshader")
@@ -106,6 +107,7 @@ static var _models: Dictionary[String, Mesh] = {}  # each model's mesh, read onc
 
 var _place: Place
 var _people := Node3D.new()
+var _leaves: Array[MeshInstance3D] = []  # of its airlocks' doors, four each (OutpostLooks.moving_leaves())
 var _film := ShaderMaterial.new()  # the sky in the water on what is wet
 var _wets: Array[Array] = []  # of what the rain wets: material, dry colour, dry roughness, its WETS
 var _wet := 0.0        # 0 to 1, how wet it looks
@@ -183,6 +185,8 @@ func _init(place: Place) -> void:
 	_add_buildings(place, materials)
 	_add_street_things(place, materials)
 	_add_services(place, materials)
+
+	_add_insides(place, materials)
 
 	_people.name = "People"
 	add_child(_people)
@@ -400,10 +404,51 @@ func _add_services(place: Place, materials: Dictionary[String, StandardMaterial3
 			continue
 		var node := _add_many(mesh, null, list, PackedColorArray(colours[model]))
 		node.name = "yard_" + model
-		if not model in ServiceLooks.BIG and not model in OutpostLooks.BIG:
+		if model in OutpostLooks.INSIDE:
+			node.layers = Interior.LAYER
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.visibility_range_end = OutpostLooks.INSIDE_RANGE
+		elif not model in ServiceLooks.BIG and not model in OutpostLooks.BIG:
 			node.visibility_range_end = DETAIL_RANGE
 	if not missing.is_empty():
 		push_warning("Town models missing (%s): import them (CLAUDE.md)" % ", ".join(missing))
+
+
+# What moves and what shines in a sealed outpost one can go into: its airlocks'
+# doors and the lamps inside. Each lamp is two: for the room itself, and for
+# who and what is brought in.
+func _add_insides(place: Place, materials: Dictionary[String, StandardMaterial3D]) -> void:
+	var leaf := _kit_mesh("airlock_leaf", materials)
+	for i in place.airlocks.size() * 4:
+		var node := MeshInstance3D.new()
+		node.mesh = leaf
+		node.layers = 1 | Interior.LAYER  # lit by the sun and by the lamps
+		node.visibility_range_end = DETAIL_RANGE
+		add_child(node)
+		_leaves.append(node)
+	show_doors()
+	for piece in OutpostLooks.pieces(place):
+		if not OutpostLooks.LAMPS.has(piece["model"]):
+			continue
+		var about: Array = OutpostLooks.LAMPS[piece["model"]]
+		for layer: int in [Interior.LAYER, 1]:
+			var lamp := OmniLight3D.new()
+			lamp.position = (piece["transform"] as Transform3D) * (about[0] as Vector3)
+			lamp.omni_range = about[1] if layer == Interior.LAYER else about[3]
+			lamp.light_energy = about[2]
+			lamp.light_cull_mask = layer
+			lamp.distance_fade_enabled = true
+			lamp.distance_fade_begin = OutpostLooks.INSIDE_RANGE / 2.0
+			lamp.distance_fade_length = OutpostLooks.INSIDE_RANGE / 2.0
+			add_child(lamp)
+
+
+# Its airlocks' doors, as they are now.
+func show_doors() -> void:
+	for i in _place.airlocks.size():
+		var at := OutpostLooks.moving_leaves(_place, i)
+		for k in 4:
+			_leaves[i * 4 + k].transform = at[k]
 
 
 # The kit's materials by name, for a town of that trim colour.
@@ -495,6 +540,7 @@ func show_at(offset: Vector3, turned: Basis) -> void:
 	visible = offset.length() < VIEW_RANGE
 	if visible:
 		transform = Transform3D(turned, offset)
+		show_doors()
 
 
 func _wets_too(kind: String, material: StandardMaterial3D) -> void:

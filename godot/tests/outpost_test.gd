@@ -149,6 +149,7 @@ func _test_bad_rules() -> bool:
 		["a job for nobody", func(d: Dictionary) -> void: d["hub"]["jobs"] = [["cook", 0.0]]],
 		["jobs that are no list", func(d: Dictionary) -> void: d["hub"]["jobs"] = "cook"],
 		["needing the unknown", func(d: Dictionary) -> void: d["needs"].append("bar")],
+		["needing too little", func(d: Dictionary) -> void: d["needs"].pop_back()],
 		["needing too much", func(d: Dictionary) -> void:
 			for i in 6:
 				d["needs"].append("lab")],

@@ -18,7 +18,16 @@ const NAMES: Dictionary[String, String] = {"habitat": "a habitat", "greenhouse":
 	"workshop": "the workshop", "lab": "the laboratory", "stores": "the stores", "mast": "the radio mast",
 	"tanks": "a tank", "power": "the power plant", "solar": "a solar panel"}
 const MODELS: Array[String] = ["hub", "module", "light_well", "greenhouse", "tube", "airlock", "bank", "radiator",
-	"sun_panel", "sphere_tank", "dish", "marker"]
+	"sun_panel", "sphere_tank", "dish", "marker", "hub_in", "tube_in", "airlock_in", "airlock_leaf"]
+# The insides one can go into: lit by their own lamps, not by the sun, and only
+# drawn from near.
+const INSIDE: Array[String] = ["hub_in", "tube_in", "airlock_in"]
+const INSIDE_RANGE := 400.0  # m
+# Their lamps, in each one's frame: where, how far it reaches (m), how strong,
+# and how far for who and what is brought in: not to the ground outside, as
+# these lamps shine through walls.
+const LAMPS: Dictionary[String, Array] = {"hub_in": [Vector3(0.0, 6.0, 0.0), 14.0, 3.2, 12.0],
+	"tube_in": [Vector3(0.0, 2.3, 0.0), 6.0, 0.8, 2.7], "airlock_in": [Vector3(0.0, 2.4, 0.0), 5.0, 0.8, 3.1]}
 # Drawn as far as buildings' walls are.
 const BIG: Array[String] = ["hub", "module", "greenhouse", "tube", "bank", "radiator", "sphere_tank", "airlock"]
 # The outlines in outpost.py: the soil over a module, and its ends' walls, a little more.
@@ -28,6 +37,16 @@ const END_WALL := Vector2(1.035, 1.05)
 const HUB_WALL := 3.2  # m high
 const HUB_RINGS: Array[Vector2] = [Vector2(10.0, 0.0), Vector2(10.0, HUB_WALL), Vector2(9.3, 4.9), Vector2(7.6, 6.7),
 	Vector2(5.0, 8.0), Vector2(1.9, 9.1)]  # radius, height
+const SIDES := 24  # of the hub
+# From inside, as in outpost.py.
+const FLOOR := 0.1  # m above the ground
+const WALL_IN := 9.7
+const DOME_IN: Array[Vector2] = [Vector2(WALL_IN, HUB_WALL), Vector2(9.0, 4.8), Vector2(7.4, 6.5), Vector2(4.9, 7.75)]
+const DOOR := Vector2(0.85, 2.3)  # m, half a doorway's width, and its height
+# An airlock's doors: from its middle, along it.
+const INNER_DOOR := -OutpostPlan.LOCK_DOORS
+const OUTER_DOOR := OutpostPlan.LOCK_DOORS
+const LEAF := AABB(Vector3(0.0, FLOOR, -0.06), Vector3(0.88, 2.23, 0.12))  # half a door
 
 static var _solids: Dictionary[String, Array] = {}  # as ServiceLooks.SOLIDS, made once
 
@@ -39,10 +58,18 @@ static func pieces(place: Place) -> Array[Dictionary]:
 	if plan == null:
 		return out
 	_put(out, "hub", _there(place, PackedFloat64Array([plan.hub.x, plan.hub.y, plan.facing])), "the hub")
-	for tube in plan.tubes:
-		_put(out, "tube", _there(place, tube), "a tube")
-	for airlock in plan.airlocks:
-		_put(out, "airlock", _there(place, airlock), "an airlock")
+	_put(out, "hub_in", out[0]["transform"], "", false)
+	for i in plan.tubes.size():
+		_put(out, "tube", _there(place, plan.tubes[i]), "a tube")
+	_put(out, "tube_in", _there(place, plan.tubes[0]), "", false)
+	for i in plan.airlocks.size():
+		var at := _there(place, plan.airlocks[i])
+		_put(out, "airlock", at, "an airlock")
+		if i < place.airlocks.size():
+			_put(out, "airlock_in", at, "", false)  # its doors move: leaves()
+		else:
+			for leaf in leaves(at, OUTER_DOOR, 0.0):
+				_put(out, "airlock_leaf", leaf, "an airlock's door")
 	for i in plan.modules.size():
 		_add_module(out, plan.kinds[i], _there(place, plan.modules[i]), i)
 	for bank in plan.banks:
@@ -52,6 +79,24 @@ static func pieces(place: Place) -> Array[Dictionary]:
 	for at in plan.markers:
 		_put(out, "marker", Transform3D(Basis.IDENTITY, place.local(at.x, at.y)), "", false)
 	return out
+
+
+# Where both halves of a door are, this open (0 to 1), in an airlock that stands there.
+static func leaves(airlock: Transform3D, door: float, open: float) -> Array[Transform3D]:
+	var aside := open * DOOR.x
+	return [airlock * Transform3D(Basis.IDENTITY, Vector3(aside, 0.0, door)),
+			airlock * Transform3D(Basis(Vector3.UP, PI), Vector3(-aside, 0.0, door))]
+
+
+static func airlock_at(place: Place, i: int) -> Transform3D:
+	return _there(place, place.outpost.airlocks[i])
+
+
+# All four halves of one of the place's airlocks that work, as it is now: the
+# inner door's, then the outer one's.
+static func moving_leaves(place: Place, i: int) -> Array[Transform3D]:
+	var at := airlock_at(place, i)
+	return leaves(at, INNER_DOOR, place.airlocks[i].inner) + leaves(at, OUTER_DOOR, place.airlocks[i].outer)
 
 
 # The solid parts of a piece, as ServiceLooks.solids().
@@ -114,13 +159,7 @@ static func _put(out: Array[Dictionary], model: String, at: Transform3D, what: S
 
 
 static func _make_solids() -> void:
-	var skirt := PackedVector3Array()
-	var dome := PackedVector3Array()
-	_ring(skirt, OutpostPlan.HUB_FOOT, 0.0)
-	_ring(skirt, OutpostPlan.HUB_RADIUS + 0.6, 2.3)
-	for ring in HUB_RINGS:
-		_ring(dome, ring.x, ring.y)
-	_solids["hub"] = [skirt, dome]
+	_solids["hub"] = _hub()
 	var half := OutpostPlan.MODULE / 2.0
 	var wall: Array[Vector2] = []
 	for point in MOUND:
@@ -131,11 +170,9 @@ static func _make_solids() -> void:
 	glass.append_array([Vector2(-5.2, 0.0), Vector2(5.2, 0.0)] as Array[Vector2])
 	_solids["greenhouse"] = [_swept(glass, -half, half),
 			_swept([Vector2(-7.0, 0.0), Vector2(-5.2, 0.7), Vector2(5.2, 0.7), Vector2(7.0, 0.0)], -half, half)]
-	_solids["tube"] = [_swept(_arch(1.6, 1.5, 3.0), -OutpostPlan.TUBE / 2.0, OutpostPlan.TUBE / 2.0),
-			_swept([Vector2(-2.9, 0.0), Vector2(-1.5, 1.0), Vector2(1.5, 1.0), Vector2(2.9, 0.0)],
-			-OutpostPlan.TUBE / 2.0, OutpostPlan.TUBE / 2.0)]
-	_solids["airlock"] = [_swept([Vector2(-2.25, 0.0), Vector2(-2.25, 2.75), Vector2(-1.55, 3.5), Vector2(1.55, 3.5),
-			Vector2(2.25, 2.75), Vector2(2.25, 0.0)], -OutpostPlan.AIRLOCK / 2.0, OutpostPlan.AIRLOCK / 2.0)]
+	_solids["tube"] = _tube()
+	_solids["airlock"] = _airlock()
+	_solids["airlock_leaf"] = [LEAF]
 	_solids["light_well"] = [AABB(Vector3(-1.3, 1.0, 2.8), Vector3(2.6, 2.28, 3.1))]
 	var bank := PackedVector3Array()
 	for x: float in [-OutpostPlan.BANK / 2.0, OutpostPlan.BANK / 2.0]:
@@ -163,6 +200,79 @@ static func _make_solids() -> void:
 			var v := ring.x * sin(TAU * k / 12.0)
 			bowl.append(Vector3(u, 3.0 + (v + ring.y) * sqrt(0.5), 0.2 + (ring.y - v) * sqrt(0.5)))
 	_solids["dish"] = [[Vector3.ZERO, 1.1, 0.25], [Vector3.ZERO, 0.5, 3.0], bowl]
+
+
+# The hub is hollow: its wall, the soil against it and its dome are in as many
+# solids as it has sides, as each must be convex. One side is a doorway.
+static func _hub() -> Array:
+	var parts: Array = [[Vector3.ZERO, OutpostPlan.HUB_RADIUS, FLOOR]]
+	var flat := cos(PI / SIDES)
+	for k in SIDES:
+		var middle := TAU * (k + 1.0) / SIDES  # of this side, from +X towards +Z
+		if absf(angle_difference(middle, PI / 2.0)) < 0.01:
+			# The way to the airlock, at +Z: beside the doorway and over it.
+			var half := OutpostPlan.HUB_RADIUS * sin(PI / SIDES)
+			var from := WALL_IN * flat
+			var deep := OutpostPlan.HUB_RADIUS - from
+			for x: float in [-half, DOOR.x]:
+				parts.append(AABB(Vector3(x, 0.0, from), Vector3(half - DOOR.x, HUB_WALL, deep)))
+			parts.append(AABB(Vector3(-DOOR.x, DOOR.y, from), Vector3(DOOR.x * 2.0, HUB_WALL - DOOR.y, deep)))
+		else:
+			parts.append(_side(k, [Vector2(WALL_IN, 0.0), Vector2(WALL_IN, HUB_WALL),
+					Vector2(OutpostPlan.HUB_RADIUS, HUB_WALL), Vector2(OutpostPlan.HUB_RADIUS, 0.0)]))
+			parts.append(_side(k, [Vector2(OutpostPlan.HUB_RADIUS, 0.0), Vector2(OutpostPlan.HUB_RADIUS, 2.42),
+					Vector2(OutpostPlan.HUB_RADIUS + 0.6, 2.3), Vector2(OutpostPlan.HUB_FOOT, 0.0)]))
+		for i in DOME_IN.size() - 1:
+			parts.append(_side(k, [DOME_IN[i], DOME_IN[i + 1], HUB_RINGS[i + 2], HUB_RINGS[i + 1]]))
+	var cap := PackedVector3Array()
+	for ring: Vector2 in [DOME_IN[-1], HUB_RINGS[-2], HUB_RINGS[-1]]:
+		_ring(cap, ring.x, ring.y)
+	parts.append(cap)
+	return parts
+
+
+# An outline (radius, height) along one of the hub's sides.
+static func _side(k: int, outline: Array[Vector2]) -> PackedVector3Array:
+	var points := PackedVector3Array()
+	for corner: float in [k + 0.5, k + 1.5]:
+		var angle := TAU * corner / SIDES
+		for point in outline:
+			points.append(Vector3(cos(angle) * point.x, point.y, sin(angle) * point.x))
+	return points
+
+
+# A tube is hollow too: a floor, two walls, its vault, and the soil at its foot.
+static func _tube() -> Array:
+	var half := OutpostPlan.TUBE / 2.0
+	var parts: Array = [AABB(Vector3(-1.4, 0.0, -half), Vector3(2.8, FLOOR, OutpostPlan.TUBE))]
+	var inner := _arch(1.35, 1.5, 2.6)
+	var outer := _arch(1.6, 1.5, 3.0)
+	for side: float in [-1.0, 1.0]:
+		parts.append(AABB(Vector3(1.35 if side > 0.0 else -1.6, 0.0, -half), Vector3(0.25, 1.5, OutpostPlan.TUBE)))
+		parts.append(_swept([Vector2(1.5 * side, 0.0), Vector2(1.5 * side, 1.0), Vector2(2.9 * side, 0.0)], -half, half))
+	for k in range(2, inner.size() - 1):  # after the two at the foot
+		parts.append(_swept([inner[k], inner[k + 1], outer[k + 1], outer[k]], -half, half))
+	return parts
+
+
+# An airlock's chamber, its ends open: its doors are apart. A ramp leads up to
+# its floor, as a step would stop a walker.
+static func _airlock() -> Array:
+	var half := OutpostPlan.AIRLOCK / 2.0
+	var wide := OutpostPlan.LOCK_HALF
+	var parts: Array = [AABB(Vector3(-wide, 0.0, -half), Vector3(wide * 2.0, FLOOR, half * 2.0)),
+			_swept([Vector2(-wide, 2.75), Vector2(-1.55, 3.5), Vector2(1.55, 3.5), Vector2(wide, 2.75),
+			Vector2(wide, 2.7), Vector2(-wide, 2.7)], -half, half),
+			PackedVector3Array([Vector3(-1.3, 0.0, half - 0.12), Vector3(1.3, 0.0, half - 0.12),
+			Vector3(-1.3, FLOOR, half - 0.12), Vector3(1.3, FLOOR, half - 0.12), Vector3(-1.3, 0.0, half + 1.0),
+			Vector3(1.3, 0.0, half + 1.0)])]
+	for x: float in [-wide, 1.9]:
+		parts.append(AABB(Vector3(x, 0.0, -half), Vector3(wide - 1.9, 2.75, half * 2.0)))
+	for z: float in [-half, half - 0.34]:
+		for x: float in [-1.9, DOOR.x]:
+			parts.append(AABB(Vector3(x, 0.0, z), Vector3(1.9 - DOOR.x, 2.7, 0.34)))
+		parts.append(AABB(Vector3(-DOOR.x, DOOR.y, z), Vector3(DOOR.x * 2.0, 2.7 - DOOR.y, 0.34)))
+	return parts
 
 
 static func _ring(points: PackedVector3Array, radius: float, height: float, steps := 24) -> void:

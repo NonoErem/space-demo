@@ -11,6 +11,7 @@ const TownPlan := preload("res://core/town_plan.gd")
 const TownRules := preload("res://core/town_rules.gd")
 const OutpostPlan := preload("res://core/outpost_plan.gd")
 const OutpostRules := preload("res://core/outpost_rules.gd")
+const Airlock := preload("res://core/airlock.gd")
 const BiomeMap := preload("res://core/biome_map.gd")
 const BiomeRules := preload("res://core/biome_rules.gd")
 const Seeded := preload("res://core/seeded.gd")
@@ -139,6 +140,7 @@ static func _place(entry: Variant, planets: Array[Planet]) -> Place:
 			place.tree_kinds = place.town.tree_kinds
 		if entry.has("outpost"):
 			place.outpost = OutpostPlan.make(Population.GAME_SEED, id, entry["outpost"], OutpostRules.shared(), pad)
+			place.airlocks.append(Airlock.new())
 			if place.outpost.reach > radius:
 				push_error("%s: radius too small for its outpost, at least %d m" % [entry["name"],
 						ceili(place.outpost.reach)])

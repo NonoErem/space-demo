@@ -12,6 +12,7 @@ extends RefCounted
 const OutpostRules := preload("res://core/outpost_rules.gd")
 const FILE := "res://data/outposts.json"
 const HOME := "habitat"
+const FEWEST_MODULES := 5  # one on each arm: the hub's sides are open where they start
 const MOST_BEDS := 40  # in one module
 const MOST_JOBS := 50  # of one kind in one module
 const MOST_MODULES := 10  # two on each of the hub's five arms
@@ -83,6 +84,8 @@ static func _problem(data: Variant) -> String:
 			return "needs %s, which is no module" % [kind]
 	if data["needs"].size() >= MOST_MODULES:
 		return "needs too many modules, no room is left for habitats"
+	if data["needs"].size() + 1 < FEWEST_MODULES:  # and a habitat
+		return "needs too few modules, an arm of the hub would be missing"
 	return ""
 
 
