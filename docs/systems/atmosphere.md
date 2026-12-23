@@ -174,8 +174,8 @@ Drawn only: they change nothing in flight or in combat.
 
 Tested by `tests/weather_test.gd`, `tests/clouds_test.gd`,
 `tests/rain_scene_test.gd` and, in a window, `tests/clouds_shader_test.gd`,
-`tests/cloud_shadows_test.gd`, `tests/rain_test.gd` and
-`tests/rainfall_test.gd`.
+`tests/cloud_shadows_test.gd`, `tests/rain_test.gd`,
+`tests/rainfall_test.gd` and `tests/wet_test.gd`.
 
 ## Weather
 
@@ -187,7 +187,7 @@ things look, not flying or fighting.
    rain under them seen from far away
 3. [x] Being in it: rain or snow round the player, not indoors, with dimmer light
    and a shorter view, also for the ship, people and buildings
-4. [ ] Wet ground, darker and shinier, which dries
+4. [x] Wet ground, darker and shinier, which dries
 
 **Where it rains** (`rain_at()` in `godot/clouds.gd`, `cloud_rain()` in
 `godot/cloud_cover.gdshaderinc`: the same formula twice, for the processor and the
@@ -239,6 +239,29 @@ as in reality: lower drops left it earlier.
 - Limits: everything near the ship is in the ship's shade, also a building a street
   away in a gap in the clouds. Moons and stations are dimmed with the sun. Trees,
   roofs and awnings keep no rain off.
+
+**Wet ground** is worked out from the rain of the last 100 minutes, in 30 moments 200 s
+apart: each lets the ground dry, then wets it where it rained then. So, like the
+weather, it is the same whenever one comes back to a moment, and nothing is saved.
+The hardest rain soaks it in some 4 minutes; half an hour after, a third of that is
+left.
+
+- `godot/wet_map.gdshader` draws it on a map round the ship, 256 x 256 points 1.1 km
+  apart, made again every 20 s of game time or every km flown, at most four times a
+  second. Showers leave trails on it, along the wind, which can be seen from the air.
+  `wet_over()` in `clouds.gd` is the same for one place, on the processor.
+- Land keeps 62% of its colour when soaked, plants and rocks 85%, and land shines a
+  little at a slant. Not where it freezes: snow wets nothing.
+- A town is as wet as its middle (`village_view.gd`, `WETS`): streets, pavements, the
+  pad and roofs get darker and smoother, and `godot/wet_film.gdshader` adds the sky
+  seen in them, most of it in puddles. The sky is only a colour, mostly the clouds'
+  grey: nothing else is reflected.
+- Cost: up to 0.2 ms at 2560 x 1080 (RTX 3060 Laptop), and 0.2 ms more in a frame that
+  makes the map, with 2 to 3 ms of the processor's time.
+- Limits: known up to 140 km from the ship, and not shown from space. Dry ground
+  under the ship, trees and awnings gets wet too. Walls, towns' trees, the ship and
+  people do not.
+  Plants and towns go by the cold at the ship, land by its own. Nothing gets slippery.
 
 Not planned: lightning, snow that settles, rivers that fill, sound.
 

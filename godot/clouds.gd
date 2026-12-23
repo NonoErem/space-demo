@@ -25,6 +25,7 @@ const CloudSystems := preload("res://cloud_systems.gd")
 const Planet := preload("res://core/planet.gd")
 const CloudShader := preload("res://clouds.gdshader")
 const RainShader := preload("res://rain_map.gdshader")
+const WetShader := preload("res://wet_map.gdshader")
 
 const CELLS := 96  # across the noise, as in the shader
 const SIZES := Vector3(97000.0, 11300.0, 2100.0)  # m: weather, clouds, their edges
@@ -53,6 +54,21 @@ const ALL_SNOW := 0.0      # degrees C, no rain in it any more
 const ALL_RAIN := 3.0      # and no snow
 const RAIN_SIDE := 256  # points across the map of the rain round the ship: 550 m apart
 const RAIN_BELOW := 100000.0  # m, the ship's height to draw rain from
+# How wet the ground is comes from how hard it rained there lately, WET_STEPS times
+# WET_STEP seconds back; nothing is remembered.
+const WET_STEPS := 30
+const WET_STEP := 200.0
+const WET_FIRST := 0.25     # of a step ago, the last of those moments
+const SOAKS_IN := 240.0     # s, the hardest rain wets it by two thirds
+const DRIES_IN := 1800.0    # s, by when a third of it is left
+const WET_SIDE := 256       # points across the map of it: 1.1 km apart
+const WET_FAR := 140000.0   # m from the ship, as in cloud_cover.gdshaderinc
+# The map is made again when it has changed: after so long (s of game time), so far
+# (m) or so much of the weather systems; never sooner than WET_PAUSE (s).
+const WET_EVERY := 20.0
+const WET_MOVED := 1000.0
+const WET_CHANGED := 0.02
+const WET_PAUSE := 0.25
 const MAP_FADE := 2.0  # s, for the climate to show once worked out
 # The weather systems change all the time, and their map takes about 1.5 s to work
 # out: it is made for moments this far apart (s of game time), and shown between
@@ -73,11 +89,18 @@ var rains := true:
 var raining := 0.0  # how hard, 0 to 1
 var snowing := 0.0  # how much of that is snow, 0 to 1
 var shade := 0.0    # of the sun's light, how much clouds keep off, 0 to 1
+var wet_maps := 0   # how many times it was worked out again how wet the ground is (wet_over())
 var rain_way := Vector3.DOWN  # which way it falls there, unit length, in the scene
 
 var _look := ShaderMaterial.new()
 var _rain_look := ShaderMaterial.new()
 var _rain := SubViewport.new()  # draws the map of the rain round the ship
+var _wet_looks: Array[ShaderMaterial] = []  # wet_map.gdshader's, one for each moment, the oldest first
+var _wet := SubViewport.new()  # draws the map of how wet the ground is
+var _wet_time := INF  # when it was last made, and where, and what of the systems was shown
+var _wet_at := PackedFloat64Array([0.0, 0.0, 0.0])
+var _wet_shown := Vector2.ZERO
+var _until_wet := 0.0  # s
 var _rain_right := Vector3.RIGHT  # its own direction, in the planet's turning ones
 var _shared: Dictionary[StringName, Variant] = {}  # what cloud_cover.gdshaderinc is given, by name
 var _shaded: Array[ShaderMaterial] = []  # of what is in their shadow: given it too
@@ -123,7 +146,23 @@ func _init() -> void:
 	sheet.material = _rain_look
 	_rain.add_child(sheet)
 	add_child(_rain)
+	_wet.size = Vector2i(WET_SIDE, WET_SIDE)
+	_wet.disable_3d = true
+	_wet.transparent_bg = true  # or it starts grey, not dry
+	_wet.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	for i in WET_STEPS:
+		var look := ShaderMaterial.new()
+		look.shader = WetShader
+		look.set_shader_parameter("soaks", WET_STEP / SOAKS_IN)
+		look.set_shader_parameter("dries", exp(-WET_STEP / DRIES_IN))
+		_wet_looks.append(look)
+		var layer := ColorRect.new()
+		layer.size = _wet.size
+		layer.material = look
+		_wet.add_child(layer)
+	add_child(_wet)
 	_share("cloud_rain_map", _rain.get_texture())
+	_share("cloud_wet_map", _wet.get_texture())
 	_share("cloud_noise", noise())
 	_share("cloud_sizes", SIZES)
 	_show(NOWHERE)
@@ -147,6 +186,7 @@ func _process(delta: float) -> void:
 	if not _systems_next.is_empty():
 		_known = minf(_known + delta / MAP_FADE, 1.0)
 	_until_look -= delta
+	_until_wet -= delta
 	raining = move_toward(raining, _raining_next, delta * FOLLOW)
 	shade = move_toward(shade, _shade_next, delta * FOLLOW)
 	# At once while none falls: a shower starts with its own kind.
@@ -200,7 +240,7 @@ func _exit_tree() -> void:
 func _share(what: StringName, value: Variant) -> void:
 	_shared[what] = value
 	_look.set_shader_parameter(what, value)
-	if what != &"cloud_rain_map":  # which it draws
+	if what != &"cloud_rain_map" and what != &"cloud_wet_map":  # itself, and not needed
 		_rain_look.set_shader_parameter(what, value)
 	for look in _shaded:
 		look.set_shader_parameter(what, value)
@@ -240,6 +280,7 @@ func _follow(climate: BiomeMap) -> void:
 	_ahead = {}
 	_between = 0.0
 	_cold_at = Vector3.ZERO
+	_wet_time = INF
 	_show(NOWHERE)
 	if climate != null:
 		_start(find_land, [climate])
@@ -299,6 +340,7 @@ func update(planet: Planet, clouds: Dictionary, climate: BiomeMap, x: float, y: 
 	visible = climate == null or not _heights.is_empty()  # none until it is known where
 	_share("cloud_shadows", 1.0 if visible else 0.0)
 	_share("cloud_dimmed", shade)
+	_share("cloud_snowing", snowing)
 	var altitude := planet.altitude(x, y, z)
 	var up := Vector3(x - planet.x, y - planet.y, z - planet.z).normalized()
 	var own := planet.turned(x - planet.x, y - planet.y, z - planet.z, -planet.spin_angle)
@@ -336,6 +378,24 @@ func update(planet: Planet, clouds: Dictionary, climate: BiomeMap, x: float, y: 
 	_share("cloud_to_own", to_own)
 	_share("cloud_axis", axis)
 	_share("cloud_drawn", drawn)
+	var blown := _blown(planet, own, axis, to_own, time)
+	for what in blown:
+		if what != &"at_edge":
+			_share(what, blown[what])
+	_look.set_shader_parameter("at_edge", blown[&"at_edge"])
+	_share("cloud_sun", sun)
+	if visible and altitude < RAIN_BELOW:
+		_wet_ground(planet, own, axis, to_own, above, world * slant)
+	else:
+		_wet_time = INF
+	_look.set_shader_parameter("sky", sky)
+	_look.set_shader_parameter("night", night)
+	_look.set_shader_parameter("air", 1.0 - clampf(altitude / planet.atmosphere_height, 0.0, 1.0))
+
+
+# Where the winds have blown each one's clouds by a time (s), and where the ship is
+# in them: values for the shaders, by name.
+static func _blown(planet: Planet, own: PackedFloat64Array, axis: Vector3, to_own: Basis, time: float) -> Dictionary[StringName, Variant]:
 	var to_noise: Array[Basis] = []
 	var to_start: Array[Basis] = []
 	var at: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
@@ -348,15 +408,65 @@ func update(planet: Planet, clouds: Dictionary, climate: BiomeMap, x: float, y: 
 		for i in 3:
 			var place := _place(start, wind, i, time)
 			at[i].append(Vector3(place[0], place[1], place[2]))
-	_share("cloud_to_noise", to_noise)
-	_share("cloud_to_start", to_start)
-	_share("cloud_at_weather", at[0])
-	_share("cloud_at_cloud", at[1])
-	_look.set_shader_parameter("at_edge", at[2])
-	_share("cloud_sun", sun)
-	_look.set_shader_parameter("sky", sky)
-	_look.set_shader_parameter("night", night)
-	_look.set_shader_parameter("air", 1.0 - clampf(altitude / planet.atmosphere_height, 0.0, 1.0))
+	return {&"cloud_to_noise": to_noise, &"cloud_to_start": to_start,
+			&"cloud_at_weather": at[0], &"cloud_at_cloud": at[1], &"at_edge": at[2]}
+
+
+# Has the map of how wet the ground is made again if it has changed. `above`: the
+# way up at the ship in the planet's own turning directions; `slant` in the scene.
+func _wet_ground(planet: Planet, own: PackedFloat64Array, axis: Vector3, to_own: Basis, above: Vector3, slant: Vector3) -> void:
+	var moved := Vector3(own[0] - _wet_at[0], own[1] - _wet_at[1], own[2] - _wet_at[2]).length()
+	var shown := Vector2(_known, _between)
+	var first := _wet_time == INF
+	if not first and (_until_wet > 0.0 or (absf(_time - _wet_time) < WET_EVERY and moved < WET_MOVED
+			and shown.distance_to(_wet_shown) < WET_CHANGED)):
+		return
+	_until_wet = WET_PAUSE
+	_wet_time = _time
+	_wet_at = own
+	_wet_shown = shown
+	wet_maps += 1
+	_wet.render_target_update_mode = SubViewport.UPDATE_ONCE  # it stops by itself once drawn
+	_share("cloud_wet_right", _rain_right)
+	_share("cloud_wet_ahead", above.cross(_rain_right))
+	for i in WET_STEPS:
+		var look := _wet_looks[i]
+		for what in _shared:
+			if what != &"cloud_rain_map" and what != &"cloud_wet_map":
+				look.set_shader_parameter(what, _shared[what])
+		var blown := _blown(planet, own, axis, to_own, _wet_moment(i))
+		for what in blown:
+			look.set_shader_parameter(what, blown[what])
+		look.set_shader_parameter("slant", slant)
+
+
+# The moments (s) whose rain counts, the oldest first.
+func _wet_moment(i: int) -> float:
+	return _time - (WET_STEPS - 1 - i + WET_FIRST) * WET_STEP
+
+
+# How wet the rain has left the ground that way from the planet's centre, in its own
+# turning directions, 0 to 1, as wet_map.gdshader draws it. Takes about a millisecond:
+# ask again when `wet_maps` changes.
+func wet_over(way: Vector3, planet: Planet, clouds: Dictionary) -> float:
+	if not visible or not rains:
+		return 0.0
+	var up := way.normalized()
+	var axis := Vector3(planet.axis_x, planet.axis_y, planet.axis_z).normalized()
+	var across := up.dot(axis)
+	var slant := axis.cross(up) * ((1.0 - 2.0 * _from_east(1.0 - across * across)) * RAIN_SLANT)
+	var base: float = clouds["base"]
+	var fall := base + RAIN_FROM * (float(clouds["top"]) - base)
+	var high := planet.radius + _land_at(up).g
+	var from := _moved(PackedFloat64Array([up.x * high, up.y * high, up.z * high]), (up + slant) * fall)
+	var cover := Vector2(clouds["cover"][0], clouds["cover"][1])
+	var wet := 0.0
+	for i in WET_STEPS:
+		var time := _wet_moment(i)
+		var over := _weather_over(from, time)
+		var dry := exp(-rain_at(from, axis, planet.radius, time, cover, over[0], over[1]) * WET_STEP / SOAKS_IN)
+		wet = 1.0 - (1.0 - wet * exp(-WET_STEP / DRIES_IN)) * dry
+	return wet * (1.0 - snowing)
 
 
 # The weather at the ship: `own`, `slant` and `sun` in the planet's own turning
@@ -377,7 +487,7 @@ func _look_up(own: PackedFloat64Array, axis: Vector3, radius: float, altitude: f
 	if rains and height < base + 200.0:
 		# From where it left its cloud, as rain() in clouds.gdshader.
 		var from := _moved(own, (up + slant) * (base + RAIN_FROM * (top - base) - height))
-		var over := _weather_over(from)
+		var over := _weather_over(from, _time)
 		_raining_next = rain_at(from, axis, radius, _time, cover, over[0], over[1]) \
 				* (1.0 - smoothstep(base, base + 200.0, height))
 	_shade_next = 0.0
@@ -395,7 +505,7 @@ func _look_up(own: PackedFloat64Array, axis: Vector3, radius: float, altitude: f
 		at = _moved(own, sun * far)
 		land = _land_at(Vector3(at[0], at[1], at[2]).normalized()).g
 	if altitude - land < middle and far > 0.0:
-		var over := _weather_over(at)
+		var over := _weather_over(at, _time)
 		var rain := 0.0
 		if rains and far < RAIN_FAR:
 			rain = rain_at(at, axis, radius, _time, cover, over[0], over[1]) * (1.0 - smoothstep(0.75, 1.0, far / RAIN_FAR))
@@ -413,14 +523,14 @@ static func _moved(point: PackedFloat64Array, by: Vector3) -> PackedFloat64Array
 
 
 # The climate's moisture over a point, and how cloudy each wind's weather systems
-# make it, as rain_at() takes them and as far as they are known.
-func _weather_over(own: PackedFloat64Array) -> Array:
+# make it at a time (s), as rain_at() takes them and as far as they are known.
+func _weather_over(own: PackedFloat64Array, time: float) -> Array:
 	var way := Vector3(own[0], own[1], own[2]).normalized()
 	var systems := Vector2.ZERO
 	if not _systems_faces.is_empty():
 		var axis := _climate.axis()
 		for wind in 2:
-			var start := _turned(PackedFloat64Array([way.x, way.y, way.z]), axis, WINDS[wind] * WIND / _climate.radius * _time)
+			var start := _turned(PackedFloat64Array([way.x, way.y, way.z]), axis, WINDS[wind] * WIND / _climate.radius * time)
 			var then := map_at(_systems_faces, Vector3(start[0], start[1], start[2]))
 			systems[wind] = lerpf(then.r, then.b, _between) if wind == 0 else lerpf(then.g, then.a, _between)
 		systems = (systems * 2.0 - Vector2.ONE) * _known

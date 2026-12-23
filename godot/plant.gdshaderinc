@@ -12,9 +12,11 @@ void vertex() {
 }
 
 void fragment() {
-	float kept = cloud_kept((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz,
+	vec3 scene = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float wet = cloud_wet(scene) * (1.0 - cloud_snowing);
+	float kept = cloud_kept(scene,
 			length(VERTEX) * cloud_pixel(PROJECTION_MATRIX, VIEWPORT_SIZE), dot(NORMAL, mat3(VIEW_MATRIX) * cloud_sun));
-	ALBEDO = color * COLOR.rgb * kept;
-	ROUGHNESS = roughness;
+	ALBEDO = color * COLOR.rgb * kept * mix(1.0, CLOUD_WET_LEAVES, wet);
+	ROUGHNESS = roughness * mix(1.0, 0.7, wet);
 	SPECULAR = 0.5 * kept * sqrt(1.0 - cloud_dimmed);
 }

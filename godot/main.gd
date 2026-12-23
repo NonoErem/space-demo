@@ -181,6 +181,7 @@ var _target := 0  # planets first, then stations, portals and places
 var _ground := Ground.new()
 var _clouds := Clouds.new()
 var _rainfall := Rainfall.new()
+var _wet_maps := 0  # of the clouds', the last one towns were made as wet as
 var _sunlight := 1.0  # the sun's, with no cloud before it
 var _landed_ground: LocalGround  # around the ship, made on first going out after landing
 var _height_maps: Dictionary[Planet, BiomeMap] = {}  # each planet's heights, made with its look
@@ -581,7 +582,7 @@ func _process(delta: float) -> void:
 	_zoom()
 	_draw_stations()
 	_draw_portals()
-	_draw_villages()
+	_draw_villages(delta)
 	_cannon_view.show_state(_ship.gunnery(), _ship.get_state())
 	_exterior.set_thrust(_ship.throttle(), _ship.maneuvering())
 	_exterior.open_floats(_ship.floats_open(), delta)
@@ -1467,13 +1468,31 @@ func _draw_portals() -> void:
 
 
 # Places are only seen from near, so they are drawn where they are.
-func _draw_villages() -> void:
+func _draw_villages(delta: float) -> void:
 	var state := _ship.get_state()
+	var rained := _clouds.wet_maps != _wet_maps
+	_wet_maps = _clouds.wet_maps
 	for i in _places.size():
 		var place := _places[i]
 		# Subtracted in double precision first.
 		var offset := Vector3(place.x - state.x, place.y - state.y, place.z - state.z)
+		var seen := _village_views[i].visible
 		_village_views[i].show_at(offset, place.frame())
+		if not _village_views[i].visible:
+			continue
+		if rained or not seen:
+			_village_views[i].set_wet(_wet_at(place), not seen)
+		_village_views[i].show_wet(_environment.background_color, _village_views[i].global_transform, delta)
+
+
+# How wet the rain has left a place.
+func _wet_at(place: Place) -> float:
+	var state := _ship.get_state()
+	var planet := state.nearest_planet(_planets)
+	if planet == null or planet.biomes == "":
+		return 0.0
+	var own := planet.turned(place.x - planet.x, place.y - planet.y, place.z - planet.z, -planet.spin_angle)
+	return _clouds.wet_over(Vector3(own[0], own[1], own[2]), planet, BiomeRules.shared().worlds[planet.biomes].get("clouds", {}))
 
 
 func _add_dust() -> void:

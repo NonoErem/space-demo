@@ -19,12 +19,28 @@ const TownLooks := preload("res://town_looks.gd")
 const ServiceLooks := preload("res://service_looks.gd")
 const BiomeRules := preload("res://core/biome_rules.gd")
 const PlantLooks := preload("res://plant_looks.gd")
+const WetFilm := preload("res://wet_film.gdshader")
 
 const VIEW_RANGE := 20000.0  # m: farther, it is not worth drawing
 const TRUNK_RADIUS := 0.25   # m, a tree's of a kind unknown
 const TREE_TURN := 2.39996   # rad from one tree to the next (the golden angle), so that they differ
 # How much of a tree is solid trunk, up from the ground, by kind; 0.3 for others.
 const TRUNK_SHARE: Dictionary[String, float] = {"cactus": 1.0, "palm": 0.9}
+
+# What the rain wets, by material: how much of its colour it keeps, soaked, and how
+# rough it still is. Walls stand too steep.
+const WETS := {
+	"street": [0.6, 0.35],
+	"pavement": [0.68, 0.45],
+	"pad": [0.62, 0.35],
+	"marking": [0.8, 0.4],
+	"concrete": [0.68, 0.5],
+	"foot": [0.7, 0.5],
+	"roof": [0.85, 0.3],
+}
+const HARDLY := 0.04     # as wet as this is dry: clouds always give a trace of rain
+const WET_FOLLOW := 0.5  # a second, how fast it shows
+const FILM_ORDER := -4   # with the ground, before the haze and the clouds are drawn over it
 
 const WALLS := Color(0.78, 0.7, 0.58)
 const ROOFS := Color("#3a3d42")  # dark metal
@@ -77,6 +93,11 @@ const HEAD_RADIUS := 0.17
 
 var _place: Place
 var _people := Node3D.new()
+var _film := ShaderMaterial.new()  # the sky in the water on what is wet
+var _wets: Array[Array] = []  # of what the rain wets: material, dry colour, dry roughness, its WETS
+var _wet := 0.0        # 0 to 1, how wet it looks
+var _wet_next := 0.0   # and is
+var _wet_drawn := 0.0  # and its materials show
 
 
 # Godot does not correct the lighting of a slope in a MultiMesh when it is
@@ -84,6 +105,8 @@ var _people := Node3D.new()
 # are only stretched in ways that leave their slopes as they are.
 func _init(place: Place) -> void:
 	_place = place
+	_film.shader = WetFilm
+	_film.render_priority = FILM_ORDER
 	var town := place.town
 	var streets: Array[Transform3D] = []
 	var pavements: Array[Transform3D] = []
@@ -124,12 +147,18 @@ func _init(place: Place) -> void:
 			var transforms: Array[Transform3D] = []
 			transforms.assign(trees[kind])
 			_add_many(model, null, transforms).name = "trees_" + kind
-	_add_many(box, STREET, streets).name = "streets"
+	var laid := _add_many(box, STREET, streets)
+	laid.name = "streets"
+	_wets_too("street", laid.material_override)
 	if not pavements.is_empty():
 		var paved := _add_many(box, PAVEMENT, pavements)
 		paved.name = "pavements"
+		_wets_too("pavement", paved.material_override)
 		paved.visibility_range_end = DETAIL_RANGE
 	var materials := _kit_materials(TRIM if town == null else town.trim)
+	for name in materials:
+		if WETS.has(name):
+			_wets_too(name, materials[name])
 	_add_buildings(place, materials)
 	_add_street_things(place, materials)
 	_add_services(place, materials)
@@ -227,6 +256,7 @@ func _add_street_things(place: Place, materials: Dictionary[String, StandardMate
 		var square := MeshInstance3D.new()
 		square.mesh = disc
 		square.material_override = _material(PAVEMENT)
+		_wets_too("pavement", square.material_override)
 		square.name = "Square"
 		add_child(square)
 	if place.pad_radius > 0.0:
@@ -242,6 +272,7 @@ func _add_street_things(place: Place, materials: Dictionary[String, StandardMate
 			disc.radial_segments = 64
 			pad.mesh = disc
 			pad.material_override = _material(PAD)
+			_wets_too("pad", pad.material_override)
 		add_child(pad)
 	var placed: Dictionary[String, Array] = {"lamp": [] as Array[Transform3D], "pad_light": [] as Array[Transform3D]}
 	if town != null:
@@ -382,6 +413,42 @@ func show_at(offset: Vector3, turned: Basis) -> void:
 	visible = offset.length() < VIEW_RANGE
 	if visible:
 		transform = Transform3D(turned, offset)
+
+
+func _wets_too(kind: String, material: StandardMaterial3D) -> void:
+	_wets.append([material, material.albedo_color, material.roughness, WETS[kind]])
+
+
+# How wet the rain has left it, 0 to 1: it looks so a little later, or at once.
+func set_wet(wet: float, at_once := false) -> void:
+	_wet_next = maxf(wet - HARDLY, 0.0) / (1.0 - HARDLY)
+	if at_once:
+		_wet = _wet_next
+
+
+# Call every frame it is seen: `sky` is the colour water sends back, `scene` how
+# the place lies in the scene.
+func show_wet(sky: Color, scene: Transform3D, delta: float) -> void:
+	if _wet == 0.0 and _wet_next == 0.0 and _wet_drawn == 0.0:
+		return
+	_wet = move_toward(_wet, _wet_next, delta * WET_FOLLOW)
+	# Mostly the clouds', as cloud_grey() in cloud_cover.gdshaderinc.
+	var light := sky.srgb_to_linear()
+	var grey := light.get_luminance()
+	light = Color(grey, grey, grey).lerp(light, 0.25)
+	_film.set_shader_parameter("sky", Vector3(light.r, light.g, light.b))
+	_film.set_shader_parameter("to_place", scene.affine_inverse())
+	if _wet == _wet_drawn:
+		return
+	_wet_drawn = _wet
+	_film.set_shader_parameter("wet", _wet)
+	for each in _wets:
+		var material: StandardMaterial3D = each[0]
+		var dry: Color = each[1]
+		var kept := lerpf(1.0, each[3][0], _wet)
+		material.albedo_color = Color(dry.r * kept, dry.g * kept, dry.b * kept, dry.a)
+		material.roughness = lerpf(each[2], each[3][1], _wet)
+		material.next_pass = _film if _wet > 0.0 else null
 
 
 # A cylinder or cone, 1 m high unless changed.

@@ -397,3 +397,7 @@ These need a graphics card, so they run in a window:
 ```powershell
 & "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --path godot --resolution 400x300 --script res://tests/rainfall_test.gd
 ```
+
+```powershell
+& "D:\SDK\Godot\Godot_v4.6-stable_win64_console.exe" --path godot --resolution 400x300 --script res://tests/wet_test.gd
+```

@@ -38,7 +38,7 @@
 36. [x] Biomes from a formula: climate and biomes, colours, plants and rocks, places that follow them (`systems/biomes.md`)
 37. [ ] Buildings and infrastructure, realistic and futuristic: meeting the ground, a modern kit, services, climate, sealed outposts (`systems/towns.md`)
 38. [x] Clouds on Cradle: thick clouds, following the climate, from space, their shadows (`systems/atmosphere.md`)
-39. [ ] Weather on Cradle: storms that form and fade, rain clouds, being in the rain, wet ground (`systems/atmosphere.md`)
+39. [x] Weather on Cradle: storms that form and fade, rain clouds, being in the rain, wet ground (`systems/atmosphere.md`)
 
 Later, not in scope yet: organisation management, politics, planet exploration
 (beyond the village of step 19), commanding ships in combat, RPG progression.

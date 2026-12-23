@@ -24,6 +24,8 @@ const float CLOUD_RAIN_SINGLE = 0.35;
 const float CLOUD_RAIN_COPY = 2.0; // of the noise: showers have no shapes under some 500 m, or they would flicker as they pass
 const float CLOUD_RAIN_FROM = 0.15; // of the way up through the layer, where it falls from
 const float CLOUD_RAIN_FAR = 70000.0; // m from the ship, no rain is drawn farther
+const float CLOUD_WET_FAR = 140000.0; // m from the ship, how far it is known how wet the ground is
+const float CLOUD_WET_LEAVES = 0.85; // of their colour, what wet plants and rocks keep
 const float CLOUD_AMBIENT = 0.07; // the light there is without the sun, beside it (main.tscn)
 
 uniform sampler3D cloud_noise : filter_linear_mipmap, repeat_enable;
@@ -55,6 +57,10 @@ uniform vec3 cloud_rain_right;    // the map of the rain's own directions (rain_
 uniform vec3 cloud_rain_ahead;
 uniform sampler2D cloud_rain_map : filter_linear, repeat_disable, hint_default_black; // itself: not for rain_map.gdshader
 uniform float cloud_rain_shown;   // 0 to 1, how much the map counts: it is not made from space
+uniform sampler2D cloud_wet_map : filter_linear, repeat_disable, hint_default_black; // how wet the ground is (wet_map.gdshader)
+uniform vec3 cloud_wet_right;     // that map's own directions, in the planet's turning ones
+uniform vec3 cloud_wet_ahead;
+uniform float cloud_snowing;      // 0 to 1, how much of the rain at the ship is snow, which wets nothing
 uniform float cloud_dimmed;       // 0 to 1, of the sun's light, how much is already taken from everything (main.gd)
 uniform float cloud_rains = 1.0;  // 0: no rain, only clouds
 uniform float cloud_shadows = 0.0; // 1: what is drawn is in their shadow
@@ -191,6 +197,22 @@ float cloud_shadow(vec3 p, float pixel) {
 	vec2 at_rain = vec2(dot(q, cloud_rain_right), dot(q, cloud_rain_ahead)) / CLOUD_RAIN_FAR;
 	float near = cloud_rain_shown * (1.0 - smoothstep(0.75, 1.0, max(abs(at_rain.x), abs(at_rain.y))));
 	return share * mix(CLOUD_DARK, CLOUD_DARK_RAIN, near * texture(cloud_rain_map, at_rain * 0.5 + 0.5).r);
+}
+
+// The sky's colour (linear) as wet things send it back: mostly clouds'.
+vec3 cloud_grey(vec3 sky) {
+	return mix(vec3(dot(sky, vec3(0.2126, 0.7152, 0.0722))), sky, 0.25);
+}
+
+// How wet the rain has left the ground or what stands on it, 0 to 1.
+float cloud_wet(vec3 p) {
+	if (cloud_shadows == 0.0 || cloud_rain_shown == 0.0) {
+		return 0.0;
+	}
+	vec3 own = cloud_to_own * normalize(p + cloud_up * (cloud_altitude + cloud_radius));
+	vec2 at = vec2(dot(own, cloud_wet_right), dot(own, cloud_wet_ahead)) * (cloud_radius / CLOUD_WET_FAR);
+	float near = 1.0 - smoothstep(0.75, 1.0, max(abs(at.x), abs(at.y)));
+	return near <= 0.0 ? 0.0 : cloud_rain_shown * near * textureLod(cloud_wet_map, at * 0.5 + 0.5, 0.0).r;
 }
 
 // How much of its light what is at a point keeps in their shadow; `facing`: how

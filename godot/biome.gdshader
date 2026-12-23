@@ -35,6 +35,11 @@ uniform float relief_from = 0.0;  // m between the mesh's points (UV.x): closer,
 uniform vec3 lattice = vec3(0.0);
 uniform vec2 ship_on_lattice = vec2(0.0);
 
+const float WET_LAND = 0.62;  // of its colour, what wet ground keeps
+const float WET_ROUGH = 0.6;
+const float WET_SHINE = 0.12;  // of what still water would send back of the sky
+const float ALL_SNOW = 0.0;    // degrees C, as in clouds.gd: no rain any colder
+const float ALL_RAIN = 3.0;
 const float WATER_FAR = 0.014;  // the waves' slopes' variance, where none are drawn
 const float RELIEF_FULL = 4.0;  // times relief_from where the pixels' slopes take over wholly
 
@@ -77,6 +82,7 @@ void fragment() {
 	vec3 cover;
 	float height;
 	int rule;
+	vec3 climate;
 	if (share > 0.0) {
 		// The height and its slope in one pass, for the colour and the light:
 		// layers finer than relief_from left out of both where the pixels'
@@ -85,16 +91,22 @@ void fragment() {
 		float step = max(detail, relief_from * share);
 		vec4 unit = biome_unit_height_slope(u, step, cover);
 		height = unit.x;
-		rule = biome_rule(biome_sample_at(u, height, cover.z, step), cover);
+		climate = biome_sample_at(u, height, cover.z, step);
+		rule = biome_rule(climate, cover);
 		ALBEDO = biome_rule_color[rule] * COLOR.rgb * 2.0;
 		vec3 slope = biome_ground_normal(u, biome_ground_slope(u, unit));
 		NORMAL = normalize(mix(NORMAL, own_to_view(slope, MODEL_NORMAL_MATRIX, VIEW_MATRIX), share));
 	} else {
 		height = biome_unit_height(u, detail, cover);
-		rule = biome_rule(biome_sample_at(u, height, cover.z, detail), cover);
+		climate = biome_sample_at(u, height, cover.z, detail);
+		rule = biome_rule(climate, cover);
 		ALBEDO = biome_rule_color[rule] * COLOR.rgb * 2.0;
 	}
 	ROUGHNESS = 1.0;
+	vec3 scene = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz / cloud_drawn;
+	float wet = biome_rule_water[rule] == 1 ? 0.0 : cloud_wet(scene) * smoothstep(ALL_SNOW, ALL_RAIN, climate.y);
+	ALBEDO *= mix(1.0, WET_LAND, wet);
+	float bare = 1.0;
 	float across = fwidth(height);
 	// As `detail`, but from the anchor: `own` has steps of half a metre on a
 	// large planet, as wide as many pixels near the ship.
@@ -106,8 +118,9 @@ void fragment() {
 		if (trees > 0.0) {
 			// Without the mesh's scale, which a planet's sphere has.
 			mat3 to_view = mat3(VIEW_MATRIX) * (MODEL_NORMAL_MATRIX / length(MODEL_NORMAL_MATRIX[0])) * transpose(turn);
-			vec4 canopy = vec4(biome_rule_canopy[rule].rgb * COLOR.rgb * 2.0, biome_rule_canopy[rule].a);
+			vec4 canopy = vec4(biome_rule_canopy[rule].rgb * COLOR.rgb * 2.0 * mix(1.0, CLOUD_WET_LEAVES, wet), biome_rule_canopy[rule].a);
 			canopy_over(canopy, trees, own, from_anchor, pixel, VIEW, to_view, ALBEDO, NORMAL);
+			bare = 1.0 - trees * min(canopy.a, 1.0);
 		}
 	}
 	if (biome_rule_water[rule] == 1 && biome_terraced(u, 0.0) > 0.0) {
@@ -134,9 +147,13 @@ void fragment() {
 		// The sun's glint, as wide as the waves too small to see are steep.
 		SPECULAR = 0.25;  // half what real water sends back: the sun would burn out the picture
 		ROUGHNESS = mix(clamp(sqrt(sqrt(2.0 * rough)), 0.12, 1.0), 1.0, foam);
+	} else if (wet > 0.0) {
+		float glance = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+		EMISSION = cloud_grey(water_sky) * ((0.02 + 0.98 * pow(glance, 5.0)) * WET_SHINE * wet * bare);
+		ROUGHNESS = mix(1.0, WET_ROUGH, wet * bare);
 	}
 	// In the clouds' shadow.
-	float kept = cloud_kept((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz / cloud_drawn,
+	float kept = cloud_kept(scene,
 			length(VERTEX) / cloud_drawn * cloud_pixel(PROJECTION_MATRIX, VIEWPORT_SIZE),
 			dot(NORMAL, mat3(VIEW_MATRIX) * cloud_sun));
 	ALBEDO *= kept;

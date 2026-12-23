@@ -145,7 +145,8 @@ void fragment() {
 	// faces can share their corners, four times fewer of them.
 	NORMAL = normalize(cross(dFdy(shape), dFdx(shape)));
 	// In the clouds' shadow.
-	ALBEDO = tint * cloud_kept((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz,
+	vec3 scene = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	ALBEDO = tint * mix(1.0, CLOUD_WET_LEAVES, cloud_wet(scene) * (1.0 - cloud_snowing)) * cloud_kept(scene,
 			length(VERTEX) * cloud_pixel(PROJECTION_MATRIX, VIEWPORT_SIZE), dot(NORMAL, mat3(VIEW_MATRIX) * cloud_sun));
 	ROUGHNESS = 0.8;  // as the kit's leaves, or they would be a stronger green
 }
