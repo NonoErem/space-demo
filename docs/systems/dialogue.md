@@ -6,7 +6,8 @@
 |---|---|---|
 | Ilse Marr, station master | Lantern station, above Ember | Docked: the panel opens by itself |
 | Hamlet's pad warden, gunners and pilot | on the pad of Hamlet, on full-size Cradle; aboard once they join | E, on foot or aboard |
-| Others of Hamlet, from the formula | by their workplace's door, or by a home, near the pad (`towns.md`) | On foot: E |
+| Cistern's pad warden, gunner and pilot | on the pad of Cistern, in Cradle's desert; aboard once they join | E, on foot or aboard |
+| Others of either town, from the formula | by their workplace's door, or by a home, near the pad (`towns.md`) | On foot: E |
 
 Who says what: a notable's own file, or for people from the formula the
 template that fits them (`population.md`, Conversations from templates).

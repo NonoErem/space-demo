@@ -79,14 +79,16 @@ conversations name only quests there are.
 | An errand for (the pad warden) | giver: a pad warden; contact: a station master (Marr) | Tell Marr at Lantern (by the contact); go back to the warden (by the giver) |
 | Find a gunner | giver: a pad warden | Someone joins as a gunner (`crew_joined:gunner`) |
 
-The pad warden offers the errand when asked for a favour, and the gunner
-quest when asked who could crew the ship. Marr has `"job": "station_master"`
+Hamlet's pad warden offers the errand when asked for a favour. Any pad warden
+offers the gunner quest when asked who could crew the ship, as long as no
+gunner has ever joined: it would be done as soon as it started. Marr has `"job": "station_master"`
 in `godot/data/characters.json`, so the contact role finds her.
 
 Conversations still name some people in their own words: Marr's line says the
 message is "from the pad warden in Hamlet", the warden's names "Ilse Marr".
-Right while there is one of each; conversations will need quest placeholders
-once there are more.
+Right while only Hamlet's warden offers the errand (Cistern's has a
+conversation of their own, without it) and there is one Marr; conversations
+will need quest placeholders once there are more.
 
 ## In code
 

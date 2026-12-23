@@ -132,7 +132,7 @@ func _test_wardrobe() -> bool:
 
 func _test_colours() -> bool:
 	var factions := Factions.shared()
-	_check(factions.colours.size() == 3 and factions.colours["lantern"].b > factions.colours["lantern"].r,
+	_check(factions.colours.size() == factions.names.size() and factions.colours["lantern"].b > factions.colours["lantern"].r,
 			"each faction has its colour")
 	_write('{"factions": {"a": {"name": "A", "about": "a", "colour": "#12abef"}}}')
 	var good := Factions.load_file(PATH)

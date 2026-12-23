@@ -1,7 +1,7 @@
 # Towns from a formula
 
-Status: built. Hamlet, on Cradle, is the first town made this way
-(`places.md`). Being made more realistic and futuristic, step by step
+Status: built. Hamlet, on Cradle, is the first town made this way, and
+Cistern, in Cradle's desert, the second (`places.md`). Being made more realistic and futuristic, step by step
 ("Realistic and futuristic", below): steps 1 to 3 built.
 
 ## The idea
@@ -16,6 +16,11 @@ A place describes its town in `places_full.json`:
 ```json
 "town": {"people": 2000, "purpose": "spaceport", "culture": "hamlet"}
 ```
+
+Cistern is a spaceport too, of 600 people, with its own culture: sand-coloured
+walls, pale roofs, a teal trim, and streets that bend more. Its site was chosen
+where the formula makes flat desert (within 1.1 km, at most 14 m above
+or below its centre), so the place follows the biome, not the other way round.
 
 - `people`: how many should live there. The town grows ring by ring until its
   homes have beds for them, then stops, so it has a few more beds. Its people
@@ -174,7 +179,7 @@ Two shapes are tested:
 
 About 130 ms for Hamlet's 2,000 people (361 buildings, 207 street pieces, 323
 trees, 444 pavements, 202 lamps), once when the game loads: pavements take
-about 37 ms of it, lamps 22 ms. `town_test.gd` fails above 200 ms.
+about 37 ms of it, lamps 22 ms. Cistern takes about 50 ms. `town_test.gd` fails above 200 ms.
 
 ## Building kinds
 
@@ -297,8 +302,9 @@ of a place with no town (in its old wall colour, under a dark roof).
   of them, 940 joints, 132 feet and 44 units of plant among them; and 444
   pavements and 202 lamps (about 25,000 triangles). Windows, doors, pavements,
   lamps and other small pieces are not drawn farther than 3 km from the
-  camera; walls and roofs are. Making the view takes about 85 ms once, when
-  the place is first shown. Measured on the developer's machine at 1280x720,
+  camera; walls and roofs are. Making the views takes about 220 ms for Hamlet
+  and 65 ms for Cistern, once when the game loads: about 125 ms of the first is
+  reading the models, which are kept for every town after it. Measured on the developer's machine at 1280x720,
   with shadows: 5.2 to 5.5 ms of GPU a frame over and in the town, 0.2 to
   0.4 ms more than before the roofs' panels and plant, the joints and the
   windows' surrounds (step 2 below).
@@ -377,7 +383,12 @@ Hamlet before: `art/previews/town_before.png`.
    blast walls round the pad. The models: `art/previews/yard_kinds.png`. In
    the game: `art/previews/town_services.png`.
 4. [ ] **Climate by biome**: the look follows the place's biome, never the
-   other way round.
+   other way round. In three parts (agreed 2026-12-23):
+   - [x] a second town, in the desert: Cistern;
+   - [ ] a look for hot, dry places (flat pale roofs, thick walls, small deep
+     windows, shade) and one for cold, snowy ones (steep roofs, raised floors,
+     small windows, snow); Hamlet stays as it is;
+   - [ ] a small town in the snow.
 5. [ ] **Sealed outposts** where the air cannot be breathed: domes and
    modules under regolith, tubes, airlocks, radiators, a far pad.
 
@@ -390,4 +401,3 @@ Hamlet before: `art/previews/town_before.png`.
 - Hills: a town is laid on flat ground.
 - A town larger than the walking range of 1 km, which would need its
   collision shapes made near the player only (`places.md`).
-- Other towns, and other cultures to tell them apart.

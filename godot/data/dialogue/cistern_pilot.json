@@ -1,0 +1,98 @@
+{
+	"id": "cistern_pilot",
+	"for": ["job pilot", "faction cistern"],
+	"greetings": [
+		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["crew", "attitude <= -3"], "node": "unhappy"},
+		{"when": ["heard rival good", "not fact self.rival_noted"], "node": "rival_praised"},
+		{"node": "hello"}
+	],
+	"nodes": {
+		"hello": {
+			"text": "{name}. I fly anything with an engine. Right now that is a water barge.",
+			"replies": [
+				{"text": "Where did you learn to fly?", "next": "story", "do": ["opinion +1 you asked how I learned to fly"]},
+				{"text": "Are you looking for work?", "next": "work"},
+				{"text": "What do you make of {rival}?", "next": "about_rival", "when": ["met rival"]},
+				{"text": "I need a pilot. Will you join my crew?", "next": "joined", "when": ["attitude >= 1"], "join": true, "full": "no_room"},
+				{"text": "You can go home now, {first_name}. Thank you.", "next": "farewell", "leave": true},
+				{"text": "Goodbye."}
+			]
+		},
+		"story": {
+			"text": "Over the dunes, at night, by the stars. Then a mail run out to Thimble and back. The mail run folded. People still need water.",
+			"replies": [
+				{"text": "A mail run to the moon is no small thing.", "next": "hello", "do": ["opinion +1 you respected my flying"]},
+				{"text": "Goodbye."}
+			]
+		},
+		"work": {
+			"text": "Always. But I want to know who I am flying for first.",
+			"replies": [
+				{"text": "Fair enough.", "next": "hello"},
+				{"text": "Goodbye."}
+			]
+		},
+		"joined": {
+			"text": "Better than hauling water. I will be aboard your ship.",
+			"replies": [
+				{"text": "Welcome aboard."}
+			]
+		},
+		"no_room": {
+			"text": "Where would I even sit? Come back when your ship has room.",
+			"replies": [
+				{"text": "Understood."}
+			]
+		},
+		"farewell": {
+			"text": "The barge will have sand in it by now. Call on me again.",
+			"replies": [
+				{"text": "Take care."}
+			]
+		},
+		"gunpoint": {
+			"text": "Someone waved a gun at me once, over a mail sack. It did not impress me then either.",
+			"replies": [
+				{"text": "(Holster the gun) Sorry.", "next": "calmer", "do": ["holster", "opinion +1 you put the gun away"]},
+				{"text": "Fly me off this rock. Now.", "next": "refused", "do": ["opinion -2 you tried to make me fly at gunpoint"]},
+				{"text": "(Leave)"}
+			]
+		},
+		"calmer": {
+			"text": "Thank you. A pilot likes to choose who they fly for. What is it?",
+			"replies": [
+				{"text": "Where did you learn to fly?", "next": "story"},
+				{"text": "Are you looking for work?", "next": "work"},
+				{"text": "Goodbye."}
+			]
+		},
+		"refused": {
+			"text": "No. Shoot me and you will have no pilot at all. Find someone else.",
+			"replies": [
+				{"text": "(Leave)"}
+			]
+		},
+		"unhappy": {
+			"text": "I fly for people I respect. Right now I am not sure I do. One more like that and you can find another pilot.",
+			"replies": [
+				{"text": "Tell me what I did wrong.", "next": "hello", "do": ["opinion +1 you asked what was wrong"]},
+				{"text": "Then walk.", "do": ["opinion -1 you told me to walk"]}
+			]
+		},
+		"rival_praised": {
+			"text": "I hear you have been good to {rival}. Then I suppose you want them on your crew, and me nowhere near your helm.",
+			"replies": [
+				{"text": "I could use you both.", "next": "hello", "do": ["set self.rival_noted", "opinion +1 you said you could use us both"]},
+				{"text": "Maybe I do.", "next": "hello", "do": ["set self.rival_noted", "opinion -1 you said you would rather have my rival"]}
+			]
+		},
+		"about_rival": {
+			"text": "{rival}? Good with a rifle, and does not let anyone forget it. We do not get on.",
+			"replies": [
+				{"text": "I see.", "next": "hello"},
+				{"text": "Goodbye."}
+			]
+		}
+	}
+}

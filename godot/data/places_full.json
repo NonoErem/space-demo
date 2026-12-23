@@ -4,5 +4,11 @@
 		"id": "hamlet",
 		"town": {"people": 2000, "purpose": "spaceport", "culture": "hamlet"},
 		"people": {"faction": "hamlet", "names": "cradle", "jobs": [["pad_warden", 1], ["gunner", 2], ["pilot", 1]], "household": [1, 5]}
+	},
+	{
+		"name": "Cistern", "body": "Cradle", "direction": [0.26334, 0.95903, -0.10447], "radius": 500, "pad_radius": 24,
+		"id": "cistern",
+		"town": {"people": 600, "purpose": "spaceport", "culture": "cistern"},
+		"people": {"faction": "cistern", "names": "cradle", "jobs": [["pad_warden", 1], ["gunner", 1], ["pilot", 1]], "household": [1, 6]}
 	}
 ]

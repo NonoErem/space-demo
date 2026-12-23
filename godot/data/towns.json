@@ -60,6 +60,16 @@
 			"gap": [3, 8],
 			"bend": 0.3,
 			"trees": 1.0
+		},
+		"cistern": {
+			"walls": ["#e6d3ae", "#d9bd8f", "#cda777", "#ece2cc"],
+			"roofs": ["#b3a58c", "#a4957c", "#c0b296"],
+			"flat_roofs": ["#dccfb4", "#cfc0a2"],
+			"trim": "#1f8a8c",
+			"block": 60,
+			"gap": [2, 5],
+			"bend": 0.7,
+			"trees": 1.0
 		}
 	}
 }

@@ -17,7 +17,8 @@ var _errors := ErrorCounter.new()
 
 func _initialize() -> void:
 	OS.add_logger(_errors)
-	for test: Callable in [_test_data, _test_reach, _test_turning, _test_poles, _test_bad_data, _test_shown, _test_town]:
+	for test: Callable in [_test_data, _test_reach, _test_turning, _test_poles, _test_bad_data, _test_shown, _test_town,
+			_test_cistern]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -36,7 +37,7 @@ func _check(passed: bool, what: String) -> void:
 
 func _test_data() -> bool:
 	var systems := SystemList.load_file("res://data/systems_full.json")
-	_check(systems[0].places.size() == 1 and systems[1].places.is_empty(), "one place, at home")
+	_check(systems[0].places.size() == 2 and systems[1].places.is_empty(), "two places, at home")
 	var village := systems[0].places[0]
 	_check(village.name == "Hamlet" and village.body == systems[0].planets[1], "on Cradle")
 	_check(village.town != null and village.houses == village.town.buildings and village.trees == village.town.trees
@@ -80,6 +81,38 @@ func _test_reach() -> bool:
 	_check(Resident.within_reach(Vector3(10, 0, 0), feet, false, true) == -1, "not in mid-air")
 	_check(Resident.within_reach(Vector3(10, 0, 0), feet, true, false) == -1, "not with full hands")
 	_check(Resident.within_reach(Vector3.ZERO, PackedVector3Array(), true, true) == -1, "nobody there")
+	return true
+
+
+# The second town, in the desert: its own ground, faction and voices, far from
+# the first.
+func _test_cistern() -> bool:
+	var system := SystemList.load_file("res://data/systems_full.json")[0]
+	var hamlet := system.places[0]
+	var cistern := system.places[1]
+	_check(cistern.id == "cistern" and cistern.name == "Cistern" and cistern.body == hamlet.body, "on Cradle too")
+	var apart := hamlet.distance(cistern.x, cistern.y, cistern.z)
+	_check(absf(apart - 1820000.0) < 20000.0, "%.0f km from Hamlet" % (apart / 1000.0))
+	_check(cistern.biome == "desert" and not cistern.tree_kinds.is_empty()
+			and cistern.tree_kinds.all(func(kind: String) -> bool: return kind == "cactus"), "cacti in its desert")
+	for kind: String in ["tower", "hall", "clinic", "market", "bar"]:
+		_check(kind in cistern.town.kinds, "a %s" % kind)
+	_check(cistern.town.yards.size() == 5, "all its services: %s" % [cistern.town.yard_kinds])
+	_check(cistern.people.count >= 600 and cistern.people.count < 800 and cistern.people.faction == "cistern",
+			"%d people of its own faction" % cistern.people.count)
+	_check(cistern.town.trim != hamlet.town.trim, "its own colours")
+	_check(cistern.residents.size() == Place.SHOWN, "a few are shown: %d" % cistern.residents.size())
+	# They talk as people of Cistern, but for the gunner, whose past is aboard ships.
+	for resident in cistern.residents:
+		var who := Cast.shared().find(resident.character)
+		_check(who.id.begins_with("cistern/") and who.home == "Cistern", "%s lives there" % who.id)
+		var says := Dialogue.for_character(who)
+		if who.job != "gunner":
+			var own: String = {"pad_warden": "cistern_warden", "pilot": "cistern_pilot"}.get(who.job, "cistern_villager")
+			_check(says.id == own,
+					"%s, %s, speaks for Cistern: %s" % [who.id, who.job, says.id])
+	_check(Cast.shared().find("cistern/0").job == "pad_warden" and Cast.shared().find("cistern/0").faction == "cistern",
+			"its pad warden is its own")
 	return true
 
 

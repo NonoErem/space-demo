@@ -91,6 +91,8 @@ const BODY_RADIUS := 0.3
 const BODY_HEIGHT := 1.5
 const HEAD_RADIUS := 0.17
 
+static var _models: Dictionary[String, Mesh] = {}  # each model's mesh, read once for all towns
+
 var _place: Place
 var _people := Node3D.new()
 var _film := ShaderMaterial.new()  # the sky in the water on what is wet
@@ -371,18 +373,21 @@ static func _kit_materials(trim: Color) -> Dictionary[String, StandardMaterial3D
 # A model's mesh with the game's materials in place of its own, by their names;
 # null if it is not there.
 func _kit_mesh(model: String, materials: Dictionary[String, StandardMaterial3D]) -> Mesh:
-	var path := MODELS % model
-	if not ResourceLoader.exists(path):
+	if not _models.has(model):
+		var path := MODELS % model
+		if not ResourceLoader.exists(path):
+			return null
+		var scene := load(path) as PackedScene
+		if scene == null:
+			return null
+		var root := scene.instantiate()
+		var found := root.find_children("*", "MeshInstance3D", true, false)
+		if not found.is_empty():
+			_models[model] = (found[0] as MeshInstance3D).mesh
+		root.free()
+	if _models.get(model) == null:
 		return null
-	var scene := load(path) as PackedScene
-	if scene == null:
-		return null
-	var root := scene.instantiate()
-	var found := root.find_children("*", "MeshInstance3D", true, false)
-	var mesh: Mesh = null if found.is_empty() else (found[0] as MeshInstance3D).mesh.duplicate()
-	root.free()
-	if mesh == null:
-		return null
+	var mesh: Mesh = _models[model].duplicate()  # each town has its own materials
 	for i in mesh.get_surface_count():
 		var own := mesh.surface_get_material(i)
 		if own != null and materials.has(own.resource_name):

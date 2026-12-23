@@ -27,7 +27,7 @@
 				{"text": "Anything I can do for you?", "next": "favour", "when": ["offers lamps_errand"]},
 				{"text": "I passed your message to Marr.", "next": "heard", "when": ["quest lamps_errand giver"], "do": ["opinion +2 you passed on my message", "standing +2 you ran Hamlet's errand to Lantern", "advance lamps_errand giver"]},
 				{"text": "About that message...", "next": "reminder", "when": ["quest lamps_errand", "not quest lamps_errand giver"]},
-				{"text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "when": ["offers find_gunner"]}
+				{"text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "when": ["offers find_gunner", "not fact crew_joined:gunner"]}
 			]
 		},
 		"cold": {
@@ -43,7 +43,7 @@
 				{"text": "What do you do here?", "next": "job"},
 				{"text": "Goodbye.", "next": "bye"},
 				{"text": "Anything I can do for you?", "next": "favour", "when": ["offers lamps_errand"]},
-				{"text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "when": ["offers find_gunner"]}
+				{"text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "when": ["offers find_gunner", "not fact crew_joined:gunner"]}
 			]
 		},
 		"job": {
@@ -52,7 +52,7 @@
 				{"text": "Tell me about the village.", "next": "village"},
 				{"text": "Goodbye.", "next": "bye"},
 				{"text": "Anything I can do for you?", "next": "favour", "when": ["offers lamps_errand"]},
-				{"text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "when": ["offers find_gunner"]}
+				{"text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "when": ["offers find_gunner", "not fact crew_joined:gunner"]}
 			]
 		},
 		"rude": {

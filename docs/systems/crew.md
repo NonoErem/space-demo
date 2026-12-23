@@ -5,9 +5,9 @@ crew, and who then work your ship: gunners at the cannons, a pilot at the helm.
 
 ## Who would join
 
-Hamlet, on full-size Cradle, has two gunners and a pilot, from the formula
-(`population.md`). A gunner talks as `gunner.json` says, or `proud_gunner.json`
-if proud; a pilot as `pilot.json`.
+Hamlet, on full-size Cradle, has two gunners and a pilot, and Cistern one of
+each, from the formula (`population.md`). A gunner talks as `gunner.json` says, or `proud_gunner.json`
+if proud; a pilot as `pilot.json`, or `cistern_pilot.json` in Cistern.
 
 - Each stands on the landing pad and is talked to like anyone else (E, see
   `dialogue.md`).

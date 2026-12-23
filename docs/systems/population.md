@@ -191,6 +191,7 @@ Today's files:
 | `sefa_lind.json` | `proud_gunner.json`, for `job gunner`, `trait proud` |
 | `bram_okafor.json` | `pilot.json`, for `job pilot` |
 | (new) | `villager.json`, for anyone else |
+| (new) | `cistern_warden.json`, for `job pad_warden`, `faction cistern`; `cistern_pilot.json`, for its pilot; `cistern_villager.json`, for its others but the gunner |
 | `station_master.json` (Marr) | stays hers, as a notable |
 
 Their lines mostly stay, names made placeholders. The lines that named other

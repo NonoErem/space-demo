@@ -261,7 +261,7 @@ func _test_bad_dialogue() -> bool:
 func _test_game_data() -> bool:
 	var cast := Cast.shared()
 	var factions := Factions.shared()
-	_check(factions.names.keys() == ["hamlet", "lantern", "raiders"], "the factions: %s" % [factions.names.keys()])
+	_check(factions.names.keys() == ["hamlet", "lantern", "cistern", "raiders"], "the factions: %s" % [factions.names.keys()])
 	_check(factions.tie("raiders", "hamlet") == "enemy" and factions.tie("lantern", "hamlet") == "ally", "their ties")
 	_check(cast.characters.keys() == ["station_master"], "the notables: %s" % [cast.characters.keys()])
 	for id: String in cast.characters:
@@ -303,6 +303,11 @@ func _test_errand_standing() -> bool:
 	_check(relations.standing("hamlet") == 2 and relations.standing("lantern") == 1, "the errand: %d %d"
 			% [relations.standing("hamlet"), relations.standing("lantern")])
 	_check(not Conversation.new(tam, relations, facts, null, warden).line().contains("raiders"), "no praise for the errand")
+	# Nobody is sent to find a gunner once one has joined: it would be done at once.
+	const CREW := "Do you know anyone who could crew my ship?"
+	_check(CREW in Conversation.new(tam, relations, facts, null, warden, quests).replies(), "a gunner to find")
+	facts.record(Facts.joined_fact("gunner"))
+	_check(not CREW in Conversation.new(tam, relations, facts, null, warden, quests).replies(), "found already")
 	var other := Relations.new(Cast.shared(), Factions.shared())
 	var fought := Facts.new()
 	other.shot_down("raiders")

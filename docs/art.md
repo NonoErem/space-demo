@@ -67,6 +67,7 @@ Faction colours come from `godot/data/factions.json` and stay the source:
 |---|---|---|
 | Hamlet | `#e8800d` warm orange | doors, trim, the pad's lamps, clothes |
 | Lantern Authority | `#2f6fd6` blue | station stripes, uniforms, signs |
+| Cistern | `#1f8a8c` teal | doors, trim, the pad's ring, clothes |
 | Raiders | `#b3261e` red | marks of paint on their hulls |
 
 Around them, a clean, light base so the faction colours stand out:

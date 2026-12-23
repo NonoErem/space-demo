@@ -1,0 +1,47 @@
+{
+	"id": "cistern_villager",
+	"for": ["faction cistern", "not job pad_warden", "not job gunner", "not job pilot"],
+	"greetings": [
+		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["opinion < 0"], "node": "cold"},
+		{"node": "hello"}
+	],
+	"nodes": {
+		"hello": {
+			"text": "{first_name}. Stand in the shade if you are going to talk. What do you need?",
+			"replies": [
+				{"text": "What is it like, living here?", "next": "life"},
+				{"text": "Nice to meet you, {first_name}.", "next": "bye", "do": ["opinion +1 you were friendly"]},
+				{"text": "Nothing you have.", "do": ["opinion -1 you looked down on us"]},
+				{"text": "Goodbye."}
+			]
+		},
+		"life": {
+			"text": "Quiet until noon, silent until evening. After dark everyone is outside, and that is when {place} is worth seeing.",
+			"replies": [
+				{"text": "Then I will stay for it.", "next": "bye", "do": ["opinion +1 you wanted to see our evenings"]},
+				{"text": "Thanks.", "next": "bye"}
+			]
+		},
+		"cold": {
+			"text": "You. The pad is that way.",
+			"replies": [
+				{"text": "I was rude before. Sorry.", "next": "bye", "do": ["opinion +1 you apologised"]},
+				{"text": "Goodbye."}
+			]
+		},
+		"bye": {
+			"text": "Drink before you are thirsty.",
+			"replies": [
+				{"text": "(End the conversation)"}
+			]
+		},
+		"gunpoint": {
+			"text": "Take what you like. It is mostly sand.",
+			"replies": [
+				{"text": "(Holster the gun) Sorry.", "next": "bye", "do": ["holster", "opinion +1 you put the gun away"]},
+				{"text": "(Leave)"}
+			]
+		}
+	}
+}
