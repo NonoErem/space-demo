@@ -42,6 +42,30 @@ below the horizon. From outside, a haze rings the planet
 (`godot/haze.gdshader`). It is bright on the sunlit side and fades out on the
 way down, as the sky fades in. The screen shows the air density as a percentage.
 
+## Sunlight and night
+
+The sun's light would pass through planets, and shine on walls from below the horizon.
+`godot/core/sunlight.gd` works out how much of it reaches the ship, 0 to 1, and `main.gd`
+dims the sun by it, together with the clouds' `shade` (below).
+
+- **When it sets**: by the sun's height over the horizon, that of a sphere through the ground
+  under the ship: level on the ground, lower from higher up (20 degrees from 400 km over
+  Cradle).
+- **Without air** it goes while the sun's disc sets, about half a degree on Thimble.
+- **In air** a low sun is weaker: all of its light from 4 degrees over the horizon, none once
+  it has set. Less so higher up; at the top of the air it is as without.
+- Every planet and moon counts, so there are eclipses. One that looks smaller than the sun
+  hides only its share of it.
+- **Planets and moons** seen from the night side stay lit: their spheres are on render layer
+  4 (`FAR_LAYER`), which a second light with the sun's direction and colour, never dimmed,
+  has to itself. A sphere's own night side comes from its shape. The planet whose air the
+  ship is in is lit as what is near the ship: all one sees of it from the night is dark too.
+- Limits: mountains and buildings keep no sun off. All that is near the ship is in the ship's
+  light, also a peak still in the sun; so is a station, however far. The light left at night is
+  the same everywhere (`main.tscn`'s ambient light).
+
+Tested by `tests/sunlight_test.gd` and `tests/sunlight_scene_test.gd`.
+
 ## Clouds
 
 Drawn only: they change nothing in flight or in combat.
@@ -225,7 +249,8 @@ clouds pass. Showers last some 17 minutes. Measured: about 9% of the time in Ham
 `main.gd` dims the sun itself by `shade`, for what has no shadow of the clouds of
 its own: the ship, people, buildings. Land, sea and plants do have one, for each
 pixel: `cloud_kept()` allows for what is already taken (`cloud_dimmed`), so they are
-no darker for it, and still in full sun where there is a gap in the clouds. The view
+no darker for it, and still in full sun where there is a gap in the clouds. It also knows
+how much sun there is at all (`cloud_sunlit`), for clouds to cast no shadows at night. The view
 is shorter by the curtains, which begin at the eye.
 
 **Drops and flakes** (`rainfall.gd`, `rainfall.gdshader`): 24,000 at most, in a box
@@ -237,7 +262,7 @@ it. They lean forward with the wind, while the curtains trail behind their cloud
 as in reality: lower drops left it earlier.
 
 - Limits: everything near the ship is in the ship's shade, also a building a street
-  away in a gap in the clouds. Moons and stations are dimmed with the sun. Trees,
+  away in a gap in the clouds. Stations are dimmed with the sun. Trees,
   roofs and awnings keep no rain off.
 
 **Wet ground** is worked out from the rain of the last 100 minutes, in 30 moments 200 s

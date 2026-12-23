@@ -89,6 +89,7 @@ var rains := true:
 var raining := 0.0  # how hard, 0 to 1
 var snowing := 0.0  # how much of that is snow, 0 to 1
 var shade := 0.0    # of the sun's light, how much clouds keep off, 0 to 1
+var sunlit := 1.0   # to be set: how much of it gets there but for clouds, 0 to 1 (sunlight.gd)
 var wet_maps := 0   # how many times it was worked out again how wet the ground is (wet_over())
 var rain_way := Vector3.DOWN  # which way it falls there, unit length, in the scene
 
@@ -340,6 +341,7 @@ func update(planet: Planet, clouds: Dictionary, climate: BiomeMap, x: float, y: 
 	visible = climate == null or not _heights.is_empty()  # none until it is known where
 	_share("cloud_shadows", 1.0 if visible else 0.0)
 	_share("cloud_dimmed", shade)
+	_share("cloud_sunlit", sunlit)
 	_share("cloud_snowing", snowing)
 	var altitude := planet.altitude(x, y, z)
 	var up := Vector3(x - planet.x, y - planet.y, z - planet.z).normalized()

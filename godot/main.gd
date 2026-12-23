@@ -60,6 +60,7 @@ const PauseMenu := preload("res://pause_menu.gd")
 const QuestLog := preload("res://core/quest_log.gd")
 const Travel := preload("res://core/travel.gd")
 const Place := preload("res://core/place.gd")
+const Sunlight := preload("res://core/sunlight.gd")
 const OutsideView := preload("res://core/outside_view.gd")
 const VillageView := preload("res://village_view.gd")
 const VillageSolid := preload("res://village_solid.gd")
@@ -108,6 +109,7 @@ const BANK_MARGIN := 10.0
 const TURN_SHOWN := 1.0
 const DRIFT_MARGIN := 10.0
 const ORBIT_START_ALTITUDE := 5000.0
+const FAR_LAYER := 4  # render layer of planets' spheres, lit by _far_sun alone
 const SKY_COLOR := Color(0.35, 0.58, 0.9)
 const NIGHT_LIGHT := 0.05  # how much of the sky colour is left at night
 # In the order of data/planets.json: sun, Cradle, Ember, Thimble. Also for any
@@ -182,7 +184,8 @@ var _ground := Ground.new()
 var _clouds := Clouds.new()
 var _rainfall := Rainfall.new()
 var _wet_maps := 0  # of the clouds', the last one towns were made as wet as
-var _sunlight := 1.0  # the sun's, with no cloud before it
+var _sunlight := 1.0  # the sun's, with no cloud or planet before it
+var _far_sun: DirectionalLight3D  # the same sun for the planets' spheres, which may be lit when the ship is not
 var _landed_ground: LocalGround  # around the ship, made on first going out after landing
 var _height_maps: Dictionary[Planet, BiomeMap] = {}  # each planet's heights, made with its look
 var _dust := MultiMesh.new()
@@ -231,6 +234,10 @@ var _warp_message_left := 0.0
 func _ready() -> void:
 	$WorldEnvironment.environment = _environment  # a copy: the sky changes it
 	_space_color = _environment.background_color
+	_far_sun = _sun.duplicate()
+	_far_sun.light_cull_mask = FAR_LAYER
+	_sun.light_cull_mask &= ~FAR_LAYER
+	_world.add_child(_far_sun)
 	_load_systems()
 	# The first station is the starting destination.
 	_target = _planets.size() if not _stations.is_empty() else maxi(_planets.size() - 1, 0)
@@ -641,6 +648,7 @@ func _show_system(index: int) -> void:
 	_village_views = shown.villages
 	_colors = shown.colors
 	_sun.light_color = shown.light
+	_far_sun.light_color = shown.light
 	if _travel != null:
 		_planets = _travel.system().planets
 		_stations = _travel.system().stations
@@ -1334,6 +1342,7 @@ func _aim_sunlight() -> void:
 		if toward != Vector3.ZERO:
 			var up := Vector3.UP if absf(toward.y) < 0.99 else Vector3.RIGHT
 			_sun.basis = Basis.looking_at(-toward, up)  # light travels along -Z
+			_far_sun.basis = _sun.basis
 		return
 
 
@@ -1348,6 +1357,10 @@ func _draw_ground() -> void:
 			color, state.x, state.y, state.z)
 	for i in _planet_meshes.size():
 		_planet_meshes[i].visible = not (shown and i == index)
+		# In its air, until its ground is ready, the sphere is what is near the
+		# ship: in the same light, which its clouds' shadows allow for.
+		var near := i == index and planet.altitude(state.x, state.y, state.z) < planet.atmosphere_height
+		_planet_meshes[i].layers = 1 if near else FAR_LAYER
 	# The ground is at its true distance, so its air must be too, or the glow
 	# would be painted over it.
 	if shown and _haze_meshes.has(index):
@@ -1395,9 +1408,14 @@ func _draw_clouds() -> void:
 		shaded.append(sphere)
 	# Everything is in the shade of the clouds over the ship: near it all that is
 	# lit is. What is in the clouds' shadow by itself (the ground) allows for it.
-	_sun.light_energy = _sunlight * (1.0 - _clouds.shade)
+	# And in the planet's own shadow at night, when all one sees of it is too.
+	_clouds.sunlit = Sunlight.at(_planets, state.x, state.y, state.z)
+	_sun.light_energy = _sunlight * (1.0 - _clouds.shade) * _clouds.sunlit
 	_clouds.update(planet, clouds, _height_maps.get(planet), state.x, state.y, state.z,
 			_ship.time_warp().elapsed, drawn, _world.global_basis, _sun.global_basis.z.normalized(), SKY_COLOR, NIGHT_LIGHT, shaded)
+	if sphere != null and _planet_meshes[_planets.find(planet)].layers == FAR_LAYER:
+		sphere.set_shader_parameter("cloud_sunlit", 1.0)  # by _far_sun, which nothing dims
+		sphere.set_shader_parameter("cloud_dimmed", 0.0)
 
 
 # The rain or snow round the camera.
