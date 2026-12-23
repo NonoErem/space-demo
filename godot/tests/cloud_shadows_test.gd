@@ -163,6 +163,22 @@ func _test_place() -> void:
 			lights.append(_middle(await _look(-top, Vector3.RIGHT)))
 	_check(lights[1] < 0.6 * lights[0] and absf(lights[3] - lights[2]) < 0.01 and absf(lights[2] - lights[0]) < 0.01,
 			"none over the clouds: %s" % [lights])
+
+	# At night a wall towards the sun has none: there is no light for clouds to
+	# keep off, though they are in its way beyond the horizon.
+	var low := Vector3(cos(-0.2), sin(-0.2), 0.0)
+	floor.position = Vector3(-25.0, 0.0, 0.0)
+	var night: Array[float] = []
+	for sunlit: float in [0.0, 1.0]:
+		for cover: float in [0.0, 1.0]:
+			_put(top, 6.0, low, cover, looks.values())
+			_clouds.sunlit = sunlit
+			_put(top, 6.0, low, cover, looks.values())
+			_sun.light_energy = 0.0
+			night.append(_middle(await _look(Vector3.LEFT, Vector3.UP)))
+	_clouds.sunlit = 1.0
+	_check(night[0] > 0.01 and absf(night[1] - night[0]) < 0.001, "none at night: %s" % [night])
+	_check(night[3] < 0.6 * night[2], "which would show: %s" % [night])
 	_world.remove_child(_clouds)
 	floor.free()
 

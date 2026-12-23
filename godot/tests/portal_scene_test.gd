@@ -48,6 +48,7 @@ func _physics_process(_delta: float) -> bool:
 			var marker: Label = _main.get_node("Hud/Marker")
 			_check(marker.text.contains("Portal to Sun"), "the way back is the target: %s" % marker.text)
 			_check(_sunlight() != Color.WHITE, "under a red sun")
+			_check((_main.get("_far_sun") as DirectionalLight3D).light_color == _sunlight(), "the planets too")
 			_main.set("_map_open", true)
 		100:
 			_check(not _main.get("_flash").visible, "the flash is over")

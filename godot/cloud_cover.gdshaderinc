@@ -62,6 +62,7 @@ uniform vec3 cloud_wet_right;     // that map's own directions, in the planet's 
 uniform vec3 cloud_wet_ahead;
 uniform float cloud_snowing;      // 0 to 1, how much of the rain at the ship is snow, which wets nothing
 uniform float cloud_dimmed;       // 0 to 1, of the sun's light, how much is already taken from everything (main.gd)
+uniform float cloud_sunlit = 1.0; // 0 to 1, how much of the sun's light gets there but for clouds: none at night (main.gd)
 uniform float cloud_rains = 1.0;  // 0: no rain, only clouds
 uniform float cloud_shadows = 0.0; // 1: what is drawn is in their shadow
 
@@ -220,6 +221,7 @@ float cloud_wet(vec3 p) {
 // Above 1 where there is less cloud than over the ship, whose shade everything
 // is in already.
 float cloud_kept(vec3 p, float pixel, float facing) {
+	facing *= cloud_sunlit;
 	if (cloud_shadows == 0.0 || facing <= 0.0) {
 		return 1.0;
 	}
