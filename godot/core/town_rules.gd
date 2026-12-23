@@ -11,12 +11,20 @@
 #       unit serves, "most": units } },
 #   "cultures": { culture: { "walls", "roofs", "flat_roofs": ["#rrggbb", ...],
 #       "trim": "#rrggbb", "block": m between ring streets, "gap": [least, most]
-#       m between buildings, "bend": 0 to 1, "trees": 0 to 4 } } }
+#       m between buildings, "bend": 0 to 1, "trees": 0 to 4 } },
+#   optionally "climates": { climate: { "biomes": [biome, ...], optionally
+#       "flat": [kind, ...], "units": { service: times }, "sails": bool } } }
 #
 # Width runs along the street, depth away from it. A kind with beds is a home;
 # one with jobs is a workplace; it may be both. A kind with "visit" is a place
 # to visit: a sign by its door says it. "needs" are built first in the core,
 # one of each, whatever the weights.
+#
+# A climate is how a town is built on some biomes, whatever its culture: kinds
+# with pitched roofs that have flat ones there, services with so many times the
+# units, and shade sails over its streets. A biome is in one climate at most; in
+# none, towns are built as the rest says. How its buildings look is
+# town_looks.gd's.
 #
 # A service is a yard outside the town (its power, its water...) with as many
 # units (a reactor, a tank...) as its people need: "ends" + "unit" x units m
@@ -38,6 +46,7 @@ var kinds: Dictionary[String, Dictionary] = {}     # kind -> its entry, as in th
 var purposes: Dictionary[String, Dictionary] = {}  # purpose -> its entry
 var services: Dictionary[String, Dictionary] = {}  # service -> its entry
 var cultures: Dictionary[String, Dictionary] = {}  # culture -> its entry, colours as Color
+var climates: Dictionary[String, Dictionary] = {}  # climate -> its entry
 
 static var _shared: TownRules
 
@@ -66,6 +75,7 @@ static func from_data(data: Variant, where := "towns") -> TownRules:
 	rules.kinds.assign(data["kinds"])
 	rules.purposes.assign(data["purposes"])
 	rules.services.assign(data["services"])
+	rules.climates.assign(data.get("climates", {}))
 	for name: String in data["cultures"]:
 		var entry: Dictionary = data["cultures"][name].duplicate()
 		for part: String in ["walls", "roofs", "flat_roofs"]:
@@ -76,6 +86,14 @@ static func from_data(data: Variant, where := "towns") -> TownRules:
 		entry["trim"] = Color.html(entry["trim"])
 		rules.cultures[name] = entry
 	return rules
+
+
+# The climate towns on this biome are built for, or "" for none in particular.
+func climate_of(biome: String) -> String:
+	for name: String in climates:
+		if biome in climates[name]["biomes"]:
+			return name
+	return ""
 
 
 # Why a town's description, "town" in a place, cannot be used, or "".
@@ -133,6 +151,40 @@ static func _problem(data: Variant) -> String:
 		var problem := _culture_problem(data["cultures"][name])
 		if problem != "":
 			return "culture %s: %s" % [name, problem]
+	if not data.get("climates", {}) is Dictionary:
+		return "climates must be an object"
+	var settled: Array[String] = []  # biomes in a climate already
+	for name: Variant in data.get("climates", {}):
+		var problem := _climate_problem(data["climates"][name], data, settled)
+		if problem != "":
+			return "climate %s: %s" % [name, problem]
+	return ""
+
+
+# Adds its biomes to `settled`.
+static func _climate_problem(climate: Variant, data: Dictionary, settled: Array[String]) -> String:
+	if not climate is Dictionary:
+		return "must be an object"
+	for part: String in climate:
+		if not part in ["biomes", "flat", "units", "sails"]:
+			return "unknown part, %s" % part
+	if not climate.get("biomes") is Array or climate["biomes"].is_empty():
+		return "needs some biomes"
+	for biome: Variant in climate["biomes"]:
+		if not biome is String or biome in settled:
+			return "biomes must be a list of biomes, each in one climate"
+		settled.append(biome)
+	var made_flat: Variant = climate.get("flat", [])
+	if not made_flat is Array or made_flat.any(func(kind: Variant) -> bool: return not data["kinds"].has(kind)):
+		return "flat must be a list of kinds"
+	var units: Variant = climate.get("units", {})
+	if not units is Dictionary:
+		return "units must be an object"
+	for service: Variant in units:
+		if not data["services"].has(service) or not _is_count(units[service]) or units[service] < 1 or units[service] > 100:
+			return "units must be services, each with a whole number of times, to 100"
+	if not climate.get("sails", false) is bool:
+		return "sails must be true or false"
 	return ""
 
 

@@ -62,6 +62,14 @@ const LAMP_CLEAR := 0.5     # m kept between a lamp post and a building or anoth
 const DOOR_CLEAR := 1.2     # m kept clear in front of a building's whole front: its steps reach 1.1 m out
 const YARD_GAP := 4.0       # m between two yards on the same side of their road
 const GATE := 5.0           # m, a yard's gate, in the middle of its front: the way in, kept clear
+const LOW_WALL := 0.8       # m, a flat roof's low wall, on top of the walls of a kind that is pitched elsewhere
+const SAIL_LONG := 6.0      # m, a shade sail along its street
+const SAIL_APART := 7.0     # m from one sail's middle to the next's
+const SAILS := 3            # sails in a row, then as much street without
+const SAIL_LAMP := 4.5      # m along the street kept between a sail's middle and a lamp's post
+const SAIL_POST := 0.15     # m kept between a sail's post and a building or its steps: 0.14 m thick
+const SAIL_DOOR := 1.5      # m kept between a sail's post and where people stand by a door (by_door())
+const SAIL_CLEAR := 0.5     # m kept between two sails, where streets bend or meet
 const FUEL := "fuel"        # the service with a fuel point at the pad
 const LEAST_PAD := 15.0     # m: a smaller one has no walls nor fuel point, which would be where people stand
 const WALL_OUT := 3.0       # m from the pad's edge to the middle of its blast walls
@@ -114,6 +122,15 @@ var blast_walls: Array[PackedFloat64Array] = []
 var fuel_point := PackedFloat64Array()  # east, north, turn, facing the pad; empty for none
 var cabinets: Array[PackedFloat64Array] = []  # each: east, north, turn, facing its street
 
+# The climate it is built for (data/towns.json, "climates"), from its biome; ""
+# for none in particular.
+var climate := ""
+# Each shade sail over a street: its middle, east and north, its length across
+# the street, from post to post, and along it (m), and turn about up (rad),
+# its width along +x of its turn across the street. Its four posts are at its corners.
+var sails: Array[PackedFloat64Array] = []
+
+var _climate := {}  # its entry
 var _base := 0
 var _count := 0
 var _grid: Dictionary[Vector2i, PackedInt32Array] = {}         # cell -> buildings
@@ -134,6 +151,7 @@ var _tree_heights: Dictionary[String, Vector2] = {}  # kind -> (lowest, highest)
 var _pave_widths := PackedFloat64Array()  # each town street piece's widest pavement (m)
 var _trees_at: Dictionary[Vector2i, PackedVector2Array] = {}  # cell -> trees, once all are planted
 var _lamps_at: Dictionary[Vector2i, PackedVector2Array] = {}  # cell -> lamps
+var _sails_at: Dictionary[Vector2i, PackedInt32Array] = {}  # cell -> sails over it
 var _yards_from := INF  # m from the centre, nearer than any yard
 var _greenery := 1.0  # the share of the culture's trees the biome gives
 
@@ -158,6 +176,8 @@ static func make(seed: int, place_id: String, town: Dictionary, rules: TownRules
 	plan._base = Seeded.value(seed, [place_id, "town"])
 	plan._rules = rules
 	plan._culture = rules.cultures[town["culture"]]
+	plan.climate = rules.climate_of(biome)
+	plan._climate = rules.climates.get(plan.climate, {})
 	plan.trim = plan._culture["trim"]
 	plan._radius = radius
 	plan._people = int(town["people"])
@@ -314,6 +334,8 @@ func _lay_out(purpose: Dictionary, pad_radius: float) -> void:
 	square = _rings[0][0]
 	_pave()
 	_light()
+	if _climate.get("sails", false):
+		_shade()
 	_wire()
 	_shield(at_ring[0], service_road, pad_radius)
 	_count_jobs()
@@ -330,7 +352,8 @@ func _serve(services: Array, way: Vector2, from: float) -> void:
 	var used: Array[float] = [0.0, 0.0]  # m along the road, on its left and right
 	for service: String in services:
 		var rules: Dictionary = _rules.services[service]
-		var units := clampi(ceili(_people / float(rules["people"])), 1, int(rules["most"]))
+		var units := clampi(ceili(_people / float(rules["people"])) * int(_climate.get("units", {}).get(service, 1)),
+				1, int(rules["most"]))
 		var width: float = rules["ends"] + rules["unit"] * units
 		var depth: float = rules["depth"]
 		var first := 0 if used[0] <= used[1] else 1
@@ -601,6 +624,9 @@ func _add(kind_name: String, district: int, middle: Vector2, width: float, depth
 		turn: float) -> void:
 	var kind := _rules.kinds[kind_name]
 	var index := buildings.size()
+	var made_flat: bool = kind["roof"] == "pitched" and kind_name in _climate.get("flat", [])
+	if made_flat:
+		height += LOW_WALL  # as much room inside as under its pitched roof
 	buildings.append(PackedFloat64Array([middle.x, middle.y, width, depth, height, turn]))
 	kinds.append(kind_name)
 	districts.append(district)
@@ -608,7 +634,7 @@ func _add(kind_name: String, district: int, middle: Vector2, width: float, depth
 		_needs.erase(kind_name)
 	var walls_from: Array[Color] = _culture["walls"]
 	walls.append(walls_from[_pick(walls_from.size())])
-	var is_flat: bool = kind["roof"] == "flat"
+	var is_flat: bool = kind["roof"] == "flat" or made_flat
 	var roofs_from: Array[Color] = _culture["flat_roofs"] if is_flat else _culture["roofs"]
 	roofs.append(roofs_from[_pick(roofs_from.size())])
 	flat.append(1 if is_flat else 0)
@@ -965,6 +991,89 @@ func _light() -> void:
 			if not _lamps_at.has(cell):
 				_lamps_at[cell] = PackedVector2Array()
 			_lamps_at[cell].append(at)
+
+
+# Shade sails over the town's narrower streets, not the one round the square, by
+# the pad: SAILS in a row, then as much open street, each from pavement to
+# pavement. Clear of lamps, trees, doors and each other. No number from the
+# formula is taken.
+func _shade() -> void:
+	_sails_at.clear()
+	for i in _town_streets:
+		var s := streets[i]
+		var a := Vector2(s[0], s[1])
+		var b := Vector2(s[2], s[3])
+		if s[4] >= MAIN_WIDTH or maxf(a.length(), b.length()) < _square + 1.0:
+			continue
+		var length := a.distance_to(b)
+		var way := (b - a) / length
+		var normal := Vector2(-way.y, way.x)
+		var across: float = s[4] + 2.0 * LAMP_IN
+		var many := floori((length - SAIL_LONG) / SAIL_APART) + 1
+		for k in many:
+			if k % (2 * SAILS) >= SAILS:
+				continue
+			var along := length / 2.0 + (k - (many - 1) / 2.0) * SAIL_APART
+			var middle := a + way * along
+			if _sail_fits(i, middle, way, normal, along, across):
+				for cell in _cells(middle, Vector2(across, SAIL_LONG).length() / 2.0):
+					if not _sails_at.has(cell):
+						_sails_at[cell] = PackedInt32Array()
+					_sails_at[cell].append(sails.size())
+				sails.append(PackedFloat64Array([middle.x, middle.y, across, SAIL_LONG, normal.angle()]))
+
+
+# Whether a sail there, over street piece i, stands on its pavements, clear of all.
+func _sail_fits(i: int, middle: Vector2, way: Vector2, normal: Vector2, along: float, across: float) -> bool:
+	var half := Vector2(across, SAIL_LONG) / 2.0
+	for side: float in [1.0, -1.0]:
+		for end: float in [1.0, -1.0]:
+			if not _on_pavement(i, side, along + end * half.y):
+				return false
+	for cell in _cells(middle, half.length() + SAIL_LAMP):
+		for lamp in _lamps_at.get(cell, PackedVector2Array()):
+			var from: Vector2 = lamp - middle
+			if absf(from.dot(way)) < SAIL_LAMP and absf(from.dot(normal)) < half.x + 1.0:
+				return false
+	for cell in _cells(middle, half.length() + SAIL_CLEAR):
+		for other in _sails_at.get(cell, PackedInt32Array()):
+			var sail := sails[other]
+			if boxes_overlap(middle, half, normal.angle(), Vector2(sail[0], sail[1]), Vector2(sail[2], sail[3]) / 2.0,
+					sail[4], SAIL_CLEAR):
+				return false
+	for side: float in [1.0, -1.0]:
+		for end: float in [1.0, -1.0]:
+			if not _post_clear(middle + normal * side * half.x + way * end * half.y, i):
+				return false
+	return true
+
+
+# Whether a sail's post at `at`, on the pavement of street `own`, is clear of
+# trees, buildings with the steps to their doors and people by them, and other
+# streets.
+func _post_clear(at: Vector2, own: int) -> bool:
+	for cell in _cells(at, TREE_CLEAR):
+		for tree in _trees_at.get(cell, PackedVector2Array()):
+			if tree.distance_to(at) < TREE_CLEAR:
+				return false
+		for other in _grid.get(cell, PackedInt32Array()):
+			var o := buildings[other]
+			# One box, as deep as the building and its steps.
+			var half := Vector2(o[2], o[3] + DOOR_CLEAR) / 2.0
+			var middle := Vector2(o[0], o[1]) + front_of(o[5]) * DOOR_CLEAR / 2.0
+			if at.distance_to(by_door(other)) < SAIL_DOOR:
+				return false
+			if at.distance_to(middle) < half.length() + SAIL_POST \
+					and boxes_overlap(at, Vector2.ZERO, 0.0, middle, half, o[5], SAIL_POST):
+				return false
+	for piece in _street_grid.get(Vector2i(floori(at.x / GRID), floori(at.y / GRID)), PackedInt32Array()):
+		if piece == own or _continues(own, piece):
+			continue
+		var box := _street_box(piece, LAMP_CLEAR)
+		var inside := line_in_box(at, at, box[0], box[1], box[2])
+		if inside.x <= inside.y:
+			return false
+	return true
 
 
 # Whether street piece i has a pavement on that side, `along` metres from its

@@ -135,6 +135,8 @@ func _services(place: Place, from_ship: Transform3D) -> Array[StaticBody3D]:
 	var others: Dictionary[String, StaticBody3D] = {}
 	for piece in ServiceLooks.street_pieces(place):
 		var model: String = piece["model"]
+		if not piece["solid"]:
+			continue
 		if not others.has(model):
 			others[model] = _body(ServiceLooks.STREET_NAMES[model])
 			bodies.append(others[model])

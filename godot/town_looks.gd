@@ -52,10 +52,11 @@ const PLANT_DEPTH := 1.24  # m: the plant, across the roof
 
 # How wide each piece on a wall is, with what must stay clear around it (m).
 const WIDTH := {"window": 1.9, "window_tall": 1.5, "shopfront": 3.0, "door": 1.9,
-	"door_glass": 3.2, "shutter": 3.9, "barn_door": 3.5}
+	"door_glass": 3.2, "shutter": 3.9, "barn_door": 3.5,
+	"window_deep": 1.25, "window_slit": 1.0, "screen": 1.7}
 # How tall the pieces of a ground floor are, from the floor: they are left out
 # of walls lower than that.
-const TALL := {"window": 2.5, "window_tall": 3.1, "shopfront": 3.1}
+const TALL := {"window": 2.5, "window_tall": 3.1, "shopfront": 3.1, "window_deep": 2.35, "window_slit": 3.15, "screen": 2.45}
 # How tall a door is, its canopy or box included: a sign goes above it.
 const DOOR_TOP := {"door": 2.5, "door_glass": 2.85, "shutter": 3.95, "barn_door": 3.35}
 
@@ -102,6 +103,58 @@ const STYLES := {
 		"door": "door_glass", "bands": true, "corners": true, "cab": true, "base": 0.3},
 }
 const DEFAULT := "house"  # for a kind with no look of its own yet
+
+# How buildings differ where a town is built for a climate (data/towns.json,
+# "climates"): "swap", pieces for others; "without", parts of STYLES left out;
+# "kinds", what else changes for a kind; "as_ever", kinds that stay as they are.
+# More parts of a style:
+# - portal: a thick wall round the door;
+# - pergola: on a flat roof, solar panels on posts, to sit under;
+# - tank: its own water on a flat roof, in the back right corner.
+const CLIMATES := {
+	"hot_dry": {
+		"swap": {"window": "window_deep", "window_tall": "window_slit", "balcony": "screen", "corner": "pilaster",
+			"parapet": "parapet_plain"},
+		"without": ["bands", "seams"],
+		"as_ever": ["workshop", "warehouse", "hangar"],
+		"kinds": {
+			"house": {"portal": true, "solar": false, "pergola": true, "tank": true},
+			"bar": {"portal": true, "pergola": true},
+			"flats": {"portal": true, "tank": true},
+			"clinic": {"portal": true},
+			"hall": {"portal": true, "tank": true},
+			"tower": {"portal": true},
+			"farm": {"tank": true},
+		},
+	},
+}
+const PERGOLA := Vector2(4.2, 3.0)  # m, across and along
+const TANK_AT := 1.3    # m in from a flat roof's back right corner, the tank's middle
+const TANK_RADIUS := 0.7
+const PORTAL := {"door": Vector2(1.0, 1.0), "door_glass": Vector2(1.55, 1.13)}  # stretched across and up, by door
+
+const WALLED: Array[String] = ["window_deep", "window_slit"]  # in a surround of their wall's own colour
+
+static var _styles: Dictionary[String, Dictionary] = {}  # kind, "/" and climate -> its style there
+
+
+# A kind's look, in a town built for that climate.
+static func style_of(kind: String, climate := "") -> Dictionary:
+	var name := kind if STYLES.has(kind) else DEFAULT
+	var change: Dictionary = CLIMATES.get(climate, {})
+	if change.is_empty() or name in change["as_ever"]:
+		return STYLES[name]
+	var key := name + "/" + climate
+	if not _styles.has(key):
+		var style: Dictionary = STYLES[name].duplicate()
+		for part: String in change["without"]:
+			style.erase(part)
+		style.merge(change["kinds"].get(name, {}), true)
+		style["swap"] = change["swap"]
+		for part: String in ["front", "sides", "upper"]:
+			style[part] = change["swap"].get(style[part], style[part])
+		_styles[key] = style
+	return _styles[key]
 
 
 # The shape of a kind's roof if it is pitched: "shed", "gable" or "arch".
@@ -160,15 +213,17 @@ static func models() -> Array[String]:
 	return ["block", "plinth", "slab", "roof_gable", "gable", "roof_shed", "gable_shed", "roof_arch", "gable_arch",
 		"parapet", "corner", "band", "seam", "foot", "window", "window_tall", "strip", "shopfront", "balcony",
 		"door", "door_glass", "shutter", "barn_door", "hangar_panel", "awning", "sign", "rooftop", "tower_cab",
-		"solar", "solar_row", "plant"]
+		"solar", "solar_row", "plant", "window_deep", "window_slit", "screen", "portal", "pilaster", "parapet_plain",
+		"pergola", "roof_tank"]
 
 
 # The pieces of a building of that kind and size (width along its front,
 # height to the top of its walls, depth), its roof flat or pitched, with a
-# sign if it is a place to visit; each a Dictionary of "model", "transform"
+# sign if it is a place to visit, in a town built for that climate; each a Dictionary of "model", "transform"
 # and "paint". An arched roof is a pitched one, as solid (village_solid.gd).
-static func pieces(kind: String, size: Vector3, flat: bool, has_sign: bool) -> Array[Dictionary]:
-	var style: Dictionary = STYLES.get(kind, STYLES[DEFAULT])
+static func pieces(kind: String, size: Vector3, flat: bool, has_sign: bool, climate := "") -> Array[Dictionary]:
+	var style := style_of(kind, climate)
+	var swap: Dictionary = style.get("swap", {})
 	var out: Array[Dictionary] = []
 	var width := size.x
 	var height := size.y
@@ -200,7 +255,7 @@ static func pieces(kind: String, size: Vector3, flat: bool, has_sign: bool) -> A
 			var along: float = side["length"]
 			if side["turn"] != 0.0 and side["turn"] != PI:
 				along -= 0.6  # the front and back's low walls hold the corners
-			_add(out, "parapet", _on(side, 0.0, top), Vector3(along, 1.0, 1.0), side["turn"], Paint.WALL)
+			_add(out, swap.get("parapet", "parapet"), _on(side, 0.0, top), Vector3(along, 1.0, 1.0), side["turn"], Paint.WALL)
 		var on_roof := height - ROOF_INSET
 		# What stands on it, from the back: what cools it, in a corner; the
 		# stairs' little house; then rows of solar panels to the front.
@@ -212,6 +267,11 @@ static func pieces(kind: String, size: Vector3, flat: bool, has_sign: bool) -> A
 			var turned := PI / 2.0 if fmod(floor(width * 10.0), 2.0) == 0.0 else 0.0
 			_add(out, "rooftop", Vector3(width * 0.15, on_roof, -depth * 0.15), Vector3.ONE, turned, Paint.WALL)
 			start = maxf(start, -depth * 0.15 + (2.4 if turned != 0.0 else 1.4) + 0.3)
+		if style.get("tank", false) and width >= 6.0 and depth >= 6.0:
+			_add(out, "roof_tank", Vector3(width / 2.0 - TANK_AT, on_roof, -depth / 2.0 + TANK_AT))
+			start = maxf(start, -depth / 2.0 + TANK_AT + TANK_RADIUS + 0.3)
+		if style.get("pergola", false) and width >= PERGOLA.x + 1.0 and start + PERGOLA.y <= depth / 2.0 - PARAPET_THICKNESS:
+			_add(out, "pergola", Vector3(0.0, on_roof, (start + depth / 2.0 - PARAPET_THICKNESS) / 2.0))
 		if style.get("solar", false):
 			var per_row := floori((width - 2.0 * ROOF_CLEAR) / SOLAR_ROW)
 			var z := start + SOLAR_DEPTH / 2.0
@@ -242,7 +302,12 @@ static func pieces(kind: String, size: Vector3, flat: bool, has_sign: bool) -> A
 				if not flat and roof_shape(kind) == "shed":
 					# Up to the roof's underside, higher at the front.
 					tall = top + depth * (SHED_LIFT + SHED_RISE * (z + 1.0) / 2.0 - SHED_T)
-				_add(out, "corner", Vector3(x * wall_w / 2.0, 0.0, z * wall_d / 2.0), Vector3(1.0, tall, 1.0))
+				if swap.has("corner"):
+					# Made for the front right corner, turned for the others.
+					_add(out, swap["corner"], Vector3(x * wall_w / 2.0, 0.0, z * wall_d / 2.0), Vector3(1.0, tall, 1.0),
+							[[PI, -PI / 2.0], [PI / 2.0, 0.0]][int(x > 0.0)][int(z > 0.0)], Paint.WALL)
+				else:
+					_add(out, "corner", Vector3(x * wall_w / 2.0, 0.0, z * wall_d / 2.0), Vector3(1.0, tall, 1.0))
 
 	# Storeys: the ground floor, then as many as fit; what is left is plain wall.
 	var storey: float = style["storey"]
@@ -253,6 +318,8 @@ static func pieces(kind: String, size: Vector3, flat: bool, has_sign: bool) -> A
 	if door != "" and (WIDTH[door] > wall_w or base + DOOR_TOP[door] > top):
 		door = ""
 	var door_width: float = WIDTH.get(door, 0.0)
+	if style.get("portal", false) and PORTAL.has(door):
+		door_width = maxf(door_width, 2.0 * PORTAL[door].x)
 
 	for side in _sides(wall_w, wall_d):
 		var front: bool = side["turn"] == 0.0
@@ -301,7 +368,7 @@ static func pieces(kind: String, size: Vector3, flat: bool, has_sign: bool) -> A
 							_add(out, "awning", _on(side, at, base + 3.0), Vector3(each, 1.0, 1.0), side["turn"])
 		elif ground != "":
 			for x in _spots(length, style["bay"], WIDTH[ground], door_width if front else 0.0):
-				_add(out, ground, _on(side, x, base), Vector3.ONE, side["turn"])
+				_add(out, ground, _on(side, x, base), Vector3.ONE, side["turn"], Paint.WALL if ground in WALLED else Paint.NONE)
 		if front and ground == "" and style["sides"] == "strip" and not style.get("hangar", false):
 			_strip(out, side, top, base + DOOR_TOP.get(door, 0.0) + 0.3)
 		# The storeys above.
@@ -316,13 +383,17 @@ static func pieces(kind: String, size: Vector3, flat: bool, has_sign: bool) -> A
 			for n in spots.size():
 				var piece := upper
 				if style.get("balconies", false) and front and n % 2 == 1:
-					piece = "balcony"
-				_add(out, piece, _on(side, spots[n], floor_at), Vector3.ONE, side["turn"])
+					piece = swap.get("balcony", "balcony")
+				_add(out, piece, _on(side, spots[n], floor_at), Vector3.ONE, side["turn"],
+						Paint.WALL if piece in WALLED else Paint.NONE)
 
 	# The front's door, big doors and sign.
 	var front_side := _sides(wall_w, wall_d)[0]
 	if door != "":
 		_add(out, door, _on(front_side, 0.0, base), Vector3.ONE, 0.0)
+		if style.get("portal", false) and PORTAL.has(door):
+			var stretch: Vector2 = PORTAL[door]
+			_add(out, "portal", _on(front_side, 0.0, base), Vector3(stretch.x, stretch.y, 1.0), 0.0, Paint.WALL)
 		# Steps up to it from the pavement, the highest by the wall; each stands
 		# on the ground, and the lowest is a step up from the ground where there
 		# is no pavement.

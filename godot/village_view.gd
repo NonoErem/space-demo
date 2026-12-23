@@ -70,7 +70,8 @@ const KIT := {
 	"foot": [Color("#4a4c50"), 0.9, 0.0],
 	"warning": [Color("#ff3b2a"), 0.5, 0.0],
 }
-const PAINTED: Array[String] = ["wall", "roof"]
+const PAINTED: Array[String] = ["wall", "roof", "cloth"]
+const CLOTH_THROUGH := Color(0.55, 0.5, 0.42)  # the share of the sun's light that comes through a shade sail
 const WINDOW_LIGHT := Color("#ffd9a0")  # windows lit warm from inside, always
 const WINDOW_GLOW := 0.2
 const BEACON_GLOW := 3.0
@@ -216,7 +217,8 @@ func _add_buildings(place: Place, materials: Dictionary[String, StandardMaterial
 		var flat := town != null and town.flat[i] == 1
 		var wall := WALLS if town == null else town.walls[i]
 		var roof := ROOFS if town == null else town.roofs[i]
-		for piece in TownLooks.pieces(kind, size, flat, town != null and town.signs.has(i)):
+		for piece in TownLooks.pieces(kind, size, flat, town != null and town.signs.has(i),
+				"" if town == null else town.climate):
 			var model: String = piece["model"]
 			transforms[model].append(building * (piece["transform"] as Transform3D))
 			match piece["paint"]:
@@ -347,6 +349,10 @@ static func _kit_materials(trim: Color) -> Dictionary[String, StandardMaterial3D
 	# Roofs are metal, flat ones too (docs/art.md).
 	materials["roof"].roughness = 0.6
 	materials["roof"].metallic = 0.3
+	# Cloth is one sheet, seen from both sides.
+	materials["cloth"].cull_mode = BaseMaterial3D.CULL_DISABLED
+	materials["cloth"].backlight_enabled = true
+	materials["cloth"].backlight = CLOTH_THROUGH
 	materials["trim"] = _material(trim)
 	materials["trim"].roughness = 0.6
 	for name: String in KIT:

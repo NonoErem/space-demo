@@ -148,6 +148,12 @@ low metal roofs (one way on houses and bars, a low gable on the hall and
 farms; none pitched steeply), solar panels on roofs, plant on flat ones,
 windows set back in deep surrounds.
 
+Buildings suit their climate, whatever their town's colours (`towns.md`,
+"Climates"). Where it is hot and dry: thick, plain walls that lean out at the
+foot, flat pale roofs with a rounded edge, small deep windows under wooden
+slats, lattices, solar panels to sit under, water tanks on roofs, and cloth
+sails that shade the streets.
+
 Buildings meet the ground as real ones do: the ground floor on a concrete
 base, steps up to the door, pavements between them and the street, lamps
 along it. Kinds whose doors let vehicles in stand on the ground.

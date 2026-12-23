@@ -19,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 MODELS = os.path.normpath(os.path.join(HERE, "..", "..", "..", "godot", "assets", "models", "town"))
 # Godot's axes (+Y up) to Blender's (+Z up).
 TO_BLENDER = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
-PAINTED = ("wall", "roof")  # materials that take the building's colour
+PAINTED = ("wall", "roof", "cloth")  # materials that take the building's colour
 
 
 def _mesh(name, cache):

@@ -22,7 +22,7 @@ func _initialize() -> void:
 	OS.add_logger(_errors)
 	for test: Callable in [_test_rules, _test_same, _test_clear, _test_districts, _test_people, _test_sizes,
 			_test_bad_rules, _test_shapes, _test_biomes, _test_pavements, _test_lamps,
-			_test_services, _test_service_sizes, _test_pad, _test_cabinets]:
+			_test_services, _test_service_sizes, _test_pad, _test_cabinets, _test_climates]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -75,8 +75,9 @@ func _trees_by_biome(place: String, plain: TownPlan) -> Dictionary[String, int]:
 			fitting = fitting and grows.has(kind) and plan.trees[i][2] >= range.x - 1e-9 \
 					and plan.trees[i][2] <= range.y + 1e-9
 		_check(fitting, "%s: its own kinds of tree, as tall as they grow" % biome)
-		_check(plan.buildings == same.buildings and plan.streets == same.streets,
-				"%s, %s: the same buildings" % [place, biome])
+		if plan.climate == "":
+			_check(plan.buildings == same.buildings and plan.streets == same.streets and plan.sails.is_empty(),
+					"%s, %s: the same buildings" % [place, biome])
 		if biome == "forest":
 			_check(plan.tree_kinds.has("conifer") and plan.tree_kinds.has("broadleaf"), "a forest town's both trees")
 			_check(absf(plan.trees.size() - same.trees.size()) < same.trees.size() * 0.15,
@@ -276,6 +277,15 @@ func _test_bad_rules() -> bool:
 		func(d: Dictionary) -> void: d["services"]["power"]["depth"] = 5,
 		func(d: Dictionary) -> void: d["services"]["mast"]["unit"] = 4,
 		func(d: Dictionary) -> void: d["services"]["power"]["most"] = 40,
+		func(d: Dictionary) -> void: d["climates"] = [],
+		func(d: Dictionary) -> void: d["climates"]["hot_dry"]["moat"] = true,
+		func(d: Dictionary) -> void: d["climates"]["hot_dry"].erase("biomes"),
+		func(d: Dictionary) -> void: d["climates"]["cold"] = {"biomes": ["snow", "desert"]},
+		func(d: Dictionary) -> void: d["climates"]["hot_dry"]["flat"] = ["castle"],
+		func(d: Dictionary) -> void: d["climates"]["hot_dry"]["units"] = {"moat": 2},
+		func(d: Dictionary) -> void: d["climates"]["hot_dry"]["units"] = {"water": 0},
+		func(d: Dictionary) -> void: d["climates"]["hot_dry"]["units"] = {"water": 1e30},
+		func(d: Dictionary) -> void: d["climates"]["hot_dry"]["sails"] = 3,
 	]
 	for change in changes:
 		var data: Dictionary = good.duplicate(true)
@@ -637,3 +647,81 @@ func _on_pavement(plan: TownPlan, at: Vector2) -> bool:
 		if inside.x <= inside.y:
 			return true
 	return false
+
+
+# A town in a hot, dry biome: the same buildings in the same places, those with
+# pitched roofs flat and as much higher as their low wall, more water, and
+# shade sails over its narrower streets, clear of everything.
+func _test_climates() -> bool:
+	var rules := TownRules.shared()
+	var biomes := BiomeRules.shared()
+	for climate: String in rules.climates:
+		for biome: String in rules.climates[climate]["biomes"]:
+			_check(biomes.biomes.has(biome), "%s: %s is a biome" % [climate, biome])
+	_check(rules.climate_of("desert") == "hot_dry" and rules.climate_of("grassland") == ""
+			and rules.climate_of("") == "", "a climate from the biome")
+	for place: String in ["hamlet", "c", "g"]:
+		var plain := _plan(TOWN, place)
+		var dry := TownPlan.make(SEED, place, TOWN, rules, PAD, RADIUS, biomes, "desert")
+		_check(dry.climate == "hot_dry" and dry.kinds == plain.kinds and dry.walls == plain.walls
+				and dry.pavements == plain.pavements, "%s: the same town" % place)
+		var wrong := 0
+		for i in dry.buildings.size():
+			var made_flat: bool = dry.kinds[i] in rules.climates["hot_dry"]["flat"]
+			var higher := dry.buildings[i][4] - plain.buildings[i][4]
+			if dry.flat[i] != (1 if made_flat else plain.flat[i]) \
+					or not is_equal_approx(higher, TownPlan.LOW_WALL if made_flat else 0.0):
+				wrong += 1
+			for part: int in [0, 1, 2, 3, 5]:
+				if dry.buildings[i][part] != plain.buildings[i][part]:
+					wrong += 1
+		_check(wrong == 0 and dry.flat.count(1) > plain.flat.count(1), "%s: flat roofs: %d wrong" % [place, wrong])
+		var water := dry.yard_kinds.find("water")
+		_check(water >= 0 and dry.yard_units[water] == 3 * plain.yard_units[plain.yard_kinds.find("water")],
+				"%s: three times the water" % place)
+		_check(dry.sails.size() > 50, "%s: %d sails" % [place, dry.sails.size()])
+		_check(_sail_problem(dry) == "", "%s: %s" % [place, _sail_problem(dry)])
+	return true
+
+
+func _sail_problem(plan: TownPlan) -> String:
+	for i in plan.sails.size():
+		var sail := plan.sails[i]
+		var middle := Vector2(sail[0], sail[1])
+		var half := Vector2(sail[2], sail[3]) / 2.0
+		for j in range(i + 1, plan.sails.size()):
+			var o := plan.sails[j]
+			if middle.distance_to(Vector2(o[0], o[1])) < 20.0 and TownPlan.boxes_overlap(middle, half, sail[4],
+					Vector2(o[0], o[1]), Vector2(o[2], o[3]) / 2.0, o[4], 0.0):
+				return "sails %d and %d meet" % [i, j]
+		for b in plan.buildings:
+			if TownPlan.boxes_overlap(middle, half, sail[4], Vector2(b[0], b[1]), Vector2(b[2], b[3]) / 2.0, b[5], 0.3):
+				return "sail %d in a building" % i
+		for lamp in plan.lamps:
+			if TownPlan.boxes_overlap(middle, half, sail[4], Vector2(lamp[0], lamp[1]), Vector2.ZERO, 0.0, 0.5):
+				return "sail %d on a lamp" % i
+		var on_pad := middle.length() - half.length() < plan.square
+		if on_pad:
+			return "sail %d by the pad" % i
+		for x: float in [-1.0, 1.0]:
+			for z: float in [-1.0, 1.0]:
+				var post := middle + Vector2.from_angle(sail[4]) * half.x * x + TownPlan.front_of(sail[4]) * half.y * z
+				for s in plan.streets:
+					# Against each street as drawn (_test_pavements).
+					var a := Vector2(s[0], s[1])
+					var b := Vector2(s[2], s[3])
+					if TownPlan.boxes_overlap(post, Vector2.ONE * 0.07, sail[4], (a + b) / 2.0,
+							Vector2(a.distance_to(b) / 2.0 + s[4] / 4.0, s[4] / 2.0), (b - a).angle(), 0.0):
+						return "a post of sail %d on a street" % i
+				for b in plan.buildings:
+					var steps := Vector2(b[0], b[1]) + TownPlan.front_of(b[5]) * (b[3] + TownPlan.DOOR_CLEAR) / 2.0
+					if TownPlan.boxes_overlap(post, Vector2.ONE * 0.07, sail[4], steps,
+							Vector2(b[2], TownPlan.DOOR_CLEAR) / 2.0, b[5], 0.0):
+						return "a post of sail %d on a building's steps" % i
+				for k in plan.buildings.size():
+					if post.distance_to(plan.by_door(k)) < 1.4:  # people stand 1 m from there, 0.3 m round
+						return "a post of sail %d by a door" % i
+				for tree in plan.trees:
+					if post.distance_to(Vector2(tree[0], tree[1])) < 1.0:
+						return "a post of sail %d in a tree" % i
+	return ""

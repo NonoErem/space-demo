@@ -33,7 +33,8 @@ or below its centre), so the place follows the biome, not the other way round.
   are, how much its streets bend, how many trees.
 
 What these mean is data, in `data/towns.json` (`core/town_rules.gd`, checked
-when loaded): building kinds, purposes, services and cultures. A new kind,
+when loaded): building kinds, purposes, services, cultures, and climates
+("Climates" below). A new kind,
 purpose or culture needs no code. A new service needs code only for what
 stands in its yard (`service_looks.gd`).
 
@@ -118,8 +119,49 @@ stands in its yard (`service_looks.gd`).
    on each main street between two ring streets, just off the pavement in the
    first gap between buildings, if there is one.
 
-Rules 13 to 19 take no number from the formula, so adding them moved nothing
+20. **Shade sails** (`sails`), in a climate that has them: over the town's
+   narrower streets (not the main ones, nor the one round the square), 6 m
+   long, 7 m apart, three in a row and then as much open street. Each goes from
+   pavement to pavement, its four posts 0.5 m from the street's edge, clear of
+   lamps, trees, buildings, their steps and people by their doors, other
+   streets and each other. Cistern has 33.
+
+Rules 13 to 20 take no number from the formula, so adding them moved nothing
 else in the town. (A tree standing where a yard comes is left out.)
+
+## Climates
+
+How a town is built follows its ground's biome, whatever its culture, so any
+town put there later is built for it without being told. `towns.json`:
+
+```json
+"hot_dry": {"biomes": ["desert", "savanna", "canyon_rock"],
+  "flat": ["house", "bar", "hall", "farm"], "units": {"water": 3}, "sails": true}
+```
+
+- `biomes`: where. A biome is in one climate at most. In none (grassland,
+  forest...) towns are built as the rest of this file says, as Hamlet is.
+- `flat`: kinds with pitched roofs elsewhere that have flat ones here. Their
+  walls are 0.8 m higher, for the low wall round the roof.
+- `units`: services with so many times the units. Cistern has three water tanks.
+- `sails`: shade sails over the streets (rule 20).
+
+Streets, buildings and people come out the same in any climate: it takes no
+number from the formula. Only the road to the yards is as long as they need.
+
+What its buildings are made of is `CLIMATES` in `town_looks.gd`: pieces that
+stand in for others, parts left out, and what changes for a kind. For
+**hot, dry** places (`art/previews/town_hot_dry.png`):
+
+- thick walls: corners that lean out towards their foot, a rounded low wall
+  round the roof, a deep frame round the door, all in the walls' own colour;
+  no bands nor panel joints;
+- small windows, deep in the wall, under wooden slats above head height; a
+  hall's are tall slits; flats have wooden lattices in place of balconies;
+- on flat roofs, a water tank, and on houses and bars solar panels on posts,
+  to sit under in the shade;
+- hangars, warehouses and workshops stay as they are, hangars with their
+  barrel roofs.
 
 ## Services
 
@@ -179,7 +221,9 @@ Two shapes are tested:
 
 About 130 ms for Hamlet's 2,000 people (361 buildings, 207 street pieces, 323
 trees, 444 pavements, 202 lamps), once when the game loads: pavements take
-about 37 ms of it, lamps 22 ms. Cistern takes about 50 ms. `town_test.gd` fails above 200 ms.
+about 37 ms of it, lamps 22 ms. Cistern takes about 60 ms; shade
+sails would take about 18 ms in a desert town as large as Hamlet.
+`town_test.gd` fails above 200 ms.
 
 ## Building kinds
 
@@ -331,6 +375,12 @@ of a place with no town (in its old wall colour, under a dark roof).
   and the model); about 290 pieces and 33,000 triangles in Hamlet. No
   difference in GPU time could be measured with and without them, in six
   views at 1280x720.
+- **Shade sails** (`sail`, `sail_post`): one sheet of cloth, two opposite
+  corners 5.5 m up and two 4.3 m, seen from both sides, with some of the sun's
+  light coming through. Two in four are pale, one ochre, one in the town's
+  colour. Godot lights the slopes of a stretched copy wrongly, so the cloth's
+  normals, and those of a hot, dry town's corners, are made in `kit.py` for
+  their stretch (`STRETCHED`). Their posts are solid; the cloth is not: a ship goes through it.
 - **Solid on foot**: two shapes a building, as drawn: its walls, and a
   pitched roof (`TownLooks.roof_points`: one way, gable or barrel, panels
   and seams a few cm proud of it), a flat roof's low wall (the roof inside it as high as drawn,
@@ -342,7 +392,9 @@ of a place with no town (in its old wall colour, under a dark roof).
   into a pavement, and one walks through steps. The models fit these shapes: nothing
   stands out but what `docs/art.md` allows (awnings, balconies, signs, the
   tower's mast, what stands on a flat roof), checked for every building and
-  for each kind at its smallest and largest (`village_scene_test.gd`). A
+  for each kind at its smallest and largest, in every climate
+  (`village_scene_test.gd`); the slats over a hot, dry town's windows stand
+  0.45 m out, above one's head. A
   hangar's barrel roof is solid as drawn, its curve in 14 straight pieces.
   The models' heights are checked too: solar panels lying on their roofs,
   what stands on a flat roof on it, and a pitched roof's top as high as its
@@ -385,10 +437,10 @@ Hamlet before: `art/previews/town_before.png`.
 4. [ ] **Climate by biome**: the look follows the place's biome, never the
    other way round. In three parts (agreed 2026-12-23):
    - [x] a second town, in the desert: Cistern;
-   - [ ] a look for hot, dry places (flat pale roofs, thick walls, small deep
-     windows, shade) and one for cold, snowy ones (steep roofs, raised floors,
-     small windows, snow); Hamlet stays as it is;
-   - [ ] a small town in the snow.
+   - [x] a look for hot, dry places (flat pale roofs, thick walls, small deep
+     windows, shade): "Climates". Hamlet stays as it is;
+   - [ ] a small town in the snow, with a look for cold, snowy places (steep
+     roofs, raised floors, small windows, snow).
 5. [ ] **Sealed outposts** where the air cannot be breathed: domes and
    modules under regolith, tubes, airlocks, radiators, a far pad.
 

@@ -46,6 +46,7 @@ COLOURS = {
     "solar": ((0x1f, 0x2c, 0x45), 0.25, 0.3),  # solar cells
     "foot": ((0x4a, 0x4c, 0x50), 0.9, 0.0),   # a darker foot along the walls
     "warning": ((0xff, 0x3b, 0x2a), 0.5, 0.0),  # red lights on what stands high
+    "cloth": ((0xef, 0xe3, 0xcb), 0.9, 0.0),  # shade sails, each in its colour
 }
 # Roofs' shapes, as the game's (godot/town_looks.gd), which makes them solid:
 GABLE_RISE = 0.09  # a gable roof's ridge above the walls, per metre of width (about 10°)
@@ -108,13 +109,13 @@ class Piece:
 
 # --- the pieces on walls
 
-def _surround(p, x0, x1, y0, y1, side, out=0.14):
+def _surround(p, x0, x1, y0, y1, side, out=0.14, material="metal"):
     """A deep surround round a window, standing out of the wall: its inner
     faces are the window's reveal, so that it sits back in a shadow."""
-    p.box((x0 - side, y0 - side, 0), (x1 + side, y0, out), "metal", "z")
-    p.box((x0 - side, y1, 0), (x1 + side, y1 + side, out), "metal", "z")
-    p.box((x0 - side, y0, 0), (x0, y1, out), "metal", "zyY")
-    p.box((x1, y0, 0), (x1 + side, y1, out), "metal", "zyY")
+    p.box((x0 - side, y0 - side, 0), (x1 + side, y0, out), material, "z")
+    p.box((x0 - side, y1, 0), (x1 + side, y1 + side, out), material, "z")
+    p.box((x0 - side, y0, 0), (x0, y1, out), material, "zyY")
+    p.box((x1, y0, 0), (x1 + side, y1, out), material, "zyY")
 
 
 def window():
@@ -307,6 +308,157 @@ def sign():
     p.box((-1.0, 0.25, 0), (-0.9, 0.45, 0.2), "frame", "zZ")
     p.box((0.9, 0.25, 0), (1.0, 0.45, 0.2), "frame", "zZ")
     p.box((-1.15, 0.05, 0.325), (1.15, 0.12, 0.335), "glow", "z")
+    return p
+
+
+# --- the pieces for hot, dry places (town_looks.gd, CLIMATES)
+
+def window_deep():
+    """A small window of a thick-walled house: 0.8 m by 1.1 m, 1 m above its
+    floor, deep in a surround of the wall's own colour 1.2 m wide, wooden
+    slats over it, 0.45 m out and above head height, to keep the sun off."""
+    p = Piece()
+    p.frame(-0.36, 0.36, 1.04, 2.06, 0.04, 0.04, inside=True)
+    _surround(p, -0.4, 0.4, 1.0, 2.1, 0.2, 0.15, "wall")
+    for k in range(4):
+        z = 0.15 + k * 0.08
+        p.box((-0.6, 2.24, z), (0.6, 2.28, z + 0.05), "wood", "")
+    for x in (-0.5, 0.5):
+        p.box((x - 0.03, 2.18, 0.0), (x + 0.03, 2.24, 0.45), "wood", "z")
+    return p
+
+
+def window_slit():
+    """A hall's tall window in a thick wall: 0.5 m wide, 0.7 to 2.9 m, deep in
+    a surround of the wall's own colour 0.9 m wide."""
+    p = Piece()
+    p.frame(-0.21, 0.21, 0.74, 2.86, 0.04, 0.04, inside=True)
+    _surround(p, -0.25, 0.25, 0.7, 2.9, 0.2, 0.15, "wall")
+    return p
+
+
+def screen():
+    """A wooden lattice over a flat's tall window, 1.6 m wide, 0.3 to 2.4 m:
+    shade, and air through it."""
+    p = Piece()
+    p.poly([(-0.72, 0.38, 0.02), (0.72, 0.38, 0.02), (0.72, 2.32, 0.02), (-0.72, 2.32, 0.02)], "glass")
+    p.box((-0.8, 0.3, 0), (0.8, 0.38, 0.14), "wood", "z")
+    p.box((-0.8, 2.32, 0), (0.8, 2.4, 0.14), "wood", "z")
+    for x0, x1 in ((-0.8, -0.72), (0.72, 0.8)):
+        p.box((x0, 0.38, 0), (x1, 2.32, 0.14), "wood", "zyY")
+    for k in range(1, 8):
+        x = -0.72 + 1.44 * k / 8
+        p.box((x - 0.02, 0.38, 0.07), (x + 0.02, 2.32, 0.1), "wood", "yY")
+    for k in range(1, 9):
+        y = 0.38 + 1.94 * k / 9
+        p.box((-0.72, y - 0.02, 0.1), (0.72, y + 0.02, 0.13), "wood", "xX")
+    return p
+
+
+def portal():
+    """The thick wall round a house's door, in the wall's own colour: 0.28 m
+    wide and 0.15 m out. Stretched round a public building's glass door."""
+    p = Piece()
+    for x0, x1 in ((-1.0, -0.72), (0.72, 1.0)):
+        p.box((x0, 0.0, 0), (x1, 2.22, 0.15), "wall", "zyY")
+    p.box((-1.0, 2.22, 0), (1.0, 2.39, 0.15), "wall", "z")
+    return p
+
+
+def pilaster():
+    """A thick-walled building's corner, 1 m tall, stretched to its walls: it
+    leans out from 0.04 m past both walls at the top to 0.15 m at the foot,
+    0.5 m along each. Made for the front right corner (+X, +Z), turned for
+    the others."""
+    p = Piece()
+    foot, head, back = 0.15, 0.04, -0.5
+    low = [(back, 0.0, foot), (foot, 0.0, foot), (foot, 0.0, back)]
+    high = [(back, 1.0, head), (head, 1.0, head), (head, 1.0, back)]
+    inside = (-0.25, 0.5, -0.25)
+    for k in range(2):
+        p.poly([low[k], low[k + 1], high[k + 1], high[k]], "wall", inside)
+    p.poly([(back, 0.0, 0.0), low[0], high[0], (back, 1.0, 0.0)], "wall", inside)
+    p.poly([(0.0, 0.0, back), low[2], high[2], (0.0, 1.0, back)], "wall", inside)
+    p.poly([(back, 1.0, back), high[2], high[1], high[0]], "wall", (0.0, 0.0, 0.0))
+    return p
+
+
+def parapet_plain():
+    """A 1 m length of a thick-walled building's low wall, as parapet, its top
+    worn round and in the wall's own colour."""
+    p = Piece()
+    section = [(0.0, 0.0), (0.0, 0.66), (-0.05, 0.75), (-0.15, 0.78), (-0.25, 0.75), (-0.3, 0.66), (-0.3, 0.0)]
+    middle = (0.0, 0.4, -0.15)
+    for (z0, y0), (z1, y1) in zip(section, section[1:]):
+        p.poly([(-0.5, y0, z0), (0.5, y0, z0), (0.5, y1, z1), (-0.5, y1, z1)], "wall", middle)
+    for x in (-0.5, 0.5):
+        p.poly([(x, y, z) for z, y in section], "wall", middle)
+    return p
+
+
+def pergola():
+    """Shade on a flat roof, 4.2 m by 3 m: solar panels on four posts, their
+    front edge 2.3 m up and their back one 2.6 m. Its origin on the roof."""
+    p = Piece()
+    lift = lambda z: 2.45 - 0.1 * z
+    for k in range(4):
+        x0 = -2.1 + k * 1.05 + 0.02
+        x1 = x0 + 1.01
+        _slab(p, [(x0, lift(-1.5), -1.5), (x1, lift(-1.5), -1.5), (x1, lift(1.5), 1.5), (x0, lift(1.5), 1.5)], 0.05, "solar")
+    for x in (-1.95, 1.95):
+        _bar(p, (x, lift(-1.45) - 0.1, -1.45), (x, lift(1.45) - 0.1, 1.45), 0.1, "frame")
+        for z in (-1.35, 1.35):
+            p.box((x - 0.05, 0.0, z - 0.05), (x + 0.05, lift(z) - 0.1, z + 0.05), "frame", "yY")
+    return p
+
+
+def roof_tank():
+    """A building's own water, on its roof: a pale tank 1.4 m across and
+    1.4 m high on a low stand, a ring in the town's colour."""
+    p = Piece()
+    p.box((-0.6, 0.0, -0.6), (0.6, 0.25, 0.6), "frame", "y")
+    steps = 14
+    ring = [2 * math.pi * k / steps for k in range(steps)]
+    at = lambda r, y, a: (r * math.cos(a), y, r * math.sin(a))
+    levels = [(0.7, 0.25, "marking"), (0.7, 1.15, "trim"), (0.7, 1.3, "marking"), (0.62, 1.5, "marking"), (0.2, 1.65, None)]
+    for (r0, y0, mat), (r1, y1, _) in zip(levels, levels[1:]):
+        for k in range(steps):
+            a, b = ring[k], ring[(k + 1) % steps]
+            p.poly([at(r0, y0, a), at(r0, y0, b), at(r1, y1, b), at(r1, y1, a)], mat, (0.0, 0.8, 0.0))
+    p.poly([at(0.2, 1.65, a) for a in ring], "marking", (0.0, 0.0, 0.0))
+    p.poly([at(0.7, 0.25, a) for a in ring], "marking", (0.0, 5.0, 0.0))
+    return p
+
+
+SAIL_LOW, SAIL_HIGH = 4.3, 5.5  # m, a shade sail's corners (service_looks.gd)
+
+
+def sail():
+    """A shade sail over a street, 1 m by 1 m, stretched across and along it
+    but not up: two opposite corners high, two low, its edges drawn in.
+    One sheet, smooth, that the game shows from both sides; its cloth takes
+    each copy's colour."""
+    p = Piece()
+    n = 8
+    half, rise = 0.5, (SAIL_HIGH - SAIL_LOW) / 2
+    def at(i, k):
+        u, v = 2.0 * i / n - 1.0, 2.0 * k / n - 1.0
+        x = u * (1.0 - 0.16 * (1.0 - v * v) * abs(u))  # edges drawn in between corners
+        z = v * (1.0 - 0.16 * (1.0 - u * u) * abs(v))
+        sag = 0.15 * (1.0 - u * u) * (1.0 - v * v)
+        return (x * half, SAIL_LOW + rise + rise * u * v - sag, z * half)
+    for i in range(n):
+        for k in range(n):
+            quad = [at(i, k), at(i + 1, k), at(i + 1, k + 1), at(i, k + 1)]
+            for three in (quad[:3], [quad[0], quad[2], quad[3]]):
+                p.poly(three, "cloth", (0.0, -50.0, 0.0))
+    return p
+
+
+def sail_post():
+    """A shade sail's post, 0.14 m across and 1 m tall, stretched up."""
+    p = Piece()
+    p.box((-0.07, 0.0, -0.07), (0.07, 1.0, 0.07), "frame", "y")
     return p
 
 
@@ -1044,6 +1196,9 @@ PIECES = {
     "water_tank": water_tank, "fuel_tank": fuel_tank, "pump": pump, "pipe": pipe, "rail": rail,
     "container": container, "crane": crane, "mast": mast, "cabinet": cabinet, "fuel_point": fuel_point,
     "blast_wall": blast_wall,
+    "window_deep": window_deep, "window_slit": window_slit, "screen": screen, "portal": portal,
+    "pilaster": pilaster, "parapet_plain": parapet_plain, "pergola": pergola, "roof_tank": roof_tank,
+    "sail": sail, "sail_post": sail_post,
 }
 
 
@@ -1057,7 +1212,7 @@ def material(name):
     colour, roughness, metallic = COLOURS[name]
     m = bpy.data.materials.new(name)
     m.use_nodes = True
-    m.use_backface_culling = True
+    m.use_backface_culling = name != "cloth"
     shader = m.node_tree.nodes.get("Principled BSDF")
     linear = (*[(c / 255) ** 2.2 for c in colour], 1.0)
     shader.inputs["Base Color"].default_value = linear
@@ -1070,8 +1225,30 @@ def material(name):
     return m
 
 
+# Pieces with slopes that the game stretches unevenly, and about how much (X, Y,
+# Z). Godot multiplies the normals of a MultiMesh's copies by their stretch,
+# where a slope's should be divided by it: theirs are divided by it twice here,
+# so that they come out right in the game.
+STRETCHED = {"sail": (8.0, 1.0, 6.0), "pilaster": (1.0, 10.0, 1.0)}
+
+
+def _correct_normals(mesh, stretch):
+    """The mesh's normals, made for the game's stretch (STRETCHED)."""
+    x, y, z = stretch
+    by = (x * x, z * z, y * y)  # in Blender's axes
+    normals = []
+    for corner in mesh.corner_normals:
+        n = [corner.vector[i] / by[i] for i in range(3)]
+        size = math.sqrt(sum(c * c for c in n))
+        normals.append([c / size for c in n])
+    mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
+    mesh.normals_split_custom_set(normals)
+    mesh.update()
+
+
 def make(name, piece, scene):
-    """A mesh object from a piece, flat shaded, one material slot per name."""
+    """A mesh object from a piece, flat shaded but for cloth, one material slot
+    per name."""
     vertices, faces, slots, indices = [], [], [], []
     index = {}
     names = []
@@ -1092,7 +1269,10 @@ def make(name, piece, scene):
     for mat in names:
         mesh.materials.append(material(mat))
     mesh.polygons.foreach_set("material_index", slots)
+    mesh.polygons.foreach_set("use_smooth", [names[k] == "cloth" for k in slots])
     mesh.update()
+    if name in STRETCHED:
+        _correct_normals(mesh, STRETCHED[name])
     obj = bpy.data.objects.new(name, mesh)
     scene.collection.objects.link(obj)
     return obj

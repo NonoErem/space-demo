@@ -36,7 +36,10 @@ const FREIGHT: Array[Color] = [Color("#a9a7a1"), Color("#4a5f73"), Color("#e4e2d
 const NAMES: Dictionary[String, String] = {"power": "the power yard", "water": "the water tank",
 	"fuel": "the fuel depot", "cargo": "the cargo yard", "mast": "the radio mast"}
 const STREET_NAMES: Dictionary[String, String] = {"blast_wall": "a blast wall", "cabinet": "a cabinet",
-	"fuel_point": "the fuel point"}
+	"fuel_point": "the fuel point", "sail_post": "a sail's post"}
+const SAIL_LOW := 4.3   # m, two of a shade sail's corners, as its model's
+const SAIL_HIGH := 5.5  # m, and the two others
+const SAIL_CLOTHS: Array[Color] = [Color("#efe3cb"), Color("#d8a566"), Color("#efe3cb")]  # in turn, then the town's colour
 # Drawn as far as buildings' walls are, the others as far as their windows.
 const BIG: Array[String] = ["reactor", "water_tank", "fuel_tank", "crane", "mast"]
 # Each model's solid parts, in its own frame: boxes, and upright cylinders as
@@ -68,13 +71,14 @@ const SOLIDS: Dictionary[String, Array] = {
 	"fuel_point": [AABB(Vector3(-1.2, 0.0, -0.5), Vector3(2.4, 1.9, 1.0))],
 	"blast_wall": [AABB(Vector3(-1.5, 0.0, -0.25), Vector3(3.0, 1.2, 0.5))],
 	"lamp": [[Vector3.ZERO, 0.21, 6.0]],
+	"sail_post": [AABB(Vector3(-0.07, 0.0, -0.07), Vector3(0.14, 1.0, 0.14))],
 }
 
 
 # Every model a yard can have, and those beyond them.
 static func models() -> Array[String]:
 	return ["plinth", "fence", "gate", "lamp", "reactor", "battery", "transformer", "water_tank", "fuel_tank", "pump",
-			"pipe", "rail", "container", "crane", "mast", "cabinet", "fuel_point", "blast_wall"]
+			"pipe", "rail", "container", "crane", "mast", "cabinet", "fuel_point", "blast_wall", "sail", "sail_post"]
 
 
 # The pieces of a yard of that service, with `units` of what it is for, `width`
@@ -106,7 +110,7 @@ static func pieces(service: String, units: int, width: float, depth: float) -> A
 
 
 # What stands beyond the yards: the blast walls and the fuel point by the pad,
-# the cabinets along the streets. Each is a piece in the place's frame.
+# the cabinets and shade sails along the streets. Each is a piece in the place's frame.
 static func street_pieces(place: Place) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var town := place.town
@@ -118,6 +122,15 @@ static func street_pieces(place: Place) -> Array[Dictionary]:
 		_put(out, "cabinet", place.local(cabinet[0], cabinet[1]), cabinet[2])
 	if not town.fuel_point.is_empty():
 		_put(out, "fuel_point", place.local(town.fuel_point[0], town.fuel_point[1]), town.fuel_point[2], Vector3.ONE, PALE)
+	for i in town.sails.size():
+		var sail := town.sails[i]
+		var at := Transform3D(Basis(Vector3.UP, sail[4]), place.local(sail[0], sail[1]))
+		var cloth := town.trim if i % 4 == 3 else SAIL_CLOTHS[i % 4]
+		_put(out, "sail", at.origin, sail[4], Vector3(sail[2], 1.0, sail[3]), cloth, false)
+		for x: float in [-0.5, 0.5]:
+			for z: float in [-0.5, 0.5]:
+				_put(out, "sail_post", at * Vector3(x * sail[2], 0.0, z * sail[3]), sail[4],
+						Vector3(1.0, SAIL_HIGH if x * z > 0.0 else SAIL_LOW, 1.0))
 	return out
 
 

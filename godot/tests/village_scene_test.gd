@@ -15,6 +15,7 @@ const VillageView := preload("res://village_view.gd")
 const PlantLooks := preload("res://plant_looks.gd")
 
 var _failures := 0
+var _boxes: Dictionary[String, AABB] = {}  # model -> its box
 var _errors := ErrorCounter.new()
 var _main: Node
 var _ship: Node3D
@@ -69,8 +70,17 @@ func _physics_process(_delta: float) -> bool:
 			var away := _village.global_position.length()
 			_check(absf(away - 300.0) < 2.0, "300 m below: %f" % away)
 			var place: Place = _main.get("_places")[0]
-			for model in TownLooks.models():
+			var cistern: Place = _main.get("_places")[1]
+			var here := _models_of(place)
+			var there := _models_of(cistern)
+			for model in here:
 				_check(_village.has_node(model), "the buildings' %s" % model)
+			for model in there:
+				_check((_main.get("_village_views")[1] as Node3D).has_node(model), "Cistern's buildings' %s" % model)
+			for model in TownLooks.models():
+				_check(here.has(model) or there.has(model), "%s is used" % model)
+			_check(there.has("window_deep") and not there.has("roof_shed") and not here.has("window_deep"),
+					"built for their climates")
 			_check(_village.has_node("Pad") and _village.has_node("People") and _village.has_node("streets"),
 					"the pad, people and streets")
 			# Hamlet stands in grassland: its trees are broadleaf, from the plant kit.
@@ -93,7 +103,7 @@ func _physics_process(_delta: float) -> bool:
 			var roof := _instance_scale("roof_gable")
 			var shed := _instance_scale("roof_shed")
 			_check(is_equal_approx(roof.x, roof.y) and is_equal_approx(shed.y, shed.z), "roofs: %s, %s" % [roof, shed])
-			var outside := _outside_box(place)
+			var outside := _outside_box([place, _main.get("_places")[1]])
 			# A house on its base, its door on it, two steps up from the pavement.
 			var door_at := -1.0
 			var steps := 0
@@ -132,6 +142,8 @@ func _physics_process(_delta: float) -> bool:
 					and _count("yard_water_tank") == 1 and _count("yard_crane") == 1 and _count("yard_container") > 15,
 					"the services drawn: %d yards" % town.yards.size())
 			for model in ServiceLooks.models():
+				if model in ["sail", "sail_post"]:
+					continue  # in hot, dry towns only (cistern_scene_test.gd)
 				var many := _many("yard_" + model)
 				_check(many != null, "%s drawn" % model)
 				for k in (0 if many == null else many.mesh.get_surface_count()):
@@ -420,9 +432,9 @@ func _yard_problem() -> String:
 	const JOINED: Array[String] = ["plinth", "fence", "gate", "pipe", "rail", "crane"]
 	var rules := TownRules.shared()
 	for model in ServiceLooks.models():
-		var drawn := _many("yard_" + model).mesh.get_aabb()
-		if model == "rail":
-			continue  # 6 cm high: not solid
+		var drawn := _box_of(model)
+		if model in ["rail", "sail"]:
+			continue  # 6 cm high, and cloth over one's head: not solid
 		if not ServiceLooks.SOLIDS.has(model):
 			return "%s is not solid" % model
 		var solid := AABB()
@@ -450,7 +462,7 @@ func _yard_problem() -> String:
 			for piece in ServiceLooks.pieces(service, units, width, depth):
 				var model: String = piece["model"]
 				var box: AABB = (piece["transform"] as Transform3D) * _many("yard_" + model).mesh.get_aabb()
-				if not room.encloses(box):
+				if not room.grow(0.001).encloses(box):
 					return "%s x %d: %s, %s, is out of its yard, %s" % [service, units, model, box, room]
 				if not model in ["plinth", "gate"] and way.intersects(box):
 					return "%s x %d: %s, %s, is in the way in" % [service, units, model, box]
@@ -472,34 +484,64 @@ func _instance_scale(model: String) -> Vector3:
 # round, 1.1 m at the front for awnings, canopies and steps, the tower's mast, and
 # what stands on a flat roof. A pitched roof's pieces, its solar panels with
 # them, may reach its overhang, a gable's eaves below the walls' top.
-func _outside_box(place: Place) -> String:
-	for i in place.houses.size():
-		var house := place.houses[i]
-		var outside := _outside(place.town.kinds[i], Vector3(house[2], house[4], house[3]),
-				place.town.flat[i] == 1, place.town.signs.has(i))
-		if outside != "":
-			return "building %d: %s" % [i, outside]
-	# And every kind at its smallest and largest (data/towns.json), with a sign.
-	var rules := TownRules.shared()
-	for kind: String in rules.kinds:
-		var data: Dictionary = rules.kinds[kind]
-		for end in 2:
-			var size := Vector3(data["width"][end], data["height"][end], data["depth"][end])
-			var outside := _outside(kind, size, data["roof"] == "flat", true)
+func _outside_box(places: Array[Place]) -> String:
+	for place in places:
+		for i in place.houses.size():
+			var house := place.houses[i]
+			var outside := _outside(place.town.kinds[i], Vector3(house[2], house[4], house[3]),
+					place.town.flat[i] == 1, place.town.signs.has(i), place.town.climate)
 			if outside != "":
-				return outside
+				return "%s, building %d: %s" % [place.id, i, outside]
+	# And every kind at its smallest and largest (data/towns.json), with a sign,
+	# in every climate.
+	var rules := TownRules.shared()
+	for climate: String in [""] + rules.climates.keys():
+		var made_flat: Array = rules.climates.get(climate, {}).get("flat", [])
+		for kind: String in rules.kinds:
+			var data: Dictionary = rules.kinds[kind]
+			for end in 2:
+				var size := Vector3(data["width"][end], data["height"][end], data["depth"][end])
+				if kind in made_flat:
+					size.y += TownPlan.LOW_WALL
+				var outside := _outside(kind, size, data["roof"] == "flat" or kind in made_flat, true, climate)
+				if outside != "":
+					return "%s: %s" % [climate, outside]
 	return ""
 
 
-func _outside(kind: String, size: Vector3, flat: bool, has_sign: bool) -> String:
+# The models a place's buildings are made of.
+func _models_of(place: Place) -> Dictionary[String, bool]:
+	var used: Dictionary[String, bool] = {}
+	for i in place.houses.size():
+		var house := place.houses[i]
+		for piece in TownLooks.pieces(place.town.kinds[i], Vector3(house[2], house[4], house[3]), place.town.flat[i] == 1,
+				place.town.signs.has(i), place.town.climate):
+			used[piece["model"]] = true
+	return used
+
+
+# A model's box, from its file.
+func _box_of(model: String) -> AABB:
+	if not _boxes.has(model):
+		var scene := load("res://assets/models/town/%s.glb" % model) as PackedScene
+		if scene == null:
+			return AABB()
+		var made := scene.instantiate()
+		_boxes[model] = (made.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh.get_aabb()
+		made.free()
+	return _boxes[model]
+
+
+func _outside(kind: String, size: Vector3, flat: bool, has_sign: bool, climate: String) -> String:
 	const ROOFS: Array[String] = ["roof_gable", "gable", "roof_shed", "gable_shed", "roof_arch", "gable_arch", "solar"]
-	const ON_ROOF: Array[String] = ["rooftop", "plant", "solar_row"]
+	const ON_ROOF: Array[String] = ["rooftop", "plant", "solar_row", "pergola", "roof_tank"]
 	# The solid walls: a tower's shaft is narrower, under its cab (village_solid.gd).
 	var shaft := TownLooks.shaft(kind)
 	var top := TownLooks.walls_top(kind, size, flat) if TownLooks.has_cab(kind) else size.y
 	var walls := _grown(size.x * shaft, top, size.z * shaft)
+	var shades := walls.grow(0.32)  # window_deep's reach 0.45 m out, above one's head (kit.py)
 	var cab := _grown(size.x, size.y + 5.0, size.z)  # the tower's mast above it
-	var rooftop := _grown(size.x, size.y + 2.2, size.z)
+	var rooftop := _grown(size.x, size.y + 2.2, size.z)  # 2.35 m above the low wall at most
 	var roof := AABB()
 	if not flat:
 		var points := TownLooks.roof_points(kind, size.x, size.z)
@@ -509,12 +551,12 @@ func _outside(kind: String, size: Vector3, flat: bool, has_sign: bool) -> String
 		roof.position.y += size.y - size.x * 0.05
 		roof.size.y += size.x * 0.05
 		roof = roof.grow(0.15)
-	for piece in TownLooks.pieces(kind, size, flat, has_sign):
+	for piece in TownLooks.pieces(kind, size, flat, has_sign, climate):
 		var model: String = piece["model"]
-		var many := _many(model)
-		if many == null:
-			return "no %s drawn" % model
-		var box: AABB = (piece["transform"] as Transform3D) * many.mesh.get_aabb()
+		var made := _box_of(model)
+		if made.size == Vector3.ZERO:
+			return "no %s" % model
+		var box: AABB = (piece["transform"] as Transform3D) * made
 		var room := walls
 		if model in ROOFS:
 			room = roof
@@ -522,9 +564,11 @@ func _outside(kind: String, size: Vector3, flat: bool, has_sign: bool) -> String
 			room = walls.merge(roof)  # up to a one-way roof's underside
 		elif model == "tower_cab":
 			room = cab
+		elif model == "window_deep":
+			room = shades
 		elif model in ON_ROOF:
 			room = rooftop
-		if not room.encloses(box):
+		if not room.grow(0.001).encloses(box):
 			return "%s of a %s %s, %s in %s" % [model, kind, size, box, room]
 		var wrong := _misplaced(kind, size, model, piece["transform"], box, roof)
 		if wrong != "":
@@ -546,7 +590,7 @@ func _misplaced(kind: String, size: Vector3, model: String, transform: Transform
 				surface = size.y + size.z * TownLooks.SHED_LIFT + TownLooks.SHED_RISE * (at.z + size.z / 2.0)
 			if absf(at.y - surface - TownLooks.PANEL_LIFT) > 0.01:
 				return "%.2f m up, the roof %.2f m" % [at.y, surface]
-		"solar_row", "plant":
+		"solar_row", "plant", "pergola", "roof_tank":
 			if not is_equal_approx(at.y, size.y - TownLooks.ROOF_INSET):
 				return "%.2f m up, the roof %.2f m" % [at.y, size.y - TownLooks.ROOF_INSET]
 		"roof_shed", "roof_gable":

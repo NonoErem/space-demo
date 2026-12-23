@@ -50,6 +50,14 @@
 		"cargo": {"ends": 13, "unit": 13.5, "depth": 26, "people": 1000, "most": 6},
 		"mast": {"ends": 0, "unit": 12, "depth": 12, "people": 100000, "most": 1}
 	},
+	"climates": {
+		"hot_dry": {
+			"biomes": ["desert", "savanna", "canyon_rock"],
+			"flat": ["house", "bar", "hall", "farm"],
+			"units": {"water": 3},
+			"sails": true
+		}
+	},
 	"cultures": {
 		"hamlet": {
 			"walls": ["#e4e2dc", "#d9cbb2", "#c7b394", "#b9b1a4"],

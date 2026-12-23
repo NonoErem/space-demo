@@ -70,10 +70,17 @@ func _physics_process(_delta: float) -> bool:
 			_check(_main.get("_on_planet") != null, "outside")
 			var solids := (_main.get("_solid") as Node3D).find_children("*", "StaticBody3D", true, false)
 			var houses := 0
+			var posts := 0
 			for body in solids:
 				if body.get_meta("what") == "a house":
 					houses += body.get_child_count()
+				elif body.get_meta("what") == "a sail's post":
+					posts += body.get_child_count()
 			_check(houses == _cistern.houses.size() * 2, "its buildings are solid, and no others: %d" % houses)
+			var sails := (_views[1].get_node("yard_sail") as MultiMeshInstance3D).multimesh.instance_count
+			_check(sails == _cistern.town.sails.size() and sails > 20 and posts == sails * 4,
+					"shade sails on solid posts: %d, %d" % [sails, posts])
+			_check(not _views[0].has_node("yard_sail"), "none in Hamlet")
 			_character.position = _by_warden(1.5)
 		260:
 			_check(_character.is_on_floor(), "standing on its ground")
