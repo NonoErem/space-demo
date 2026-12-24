@@ -29,6 +29,9 @@ const LOCK_DOORS := 1.58  # m from an airlock's middle to each of its doors, alo
 const LOCK_HALF := 2.25   # m, half an airlock's width
 const TUBE_HALF := 1.5    # m, half a tube's
 const LOW_ROOF := 2.0     # m: feet higher than this are on an airlock or a tube, not in it
+const ROOM_HALF := 2.8   # m, half a module's inside, across
+const GLASS := "greenhouse"  # the module that is not under soil
+const GLASS_HALF := 5.0  # m, half its inside
 const PORTS := 6          # round the hub: the first is its airlock's, the others the arms'
 const ARM_ORDER: Array[int] = [2, 4, 3, 1, 5]  # the ports arms are built on, in turn
 const PATH := 3.0         # m wide
@@ -165,16 +168,39 @@ func widest_pad() -> float:
 	return APART - ring - PATH / 2.0 - BANK_OUT - BANK_DEEP / 2.0
 
 
-# Whether feet there are in the hub or the tube to its airlock, where there is
-# air: the parts one can go into so far. Not on their roofs.
+# Whether feet there are in the hub, a tube or a module, where there is
+# air. Not on their roofs.
 func is_indoors(spot: Vector2, height: float) -> bool:
-	var in_tube := _along(tubes[0], spot)
-	if absf(in_tube.x) <= TUBE_HALF and in_tube.y >= -TUBE / 2.0 and height < LOW_ROOF \
-			and in_tube.y <= TUBE / 2.0 + AIRLOCK / 2.0 - LOCK_DOORS:  # up to the inner door
+	for tube in tubes:
+		var at := _along(tube, spot)
+		if absf(at.x) <= TUBE_HALF and absf(at.y) <= TUBE / 2.0 and height < LOW_ROOF:
+			return true
+	if module_at(spot, height) >= 0:
 		return true
-	# Under the dome, which comes down towards the wall.
+	for airlock in airlocks:  # its inner doorway, up to the door
+		var at := _along(airlock, spot)
+		if absf(at.x) <= TUBE_HALF and at.y >= -AIRLOCK / 2.0 and at.y <= -LOCK_DOORS and height < LOW_ROOF:
+			return true
+	# Under the dome, which comes down towards the wall. A little past it: beside
+	# its middle, a tube's flat end stands clear of the round hub.
 	var away := spot.distance_to(hub)
-	return away <= HUB_RADIUS and height < 3.0 + (HUB_RADIUS - away) * 0.55
+	return away <= HUB_RADIUS + 0.05 and height < 3.0 + (HUB_RADIUS - away) * 0.55
+
+
+# The module that feet there are in, or -1.
+func module_at(spot: Vector2, height: float) -> int:
+	for i in modules.size():
+		var at := _along(modules[i], spot)
+		if absf(at.y) > MODULE / 2.0:
+			continue
+		if kinds[i] == GLASS:
+			# Under its round roof, with room for a head.
+			var across := absf(at.x) / GLASS_HALF
+			if across < 1.0 and height < 0.3 + 3.8 * sqrt(1.0 - across * across):
+				return i
+		elif absf(at.x) <= ROOM_HALF and height < LOW_ROOF:
+			return i
+	return -1
 
 
 # Whether feet there are in this airlock's chamber, between its doors.

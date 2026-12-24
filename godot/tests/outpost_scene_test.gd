@@ -5,6 +5,7 @@
 extends SceneTree
 
 const Place := preload("res://core/place.gd")
+const Surface := preload("res://core/surface.gd")
 const OutpostPlan := preload("res://core/outpost_plan.gd")
 const VillageView := preload("res://village_view.gd")
 const OutpostLooks := preload("res://outpost_looks.gd")
@@ -27,6 +28,8 @@ var _frames := 0
 var _walked := 0        # which part of the way in and out
 var _walk_frames := 0   # since it began
 var _crate: RigidBody3D
+var _way := Vector2.ZERO  # from the hub along the arm walked, in the place's frame; zero for the pad's
+var _arm := 0  # its airlock
 
 
 func _initialize() -> void:
@@ -74,6 +77,9 @@ func _physics_process(_delta: float) -> bool:
 			_check(not hit.is_empty() and hit["collider"].get_meta("what") == "an airlock's door",
 					"the way from the pad is clear up to the airlock: %s" % [hit])
 			_check_shut()
+			_check_arms()
+			_check_rooms()
+			_check_beside()
 			if not hit.is_empty():
 				_check(_at(plan.hub + out * edge, 1.2).distance_to(hit["position"]) < 0.5, "whose door is where it should be")
 			for i in plan.modules.size():
@@ -98,7 +104,7 @@ func _physics_process(_delta: float) -> bool:
 					"near enough to talk")
 			_character.position = _along(26.0, 0.0, 0.05)
 	if _frames > 420:
-		if _frames > 420 + 3600:
+		if _frames > 420 + 6000:
 			_check(false, "the walk in and out ended: part %d" % _walked)
 			_walked = 99
 		if _walk():
@@ -156,10 +162,10 @@ func _walk() -> bool:
 				_check(not hit.is_empty() and hit["collider"].get_meta("what") == "an airlock's door", "the outer door shut behind")
 				_go(true)
 				_walked += 1
-		5:  # through the tube and across the hub to the wall
-			if _walk_frames == 720:
+		5:  # through the tube and into the hub
+			if away < -4.0 or _walk_frames == 900:
 				_go(false)
-				_check(away < -9.0 and away > -9.65, "across the hub, up to its far wall: %.2f m" % away)
+				_check(away < -4.0, "past the middle of the hub: %.2f m" % away)
 				_check(_character.is_on_floor() and absf(_height() - OutpostLooks.FLOOR) < 0.05, "on its floor: %.2f m" % _height())
 				_check(_hud("Inside Bobbin") and _hud(", air") and not _hud("helmet on"), "in the air of the hub")
 				_key(KEY_SPACE, true)  # a jump: 2.8 m high here, under the dome
@@ -192,6 +198,40 @@ func _walk() -> bool:
 			if _walk_frames == 180:
 				_go(false, KEY_S)
 				_check(away > 24.0 and _hud("Outside on"), "outside again: %.2f m" % away)
+				# Then from the hub along the longest arm, and out at its end.
+				var plan := _bobbin.outpost
+				for i in plan.airlocks.size():
+					var to := Vector2(plan.airlocks[i][0], plan.airlocks[i][1]) - plan.hub
+					if to.length() > _way.length():
+						_way = to
+						_arm = i
+				_way = _way.normalized()
+				_character.position = _along(0.0, 0.0, 0.15)
+				_character.velocity = Vector3.ZERO
+				_go(true, KEY_S)
+				_walked += 1
+		10:
+			var module := _bobbin.outpost.module_at(_spot(), 0.1)
+			if module >= 0 and _walk_frames % 60 == 0:
+				_check(_hud("Inside Bobbin, %s" % OutpostLooks.NAMES[_bobbin.outpost.kinds[module]]), "it says which room")
+			_check(_character.position.y > _along(away, 0.0, 0.0).y + 0.02, "on a floor all the way: %.2f m out" % away)
+			if _walk_frames == 1300:
+				_go(false, KEY_S)
+				_check(away > 56.5 and away < 57.6, "through two modules to the airlock at the end: %.2f m" % away)
+				_character.position = _along(56.0, 0.0, 0.15)
+				_press_f()
+				_walked += 1
+		11:
+			lock = _bobbin.airlocks[_arm]
+			if lock.is_ready():
+				_check(lock.outer == 1.0 and _bobbin.airlocks[0].outer == 1.0, "each airlock is its own")
+				_check_leaves(false, _arm)
+				_go(true, KEY_S)
+				_walked += 1
+		12:
+			if _walk_frames == 180:
+				_go(false, KEY_S)
+				_check(away > 59.0 and _hud("Outside on") and _hud("helmet on"), "out at the arm's end: %.2f m" % away)
 				return true
 		_:
 			return true
@@ -201,34 +241,94 @@ func _walk() -> bool:
 
 
 # The airlock's doors are drawn as they are solid, the inner or the outer apart.
-func _check_leaves(inner: bool) -> void:
+func _check_leaves(inner: bool, airlock := 0) -> void:
 	_main.call("_draw_villages", 0.0)
 	var drawn: Array = _view.get("_leaves")
 	var solid: Array = _main.get("_solid").get("_leaves")[0]
 	for k in 4:
-		var leaf: Transform3D = drawn[k].transform * Transform3D(Basis.IDENTITY, OutpostLooks.LEAF.get_center())
-		_check(leaf.is_equal_approx(solid[k].transform), "half a door is solid where it is drawn: %d" % k)
+		var leaf: Transform3D = drawn[airlock * 4 + k].transform * Transform3D(Basis.IDENTITY, OutpostLooks.LEAF.get_center())
+		_check(leaf.is_equal_approx(solid[airlock * 4 + k].transform), "half a door is solid where it is drawn: %d" % k)
 	for door in 2:
-		var gap: float = (drawn[door * 2].position as Vector3).distance_to(drawn[door * 2 + 1].position)
+		var gap: float = (drawn[airlock * 4 + door * 2].position as Vector3).distance_to(drawn[airlock * 4 + door * 2 + 1].position)
 		_check(absf(gap - (OutpostLooks.DOOR.x * 2.0 if (door == 0) == inner else 0.0)) < 0.01, "door %d: %.2f m apart" % [door, gap])
 
 
-# From inside, nothing is open but the way to the airlock, all round and above.
+# From the hub, nothing is open but its six doorways, all round and above.
 func _check_shut() -> void:
 	var plan := _bobbin.outpost
 	for height: float in [0.3, 1.2, 2.2, 3.0, 4.0, 5.5, 7.0]:
 		for k in 72:
 			var way := Vector2.from_angle(TAU * k / 72.0 + 0.01)
 			var hit := _ray(_at(plan.hub, height), _at(plan.hub + way * 16.0, height))
-			var to_lock := absf(way.angle_to(-plan.hub)) < 0.09 and height < 2.3
-			_check(not hit.is_empty() or to_lock, "a gap in the hub's wall: %d, %.1f m" % [k * 5, height])
+			var port := absf(wrapf(way.angle_to(-plan.hub), -PI / 6.0, PI / 6.0)) < 0.09 and height < 2.3
+			_check(not hit.is_empty() or port, "a gap in the hub's wall: %d, %.1f m" % [k * 5, height])
 	var up := _ray(_at(plan.hub, 0.5), _at(plan.hub, 12.0))
 	_check(not up.is_empty(), "or its ceiling")
 
 
-# A point this far out from the hub towards the pad, that far aside.
+# Every arm is open from the hub to its airlock's outer door.
+func _check_arms() -> void:
+	var plan := _bobbin.outpost
+	for i in plan.airlocks.size():
+		var end := Vector2(plan.airlocks[i][0], plan.airlocks[i][1])
+		for height: float in [0.3, 1.2, 2.1]:
+			for aside: float in [-0.7, 0.1, 0.7]:
+				var side := (end - plan.hub).normalized().orthogonal() * aside
+				var hit := _ray(_at(plan.hub + side, height), _at(end + (end - plan.hub).normalized() * 8.0 + side, height))
+				var far: float = -1.0 if hit.is_empty() else _at(end + side, height).distance_to(hit["position"])
+				_check(not hit.is_empty() and hit["collider"].get_meta("what") == "an airlock's door" and absf(far - 1.52) < 0.05,
+						"arm %d is open to its end: %s" % [i, hit])
+
+
+# A ship just clear of a module takes none of its walls away.
+func _check_beside() -> void:
+	var solid := _main.get("_solid") as Node3D
+	for i in _bobbin.outpost.modules.size():
+		var module := _bobbin.outpost.modules[i]
+		var middle := _bobbin.local(module[0], module[1])
+		var frame := Transform3D(Basis(Vector3.UP, module[2]), middle)
+		var parts := OutpostLooks.solids({"model": "module", "transform": frame, "solid": true})
+		var ship := frame * Vector3(Surface.SOLID_CLEAR + 9.0, 0.0, 0.0)
+		var body := StaticBody3D.new()
+		solid.call("_add_solids", body, parts, Transform3D.IDENTITY, Transform3D(Basis.IDENTITY, -ship))
+		_check(body.get_child_count() == parts.size(), "a ship beside a module leaves it whole: %d of %d" % [body.get_child_count(), parts.size()])
+		body.free()
+
+
+# Rays every way from each module stop at its own walls, ceiling and windows.
+func _check_rooms() -> void:
+	var plan := _bobbin.outpost
+	for i in plan.modules.size():
+		var module := plan.modules[i]
+		var frame := Transform3D(Basis(Vector3.UP, module[2]), _bobbin.local(module[0], module[1]))
+		var to_place := (_at(Vector2.ZERO, 0.0))
+		var turn: Basis = Basis(_ship.get_state().orientation.inverse()) * _bobbin.frame()
+		var in_ship := Transform3D(turn, to_place) * frame
+		# Its windows can be reached: nothing unseen across their niches.
+		for along: float in OutpostLooks.WINDOWS.get(plan.kinds[i], []):
+			for side: float in [-1.0, 1.0]:
+				var hit := _ray(in_ship * Vector3(0.0, 2.2, along), in_ship * Vector3(side * 9.0, 2.2, along))
+				var far := 0.0 if hit.is_empty() else absf((in_ship.affine_inverse() * (hit["position"] as Vector3)).x)
+				_check(far > 5.4 and far < 5.7, "%s: open up to its window: %.2f m" % [plan.kinds[i], far])
+		for from: Vector3 in [Vector3(0.0, 1.5, 0.0), Vector3(1.5, 2.2, 3.2), Vector3(-1.5, 2.2, -3.2)]:
+			for k in 400:
+				var up := 1.0 - 2.0 * (k + 0.5) / 400.0  # evenly over a sphere
+				var round := k * 2.39996
+				var way := Vector3(cos(round) * sqrt(1.0 - up * up), up, sin(round) * sqrt(1.0 - up * up))
+				var hit := _ray(in_ship * from, in_ship * (from + way * 40.0))
+				var at := Vector3.INF if hit.is_empty() else in_ship.affine_inverse() * (hit["position"] as Vector3)
+				if absf(at.z) > 7.0 and at.is_finite():
+					at.x = 0.0 if absf(at.x) < 2.3 else INF  # through a doorway: in the next piece
+				_check(absf(at.x) < 5.7 and at.y > -0.05 and at.y < 4.7, "%s: a hole, %s from %s to %s" % [plan.kinds[i], way, from, at])
+
+
+func _spot() -> Vector2:
+	return _bobbin.outpost.hub + _way * _out_from_hub()
+
+
+# A point this far out from the hub towards the pad, or along _way, that far aside.
 func _along(away: float, aside: float, height: float) -> Vector3:
-	var out := -_bobbin.outpost.hub.normalized()
+	var out := -_bobbin.outpost.hub.normalized() if _way == Vector2.ZERO else _way
 	return _at(_bobbin.outpost.hub + out * away + out.orthogonal() * aside, height)
 
 

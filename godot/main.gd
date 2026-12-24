@@ -1866,8 +1866,11 @@ func _generator_text() -> String:
 func _surface_text() -> String:
 	var air := "air" if _on_planet.atmosphere_height > 0.0 or _solid.has_air(_character.position) else "no air"
 	var around := _solid.outpost_around(_character.position)
-	var text := "%s: gravity %.1f m/s2, %s" % ["Outside on %s" % _on_planet.name if around == null
-			else "Inside %s" % around.name, _on_planet.surface_gravity, air]
+	var where := "Outside on %s" % _on_planet.name if around == null else "Inside %s" % around.name
+	var room := _solid.room_around(_character.position)
+	if room != "":
+		where += ", %s" % room
+	var text := "%s: gravity %.1f m/s2, %s" % [where, _on_planet.surface_gravity, air]
 	text += "\n%s %s %s %s %s, mouse look, right button zoom, Esc free the mouse" % [
 		_key_name(KEY_W), _key_name(KEY_A), _key_name(KEY_S), _key_name(KEY_D),
 		"swim" if _character.swimming else "walk, Space jump"]

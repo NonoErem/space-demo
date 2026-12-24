@@ -140,7 +140,8 @@ static func _place(entry: Variant, planets: Array[Planet]) -> Place:
 			place.tree_kinds = place.town.tree_kinds
 		if entry.has("outpost"):
 			place.outpost = OutpostPlan.make(Population.GAME_SEED, id, entry["outpost"], OutpostRules.shared(), pad)
-			place.airlocks.append(Airlock.new())
+			for i in place.outpost.airlocks.size():
+				place.airlocks.append(Airlock.new())
 			if place.outpost.reach > radius:
 				push_error("%s: radius too small for its outpost, at least %d m" % [entry["name"],
 						ceili(place.outpost.reach)])

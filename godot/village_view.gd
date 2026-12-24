@@ -431,16 +431,17 @@ func _add_insides(place: Place, materials: Dictionary[String, StandardMaterial3D
 		if not OutpostLooks.LAMPS.has(piece["model"]):
 			continue
 		var about: Array = OutpostLooks.LAMPS[piece["model"]]
-		for layer: int in [Interior.LAYER, 1]:
-			var lamp := OmniLight3D.new()
-			lamp.position = (piece["transform"] as Transform3D) * (about[0] as Vector3)
-			lamp.omni_range = about[1] if layer == Interior.LAYER else about[3]
-			lamp.light_energy = about[2]
-			lamp.light_cull_mask = layer
-			lamp.distance_fade_enabled = true
-			lamp.distance_fade_begin = OutpostLooks.INSIDE_RANGE / 2.0
-			lamp.distance_fade_length = OutpostLooks.INSIDE_RANGE / 2.0
-			add_child(lamp)
+		for spot: Vector3 in about[0]:
+			for layer: int in [Interior.LAYER, 1]:
+				var lamp := OmniLight3D.new()
+				lamp.position = (piece["transform"] as Transform3D) * spot
+				lamp.omni_range = about[1] if layer == Interior.LAYER else about[3]
+				lamp.light_energy = about[2]
+				lamp.light_cull_mask = layer
+				lamp.distance_fade_enabled = true
+				lamp.distance_fade_begin = OutpostLooks.LAMPS_FROM * 0.75
+				lamp.distance_fade_length = OutpostLooks.LAMPS_FROM * 0.25
+				add_child(lamp)
 
 
 # Its airlocks' doors, as they are now.

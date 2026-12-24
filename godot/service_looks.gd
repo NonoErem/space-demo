@@ -148,7 +148,7 @@ static func solids(piece: Dictionary, table: Dictionary[String, Array] = SOLIDS)
 	if not piece["solid"]:
 		return out
 	var turn := at.basis.orthonormalized()
-	for part: Variant in table.get(piece["model"], []):
+	for part: Variant in table.get(piece.get("solids", piece["model"]), []):
 		if part is AABB:
 			var box := BoxShape3D.new()
 			box.size = part.size * scale

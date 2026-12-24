@@ -478,26 +478,32 @@ The look (`outpost_looks.gd`, models from `art/blender/town/outpost.py`):
 Everything but the lights along the paths is solid, as drawn but for small
 things (pipes, rims). Soil is up to 0.2 m lower than its solid.
 
-**Inside** (so far the hub, bare, the tube to its airlock and that airlock; the
-other doors are only drawn, shut):
+**Inside** (all of it can be walked through; the rooms are bare so far):
 
 - Walking in is walking outside: under the planet's gravity, in the landed
-  ship's frame. The hub, tubes and airlocks are hollow, made of many convex
-  solids (the hub about 120), with a floor 0.1 m above the ground and a ramp up
-  to it.
-- An airlock (`core/airlock.gd`) has two doors, never open together: a door
-  shuts, the pumps run, the other opens, about 4 s in all. F, by a door, asks
+  ship's frame. Everything is hollow, made of many convex solids (the hub about
+  130, a module 10 to 42), with a floor 0.1 m above the ground and a ramp up to
+  it at each airlock.
+- The hub has six doorways without doors: one to its airlock, five to the arms.
+  A module's room is 5.6 m wide, 13 m long and 3.3 m high, a doorway at each
+  end, its windows at the end of niches through the soil. The readouts say
+  which room one is in (`OutpostPlan.module_at()`).
+- Each arm's airlock works, on its own. An airlock (`core/airlock.gd`) has two
+  doors, never open together: a door shuts, the pumps run, the other opens, about 4 s in all. F, by a door, asks
   for that side; in the chamber, for the other one. It stays as it was left. A
   door does not shut on the player or on anything loose: it waits, and says so.
 - The plan says where there is air (`OutpostPlan.is_indoors()`,
   `in_airlock()`) and who can work an airlock (`near_airlock()`);
-  `village_solid.gd` runs the airlocks near a landed ship. In air, the readouts say so and "helmet on" goes.
-- Insides are models of their own (`hub_in`, `tube_in`, `airlock_in`), on the
-  render layer of the ship's inside, which the sun does not light. Their lamps
-  also light who and what is brought in, but not the ground outside.
-  They cast no shadows and are not drawn beyond 400 m.
-- The hub's windows are drawn from outside only: from inside, one sees out
-  through them.
+  `village_solid.gd` runs the airlocks near a landed ship. In air, the
+  readouts say so and "helmet on" goes.
+- Insides are models of their own (`hub_in`, `tube_in`, `airlock_in`,
+  `module_in` and, with one or two windows on a side, `module_in_1` and
+  `module_in_2`, `greenhouse_in`), on the render layer of the ship's inside,
+  which the sun does not light. Their lamps also light who and what is brought
+  in, but not the ground outside. They cast no shadows. Insides are not drawn
+  beyond 400 m, and their lamps are off beyond 120 m.
+- Windows and the greenhouse's glass are drawn from outside only: from inside,
+  one sees out through them.
 
 **People**: all stay inside, but for those with a job on the pad and four of its
 workers, by the hub's airlock and the yards; which four changes with the
@@ -505,9 +511,9 @@ hour. Outside, they wear pressure suits, with a band in their faction's colour.
 The player's readouts say "helmet on" where there is no air: nothing else
 comes of it yet, as air and suits are not in the game.
 
-**Cost**: Bobbin's plan takes 0.3 ms and its view 6 ms, more with
-reading its models, once when the game loads: 173 pieces of 20 models, 20,000
-triangles. Its 480 solids take 5 ms, once after landing near it.
+**Cost**: Bobbin's plan takes 0.3 ms and its view 8 ms, more with
+reading its models, once when the game loads: 186 pieces of 23 models, 23,000
+triangles. Its 730 solids take 8 ms, once after landing near it.
 
 ## Realistic and futuristic (agreed 2026-12-20)
 
@@ -541,9 +547,8 @@ Hamlet before: `art/previews/town_before.png`.
    outposts". In three parts (agreed 2026-12-23):
    - [x] the outside: the layout, the models, what is solid, and Bobbin, on
      Thimble;
-   - [ ] the inside (begun: the bare hub and its airlock): walking through
-     an airlock, the tubes, the hub and the modules, where most of its people
-     are;
+   - [ ] the inside (begun: all can be walked through, bare): furniture, and
+     most of its people;
    - [ ] its life: a faction and conversations of its own, an errand to a town.
 
 ## Not yet

@@ -29,7 +29,7 @@ var _feet := PackedVector3Array()
 var _signs: Array[String] = []
 var _doors := PackedVector3Array()
 # Sealed outposts here, where each is in the ship's frame, and the halves of
-# their airlocks' doors that work, four each (OutpostLooks.moving_leaves()).
+# their airlocks' doors, four each (OutpostLooks.moving_leaves()).
 var _outposts: Array[Place] = []
 var _outposts_at: Array[Transform3D] = []
 var _leaves: Array[Array] = []
@@ -237,6 +237,17 @@ func airlock_by(feet: Vector3) -> Array:
 	return []
 
 
+# The room of an outpost that someone with their feet there is in, by what it is
+# called ("the greenhouse"); "" for the hub, a tube or outside.
+func room_around(feet: Vector3) -> String:
+	for n in _outposts.size():
+		var spot := _spot_in(n, feet)
+		var i := _outposts[n].outpost.module_at(Vector2(spot.x, spot.z), spot.y)
+		if i >= 0:
+			return OutpostLooks.NAMES.get(_outposts[n].outpost.kinds[i], "a module")
+	return ""
+
+
 # The sealed outpost that someone with their feet there is in, or null; and
 # whether there is air: an airlock's chamber is in it, but may be empty.
 func outpost_around(feet: Vector3) -> Place:
@@ -272,15 +283,21 @@ func _add_solids(body: StaticBody3D, parts: Array[Array], at: Transform3D, from_
 	for part in parts:
 		var shape: Shape3D = part[0]
 		var there: Transform3D = at * (part[1] as Transform3D)
+		var nearest := there.origin
 		var across := 0.0
 		if shape is BoxShape3D:
 			across = Vector2((shape as BoxShape3D).size.x, (shape as BoxShape3D).size.z).length() / 2.0
 		elif shape is CylinderShape3D:
 			across = (shape as CylinderShape3D).radius
 		else:
-			for point in (shape as ConvexPolygonShape3D).points:
-				across = maxf(across, Vector2(point.x, point.z).length())
-		if not _by_ship(from_ship * there.origin, across):
+			# From its own edge: a room's walls are far from the room's origin.
+			var points := (shape as ConvexPolygonShape3D).points
+			var bounds := AABB(points[0], Vector3.ZERO)
+			for point in points:
+				bounds = bounds.expand(point)
+			var ship := (from_ship * there).affine_inverse() * Vector3.ZERO
+			nearest = there * ship.clamp(bounds.position, bounds.end)
+		if not _by_ship(from_ship * nearest, across):
 			_add(body, shape, there)
 
 

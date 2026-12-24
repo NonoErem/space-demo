@@ -39,7 +39,7 @@ var level := 0.0
 var town: TownPlan
 # Or its sealed outpost, from another: it has no houses nor trees. null for none.
 var outpost: OutpostPlan
-# Its airlocks that work, the first of the plan's: the hub's alone so far.
+# Its airlocks, as the plan's, the hub's first.
 var airlocks: Array[Airlock] = []
 # Jobs on the pad, as the data gives them: [job, how many], the first of the
 # people's jobs. The town's jobs follow, none of them the same.

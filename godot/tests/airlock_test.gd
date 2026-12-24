@@ -103,6 +103,26 @@ func _test_where() -> bool:
 		_check(not plan.in_airlock(0, at.call(21.9), 0.0) and not plan.in_airlock(0, at.call(17.5), 0.1), "nor beside its doors")
 		_check(not plan.is_indoors(at.call(21.9), 0.0) and plan.is_indoors(at.call(18.2), 0.1),
 				"against the outer door is outside, against the inner one inside")
+		# All the way along each arm, inside, then in its airlock, then out.
+		for i in plan.airlocks.size():
+			var end := Vector2(plan.airlocks[i][0], plan.airlocks[i][1])
+			var steps := roundi((end.distance_to(plan.hub) + 6.0) / 0.1)
+			for k in steps:
+				var spot := plan.hub + (end - plan.hub).normalized() * (k + 0.5) * 0.1
+				var past := spot.distance_to(plan.hub) - end.distance_to(plan.hub)
+				_check(plan.is_indoors(spot, 0.1) == (past <= -OutpostPlan.LOCK_DOORS)
+						and plan.in_airlock(i, spot, 0.1) == (absf(past) < OutpostPlan.LOCK_DOORS), "arm %d, %.2f m past its airlock's middle" % [i, past])
+			# Nor is there a gap beside the middle of the hub's doorway.
+			var way := (end - plan.hub).normalized()
+			for aside: float in [-0.55, -0.3, 0.3, 0.55]:
+				for k in 200:
+					var spot := plan.hub + way * (OutpostPlan.HUB_RADIUS - 0.2 + k * 0.002) + way.orthogonal() * aside
+					_check(plan.is_indoors(spot, 0.1), "arm %d, air in the hub's doorway, %.2f m aside" % [i, aside])
+		for i in plan.modules.size():
+			var at_module := Vector2(plan.modules[i][0], plan.modules[i][1])
+			var aside := (at_module - plan.hub).normalized().orthogonal()
+			_check(plan.module_at(at_module, 0.1) == i and plan.module_at(at_module, 5.0) == -1
+					and plan.module_at(at_module + aside * 5.6, 0.0) == -1, "in module %d, not on it nor beside it" % i)
 		for at_side: Array in [[at.call(23.0), 0.0, OutpostPlan.Near.OUTSIDE], [at.call(20.0), 0.1, OutpostPlan.Near.CHAMBER],
 				[at.call(17.0), 0.1, OutpostPlan.Near.INSIDE], [at.call(16.5, 2.0), 0.0, OutpostPlan.Near.NONE],
 				[at.call(30.0), 0.0, OutpostPlan.Near.NONE], [at.call(20.0), 3.5, OutpostPlan.Near.NONE]]:
