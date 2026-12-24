@@ -30,6 +30,7 @@ const LOCK_HALF := 2.25   # m, half an airlock's width
 const TUBE_HALF := 1.5    # m, half a tube's
 const LOW_ROOF := 2.0     # m: feet higher than this are on an airlock or a tube, not in it
 const ROOM_HALF := 2.8   # m, half a module's inside, across
+const FLOOR := 0.1       # m, the floor inside above the ground
 const GLASS := "greenhouse"  # the module that is not under soil
 const GLASS_HALF := 5.0  # m, half its inside
 const PORTS := 6          # round the hub: the first is its airlock's, the others the arms'
@@ -53,6 +54,22 @@ const YARDS: Dictionary[String, Array] = {
 }
 const YARD_CLEAR := 1.0  # m from the ring path's edge to a yard
 
+# Where people stand inside, clear of the furniture (room_looks.gd) and of the
+# way through: job -> spots, "" for those off work. In a module, metres aside of its middle
+# and out along it; in the hub, degrees round from its airlock's doorway,
+# towards what is aside, and metres from its middle.
+const POSTS: Dictionary[String, Dictionary] = {
+	"habitat": {"": [Vector2(1.25, -1.0), Vector2(-1.25, 1.6), Vector2(1.25, 2.4), Vector2(-1.25, -4.6), Vector2(1.25, 4.6)]},
+	"greenhouse": {"grower": [Vector2(1.9, 0.0), Vector2(-1.9, 0.0), Vector2(2.93, 3.2)]},
+	"workshop": {"mechanic": [Vector2(-1.45, -3.0), Vector2(-1.45, 3.2), Vector2(1.3, 2.6)]},
+	"lab": {"geologist": [Vector2(1.45, -3.4), Vector2(-1.45, 3.4), Vector2(1.3, 0.0), Vector2(-1.45, -3.0)]},
+	"stores": {"storekeeper": [Vector2(1.25, 0.9)]},
+}
+const HUB_POSTS: Dictionary[String, Array] = {"cook": [Vector2(82.0, 8.3)], "medic": [Vector2(203.0, 7.9)],
+	"engineer": [Vector2(145.0, 7.5), Vector2(166.0, 7.5)],
+	"": [Vector2(90.0, 3.2), Vector2(100.0, 6.7), Vector2(270.0, 3.2), Vector2(278.0, 6.7), Vector2(150.0, 3.2),
+		Vector2(210.0, 3.2), Vector2(255.0, 8.0), Vector2(35.0, 7.0), Vector2(325.0, 7.0)]}
+
 # Where someone is who can work an airlock: by its inner door, in its chamber or
 # by its outer door.
 enum Near { NONE, INSIDE, CHAMBER, OUTSIDE }
@@ -71,6 +88,9 @@ var banks: Array[PackedFloat64Array] = []     # by the pad: east, north, turn (t
 var paths: Array[PackedFloat64Array] = []     # from east, north to east, north, and how wide
 var markers: Array[Vector2] = []              # small lights along the paths
 var spots: Array[Vector2] = []                # where those outside stand
+var posts: Array[Vector2] = []                # and those inside, on the floor
+var post_jobs: Array[String] = []             # what each post is for, "" for rest
+var post_modules: Array[int] = []             # the module each is in, -1 for the hub
 var sun_turn := 0.0   # towards the sun as the game starts, for its panels (place_list.gd)
 var home_turn := 0.0  # towards the body it goes round, for its dish
 var beds := 0
@@ -151,6 +171,17 @@ static func make(seed: int, id: String, outpost: Dictionary, rules: OutpostRules
 				plan.reach = maxf(plan.reach, corner.length())
 	plan.reach = maxf(plan.reach, APART + plan.ring + PATH / 2.0)
 
+	# Where people stand inside.
+	for i in list.size():
+		var posts_there: Dictionary = POSTS.get(list[i], {})
+		for job: String in posts_there:
+			for at: Vector2 in posts_there[job]:
+				plan._add_post(plan.modules[i], at, job, i)
+	for job in HUB_POSTS:
+		for at: Vector2 in HUB_POSTS[job]:
+			var angle := deg_to_rad(at.x)
+			plan._add_post(PackedFloat64Array([plan.hub.x, plan.hub.y, plan.facing]), Vector2(sin(angle), cos(angle)) * at.y, job, -1)
+
 	# Banks of soil round the pad's near side, the path between them.
 	var far := pad_radius + BANK_OUT
 	var each := BANK / far
@@ -225,6 +256,14 @@ func near_airlock(i: int, spot: Vector2, height: float) -> OutpostPlan.Near:
 # How far aside of an airlock's middle a spot is, and how far out along it.
 func along_airlock(i: int, spot: Vector2) -> Vector2:
 	return _along(airlocks[i], spot)
+
+
+# Somewhere to stand, that far aside of a piece's middle and out along it.
+func _add_post(piece: PackedFloat64Array, at: Vector2, job: String, module: int) -> void:
+	var aside := Vector2(cos(piece[2]), sin(piece[2]))
+	posts.append(Vector2(piece[0], piece[1]) + aside * at.x + Vector2(aside.y, -aside.x) * at.y)
+	post_jobs.append(job)
+	post_modules.append(module)
 
 
 static func _along(piece: PackedFloat64Array, spot: Vector2) -> Vector2:

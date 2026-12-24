@@ -11,13 +11,15 @@ const Population := preload("res://core/population.gd")
 const Seeded := preload("res://core/seeded.gd")
 const TownPlan := preload("res://core/town_plan.gd")
 const OutpostPlan := preload("res://core/outpost_plan.gd")
+const OutpostRules := preload("res://core/outpost_rules.gd")
 const Airlock := preload("res://core/airlock.gd")
 const Terraces := preload("res://core/terraces.gd")
 const Place := preload("res://core/place.gd")
 
-const SHOWN := 12  # people shown at once at most, however many live there
+const SHOWN := 12  # people shown at once at most, however many live there; an outpost shows all
 const ON_PAD := 0.7  # of the pad's radius from its centre, where those with a job stand
 const BY_HOUSE := 2.0  # m beyond a house's walls, where the others stand
+const IN_HUB := 0.35  # of those off work at an outpost, how many are in its hub
 const SHOWN_WITHIN := 150.0  # m from the centre: in a town, those shown are near the pad
 
 var id := ""    # one word, unique among all places; before "/" in its people's ids
@@ -147,7 +149,8 @@ func _from_body() -> PackedFloat64Array:
 # pad, then others from the formula, each by a house, SHOWN at most. The
 # choice changes with the hour of game time, but only when this is called:
 # call it when the ship lands, so that nobody vanishes in front of the player.
-# At an outpost, the others are at its spots outside (_show_outside()).
+# At an outpost, all are: some at its spots outside, the others inside
+# (_show_outside(), _show_inside()).
 # Those away (the crew, by id) are not shown. Residents written in the data
 # stay.
 func show_people(hour: int, away: Array[String] = []) -> void:
@@ -170,6 +173,9 @@ func show_people(hour: int, away: Array[String] = []) -> void:
 			spots.append(_spot(n, true))
 	if outpost != null:
 		_show_outside(hour, on_pad, away, numbers, spots)
+	var outside := numbers.size() if outpost != null else SHOWN
+	if outpost != null:
+		_show_inside(hour, on_pad, away, numbers, spots)
 	var others := 0 if outpost != null else people.count - on_pad
 	# In a town, every other one tried works there: they stand by their doors.
 	var working := 0
@@ -196,6 +202,9 @@ func show_people(hour: int, away: Array[String] = []) -> void:
 		resident.number = numbers[i]
 		resident.east = spots[i].x
 		resident.north = spots[i].y
+		if i >= outside:
+			resident.indoors = true
+			resident.up = OutpostPlan.FLOOR
 		residents.append(resident)
 
 
@@ -215,6 +224,48 @@ func _show_outside(hour: int, on_pad: int, away: Array[String], numbers: Array[i
 				numbers.append(n)
 				spots.append(outpost.spots[i])
 				break
+
+
+# The others are inside: those with a job where it is done, the rest at home or
+# in the hub, as the hour has it. A household lives in the same module, if it has
+# room. Any for whom no room is left to stand are not shown: they sleep.
+func _show_inside(hour: int, on_pad: int, away: Array[String], numbers: Array[int], spots: Array[Vector2]) -> void:
+	var homes: Array[int] = []
+	for i in outpost.kinds.size():
+		if outpost.kinds[i] == OutpostRules.HOME:
+			homes.append(i)
+	var taken: Dictionary[int, bool] = {}
+	# First those at work, who may only stand where their work is.
+	for resting: bool in [false, true]:
+		for n in range(mini(on_pad, SHOWN), people.count):  # after those shown on the pad
+			if n in numbers or people.id_of(n) in away:
+				continue
+			var job := people.job_of(n)
+			var works := outpost.post_jobs.has(job) and job != ""
+			if works == resting:
+				continue
+			var there := -1  # the hub
+			if resting and Seeded.unit(people.seed, [id, hour, n, "in the hub"]) >= IN_HUB:
+				there = homes[Seeded.pick(homes.size(), people.seed, [id, people.household_of(n)[0], "home"])]
+			var post := _free_post(job if works else "", there, taken)
+			if post >= 0:
+				taken[post] = true
+				numbers.append(n)
+				spots.append(outpost.posts[post])
+
+
+# A post for that job that nobody has yet, for those at rest in that module if
+# one is left there: its index, or -1.
+func _free_post(job: String, module: int, taken: Dictionary[int, bool]) -> int:
+	var found := -1
+	for i in outpost.posts.size():
+		if outpost.post_jobs[i] != job or taken.has(i):
+			continue
+		if job != "" or outpost.post_modules[i] == module:
+			return i
+		if found < 0:
+			found = i
+	return found
 
 
 # The building person n works in, from the town, or -1: on the pad, out of

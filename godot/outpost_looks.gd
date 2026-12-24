@@ -9,6 +9,7 @@ extends RefCounted
 const Place := preload("res://core/place.gd")
 const OutpostPlan := preload("res://core/outpost_plan.gd")
 const ServiceLooks := preload("res://service_looks.gd")
+const RoomLooks := preload("res://room_looks.gd")
 
 const BESIDE := 8.8  # m from a module's middle to a container's beside it
 const WELL_AT := 3.2  # m from a module's middle, along it, to its windows
@@ -44,7 +45,7 @@ const HUB_RINGS: Array[Vector2] = [Vector2(10.0, 0.0), Vector2(10.0, HUB_WALL), 
 	Vector2(5.0, 8.0), Vector2(1.9, 9.1)]  # radius, height
 const SIDES := 24  # of the hub
 # From inside, as in outpost.py.
-const FLOOR := 0.1  # m above the ground
+const FLOOR := OutpostPlan.FLOOR
 const WALL_IN := 9.7
 const ROOM_TOP := 3.3   # m, a module's ceiling
 const WELL_HALF := 1.3  # m, half as wide as a window's niche with its sides
@@ -66,6 +67,7 @@ static func pieces(place: Place) -> Array[Dictionary]:
 		return out
 	_put(out, "hub", _there(place, PackedFloat64Array([plan.hub.x, plan.hub.y, plan.facing])), "the hub")
 	_put(out, "hub_in", out[0]["transform"], "", false)
+	out.append_array(RoomLooks.hub_pieces(out[0]["transform"]))
 	for i in plan.tubes.size():
 		_put(out, "tube", _there(place, plan.tubes[i]), "a tube")
 		_put(out, "tube_in", _there(place, plan.tubes[i]), "", false)
@@ -107,7 +109,17 @@ static func solids(piece: Dictionary) -> Array[Array]:
 	if _solids.is_empty():
 		_make_solids()
 	var of: String = piece.get("solids", piece["model"])
-	return ServiceLooks.solids(piece, _solids if _solids.has(of) else ServiceLooks.SOLIDS)
+	return ServiceLooks.solids(piece, _solids if _solids.has(of) else RoomLooks.SOLIDS if RoomLooks.SOLIDS.has(of)
+			else ServiceLooks.SOLIDS)
+
+
+static func models() -> Array[String]:
+	return MODELS + RoomLooks.models()
+
+
+# Whether a model is inside, lit by the lamps there and not by the sun.
+static func is_inside(model: String) -> bool:
+	return model in INSIDE or RoomLooks.NAMES.has(model)
 
 
 static func _add_module(out: Array[Dictionary], kind: String, at: Transform3D, number: int) -> void:
@@ -116,6 +128,7 @@ static func _add_module(out: Array[Dictionary], kind: String, at: Transform3D, n
 	if kind != OutpostPlan.GLASS:
 		out[-1]["solids"] = "module" + _sides(kind)  # its walls have gaps for its windows
 	_put(out, "greenhouse_in" if kind == OutpostPlan.GLASS else "module_in" + _sides(kind), at, "", false)
+	out.append_array(RoomLooks.pieces(kind, at, number))
 	for side: float in [-1.0, 1.0]:
 		for along: float in WINDOWS.get(kind, []):
 			_put(out, "light_well", at * Transform3D(Basis(Vector3.UP, side * PI / 2.0), Vector3(0.0, 0.0, along)), what)

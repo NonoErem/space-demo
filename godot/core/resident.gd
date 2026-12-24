@@ -6,6 +6,8 @@ const REACH := 2.5  # m, feet to feet: how near one must stand to talk
 # Where they stand, in metres from the place's centre.
 var east := 0.0
 var north := 0.0
+var up := 0.0  # above the ground: on a floor
+var indoors := false  # in a sealed outpost, in its air
 var character := ""  # who they are: their id in the cast (cast.gd)
 var role := ""  # what they would do as crew, one of Crew.ROLES; "" for those who would not
 var name := ""  # set once they join a crew

@@ -75,12 +75,16 @@ const KIT := {
 	"soil": [Color("#9a9792"), 1.0, 0.0],  # its ground's own at a sealed outpost
 	"shell": [Color("#e4e2dc"), 0.6, 0.0],
 	"grow": [Color("#c4e09a"), 0.3, 0.0],  # a greenhouse's glass
+	"leaf": [Color("#5f8f3c"), 0.8, 0.0],
+	"fruit": [Color("#b83522"), 0.5, 0.0],
+	"display": [Color("#7fc4d8"), 0.4, 0.0],  # lit screens
 }
 const PAINTED: Array[String] = ["wall", "roof", "cloth"]
 const CLOTH_THROUGH := Color(0.55, 0.5, 0.42)  # the share of the sun's light that comes through a shade sail
 const WINDOW_LIGHT := Color("#ffd9a0")  # windows lit warm from inside, always
 const WINDOW_GLOW := 0.2
 const GROW_GLOW := 0.35
+const DISPLAY_GLOW := 0.8
 const PACKED := 0.75  # how much of the soil's colour its paths keep
 const BEACON_GLOW := 3.0
 const LAMP_GLOW := 3.0
@@ -214,8 +218,10 @@ func update_people() -> void:
 		_people.remove_child(child)
 		child.queue_free()
 	for resident in _place.residents:
-		var at := _place.local(resident.east, resident.north)
-		if _place.body.atmosphere_height > 0.0:
+		var at := _place.local(resident.east, resident.north, resident.up)
+		if resident.indoors:
+			add_person(_people, at, coat_of(resident), OutpostLooks.LAMPS_FROM)
+		elif _place.body.atmosphere_height > 0.0:
 			add_person(_people, at, coat_of(resident))
 		else:
 			add_suited(_people, at, coat_of(resident))
@@ -227,8 +233,9 @@ static func coat_of(someone: Resident) -> Color:
 	return COAT if who == null else Factions.shared().colours.get(who.faction, COAT)
 
 
-# Someone standing with their feet there: a body with a head on top.
-static func add_person(parent: Node3D, at: Vector3, coat := COAT) -> void:
+# Someone standing with their feet there: a body with a head on top. Not drawn
+# from farther than `seen_from`, 0 for any distance.
+static func add_person(parent: Node3D, at: Vector3, coat := COAT, seen_from := 0.0) -> void:
 	var torso := CapsuleMesh.new()
 	torso.radius = BODY_RADIUS
 	torso.height = BODY_HEIGHT
@@ -237,6 +244,8 @@ static func add_person(parent: Node3D, at: Vector3, coat := COAT) -> void:
 	head.height = HEAD_RADIUS * 2.0
 	add_mesh(parent, torso, coat, at + Vector3.UP * BODY_HEIGHT / 2.0)
 	add_mesh(parent, head, SKIN, at + Vector3.UP * (BODY_HEIGHT + HEAD_RADIUS))
+	for k in [-2, -1]:
+		(parent.get_child(k) as MeshInstance3D).visibility_range_end = seen_from
 
 
 # The same where there is no air: a pressure suit with a band of that colour, a
@@ -377,7 +386,7 @@ func _add_services(place: Place, materials: Dictionary[String, StandardMaterial3
 	if place.town == null and place.outpost == null:
 		return
 	var town := place.town
-	var models := ServiceLooks.models() + OutpostLooks.MODELS
+	var models := ServiceLooks.models() + OutpostLooks.models()
 	var transforms: Dictionary[String, Array] = {}
 	var colours: Dictionary[String, Array] = {}
 	for model in models:
@@ -404,7 +413,7 @@ func _add_services(place: Place, materials: Dictionary[String, StandardMaterial3
 			continue
 		var node := _add_many(mesh, null, list, PackedColorArray(colours[model]))
 		node.name = "yard_" + model
-		if model in OutpostLooks.INSIDE:
+		if OutpostLooks.is_inside(model):
 			node.layers = Interior.LAYER
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.visibility_range_end = OutpostLooks.INSIDE_RANGE
@@ -481,6 +490,9 @@ static func _kit_materials(trim: Color) -> Dictionary[String, StandardMaterial3D
 	materials["grow"].emission_enabled = true
 	materials["grow"].emission = KIT["grow"][0]
 	materials["grow"].emission_energy_multiplier = GROW_GLOW
+	materials["display"].emission_enabled = true
+	materials["display"].emission = KIT["display"][0]
+	materials["display"].emission_energy_multiplier = DISPLAY_GLOW
 	materials["glow"].emission_enabled = true
 	materials["glow"].emission = KIT["glow"][0]
 	materials["glow"].emission_energy_multiplier = BEACON_GLOW

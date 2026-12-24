@@ -478,7 +478,7 @@ The look (`outpost_looks.gd`, models from `art/blender/town/outpost.py`):
 Everything but the lights along the paths is solid, as drawn but for small
 things (pipes, rims). Soil is up to 0.2 m lower than its solid.
 
-**Inside** (all of it can be walked through; the rooms are bare so far):
+**Inside** (all of it can be walked through):
 
 - Walking in is walking outside: under the planet's gravity, in the landed
   ship's frame. Everything is hollow, made of many convex solids (the hub about
@@ -489,9 +489,10 @@ things (pipes, rims). Soil is up to 0.2 m lower than its solid.
   end, its windows at the end of niches through the soil. The readouts say
   which room one is in (`OutpostPlan.module_at()`).
 - Each arm's airlock works, on its own. An airlock (`core/airlock.gd`) has two
-  doors, never open together: a door shuts, the pumps run, the other opens, about 4 s in all. F, by a door, asks
-  for that side; in the chamber, for the other one. It stays as it was left. A
-  door does not shut on the player or on anything loose: it waits, and says so.
+  doors, never open together: a door shuts, the pumps run, the other opens,
+  about 4 s in all. F, by a door, asks for that side; in the chamber, for the
+  other one. It stays as it was left. A door does not shut on the player or on
+  anything loose: it waits, and says so.
 - The plan says where there is air (`OutpostPlan.is_indoors()`,
   `in_airlock()`) and who can work an airlock (`near_airlock()`);
   `village_solid.gd` runs the airlocks near a landed ship. In air, the
@@ -505,15 +506,37 @@ things (pipes, rims). Soil is up to 0.2 m lower than its solid.
 - Windows and the greenhouse's glass are drawn from outside only: from inside,
   one sees out through them.
 
-**People**: all stay inside, but for those with a job on the pad and four of its
-workers, by the hub's airlock and the yards; which four changes with the
-hour. Outside, they wear pressure suits, with a band in their faction's colour.
-The player's readouts say "helmet on" where there is no air: nothing else
-comes of it yet, as air and suits are not in the game.
+**Furniture** (`room_looks.gd`, models from `art/blender/town/outpost_rooms.py`),
+all of it solid, the same in every room of a kind but for its colours:
 
-**Cost**: Bobbin's plan takes 0.3 ms and its view 8 ms, more with
-reading its models, once when the game loads: 186 pieces of 23 models, 23,000
-triangles. Its 730 solids take 8 ms, once after landing near it.
+- habitat: four double bunks, desks under two windows, a table, lockers;
+- laboratory: benches under the windows, a glove box, shelves of rocks;
+- workshop: two workbenches with their tools, a machine that prints parts;
+- stores: racks of boxes on both sides, a desk;
+- greenhouse: tomatoes on wires and lettuces, in troughs, a way between them;
+- hub: by the airlock the pressure suits, then round the wall the kitchen, the
+  consoles the outpost is run from, two sickbeds and sofas; four round tables.
+
+The way from door to door stays clear, 1.9 m wide, and nothing is across a
+window. A module of a kind with no layout there would be bare.
+
+**People**: everyone is shown, unlike in a town. One has a job on the pad and
+four workers are outside, by the hub's airlock and the yards; which four
+changes with the hour. The others are inside, at fixed spots (`POSTS` and
+`HUB_POSTS` in `outpost_plan.gd`, kept clear of furniture by
+`outpost_test.gd`): those with a job where it is done, the rest at home, a
+household in one module if it has room, or about a third of them in the hub,
+as the hour has it. They are chosen when the ship lands, and do not walk
+about. Walls stop news: those inside witness only what is done inside, those
+outside only what is done outside. Outside, they wear pressure suits, with a
+band in their faction's colour. The player's readouts say "helmet on" where
+there is no air: nothing else comes of it yet, as air and suits are not in the
+game.
+
+**Cost**: Bobbin's plan takes 0.3 ms and its view 22 ms, more with
+reading its models, once when the game loads: 292 pieces of 42 models, 55,000
+triangles. Its 990 solids take 8 ms, once after landing near it. Inside, a
+picture takes 2 to 5 ms of the graphics card (RTX 3060 laptop, 1280 x 720).
 
 ## Realistic and futuristic (agreed 2026-12-20)
 
@@ -547,8 +570,8 @@ Hamlet before: `art/previews/town_before.png`.
    outposts". In three parts (agreed 2026-12-23):
    - [x] the outside: the layout, the models, what is solid, and Bobbin, on
      Thimble;
-   - [ ] the inside (begun: all can be walked through, bare): furniture, and
-     most of its people;
+   - [x] the inside: airlocks, rooms to walk through, their furniture, and most
+     of its people;
    - [ ] its life: a faction and conversations of its own, an errand to a town.
 
 ## Not yet

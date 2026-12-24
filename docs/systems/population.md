@@ -101,6 +101,9 @@ more than a village (`Place.show_people`):
   time, each by a house the formula picks;
 - never those away: the crew stay aboard.
 
+A sealed outpost shows everyone, 48 at most, nearly all of them inside
+(`towns.md`, "Sealed outposts").
+
 The same hour shows the same people. The game chooses again when the ship
 lands (`main._update_shown_people`), while the player is still aboard, so
 nobody vanishes in front of them. Only the remembered keep anything.

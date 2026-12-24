@@ -65,9 +65,13 @@ func _physics_process(_delta: float) -> bool:
 			_main.call("_draw_hud")
 			_check((_main.get("_label") as Label).text.contains("helmet on"), "the player's helmet is on")
 			_check(_view.get_node("People").get_child_count() == _bobbin.residents.size()
-					and _bobbin.residents.size() == 5, "five people outside: %d" % _bobbin.residents.size())
-			for someone in _view.get_node("People").get_children():
-				_check(someone.get_child_count() == 5, "in a suit, with a helmet and a pack")
+					+ _inside().size() and _bobbin.residents.size() - _inside().size() == 5,
+					"five people outside: %d of %d" % [_bobbin.residents.size() - _inside().size(), _bobbin.residents.size()])
+			var suited := 0
+			for drawn in _view.get_node("People").get_children():
+				suited += 1 if drawn.get_child_count() == 5 else 0
+			_check(suited == 5, "in a suit, with a helmet and a pack: %d" % suited)
+			_check(_inside().size() > 25, "and most inside: %d" % _inside().size())
 		205:
 			var plan := _bobbin.outpost
 			var out := -plan.hub.normalized()
@@ -80,6 +84,7 @@ func _physics_process(_delta: float) -> bool:
 			_check_arms()
 			_check_rooms()
 			_check_beside()
+			_check_people_inside()
 			if not hit.is_empty():
 				_check(_at(plan.hub + out * edge, 1.2).distance_to(hit["position"]) < 0.5, "whose door is where it should be")
 			for i in plan.modules.size():
@@ -89,6 +94,8 @@ func _physics_process(_delta: float) -> bool:
 				_check(tall > 15.2 and tall < 15.9 and top["collider"].get_meta("what") == OutpostLooks.NAMES[plan.kinds[i]],
 						"%s is solid over its middle: %.2f m" % [plan.kinds[i], 20.0 - tall])
 			for someone in _bobbin.residents:
+				if someone.indoors:
+					continue  # _check_people_inside()
 				var spot := Vector2(someone.east, someone.north)
 				var over := _ray(_at(spot, 8.0), _at(spot, 0.5))
 				_check(not over.is_empty() and over["collider"].get_meta("what") == "somebody",
@@ -232,6 +239,16 @@ func _walk() -> bool:
 			if _walk_frames == 180:
 				_go(false, KEY_S)
 				_check(away > 59.0 and _hud("Outside on") and _hud("helmet on"), "out at the arm's end: %.2f m" % away)
+				# Last, a word with the cook.
+				var cook: RefCounted = _inside().filter(func(someone: RefCounted) -> bool:
+						return _bobbin.people.job_of(someone.number) == "cook")[0]
+				var spot := Vector2(cook.east, cook.north)
+				_character.position = _at(spot + (_bobbin.outpost.hub - spot).normalized() * 1.2, 0.15)
+				_character.velocity = Vector3.ZERO
+				_walked += 1
+		13:
+			if _walk_frames == 60:
+				_check(_character.is_on_floor() and _says("to talk") and _hud("Inside Bobbin"), "one can talk to who is inside")
 				return true
 		_:
 			return true
@@ -278,6 +295,36 @@ func _check_arms() -> void:
 				var far: float = -1.0 if hit.is_empty() else _at(end + side, height).distance_to(hit["position"])
 				_check(not hit.is_empty() and hit["collider"].get_meta("what") == "an airlock's door" and absf(far - 1.52) < 0.05,
 						"arm %d is open to its end: %s" % [i, hit])
+
+
+# Those inside stand on the floor, solid, with nothing on them; and only those
+# on the player's side of the walls hear them.
+func _check_people_inside() -> void:
+	var solid := _main.get("_solid") as Node3D
+	for someone in _inside():
+		var spot := Vector2(someone.east, someone.north)
+		var over := _ray(_at(spot, 2.4), _at(spot, 0.5))
+		_check(not over.is_empty() and over["collider"].get_meta("what") == "somebody", "nothing on who is inside: %s" % [over])
+	var near: Array[String] = solid.call("within", _at(_bobbin.outpost.hub, OutpostLooks.FLOOR), 60.0)
+	_check(near.size() == _inside().size(), "from the hub, all inside are heard, and nobody outside: %d" % near.size())
+	var indoors := _inside().map(func(someone: RefCounted) -> String: return someone.character)
+	for someone in _bobbin.residents:
+		if someone.indoors:
+			continue
+		near = solid.call("within", _at(Vector2(someone.east, someone.north), 0.0), 60.0)
+		_check(someone.character in near and not near.any(func(id: String) -> bool: return id in indoors),
+				"from outside, those there are heard, and nobody inside: %s" % [near])
+	# Nor can one talk through the greenhouse's glass, from where its soil starts.
+	var glass := _bobbin.outpost.modules[_bobbin.outpost.kinds.find(OutpostPlan.GLASS)]
+	for side: float in [-1.0, 1.0]:
+		for k in 27:
+			var aside := Vector2(cos(glass[2]), sin(glass[2]))
+			var spot := Vector2(glass[0], glass[1]) + aside * side * 5.5 + Vector2(aside.y, -aside.x) * (k - 13) * 0.5
+			_check(solid.call("resident_to_talk_to", _at(spot, 0.55), true, true) == null, "nobody talks through glass")
+
+
+func _inside() -> Array:
+	return _bobbin.residents.filter(func(someone: RefCounted) -> bool: return someone.indoors)
 
 
 # A ship just clear of a module takes none of its walls away.
@@ -399,7 +446,7 @@ func _check_drawn() -> void:
 	var many: Dictionary[String, int] = {}
 	for piece in OutpostLooks.pieces(_bobbin):
 		many[piece["model"]] = many.get(piece["model"], 0) + 1
-	for model in OutpostLooks.MODELS:
+	for model in OutpostLooks.models():
 		_check(many.get(model, 0) > 0, "%s is used" % model)
 	for model in many:
 		var node := _view.get_node_or_null("yard_" + model) as MultiMeshInstance3D
@@ -408,7 +455,7 @@ func _check_drawn() -> void:
 
 # What is solid of each of its own models takes the same room as what is drawn.
 func _check_solids() -> void:
-	for model in OutpostLooks.MODELS:
+	for model in OutpostLooks.models():
 		if model == "marker" or model in OutpostLooks.INSIDE:
 			continue
 		var mesh := (_view.get_node("yard_" + model) as MultiMeshInstance3D).multimesh.mesh
@@ -419,7 +466,7 @@ func _check_solids() -> void:
 			var box: AABB = (parts[i][1] as Transform3D) * (parts[i][0] as Shape3D).get_debug_mesh().get_aabb()
 			solid = box if i == 0 else solid.merge(box)
 		var off := maxf(_most(drawn.position - solid.position), _most(drawn.end - solid.end))
-		_check(off <= LOOSER.get(model, APART), "%s: solid as drawn, but for %.2f m (%s, %s)" % [model, off, drawn, solid])
+		_check(off <= LOOSER.get(model, 0.13 if OutpostLooks.is_inside(model) else APART), "%s: solid as drawn, but for %.2f m (%s, %s)" % [model, off, drawn, solid])
 
 
 func _most(of: Vector3) -> float:

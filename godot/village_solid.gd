@@ -108,7 +108,7 @@ func build(places: Array[Place], ship: Ship) -> void:
 				_signs.append(place.town.signs[i])
 				_doors.append(from_ship * place.local(door.x, door.y))
 		for resident in place.residents:
-			var at := place.local(resident.east, resident.north)
+			var at := place.local(resident.east, resident.north, resident.up)
 			# By the ship they are still seen, so they can still be talked to.
 			_residents.append(resident)
 			_feet.append(from_ship * at)
@@ -308,11 +308,13 @@ func resident_to_talk_to(from: Vector3, on_ground: bool, hands_empty: bool) -> R
 
 
 # Who stands within this distance of a point in the character's frame: their
-# ids in the cast.
+# ids in the cast. An outpost's walls are between those inside and those outside;
+# an airlock's chamber counts as inside, whichever door is open.
 func within(from: Vector3, distance: float) -> Array[String]:
 	var near: Array[String] = []
+	var indoors := outpost_around(from) != null
 	for i in _feet.size():
-		if from.distance_to(_feet[i]) <= distance:
+		if _residents[i].indoors == indoors and from.distance_to(_feet[i]) <= distance:
 			near.append(_residents[i].character)
 	return near
 

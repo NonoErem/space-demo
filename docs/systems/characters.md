@@ -79,8 +79,8 @@ Nobody learns what the player did by magic. Each time the player's choices
 change someone's opinion, that is a deed, and:
 
 - The one it was done to knows at once, and so do the witnesses: villagers
-  within 25 m of the player (`HEARING` in `main.gd`), or the crew when the
-  player is aboard.
+  within 25 m of the player (`HEARING` in `main.gd`) and on the same side of a
+  sealed outpost's walls, or the crew when the player is aboard.
 - **A place hears,** not each person in it: once one who knows has been there,
   with the news, for 2 hours of game time (`SPREAD_TIME`), counting from when
   they came. Then everyone of that place knows it, shown or not, met or not.
