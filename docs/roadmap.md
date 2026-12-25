@@ -39,7 +39,7 @@
 37. [x] Buildings and infrastructure, realistic and futuristic: meeting the ground, a modern kit, services, climate, sealed outposts (`systems/towns.md`)
 38. [x] Clouds on Cradle: thick clouds, following the climate, from space, their shadows (`systems/atmosphere.md`)
 39. [x] Weather on Cradle: storms that form and fade, rain clouds, being in the rain, wet ground (`systems/atmosphere.md`)
-40. [ ] What is on people's minds, and asking about it (`systems/interaction.md`)
+40. [x] What is on people's minds, and asking about it (`systems/interaction.md`)
 41. [ ] Trust, fear and promises (`systems/interaction.md`)
 42. [ ] Organisations that decide: posts, needs, and a water deal between Firn and Cistern (`systems/organisations.md`)
 43. [ ] Joining an organisation (`systems/organisations.md`)

@@ -4,7 +4,13 @@
 			"for": [], "about": {"tie": "friend"}, "strained": true,
 			"hint": "I should go and see somebody. I keep not going.",
 			"told": "{about} and I had words, and neither of us remembers what about. I still walk the other way when I see them coming.",
-			"of": "They fell out with {about}, and want to make it up."
+			"of": "They fell out with {about}, and want to make it up.",
+			"word": {
+				"say": "{first_name} would like to make it up with you.",
+				"reply": "{first_name} said that? I have been going the long way round for a month. Tell them I am home this evening. No. I will tell them.",
+				"back": "You did? And they said... They did? Well. I had better put a clean shirt on.",
+				"after": "{about} came round. We did not talk about it. We ate, and it was all right. I still do not know what it was about."
+			}
 		},
 		"rival_ahead": {
 			"for": [], "about": {"tie": "rival"},
@@ -16,7 +22,13 @@
 			"for": ["age >= 40"], "about": {"tie": "family", "when": ["age < 30"]},
 			"hint": "It may be about to get quiet at home. We will see.",
 			"told": "{about} wants to leave {place} and see somewhere else. I said it was a fine idea. Then I went and counted the plates.",
-			"of": "They are afraid {about} will leave home."
+			"of": "They are afraid {about} will leave home.",
+			"word": {
+				"say": "{first_name} is afraid you will leave.",
+				"reply": "They said it was a fine idea! They helped me look at maps! All right. I will talk to them. I am not gone yet.",
+				"back": "You told them. Good. No, good. I could not find the way to say it.",
+				"after": "{about} and I talked. They will go, one day, and they will write, and I am to stop counting the plates."
+			}
 		},
 		"wants_to_leave": {
 			"for": ["age < 35", "not job gunner", "not job pilot"], "weight": 1.5, "secret": true,
@@ -28,7 +40,13 @@
 			"for": ["age < 60", "not place bobbin", "not job gunner", "not job pilot"], "about": {"tie": "family", "when": ["age >= 70"]}, "weight": 1.5,
 			"hint": "I have to be home before dark these days.",
 			"told": "{about} forgets things. The stove, twice this month. They laugh about it, so I laugh, and then I check the stove.",
-			"of": "They worry that {about} is getting forgetful."
+			"of": "They worry that {about} is getting forgetful.",
+			"word": {
+				"say": "{first_name} worries about you, and the stove.",
+				"reply": "I know I forget things. I forget that they know. Tell them they can watch the stove, if I may watch them watching it.",
+				"back": "And they laughed, I suppose. They did not? Oh.",
+				"after": "{about} lets me do the stove now. We do it together. They tell me I am doing it wrong."
+			}
 		},
 		"debt": {
 			"for": ["not place bobbin", "age >= 28"],
@@ -70,7 +88,13 @@
 			"for": [], "about": {"tie": "family", "when": ["not job none"]}, "weight": 1.5,
 			"hint": "We have had some good news at home.",
 			"told": "{about} has steady work, and is good at it. People stop me to say so. I pretend I had not heard.",
-			"of": "They are proud of {about}, and will not say it to their face."
+			"of": "They are proud of {about}, and will not say it to their face.",
+			"word": {
+				"say": "{first_name} is very proud of you.",
+				"reply": "{first_name}? They told me my collar was crooked. That is all they have said all year. Proud. Well. Well!",
+				"back": "You told them? I said I would not... What did they say? Did they smile?",
+				"after": "{about} thanked me for something, out of nowhere, and would not say what. I know what. I pretended I did not."
+			}
 		},
 
 		"painting": {
@@ -95,7 +119,13 @@
 			"for": [], "about": {"tie": "friend"},
 			"hint": "I owe somebody. Not money.",
 			"told": "{about} pulled me out of a fire once, and has never mentioned it. Not once. I wish they would. I do not know how to thank someone who will not bring it up.",
-			"of": "{about} saved their life, and they never thanked them."
+			"of": "{about} saved their life, and they never thanked them.",
+			"word": {
+				"say": "{first_name} never thanked you, for the fire.",
+				"reply": "I never brought it up because I did not want them to feel they had to. Thank me? They have been a friend to me ever since. We are more than even.",
+				"back": "I see. All this time, and it took a stranger with a ship. Thank you.",
+				"after": "{about} and I spoke of the fire, once, for about a minute. Then we talked about lunch. I feel ten years younger."
+			}
 		},
 		"old_wrong": {
 			"for": ["age >= 35"], "about": {"tie": "rival", "when": ["age >= 35"]}, "secret": true,
@@ -169,7 +199,13 @@
 			"for": ["place cistern"], "about": {"tie": "family", "when": ["job none", "age < 60"]}, "weight": 3,
 			"hint": "Some people are late. It happens, in the sand.",
 			"told": "{about} takes water out to the far wells, alone. They are never late. If they are ever late, it will be too late to go looking.",
-			"of": "They fear for {about}, who goes out into the desert alone."
+			"of": "They fear for {about}, who goes out into the desert alone.",
+			"word": {
+				"say": "{first_name} worries when you go out into the desert.",
+				"reply": "They never said. I leave a flag on the last dune, so that I can find it. I could leave one for them to see, too.",
+				"back": "They would do that? It is only a flag. It is only a flag, I know.",
+				"after": "{about} puts a flag up now, where I can see it from the roof. When it comes down they are on the way home. I still look. But I sit down to do it."
+			}
 		},
 		"night_sky": {
 			"for": ["place cistern"], "weight": 3,
@@ -248,13 +284,25 @@
 			"for": ["place firn", "job none", "age < 25"], "about": {"tie": "family", "when": ["job none", "age >= 25", "age < 65"]}, "weight": 4,
 			"hint": "I would sooner be at work, if you want to know.",
 			"told": "They will not let me go down the mine yet. They say it is not safe. {about} goes down every day, and comes up and tells me it is not safe.",
-			"of": "They want to work in the mine, and {about} will not have it."
+			"of": "They want to work in the mine, and {about} will not have it.",
+			"word": {
+				"say": "{first_name} wants to work in the mine. They mean it.",
+				"reply": "I know they mean it. That is what frightens me. I was just as sure, at their age. All right. I will show them the upper gallery. The upper one.",
+				"back": "The upper gallery? They said that? When? Did they say when?",
+				"after": "{about} took me down. Only the upper gallery, and only for an hour. I hit my head twice. It was the best day of my life."
+			}
 		},
 		"night_shift": {
 			"for": ["place firn"], "about": {"tie": "family", "when": ["job none", "age >= 25", "age < 50"]}, "weight": 5,
 			"hint": "I sleep badly. It is nothing.",
 			"told": "{about} is on the night shift down the mine. I lie there and count the hours until I hear the door.",
-			"of": "They cannot sleep while {about} is down the mine."
+			"of": "They cannot sleep while {about} is down the mine.",
+			"word": {
+				"say": "{first_name} cannot sleep while you are down the mine.",
+				"reply": "I come in on my toes so as not to wake them! And they are lying there, wide awake, listening to me do it. We are a pair of fools.",
+				"back": "On their toes? I thought that was how they walked.",
+				"after": "{about} bangs the door now, when they come in. On purpose. I hear it, and I turn over, and I am gone."
+			}
 		},
 		"the_crack": {
 			"for": ["place firn", "job none", "age < 65"], "weight": 6,
@@ -309,7 +357,13 @@
 			"for": ["place bobbin"], "about": {"tie": "friend"}, "weight": 3,
 			"hint": "If you see a green sock, it is mine.",
 			"told": "Somebody is wearing my socks. Forty people. I have looked at a great many ankles. I am starting to think it is {about}, and I do not want to know.",
-			"of": "They suspect {about} of wearing their socks."
+			"of": "They suspect {about} of wearing their socks.",
+			"word": {
+				"say": "{first_name} is missing some socks. Green ones.",
+				"reply": "Green? These are... I thought these were mine. I have been wondering who would steal my grey ones.",
+				"back": "It was them. And they had lost some of their own? Then who has... No. No more. I will buy socks.",
+				"after": "{about} gave me my socks back, washed. Now I am wearing theirs by mistake, and I have decided not to say anything."
+			}
 		},
 		"cradle_view": {
 			"for": ["place bobbin", "age >= 30"], "weight": 3,
@@ -333,7 +387,13 @@
 			"for": ["place bobbin"], "about": {"tie": "family"}, "weight": 3,
 			"hint": "I have had a bad night. Several.",
 			"told": "{about} snores. The whole module hums with it. When they were ill last month it stopped, and I lay awake all night listening for it.",
-			"of": "They complain that {about} snores, and cannot sleep without it."
+			"of": "They complain that {about} snores, and cannot sleep without it.",
+			"word": {
+				"say": "{first_name} says you snore.",
+				"reply": "I do not. Do I? They have never complained. How long has this... All these years?",
+				"back": "You told them? Now they will lie there trying not to, and neither of us will sleep.",
+				"after": "{about} sleeps on their side now, so as not to snore. I cannot sleep a wink. I have asked them to turn over."
+			}
 		},
 		"thin_wall": {
 			"for": ["place bobbin"], "weight": 3,
@@ -357,7 +417,13 @@
 			"for": ["place bobbin"], "about": {"tie": "friend"}, "weight": 4,
 			"hint": "I am winning something. I cannot say what.",
 			"told": "{about} and I have a bet on who asks to go home first. We both want to go home. Neither of us can afford to lose.",
-			"of": "They have a bet with {about} over who goes home first, and both want to."
+			"of": "They have a bet with {about} over who goes home first, and both want to.",
+			"word": {
+				"say": "{first_name} wants to go home as much as you do.",
+				"reply": "I knew it. I knew it! No. I did not know it. We have both been sitting here, being brave at each other. What a pair.",
+				"back": "So we both lose. Or we both win. I shall have to ask what the stake was. I have forgotten.",
+				"after": "{about} and I called the bet off. We are going home together, on the same ship, next year. Or the one after. There is no hurry, now that we can."
+			}
 		},
 
 		"empty_shelves": {

@@ -136,7 +136,8 @@
 	"own": {
 		"family": ["There is {names}. That is all of us.", "{names}. We have never been short of opinions.", "My family is {names}. I would not change them. Not today, anyway."],
 		"alone": ["Only me at home.", "I live by myself. It suits me.", "Nobody at home but me."],
-		"friend": ["Then there is {about}. We go back years.", "And I count {about} as one of mine.", "And {about}, who is as good as family."]
+		"friend": ["Then there is {about}. We go back years.", "And I count {about} as one of mine.", "And {about}, who is as good as family."],
+		"waiting": ["Better, I think. We have not had the time to talk it over yet. Ask me another day.", "Ask me tomorrow. We are going to sit down and talk, the two of us.", "I am still working out what to say to them. But I will say it."]
 	},
 	"news": {
 		"good": ["They say you were good to {about}. That goes a long way.", "I heard about you and {about}. It was well done.", "You treated {about} decently. People noticed."],

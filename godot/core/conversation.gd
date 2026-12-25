@@ -9,6 +9,9 @@
 # Where a node says so ("ask"), the player can also ask about things: a list of
 # topics, each once in a conversation, then back to the node. That part is not
 # in the file: what there is to ask, and what they answer, is in topics.gd.
+#
+# There too, the player can pass on what somebody told them about the speaker,
+# and tell that somebody so (knowledge.gd, concerns.gd). Each is once, and helps.
 extends RefCounted
 
 const Dialogue := preload("res://core/dialogue.gd")
@@ -22,6 +25,7 @@ const Memory := preload("res://core/memory.gd")
 const Population := preload("res://core/population.gd")
 const QuestLog := preload("res://core/quest_log.gd")
 const Topics := preload("res://core/topics.gd")
+const Concerns := preload("res://core/concerns.gd")
 const Manners := preload("res://core/manners.gd")
 
 const GUNPOINT := -3  # opinion, the first time someone is talked to at gunpoint
@@ -30,6 +34,9 @@ const ASK := "Can I ask you something?"
 const ASK_MORE := "Can I ask you something else?"
 const ASK_BACK := "Never mind."  # back to where the player asked
 const ASK_DONE := "Thank you."  # the same, once answered
+const WORD_BACK := "I told %s."
+const WORD_DONE := "I thought you should know."  # instead of ASK_DONE
+const WORD_HELPS := 1  # opinion, for bringing word, and for saying so
 const ASK_END := "Look after yourself."
 
 var dialogue: Dialogue
@@ -49,6 +56,7 @@ var _reply_found: Dictionary[int, Dictionary] = {}  # reply's place in the node 
 var _finding: Dictionary[String, String] = {}  # while a list of conditions is checked
 enum Asking { NO, CHOOSING, ANSWERED }
 var _asking := Asking.NO
+var _done := ASK_DONE  # what leads back from an answer
 var _topics: Array[Topics.Topic] = []  # what there is to ask, where the player can
 var _asked: Array[String] = []  # the topics asked about in this conversation, by key
 var _said := ""  # what they say instead of the node's text, being asked or just after
@@ -118,11 +126,13 @@ func replies() -> Array[String]:
 	if _asking == Asking.ANSWERED:
 		if not _topics.is_empty():
 			texts.append(ASK_MORE)
-		texts.append(ASK_DONE)
+		texts.append(_done)
 		texts.append(ASK_END)
 		return texts
 	for i in _offered():
 		texts.append(_filled(dialogue.nodes[_node]["replies"][i]["text"], _found_for(i)))
+	if _word() != "":
+		texts.append(_word())
 	if _can_ask():
 		texts.append(ASK)
 	return texts
@@ -134,7 +144,11 @@ func choose(index: int) -> bool:
 	if _asking != Asking.NO:
 		return _choose_asking(index)
 	var offered := _offered()
-	if _can_ask() and index == offered.size():
+	var word := 0 if _word() == "" else 1
+	if word == 1 and index == offered.size():
+		_pass_on()
+		return true
+	if _can_ask() and index == offered.size() + word:
 		_asking = Asking.CHOOSING
 		_said = Manners.shared().say(_who, "ask")
 		return true
@@ -180,6 +194,41 @@ func choose(index: int) -> bool:
 	return true
 
 
+# What the player can tell them here: that their own word was carried, or
+# somebody else's word about them. "" for nothing.
+func _word() -> String:
+	if is_over() or _who == null or not dialogue.nodes[_node].has("ask"):
+		return ""
+	var known := _relations.knowledge
+	if known.awaits_word(_id):
+		return WORD_BACK % _relations.cast.find(known.of(_id).concern.about).short_name()
+	var teller := known.word_for(_id)
+	return "" if teller == "" else known.of(teller).concern.word["say"]
+
+
+func _pass_on() -> void:
+	var known := _relations.knowledge
+	if known.awaits_word(_id):
+		var concern := known.of(_id).concern
+		_said = concern.word["back"]
+		var now: float = _relations.news.now
+		known.settle(_id, now)
+		# With the same worry about each other, one word does for both.
+		var theirs := Concerns.shared().of(concern.about, _relations.cast)
+		if theirs != null and theirs.id == concern.id and theirs.about == _id:
+			known.settle(concern.about, now)
+		_relations.apply(_id, "word back", WORD_HELPS,
+				"you took my word to %s" % _relations.cast.find(concern.about).short_name())
+	else:
+		var teller := known.word_for(_id)
+		_said = known.of(teller).concern.word["reply"]
+		known.carry_word(teller)
+		_relations.apply(_id, "word:" + teller, WORD_HELPS,
+				"you brought me word from %s" % _relations.cast.find(teller).short_name())
+	_done = WORD_DONE
+	_asking = Asking.ANSWERED
+
+
 func _can_ask() -> bool:
 	return not is_over() and not _topics.is_empty() and dialogue.nodes[_node].has("ask")
 
@@ -193,10 +242,11 @@ func _choose_asking(index: int) -> bool:
 		_asking = Asking.NO
 		_said = ""
 		_node = ""
-	elif offered[index] in [ASK_BACK, ASK_DONE, ASK_MORE]:
+	elif offered[index] in [ASK_BACK, _done, ASK_MORE]:
 		_asking = Asking.CHOOSING if offered[index] == ASK_MORE else Asking.NO
 		_said = Manners.shared().say(_who, "more")
 	else:
+		_done = ASK_DONE
 		_asked.append(_topics[index].key())
 		_said = Topics.shared().answer(_topics[index], _id, _relations)
 		# Whom the answer named can be asked about next.

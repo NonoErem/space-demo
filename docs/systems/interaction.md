@@ -1,7 +1,6 @@
 # Deeper interaction
 
-Status: steps 1a and 1b are built. Step 1c is planned in detail; step 2 only
-in outline. The rest of what is built today: `characters.md`, `dialogue.md`, `population.md`.
+Status: step 1 is built. Step 2 is only in outline. The rest of what is built today: `characters.md`, `dialogue.md`, `population.md`.
 The organisations that stand on this: `organisations.md`.
 
 ## The idea
@@ -20,10 +19,10 @@ What stays true:
 
 ## Steps
 
-1. [ ] **What is on their mind, and asking** (below).
+1. [x] **What is on their mind, and asking** (below).
    - [x] 1a. Concerns: everyone has one, and can be asked about it.
    - [x] 1b. Asking about people, places and news.
-   - [ ] 1c. Carrying word: telling someone what another said about them.
+   - [x] 1c. Carrying word: telling someone what another said about them.
 2. [ ] **Trust, fear and promises** (outline at the end).
 
 ## Step 1a: concerns
@@ -101,7 +100,7 @@ The formula picks which of the few, so a person always speaks the same way.
   replies, without being greeted again, or ends the talk.
 - The answer is the hint or what they tell a friend. Being told is
   remembered: the player now knows that concern (`core/knowledge.gd`).
-- Knowing it does nothing more until 1c.
+- What knowing it is good for: step 1c.
 
 ## Step 1b: asking about others
 
@@ -126,8 +125,8 @@ something?" opens a list, `core/topics.gd`:
 - A concern marked `"secret"` (a dozen) is one nobody else knows. Family and
   friends then say only that there is something, a rival nothing, so the player has to be told
   by the person themselves.
-- Someone a concern is about does not speak of it: they may not know. That is
-  for 1c.
+- Someone a concern is about does not speak of it: they may not know. The
+  player can tell them: step 1c.
 - An answer that names someone, or another place, puts them on the list from
   then on, there and in later conversations. So one conversation leads to the
   next.
@@ -143,21 +142,37 @@ has met or heard of, the last mentioned first, 30 at most: who they are, whose
 family or friend, what they said themselves, and what others said of them.
 
 A place shows twelve people of its hundreds, so somebody the player has heard
-of is most often not there to be met. Step 1c needs that: see below.
+of would most often not be there to be met: step 1c sees to that.
 
 ## Step 1c: carrying word
 
-**Meeting those one has heard of.** When a place chooses whom to show
-(`Place.show_people`), up to four of those the player has heard of there and
-not met come first. So somebody named in one visit is about in the next.
+When someone has told the player in full what worries them about somebody, and
+the player meets that somebody, a reply is offered for it, such as "Lath
+worries when you go out into the desert."
 
-When the player knows a concern that is about someone, and talks to that
-someone, a reply is offered: "{first_name} worries about you."
+- They reply in words written for that concern. Their opinion of the player
+  goes up by 1, once.
+- The next time the player talks to the one who worried, they can say "I told
+  Yalia.": +1 there too, once.
+- They need some hours of game time (`Knowledge.TALKED_OVER`) to talk it over.
+  Then it is off their mind: asked how things are, they say how it went, family and friends no longer mention it, and friends who had fallen out
+  are friends again.
+- Two with the same worry about each other need one word only: it settles both.
+- A hint is not enough to carry, nor is what others said. No secret can be
+  carried, nor a rival's grudge.
 
-- They answer in their manner. Their opinion of the player goes up by 1, once.
-- The next time the player talks to the one who worried, they can say they
-  passed it on: +1 there too, once.
-- Only what the player was told in full, not a hint.
+The four texts are a concern's `"word"` in `data/concerns.json`: what the
+player says (`say`), the answer (`reply`), what the one who worried says when
+told (`back`), and what they say from then on (`after`). Eleven concerns have
+one.
+
+**Meeting those one has heard of.** On landing, a place first shows those with
+a job on the pad, then up to four people the player would look for
+(`Knowledge.sought()`): those with word to give or to get, then those heard of
+and not met. One whose house is far off waits by the door of a place to visit
+near the pad, and none of them stands in a wall or in somebody else. Bobbin shows everyone already. The prompt names those the player
+has met or heard of ("Press E to talk to Yani Varrel"), and the People page
+says who could be told what.
 
 This is the first use for what one has learnt, and stays kind on purpose.
 Telling a rival, or being asked to keep something quiet, needs trust to mean
@@ -192,6 +207,7 @@ the mine. Hence twice as many, and the weights of a town's own.
 | `core/dialogue.gd` | `"ask"` on a node |
 | `core/conversation.gd` | the asking part of a conversation, beside the file's nodes |
 | `core/cast.gd` | a notable's `concern`: Marr's is `late_supplies` |
+| `core/place.gd` | shows those the player would look for |
 | `pause_menu.gd` | the People page |
 
 `talk_screen.gd` stays as it is: it shows a line and replies, wherever they
@@ -199,7 +215,7 @@ come from.
 
 Tests: `tests/concerns_test.gd` for 1a (the same person always has the same
 one; everyone has one; adding one to the list changes only those it wins; the
-checks above; time taken), `tests/topics_test.gd` for 1b (and then 1c), and asking
+checks above; time taken), `tests/topics_test.gd` for 1b and 1c, and asking
 someone in the running game in `talk_scene_test.gd`.
 
 ## Step 2, in outline: trust, fear and promises

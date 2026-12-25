@@ -26,6 +26,8 @@ func _initialize() -> void:
 					", ".join(who.traits), concern.id])
 			print("  To a stranger: ", Manners.shared().say(who, "hold", concern.hint))
 			print("  To a friend:   ", Manners.shared().say(who, "tell", concern.told))
+			for part: String in concern.word:
+				print("  Word, %s: %s" % [part, concern.word[part]])
 			_ask(who.id, place)
 	quit()
 

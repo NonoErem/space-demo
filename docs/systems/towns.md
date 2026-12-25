@@ -278,10 +278,11 @@ sails would take about 18 ms in a desert town as large as Hamlet.
 - The k-th holder of a job works in the k-th place that job was given out
   (`TownPlan.workplace`, `Place.workplace_of`). Two shopkeepers of a shop are
   numbered one after the other.
-- **Who is shown** (`Place.show_people`, at most 12): those on the pad, then,
-  in turn, someone who works in the town and anyone. Workers stand by their
+- **Who is shown** (`Place.show_people`, at most 12): those on the pad, then
+  up to four the player would look for (`population.md`), then, in turn, someone who works in the town and anyone. Workers stand by their
   door; others by a home. Only those within 150 m of the centre are taken, so
-  the player who lands sees them.
+  the player who lands sees them; one looked for who lives further off waits by
+  the door of a place to visit near the pad.
 
 ## Places to visit
 

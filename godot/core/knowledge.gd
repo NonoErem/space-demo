@@ -7,6 +7,11 @@ const Cast := preload("res://core/cast.gd")
 const Concerns := preload("res://core/concerns.gd")
 const PAGE := 30  # people on the page at most, those last heard of first
 
+# How far the player is with carrying someone's word: told the one it is about,
+# then told them so.
+enum Word { CARRIED, SETTLED }
+const TALKED_OVER := 6 * 3600.0  # s of game time after which the two have talked it over
+
 
 # What the player knows of someone's concern, from themselves.
 class Told:
@@ -19,6 +24,8 @@ var _told: Dictionary[String, Told] = {}  # character id -> what they said
 var _people: Dictionary[String, bool] = {}  # character id -> talked to
 var _places: Dictionary[String, bool] = {}
 var _notes: Dictionary[String, Dictionary] = {}  # about whom -> by whom -> what they said
+var _words: Dictionary[String, int] = {}  # whose concern the player carried word of -> Word
+var _settled: Dictionary[String, float] = {}  # and when they were told so, s of game time
 var _ties: Dictionary[String, Dictionary] = {}   # whom -> of whom -> tie, as the latter said
 
 
@@ -34,6 +41,56 @@ func tell(id: String, concern: Concerns.Concern, fully: bool) -> void:
 # What the player knows is on their mind; null if nothing.
 func of(id: String) -> Told:
 	return _told.get(id)
+
+
+# Whose word the player could carry to this person now: someone who told them
+# all of a concern about this person. "" for nobody.
+func word_for(id: String) -> String:
+	for teller in _told:
+		var told := _told[teller]
+		if told.fully and told.concern.about == id and not told.concern.word.is_empty() and not _words.has(teller):
+			return teller
+	return ""
+
+
+# The player has told the one that this person's concern is about.
+func carry_word(teller: String) -> void:
+	_words[teller] = Word.CARRIED
+
+
+# Whether this person does not know yet that their word was carried.
+func awaits_word(teller: String) -> bool:
+	return _words.get(teller) == Word.CARRIED
+
+
+func settle(teller: String, now: float) -> void:
+	_words[teller] = Word.SETTLED
+	_settled[teller] = now
+
+
+# Whether their word was carried, and they know it.
+func is_settled(teller: String) -> bool:
+	return _words.get(teller) == Word.SETTLED
+
+
+# Whether they have had the time to talk it over since: it is off their mind.
+func is_talked_over(teller: String, now: float) -> bool:
+	return is_settled(teller) and now - _settled[teller] >= TALKED_OVER
+
+
+# Whom the player would look for in this place: those with word to give or to
+# get, then those heard of there and not met, the last mentioned first.
+func sought(place: String) -> Array[String]:
+	var first: Array[String] = []
+	var others: Array[String] = []
+	for id in people():
+		if id.get_slice("/", 0) != place or not id.contains("/"):
+			continue
+		if awaits_word(id) or word_for(id) != "":
+			first.append(id)
+		elif not _people[id]:
+			others.append(id)
+	return first + others
 
 
 func meet(id: String) -> void:
@@ -105,6 +162,14 @@ func page(cast: Cast) -> PackedStringArray:
 		var told := of(id)
 		if told != null:
 			lines.append("    Told you: %s" % told.concern.of if told.fully else "    Said only: \"%s\"" % told.concern.hint)
+			if told.fully and not told.concern.word.is_empty():
+				var whom := _name(told.concern.about, cast)
+				if is_settled(id):
+					lines.append("    Thanks to you, they and %s can talk about it" % whom)
+				elif awaits_word(id):
+					lines.append("    You told %s: they would like to know" % whom)
+				else:
+					lines.append("    You could tell %s" % whom)
 		var said := _by_what(_notes.get(id, {}), cast)
 		for text in said:
 			if told == null or not told.fully or told.concern.of != text:  # known from themselves

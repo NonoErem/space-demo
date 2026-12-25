@@ -56,7 +56,7 @@ func _physics_process(_delta: float) -> bool:
 			_check(not _screen.visible, "and E does nothing")
 			_character.position = _by_resident(1.5)
 		240:
-			_check(_prompt().contains("to talk"), "near enough: %s" % _prompt())
+			_check(_prompt().ends_with("to talk"), "near enough, to a stranger: %s" % _prompt())
 		245:
 			_key(KEY_E)
 		250:
@@ -85,14 +85,29 @@ func _physics_process(_delta: float) -> bool:
 		265:
 			var buttons: VBoxContainer = _screen.get("_choices")
 			_check(buttons.get_child_count() == 4, "back to what was said: %d" % buttons.get_child_count())
-		280:
 			_hold(KEY_W, false)
 			_check(_character.position == _stood, "no walking")
 			_check(not _main.get("_gun").drawn, "no drawing the gun")
+			_key(KEY_E)  # leaves
+			# As if someone had told the player of a worry about the warden.
+			var concern := Concerns.Concern.new()
+			concern.about = WARDEN
+			concern.word = {"say": "Usa worries.", "reply": "Do they?", "back": "You did?", "after": "We talked."}
+			_relations().knowledge.tell("hamlet/399", concern, true)
+		268:
+			_key(KEY_E)
+		271:
+			_check(((_screen.get("_choices") as VBoxContainer).get_child(3) as Button).text.contains("Usa worries."), "a word to carry")
+			_key(KEY_4)
+		274:
+			_check((_screen.get("_line") as Label).text.contains("Do they?"), "carried on the screen")
+			_check(_relations().opinion(WARDEN) == 1, "which helps")
+			_key(KEY_2)  # I thought you should know
+		280:
 			_key(KEY_1)
 		285:
 			var relations: RefCounted = _main.get("_relations")
-			_check(relations.opinion(WARDEN) == 1, "key 1 picks the first reply")
+			_check(relations.opinion(WARDEN) == 2, "key 1 picks the first reply")
 			_key(KEY_2)  # goodbye
 		290:
 			_key(KEY_1)  # ends it
@@ -104,6 +119,9 @@ func _physics_process(_delta: float) -> bool:
 		300:
 			_check(not _screen.visible and _character.active, "the button leaves")
 			_check(_main.get("_on_planet") != null and _ship.docked_at == null, "still on foot")
+			_main.call("_draw_prompt")
+			_check(_prompt().contains("to talk to " + Cast.shared().find(WARDEN).name.get_slice(",", 0)),
+					"now by name: %s" % _prompt())
 			_key(KEY_E)
 		305:
 			_check(_screen.visible, "can talk again")
@@ -186,6 +204,14 @@ func _physics_process(_delta: float) -> bool:
 			var feet: Vector3 = state.orientation.inverse() * (Vector3(place.x - state.x, place.y - state.y,
 					place.z - state.z) + place.frame() * place.local(warden.east, warden.north))
 			_check(solid.resident_to_talk_to(feet, true, true) == place.residents[0], "but they can still be talked to")
+			# Landing again, someone heard of since is there to be met.
+			var sought := "hamlet/399"
+			_check(not _is_shown(sought), "not there by chance")
+			_relations().knowledge.settle(sought, 0.0)
+			_relations().knowledge.hear_of(sought)
+			_main.set("_landed_seen", null)
+			_main.call("_update_shown_people")
+			_check(_is_shown(sought), "there once heard of")
 			_check(_errors.count == 0, "%d error(s)" % _errors.count)
 			print("OK" if _failures == 0 else "FAIL: %d check(s)" % _failures)
 			quit(0 if _failures == 0 else 1)
@@ -209,6 +235,11 @@ func _land() -> void:
 	state.z = place.z + at.z
 	state.orientation = place.frame().get_rotation_quaternion()
 	_ship.match_reference()
+
+
+func _is_shown(id: String) -> bool:
+	var place: Place = _main.get("_places")[0]
+	return place.residents.any(func(someone: Resident) -> bool: return someone.character == id)
 
 
 func _solid_residents(solid: Node3D) -> int:

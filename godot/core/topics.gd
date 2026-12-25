@@ -9,7 +9,8 @@
 #       "strained": ..., "job": ... },
 #   "traits": { trait: { "well": ["...", ...], "ill": ["...", ...] } },
 #   "hides": ["...", ...],
-#   "own": { "family": ["... {names} ...", ...], "alone": ["...", ...], "friend": ["... {about} ...", ...] },
+#   "own": { "family": ["... {names} ...", ...], "alone": ["...", ...], "friend": ["... {about} ...", ...],
+#       "waiting": ["...", ...] },
 #   "news": { "good": ["... {about} ...", ...], "bad": [...] } }
 #
 # A place's lines are by who speaks: of those that fit them, the ones with the
@@ -164,6 +165,10 @@ func _add(list: Array[Topic], asked: Array[String], kind: String, id: String, qu
 
 func _themselves(who: Character, relations: Relations) -> String:
 	var concern := Concerns.shared().of(who.id, relations.cast)
+	if relations.knowledge.is_talked_over(who.id, relations.news.now):
+		return concern.word["after"]  # good news, needing no manner of telling
+	if relations.knowledge.is_settled(who.id):
+		return _pick(words["own"]["waiting"], who, SELF)
 	var fully := relations.attitude(who.id) >= FRIENDLY
 	relations.knowledge.tell(who.id, concern, fully)
 	if fully and concern.about != "":
@@ -175,9 +180,7 @@ func _themselves(who: Character, relations: Relations) -> String:
 func _their_people(who: Character, relations: Relations) -> String:
 	var ties := relations.cast.ties_of(who.id)
 	var names := PackedStringArray()
-	var concern := Concerns.shared().of(who.id, relations.cast)
-	var fallen_out := concern.about if concern != null and concern.strained else ""
-	var friend := relations.cast.nearest(who.id, "friend", fallen_out)
+	var friend := relations.cast.nearest(who.id, "friend", _fallen_out(who, relations))
 	for other in ties:
 		if ties[other] == "family":
 			names.append(relations.cast.find(other).short_name())
@@ -191,6 +194,12 @@ func _their_people(who: Character, relations: Relations) -> String:
 	return text
 
 
+# The friend they have fallen out with, or "".
+func _fallen_out(who: Character, relations: Relations) -> String:
+	var concern := Concerns.shared().of(who.id, relations.cast)
+	return concern.about if concern != null and concern.strained and not relations.knowledge.is_talked_over(who.id, relations.news.now) else ""
+
+
 func _name_tied(other: String, who: Character, tie: String, relations: Relations) -> void:
 	relations.knowledge.hear_of(other)
 	relations.knowledge.note_tie(other, who.id, tie)
@@ -202,9 +211,7 @@ func _name_tied(other: String, who: Character, tie: String, relations: Relations
 func _person(who: Character, about: Character, relations: Relations) -> String:
 	relations.knowledge.hear_of(about.id)
 	var tie := relations.cast.tie(who.id, about.id)
-	var own := Concerns.shared().of(who.id, relations.cast)
-	var strained := own != null and own.strained and own.about == about.id
-	var how := "strained" if strained else ("job" if tie == "" else tie)
+	var how := "strained" if _fallen_out(who, relations) == about.id else ("job" if tie == "" else tie)
 	var parts := PackedStringArray([_pick(words["ties"][how], who, "tie " + about.id) \
 			.replace("{about}", about.short_name()).replace("{job}", about.job.replace("_", " "))])
 	if tie != "":
@@ -214,7 +221,9 @@ func _person(who: Character, about: Character, relations: Relations) -> String:
 	var concern := Concerns.shared().of(about.id, relations.cast)
 	var confides := tie == "rival" or (tie != "" and relations.attitude(who.id) >= FRIENDLY)
 	# One it is about does not know, or says so themselves (their own part).
-	if concern == null or not confides or concern.about == who.id:
+	# Nor is there anything to say once it is off their mind.
+	if concern == null or not confides or concern.about == who.id \
+			or relations.knowledge.is_talked_over(about.id, relations.news.now):
 		return " ".join(parts)
 	if concern.secret:
 		if tie != "rival":  # a rival would not notice, nor mind
@@ -298,9 +307,10 @@ static func _problem(data: Variant) -> String:
 			lists.append(["traits, %s, %s" % [named, side], both.get(side) if both is Dictionary else null, []])
 	for own: Array in [["family", ["names"]], ["alone", []], ["friend", ["about"]]]:
 		lists.append(["own, " + own[0], data["own"].get(own[0]), own[1]])
+	lists.append(["own, waiting", data["own"].get("waiting"), []])
 	for side: String in ["good", "bad"]:
 		lists.append(["news, " + side, data["news"].get(side), ["about"]])
-	for part: Array in [["ties", Character.TIES.size() + 2], ["traits", Character.TRAITS.size()], ["own", 3], ["news", 2]]:
+	for part: Array in [["ties", Character.TIES.size() + 2], ["traits", Character.TRAITS.size()], ["own", 4], ["news", 2]]:
 		if data[part[0]].size() > part[1]:
 			return "%s has an unknown part" % part[0]
 	for list: Array in lists:

@@ -29,7 +29,7 @@ func _initialize() -> void:
 	OS.add_logger(_errors)
 	_places.assign(SystemList.load_file("res://data/systems_full.json")[0].places)  # and its people join the cast
 	for test: Callable in [_test_places, _test_every_answer, _test_who_is_known, _test_own_people, _test_confiding,
-			_test_secret, _test_strained, _test_named_places, _test_about_them, _test_news, _test_most, _test_chain, _test_notable, _test_page,
+			_test_secret, _test_strained, _test_named_places, _test_about_them, _test_news, _test_most, _test_chain, _test_notable, _test_page, _test_word, _test_mutual, _test_no_word, _test_sought, _test_shown_sought,
 			_test_cost, _test_bad_data]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
@@ -358,6 +358,171 @@ func _test_page() -> bool:
 		relations.knowledge.hear_of("firn/%d" % (n + 10))
 	page = relations.knowledge.page(Cast.shared())
 	_check(page[-1].contains("73 more"), "not without end: %s" % page[-1])
+	return true
+
+
+# Told all of a worry, the player can take it to the one it is about, then say
+# so to the one who worried: each once, and each helps.
+func _test_word() -> bool:
+	for id: String in _with_word():
+		var relations := _relations()
+		var concern := Concerns.shared().of(id, Cast.shared())
+		var about := concern.about
+		for text: String in concern.word.values():
+			_check(text != "" and not text.contains("{"), "%s: %s" % [concern.id, text])
+		relations.apply(id, "", 1, "you were kind")
+		relations.knowledge.meet(id)
+		_answer(id, Topics.SELF, "", relations)
+		_check("\n".join(relations.knowledge.page(Cast.shared())).contains("You could tell"), "the page suggests it")
+		var talk := _talk(about, relations)
+		var at := talk.replies().find(concern.word["say"])
+		_check(at >= 0 and at < talk.replies().find(Conversation.ASK), "%s offers it: %s" % [concern.id, talk.replies()])
+		talk.choose(at)
+		_check(talk.line().contains(concern.word["reply"]), "they reply: %s" % talk.line())
+		_check(relations.opinion(about) == 1 and relations.opinion(id) == 1, "and like it")
+		_check(talk.replies()[-2] == Conversation.WORD_DONE, "the way back: %s" % [talk.replies()])
+		talk.choose(talk.replies().size() - 2)
+		_check(not concern.word["say"] in talk.replies() and Conversation.ASK in talk.replies(), "once: %s" % [talk.replies()])
+		_check(not concern.word["say"] in _talk(about, relations).replies(), "nor another time")
+		_check("\n".join(relations.knowledge.page(Cast.shared())).contains("they would like to know"), "the page remembers")
+
+		var back := Conversation.WORD_BACK % Cast.shared().find(about).short_name()
+		talk = _talk(id, relations)
+		_check(back in talk.replies(), "to tell them: %s" % [talk.replies()])
+		talk.choose(talk.replies().find(back))
+		_check(talk.line().contains(concern.word["back"]) and relations.opinion(id) == 2, "they like it too: %s" % talk.line())
+		talk = _talk(id, relations)
+		_check(not back in talk.replies() and relations.knowledge.is_settled(id), "and that is that")
+		_check(not _answer(id, Topics.SELF, "", relations).contains(concern.word["after"]), "too soon to say how it went")
+		relations.update_news(relations.news.now + 86400.0, {})
+		_check(_answer(id, Topics.SELF, "", relations) == concern.word["after"], "a day later, it is off their mind")
+		if concern.strained:
+			_answer(id, Topics.OWN, "", relations)
+			_check(not Topics.shared().words["ties"]["strained"].any(func(line: String) -> bool:
+					return _answer(id, Topics.PERSON, about, relations).contains(
+							line.replace("{about}", Cast.shared().find(about).short_name()))), "friends again")
+	return true
+
+
+# Two with the same worry about each other: one word does for both.
+func _test_mutual() -> bool:
+	var relations := _relations()
+	var id := _someone("firn", func(someone: String, concern: Concerns.Concern) -> bool:
+			if concern.word.is_empty():
+				return false
+			var theirs := Concerns.shared().of(concern.about, Cast.shared())
+			return theirs.id == concern.id and theirs.about == someone)
+	var about := Concerns.shared().of(id, Cast.shared()).about
+	for one: String in [id, about]:
+		relations.apply(one, "", 1, "you were kind")
+		_answer(one, Topics.SELF, "", relations)
+	var say := Concerns.shared().of(id, Cast.shared()).word["say"]
+	var talk := _talk(about, relations)
+	talk.choose(talk.replies().find(say))
+	_check(relations.knowledge.awaits_word(id), "carried")
+	talk = _talk(id, relations)
+	talk.choose(talk.replies().find(Conversation.WORD_BACK % Cast.shared().find(about).short_name()))
+	_check(relations.knowledge.is_settled(id) and relations.knowledge.is_settled(about), "settled for both")
+	for one: String in [id, about]:
+		_check(relations.knowledge.word_for(one) == "", "nothing more to carry")
+	return true
+
+
+# One person for each concern with a word to carry.
+func _with_word() -> Array[String]:
+	var found: Dictionary[String, String] = {}
+	for people: RefCounted in Cast.shared().populations.values():
+		for n: int in people.count:
+			var concern := Concerns.shared().of(people.id_of(n), Cast.shared())
+			if not concern.word.is_empty() and not found.has(concern.id):
+				found[concern.id] = people.id_of(n)
+	_check(found.size() >= 9, "most words are somebody's: %s" % [found.keys()])
+	return found.values()
+
+
+func _talk(id: String, relations: Relations) -> Conversation:
+	var speaker := Resident.new()
+	speaker.character = id
+	return Conversation.new(Dialogue.for_character(Cast.shared().find(id)), relations, Facts.new(), null, speaker)
+
+
+# A hint is nothing to carry, nor what somebody else said, nor a secret.
+func _test_no_word() -> bool:
+	var relations := _relations()
+	var id := _someone("firn", func(_id: String, concern: Concerns.Concern) -> bool: return not concern.word.is_empty())
+	var concern := Concerns.shared().of(id, Cast.shared())
+	_answer(id, Topics.SELF, "", relations)
+	_check(relations.knowledge.word_for(concern.about) == "", "a hint")
+	relations.knowledge.note(id, "firn/0", concern.of)
+	_check(relations.knowledge.word_for(concern.about) == "", "hearsay")
+	for place in _places:
+		if place.people == null:
+			continue
+		for n in place.people.count:
+			var other := Concerns.shared().of(place.people.id_of(n), Cast.shared())
+			_check(not other.secret or other.word.is_empty(), "a secret: %s" % other.id)
+	return true
+
+
+# Those with word to give or get first, then those heard of and not met, of
+# this place only.
+func _test_sought() -> bool:
+	var relations := _relations()
+	var known := relations.knowledge
+	_check(known.sought("firn").is_empty(), "nobody yet")
+	var id := _someone("firn", func(_id: String, concern: Concerns.Concern) -> bool: return not concern.word.is_empty())
+	var about := Concerns.shared().of(id, Cast.shared()).about
+	relations.apply(id, "", 1, "you were kind")
+	known.meet(id)
+	known.meet(about)
+	_answer(id, Topics.SELF, "", relations)
+	known.hear_of("hamlet/9")
+	known.hear_of("station_master")
+	known.hear_of("firn/300")
+	_check(known.sought("firn") == [about, "firn/300"], "the one to tell, then the other: %s" % [known.sought("firn")])
+	known.carry_word(id)
+	_check(known.sought("firn") == [id, "firn/300"], "then the one who waits: %s" % [known.sought("firn")])
+	known.settle(id, 0.0)
+	known.meet("firn/300")
+	_check(known.sought("firn").is_empty() and known.sought("hamlet") == ["hamlet/9"], "then nobody")
+	return true
+
+
+# Those sought are there on the next visit, near the pad, four at most.
+func _test_shown_sought() -> bool:
+	for place in _places:
+		if place.people == null or place.outpost != null:
+			continue
+		var sought: Array[String] = []
+		for n in 6:
+			sought.append(place.people.id_of(place.people.count - 1 - n * 7))
+		var away: Array[String] = [sought[1]]
+		place.show_people(12, away, sought)
+		var shown := place.residents.map(func(someone: Resident) -> String: return someone.character)
+		_check(shown.size() == 12 and not sought[1] in shown, "%s: twelve still, none away: %s" % [place.id, shown])
+		_check(sought.filter(func(id: String) -> bool: return id in shown).size() >= Place.SOUGHT
+				and sought[0] in shown and sought[4] in shown, "those sought: %s" % [shown])
+		for someone in place.residents:
+			_check(shown.count(someone.character) == 1, "each once: %s" % someone.character)
+			if someone.character in sought:
+				_check(Vector2(someone.east, someone.north).length() <= maxf(Place.SHOWN_WITHIN, place.pad_radius) + 1.0,
+						"%s near the pad" % someone.character)
+				_check(not place.in_house(Vector2(someone.east, someone.north)), "%s in no wall" % someone.character)
+		# Nor any of those who would stand near the pad anyway, some in a neighbour's wall.
+		for n in range(0, 200, 4):
+			var four: Array[String] = []
+			for i in 4:
+				four.append(place.people.id_of(20 + n + i))
+			place.show_people(12, [] as Array[String], four)
+			var spots: Array[Vector2] = []
+			for someone in place.residents:
+				if someone.character in four:
+					var spot := Vector2(someone.east, someone.north)
+					_check(not place.in_house(spot), "%s in no wall" % someone.character)
+					_check(spots.all(func(other: Vector2) -> bool: return other.distance_to(spot) >= Place.APART),
+							"%s beside nobody" % someone.character)
+					spots.append(spot)
+		place.show_people(12)
 	return true
 
 

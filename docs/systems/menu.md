@@ -24,7 +24,8 @@ crew, enemies and shells. The menu itself runs while paused.
   filled when the menu opens; the game is paused, so it stays true. **Back**,
   or Escape, returns to the first page.
 - **People** opens the people page, filled the same way: whom you have talked
-  to or heard of, and what you were told of them and by whom
+  to or heard of, and what you were told of them and by whom,
+  and whom you could tell of it
   (`interaction.md`). It scrolls, as it grows with everyone met.
 - **Quests** opens the quests page, filled the same way: the quests going, with
   what to do next, then those done (`quests.md`).

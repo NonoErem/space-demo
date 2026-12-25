@@ -4,7 +4,8 @@
 #     "for": [condition, ...],
 #     "about": { "tie": "family", "when": [condition, ...] },
 #     "weight": 2, "secret": true, "strained": true,
-#     "hint": "...", "told": "...", "of": "..." } } }
+#     "hint": "...", "told": "...", "of": "...",
+#     "word": { "say": "...", "reply": "...", "back": "...", "after": "..." } } } }
 #
 # "for" says whom it fits, with conditions about the person (dialogue.gd); an
 # empty list is anyone. "about" is someone it concerns, if anyone: one the
@@ -14,6 +15,9 @@
 # out with the one it is about. "hint" is what a stranger is told, "told" what
 # someone they are friendly with is, "of" how somebody else puts it. Texts may
 # say {first_name}, {place} and, with "about", {about}: that person's first name.
+# "word" is for one the player can carry to the person it is about: what the
+# player says to them, what they reply, what the one whose concern it is says
+# when told, and what they say of it from then on.
 #
 # Whose is which: each concern that fits someone gets a score from their id and
 # its own, and the highest wins (rendezvous hashing). So the same person always
@@ -29,8 +33,9 @@ const Dialogue := preload("res://core/dialogue.gd")
 const Population := preload("res://core/population.gd")
 const Seeded := preload("res://core/seeded.gd")
 const FILE := "res://data/concerns.json"
-const PARTS: Array[String] = ["for", "about", "weight", "secret", "strained", "hint", "told", "of"]
+const PARTS: Array[String] = ["for", "about", "weight", "secret", "strained", "hint", "told", "of", "word"]
 const TEXTS: Array[String] = ["hint", "told", "of"]
+const WORD: Array[String] = ["say", "reply", "back", "after"]
 
 
 # Someone's concern: which one it is, and whom it is about.
@@ -41,6 +46,7 @@ class Concern:
 	var told := ""
 	var of := ""
 	var secret := false  # nobody else knows
+	var word: Dictionary[String, String] = {}  # by WORD, filled in; empty if there is none to carry
 	var strained := false  # they have fallen out with the one it is about
 
 
@@ -72,7 +78,8 @@ static func load_file(path: String) -> Concerns:
 		concerns.all[id] = {"for": _read(entry["for"]), "tie": about.get("tie", ""),
 				"when": _read(about.get("when", [])), "weight": float(entry.get("weight", 1.0)),
 				"secret": entry.has("secret"), "strained": entry.has("strained"),
-				"hint": entry["hint"], "told": entry["told"], "of": entry["of"]}
+				"hint": entry["hint"], "told": entry["told"], "of": entry["of"],
+				"word": entry.get("word", {})}
 	return concerns
 
 
@@ -146,6 +153,8 @@ func _made(id: String, who: Character, about: String, cast: Cast) -> Concern:
 	concern.hint = String(all[id]["hint"]).format(values)
 	concern.told = String(all[id]["told"]).format(values)
 	concern.of = String(all[id]["of"]).format(values)
+	for part: String in all[id]["word"]:
+		concern.word[part] = String(all[id]["word"][part]).format(values)
 	return concern
 
 
@@ -196,6 +205,17 @@ static func _problem(data: Variant) -> String:
 			wrong = Dialogue.placeholder_problem(entry[part], known)
 			if wrong != "":
 				return "concern %s: %s" % [id, wrong]
+		if entry.has("word"):
+			if entry.has("secret") or entry.get("about", {}).get("tie") == "rival":
+				return "concern %s: a secret, or a rival's grudge, is no word to carry" % id
+			if not entry.has("about") or not entry["word"] is Dictionary or entry["word"].size() != WORD.size():
+				return "concern %s: a word is for somebody it is about, and needs %s, only" % [id, ", ".join(WORD)]
+			for part in WORD:
+				if not entry["word"].get(part) is String or entry["word"][part] == "":
+					return "concern %s: its word needs \"%s\"" % [id, part]
+				wrong = Dialogue.placeholder_problem(entry["word"][part], known)
+				if wrong != "":
+					return "concern %s: %s" % [id, wrong]
 	return ""
 
 

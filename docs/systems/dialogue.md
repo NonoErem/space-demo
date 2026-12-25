@@ -32,7 +32,8 @@ template that fits them (`population.md`, Conversations from templates).
   cannot lead to the end of the conversation.
 - Replies are chosen with the mouse or the number keys.
 - A node with `"ask": true` also offers "Can I ask you something?": a list of
-  things to ask, whose answers are not in the file (`interaction.md`).
+  things to ask, whose answers are not in the file (`interaction.md`). The player can also pass on there what
+  somebody told them about the speaker.
 
 ## Conditions and effects
 

@@ -20,6 +20,9 @@ const SHOWN := 12  # people shown at once at most, however many live there; an o
 const ON_PAD := 0.7  # of the pad's radius from its centre, where those with a job stand
 const BY_HOUSE := 2.0  # m beyond a house's walls, where the others stand
 const IN_HUB := 0.35  # of those off work at an outpost, how many are in its hub
+const APART := 1.0  # m between them and anyone else
+const BY_WALL := 0.4  # m from a wall at least, for them
+const SOUGHT := 4  # of those shown, at most, are people the player has heard of
 const SHOWN_WITHIN := 150.0  # m from the centre: in a town, those shown are near the pad
 
 var id := ""    # one word, unique among all places; before "/" in its people's ids
@@ -47,6 +50,7 @@ var airlocks: Array[Airlock] = []
 # people's jobs. The town's jobs follow, none of them the same.
 var pad_jobs: Array[Array] = []
 var residents: Array[Resident] = []  # those shown now (show_people()), and any written in
+var shown_sought: Array[String] = []  # and who was sought then
 var shown_hour := -1  # the hour of game time the people shown were chosen for
 # Unit directions from the planet's centre, in its own turning coordinates (as
 # they are when it has not turned).
@@ -152,8 +156,10 @@ func _from_body() -> PackedFloat64Array:
 # At an outpost, all are: some at its spots outside, the others inside
 # (_show_outside(), _show_inside()).
 # Those away (the crew, by id) are not shown. Residents written in the data
-# stay.
-func show_people(hour: int, away: Array[String] = []) -> void:
+# stay. Those sought (ids; Knowledge.sought()) come next after those on the pad,
+# SOUGHT at most: in a town, one who would be far off waits by the door of a
+# place to visit near the pad.
+func show_people(hour: int, away: Array[String] = [], sought: Array[String] = []) -> void:
 	if people == null:
 		return
 	var kept: Array[Resident] = []
@@ -162,6 +168,7 @@ func show_people(hour: int, away: Array[String] = []) -> void:
 			kept.append(someone)
 	residents = kept
 	shown_hour = hour
+	shown_sought = sought.duplicate()
 	var numbers: Array[int] = []
 	var spots: Array[Vector2] = []
 	var on_pad := 0
@@ -176,6 +183,16 @@ func show_people(hour: int, away: Array[String] = []) -> void:
 	var outside := numbers.size() if outpost != null else SHOWN
 	if outpost != null:
 		_show_inside(hour, on_pad, away, numbers, spots)
+	if outpost == null:
+		var most := mini(numbers.size() + SOUGHT, SHOWN)
+		for other in sought:
+			var n := people.number_of(other)
+			if n < 0 or n in numbers or other in away:
+				continue
+			if numbers.size() >= most:
+				break
+			numbers.append(n)
+			spots.append(_near_pad(n, spots))
 	var others := 0 if outpost != null else people.count - on_pad
 	# In a town, every other one tried works there: they stand by their doors.
 	var working := 0
@@ -277,6 +294,47 @@ func workplace_of(n: int) -> int:
 	if job == "":
 		return -1
 	return town.workplace(job, n - people.with_job(job)[0])
+
+
+# Where person n stands when somebody has come to see them: where they would,
+# if that is near the pad, else by the door of a place to visit that is, or on
+# the pad. Not in a building, nor where somebody stands (`taken`), if possible.
+func _near_pad(n: int, taken: Array[Vector2]) -> Vector2:
+	var spot := _spot(n, false)
+	if (town == null or spot.length() <= SHOWN_WITHIN) and _is_free(spot, taken):
+		return spot
+	if town == null:
+		return _spot(n, true)
+	var near: Array[int] = town.signs.keys().filter(func(building: int) -> bool:
+			return town.by_door(building).length() < SHOWN_WITHIN)
+	if near.is_empty():
+		return _spot(n, true)
+	near.sort()
+	for i in 12:
+		var angle := TAU * Seeded.unit(people.seed, [id, n, i, "beside"])
+		spot = town.by_door(near[Seeded.pick(near.size(), people.seed, [id, n, i, "sought"])]) \
+				+ Vector2(cos(angle), sin(angle))
+		if _is_free(spot, taken):
+			break
+	return spot
+
+
+# Whether somebody can stand there: in no building, and beside nobody.
+func _is_free(spot: Vector2, taken: Array[Vector2]) -> bool:
+	for other in taken:
+		if spot.distance_to(other) < APART:
+			return false
+	return not in_house(spot)
+
+
+# Whether that spot is in a building, or against its walls.
+func in_house(spot: Vector2) -> bool:
+	for house in houses:
+		var from := spot - Vector2(house[0], house[1])
+		var front := TownPlan.front_of(house[5])
+		if absf(from.dot(front)) < house[3] / 2.0 + BY_WALL and absf(from.dot(front.orthogonal())) < house[2] / 2.0 + BY_WALL:
+			return true
+	return false
 
 
 # Where person n stands: on the pad, clear of a ship at its centre, for one

@@ -97,6 +97,9 @@ more than a village (`Place.show_people`):
 
 - residents written in the place's file (notables) always;
 - then those with a job, on the pad, clear of a ship at its centre;
+- then up to `Place.SOUGHT` (4) people the player would look for: those with
+  word to give or to get, and those heard of but not met (`interaction.md`,
+  step 1c);
 - then others picked by the formula from the place's id and the hour of game
   time, each by a house the formula picks;
 - never those away: the crew stay aboard.
@@ -104,7 +107,7 @@ more than a village (`Place.show_people`):
 A sealed outpost shows everyone, 48 at most, nearly all of them inside
 (`towns.md`, "Sealed outposts").
 
-The same hour shows the same people. The game chooses again when the ship
+The same hour shows the same people, but for those looked for. The game chooses again when the ship
 lands (`main._update_shown_people`), while the player is still aboard, so
 nobody vanishes in front of them. Only the remembered keep anything.
 

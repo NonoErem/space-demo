@@ -974,8 +974,11 @@ func _update_shown_people() -> void:
 		away.append(member.character)
 	var changed := false
 	for place in _places:
-		if place.body == landed and place.people != null and place.shown_hour != hour:
-			place.show_people(hour, away)
+		if place.body != landed or place.people == null:
+			continue
+		var sought := _relations.knowledge.sought(place.id)
+		if place.shown_hour != hour or place.shown_sought != sought:
+			place.show_people(hour, away, sought)
 			changed = true
 	if not changed:
 		return
@@ -2080,6 +2083,14 @@ func _path_end(altitude: float, planet: Planet) -> String:
 	return _distance_text(altitude)
 
 
+# " to Yani Varrel", for one the player has met or been told of; else "".
+func _to_whom(resident: Resident) -> String:
+	if not _relations.knowledge.knows(resident.character):
+		return ""
+	var who := _relations.cast.find(resident.character)
+	return "" if who == null else " to " + who.name.get_slice(",", 0)
+
+
 # Tells the player when they can dock, or why not yet.
 func _draw_prompt() -> void:
 	var state := _ship.get_state()
@@ -2094,7 +2105,7 @@ func _draw_prompt() -> void:
 			lines.append("Press %s to put down, click to throw" % _key_name(KEY_E)
 					if _loose.has_room(_character) else "No room to let go here: step back or turn")
 		elif resident != null:
-			lines.append("Press %s to talk" % _key_name(KEY_E))
+			lines.append("Press %s to talk%s" % [_key_name(KEY_E), _to_whom(resident)])
 		elif thing != null:
 			var verb := "pick up the" if thing is LooseBody else "take a"
 			lines.append("Press %s to %s %s" % [_key_name(KEY_E), verb, _loose.kind_of(thing).name])
@@ -2109,7 +2120,7 @@ func _draw_prompt() -> void:
 		if _aboard.held != null:
 			_prompt.text = "Press %s to put down, click to throw" % _key_name(KEY_E)
 		elif _member_to_talk_to() != null:
-			_prompt.text = "Press %s to talk" % _key_name(KEY_E)
+			_prompt.text = "Press %s to talk%s" % [_key_name(KEY_E), _to_whom(_member_to_talk_to())]
 		elif thing != null:
 			_prompt.text = "Press %s to pick up the %s" % [_key_name(KEY_E), _aboard.kind_of(thing).name]
 		elif _interior.seat_at(_character.position) == Interior.PILOT:
