@@ -230,7 +230,7 @@ func _test_errand() -> bool:
 	var talk := Conversation.new(tam, relations, facts, null, warden, quests)
 	_pick(talk, "What is this place?")
 	_pick(talk, ASK)
-	_pick(talk, "I will tell Marr.")
+	_pick(talk, "I will tell Marr. You have my word.")
 	_check(quests.copies.size() == 1, "the errand started")
 	var again := Conversation.new(tam, relations, facts, null, warden, quests)
 	_check(REMIND in again.replies() and not ASK in again.replies() and not REPORT in again.replies(),
@@ -245,7 +245,7 @@ func _test_errand() -> bool:
 	_check(not REMIND in talk.replies(), "no reminder once delivered")
 	var before := relations.opinion("hamlet/0")
 	_pick(talk, REPORT)
-	_check(relations.opinion("hamlet/0") == before + 2, "thanked for it")
+	_check(relations.opinion("hamlet/0") == before + 3, "thanked for it, and for keeping a promise")
 	again = Conversation.new(tam, relations, facts, null, warden, quests)
 	_check(not REPORT in again.replies() and not ASK in again.replies(), "done: %s" % [again.replies()])
 	_check(quests.is_done(quests.copies[0], facts), "the quest done")
@@ -274,7 +274,7 @@ func _test_errand() -> bool:
 	if sorry.mood("hamlet/0") == "neutral":
 		_pick(talk, "What is this place?")
 	_pick(talk, ASK)
-	_pick(talk, "I will tell Marr.")
+	_pick(talk, "I will tell Marr. You have my word.")
 	_check(later.copies.size() == 1 and sorry.mood("hamlet/0") == "friendly", "taken on after all")
 	# With no quests at all, nothing is offered and nothing breaks.
 	_check(not ASK in Conversation.new(tam, Relations.new(cast, Factions.shared()), Facts.new(), null, warden).replies(),

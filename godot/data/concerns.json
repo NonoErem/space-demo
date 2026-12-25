@@ -92,7 +92,7 @@
 			"word": {
 				"say": "{first_name} is very proud of you.",
 				"reply": "{first_name}? They told me my collar was crooked. That is all they have said all year. Proud. Well. Well!",
-				"back": "You told them? I said I would not... What did they say? Did they smile?",
+				"back": "You told them. I would never have managed it myself. What did they say? Did they smile?",
 				"after": "{about} thanked me for something, out of nowhere, and would not say what. I know what. I pretended I did not."
 			}
 		},
@@ -356,7 +356,7 @@
 		"borrowed_socks": {
 			"for": ["place bobbin"], "about": {"tie": "friend"}, "weight": 3,
 			"hint": "If you see a green sock, it is mine.",
-			"told": "Somebody is wearing my socks. Forty people. I have looked at a great many ankles. I am starting to think it is {about}, and I do not want to know.",
+			"told": "Somebody is wearing my socks. Forty people. I have looked at a great many ankles. I am starting to think it is {about}, and I do not know how to ask.",
 			"of": "They suspect {about} of wearing their socks.",
 			"word": {
 				"say": "{first_name} is missing some socks. Green ones.",
@@ -391,7 +391,7 @@
 			"word": {
 				"say": "{first_name} says you snore.",
 				"reply": "I do not. Do I? They have never complained. How long has this... All these years?",
-				"back": "You told them? Now they will lie there trying not to, and neither of us will sleep.",
+				"back": "You told them. Good. Only now they will lie there trying not to, and neither of us will sleep.",
 				"after": "{about} sleeps on their side now, so as not to snore. I cannot sleep a wink. I have asked them to turn over."
 			}
 		},

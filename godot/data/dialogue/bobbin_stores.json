@@ -52,7 +52,8 @@
 		"favour": {
 			"text": "A question, for once, not a crate. The greenhouse has more tomato seedlings than beds, and nobody here will put a living thing in the recycler. Ask the pad warden in Firn, down in Cradle's snow, whether the town would have them.",
 			"replies": [
-				{"text": "I will ask them.", "next": "thanks", "do": ["opinion +1 you agreed to ask Firn for me", "start seedlings", "set seedlings_asked"]},
+				{"text": "I will ask them. You have my word.", "next": "thanks", "do": ["opinion +1 you agreed to ask Firn for me", "start seedlings", "promise seedlings", "set seedlings_asked"]},
+				{"text": "I will see what I can do.", "next": "thanks", "do": ["start seedlings", "set seedlings_asked"]},
 				{"text": "Not now.", "next": "bye"}
 			]
 		},

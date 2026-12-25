@@ -334,6 +334,7 @@ func _physics_process(delta: float) -> void:
 	_update_standings()
 	_update_shown_people()
 	_update_news()
+	_update_promises()
 	_update_crew_mood()
 	_update_quests()
 	# Loose things stay only as long as the ship is on the ground with them.
@@ -1023,6 +1024,14 @@ func _because(character: String) -> String:
 	return "" if worst == "" else ": " + worst
 
 
+# Tells the player of a promise about to run out, or broken, at normal speed.
+func _update_promises() -> void:
+	var notices := _relations.update_promises()
+	if not notices.is_empty():
+		_ship.time_warp().stop()
+		show_notice("\n".join(notices))
+
+
 # Says what the facts recorded since the last frame did to the quests.
 func _update_quests() -> void:
 	var news := _quests.news(_facts)
@@ -1036,8 +1045,17 @@ func pause() -> void:
 	_captured_before_pause = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	# The pilot flies while the AI pilot has the helm and the player is not in the seat.
 	var flying := _crew.pilot() != null and _ship.ai_pilot().on and not _seated
-	_pause_menu.open(_crew.roster(_gunner, flying, _relations), _quests.page(_facts),
+	_pause_menu.open(_crew.roster(_gunner, flying, _relations), _quests_lines(),
 			_relations.standings_page(), _relations.knowledge.page(_relations.cast))
+
+
+# The quests page: the promises still to keep, then the quests.
+func _quests_lines() -> PackedStringArray:
+	var lines := _relations.promises.page(_relations.cast, _relations.news.now)
+	if not lines.is_empty():
+		lines.append("")
+	lines.append_array(_quests.page(_facts))
+	return lines
 
 
 func _resumed() -> void:

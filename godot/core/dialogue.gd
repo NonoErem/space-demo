@@ -65,6 +65,8 @@
 #   "fear +N"             frightens them by N, more or less by their traits
 #   "holster"             the player puts a drawn gun away
 #   "start QUEST"         starts a copy of the quest, the character its giver
+#   "promise QUEST"       the player gives the character, its giver, their word to
+#                         do it (promises.gd): after "start QUEST"
 #   "advance QUEST ROLE"  the stage now, the character's turn in that role, is
 #                         talked through
 #
@@ -256,6 +258,8 @@ static func read_effect(text: String) -> Dictionary:
 		return {"kind": "holster"}
 	if words.size() == 2 and words[0] == "start":
 		return {"kind": "start", "name": words[1], "role": ""}
+	if words.size() == 2 and words[0] == "promise":
+		return {"kind": "promise", "name": words[1], "role": ""}
 	if words.size() == 3 and words[0] == "advance":
 		return {"kind": "advance", "name": words[1], "role": words[2]}
 	if words.size() == 2 and words[0] == "fear" and _is_whole(words[1], true) and words[1].to_int() > 0:
@@ -288,7 +292,7 @@ func named_quests() -> Array[String]:
 			lists.append(reply["do"])
 	for parts: Array in lists:
 		for part: Dictionary in parts:
-			if part["kind"] in ["offers", "quest", "start", "advance"]:
+			if part["kind"] in ["offers", "quest", "start", "promise", "advance"]:
 				var named: String = part["name"] if part.get("role", "") == "" \
 						else "%s %s" % [part["name"], part["role"]]
 				if not named in found:

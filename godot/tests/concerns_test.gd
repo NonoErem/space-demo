@@ -236,6 +236,9 @@ func _test_asking() -> bool:
 func _test_friend() -> bool:
 	var relations := Relations.new(Cast.shared(), Factions.shared())
 	relations.apply("firn/20", "test", 1, "you were kind")
+	_check(not relations.knowledge.of("firn/20") and _how(relations).line().contains(Concerns.shared().of("firn/20", Cast.shared()).hint),
+			"a secret, to one only liked")
+	relations.change_trust("firn/20", "", 2, "you kept your word")
 	_check(_how(relations).line().contains(Concerns.shared().of("firn/20", Cast.shared()).told), "all of it")
 	_check(relations.knowledge.of("firn/20").fully, "known")
 	relations.apply("firn/20", "test 2", -1, "you were not")
@@ -260,7 +263,7 @@ func _test_where() -> bool:
 		var last: String = dialogue.greetings[-1]["node"]
 		_check(dialogue.nodes[last].has("ask"), "%s: asked at the ordinary greeting" % file)
 		for node: String in dialogue.nodes:
-			_check(not dialogue.nodes[node].has("ask") or node in ["hello", "welcome_back"], "%s: not at %s" % [file, node])
+			_check(not dialogue.nodes[node].has("ask") or node in ["hello", "welcome_back", "waiting"], "%s: not at %s" % [file, node])
 			_check(dialogue.nodes[node]["replies"].size() + 1 <= 9, "%s, %s: the number keys do" % [file, node])
 	var relations := Relations.new(Cast.shared(), Factions.shared())
 	relations.apply("firn/20", "test", -2, "you were rude")

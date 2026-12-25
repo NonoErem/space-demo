@@ -3,6 +3,7 @@
 		{
 			"id": "lamps_errand",
 			"title": "An errand for {giver.first_name}",
+			"days": 2,
 			"roles": { "giver": ["job pad_warden"], "contact": ["job station_master"] },
 			"stages": [
 				{ "text": "Tell {contact.name}, at Lantern station above Ember, that the pad lamps are the wrong size", "by": "contact" },
@@ -20,6 +21,7 @@
 		{
 			"id": "seedlings",
 			"title": "Seedlings for {contact.place}",
+			"days": 2,
 			"roles": { "giver": ["place bobbin", "job storekeeper"], "contact": ["place firn", "job pad_warden"] },
 			"stages": [
 				{ "text": "Ask {contact.name}, at {contact.place}'s landing pad in Cradle's snow, whether the town would have {giver.place}'s seedlings", "by": "contact" },

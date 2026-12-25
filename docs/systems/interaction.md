@@ -1,6 +1,6 @@
 # Deeper interaction
 
-Status: steps 1 and 2a are built. The rest of step 2 is planned in detail. The rest of what is built today: `characters.md`, `dialogue.md`, `population.md`.
+Status: steps 1, 2a and 2b are built. The rest of step 2 is planned in detail. The rest of what is built today: `characters.md`, `dialogue.md`, `population.md`.
 The organisations that stand on this: `organisations.md`.
 
 ## The idea
@@ -25,7 +25,7 @@ What stays true:
    - [x] 1c. Carrying word: telling someone what another said about them.
 2. [ ] **Trust, fear and promises** (at the end).
    - [x] 2a. Trust and fear: two more things a person can feel, and pressing.
-   - [ ] 2b. Promises: errands and word to carry, kept, late or broken.
+   - [x] 2b. Promises: errands and word to carry, kept, given back or broken.
    - [ ] 2c. Helping: some concerns ask something of the player.
    - [ ] 2d. Confidences: keeping a secret, or not.
 
@@ -161,6 +161,8 @@ worries when you go out into the desert."
 - They need some hours of game time (`Knowledge.TALKED_OVER`) to talk it over.
   Then it is off their mind: asked how things are, they say how it went, family and friends no longer mention it, and friends who had fallen out
   are friends again.
+- Both can be said to somebody cold, but not at gunpoint: what they think of the
+  player is no reason not to hear it.
 - Two with the same worry about each other need one word only: it settles both.
 - A hint is not enough to carry, nor is what others said. No secret can be
   carried, nor a rival's grudge.
@@ -241,10 +243,10 @@ count on somebody one does not like.
 
 Built, in `core/relations.gd`. Neither counts in the attitude.
 
-**Trust** goes from -10 to 10, from 0, with its reasons. Nothing moves it until
-2b, which also adds a second part: what they have heard, +1 or -1 for promises
-to others they know of by news, 2 at most either way. So a name for keeping
-one's word goes from town to town at the speed of news, not by magic.
+**Trust** goes from -10 to 10, from 0, with its reasons. Only promises move it
+(2b): those to them, and a little those to others they have heard of. So a name
+for keeping one's word goes from town to town at the speed of news, not by
+magic.
 
 **Fear** goes from 0 to 10.
 
@@ -283,37 +285,55 @@ trust the player or not.
 
 ### 2b. Promises
 
-A promise is to whom, what, and by when. From here on, somebody tells their own
-`"secret"` concern in full only from trust 1, not from liking alone.
+Built. A promise is to whom, what, and by when (`core/promises.gd`); what it
+does to people is in `core/relations.gd`.
 
-- **Making one is a choice.** Taking an errand, the player can say "I give you
-  my word" or "I will see what I can do". The second promises nothing: it can
-  be done or dropped for free, and earns no trust.
-- "I will tell them", when someone has told a worry with a word to carry (1c),
-  is one too.
+- **Making one is a choice.** Taking an errand, the player can say "You have my
+  word" or "I will see what I can do". The second promises nothing: it can be
+  done or dropped for free, and earns no trust.
+- **Word to carry** (1c) can be promised too. When somebody has told such a
+  worry in full, there is a reply for it: "I will tell them. You have my word."
+  Not after pressing them.
+- **Giving it back.** Among what one can ask, or at the greeting of one too cold
+  to be asked: "I gave you my word to talk to Yalia. I cannot do it."
+  The errand can still be run, for no trust.
 
 | | Trust | Opinion |
 |---|---|---|
 | kept in time | +2 | +1 |
-| kept late | 0 | 0 |
-| given back in time: "I cannot do it after all" | -1 | 0 |
+| given back in time | -1 | 0 |
 | broken: the time is up | -3 | -2 |
+| done after all, once broken | +1 | 0 |
 
-- **How long.** Each errand says (`"days"` in `quests.json`): 3 to 10 days of
-  game time, to be set by how long the trip takes. Word to carry in the same
-  town, 3.
-- **No surprise.** The Quests page lists promises with the time left. A notice
-  comes a day before the end, and faster time stops there, so that nobody
-  breaks their word by holding a key.
-- **News.** Kept or broken, it is a deed: the one concerned knows, at the
-  moment the time is up wherever the player is, and others hear through them.
-  A confidence is the exception (2d).
-- Only promises still open are looked at, a handful at a time.
+- **How long.** 2 days of game time for all of them so far: an errand's
+  `"days"` in `quests.json`, `WORD_DAYS` in `conversation.gd`. At cruise speed
+  every trip takes minutes, so it is faster time, or forgetting, that breaks a
+  promise.
+- **No surprise.** The Quests page lists the promises first, with the time left.
+  A day before the end a notice reminds the player, and time goes back to
+  normal; so it does when one is broken.
+- **They bring it up.** Somebody let down says so first thing the next time,
+  once, in their own manner (`let_down`; `accept` and `release` are for the
+  other two). Not at gunpoint, nor when their greeting is about something else:
+  then the time after.
+- **When they know.** A broken promise at once, wherever the player is; nobody
+  around the player does. A word carried counts once the player has said so,
+  or at the end of the time: they have found out by then, and need no telling.
+  With the same worry about each other, one word keeps both promises. A confidence is the
+  exception (2d).
+- **A name for it.** Kept or broken, it is a deed of its own kind in the news.
+  In somebody's trust, each promise to others they have heard of counts 1 or
+  -1, 2 at most either way (`HEARSAY`). Asked what they have heard about the
+  player, they say it.
+- **Secrets.** Somebody tells their own `"secret"` concern in full from trust 2,
+  if they like the player too: one promise kept to them, or two to others they
+  have heard of.
+- Only promises still open are looked at as time goes, a handful at a time.
 
 ### 2c. Helping
 
 A concern can ask something of the player: a `"help"` part, beside `"word"`.
-From liking 1, and trust 1 if it is a secret, the person asks: "Would you ask
+From liking 1, and trust 2 if it is a secret, the person asks: "Would you ask
 in Cistern if anyone knew my mother?"
 
 - It is an errand built from what there is (`quests.md`): someone to talk to,
@@ -352,7 +372,7 @@ needs it (step 43). What step 2 adds is kept as plain data to make that easy.
 |---|---|
 | `core/relations.gd` | trust and fear, beside opinion (2a) |
 | `core/manners.gd` | giving in, and refusing (2a) |
-| `core/promises.gd` (new) | the promises: made, kept, given back, broken as time goes |
+| `core/promises.gd` | the promises, and the quests page's lines (2b) |
 | `core/news.gd` | a deed says what kind it is; one can be kept from the one it was done to |
 | `core/dialogue.gd`, `core/conversation.gd` | the conditions and effects; pressing; giving one's word |
 | `core/quest_log.gd` | an errand's days; its end keeps the promise |
@@ -362,7 +382,7 @@ needs it (step 43). What step 2 adds is kept as plain data to make that easy.
 
 ### How we will know it works
 
-- **By test** (`tests/trust_test.gd` for 2a). Fear fades by the clock; a broken promise reaches another town
+- **By test** (`tests/trust_test.gd` for 2a, `tests/promise_test.gd` for 2b). Fear fades by the clock; a broken promise reaches another town
   only once somebody carried it there; the one betrayed greets the player as
   before until news reaches them; the numbers above; every errand's days are
   enough for its trip.

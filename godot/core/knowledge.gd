@@ -58,6 +58,11 @@ func carry_word(teller: String) -> void:
 	_words[teller] = Word.CARRIED
 
 
+# Whether the player has taken this person's word where it was to go.
+func has_carried(teller: String) -> bool:
+	return _words.has(teller)
+
+
 # Whether this person does not know yet that their word was carried.
 func awaits_word(teller: String) -> bool:
 	return _words.get(teller) == Word.CARRIED

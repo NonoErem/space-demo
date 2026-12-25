@@ -10,7 +10,7 @@ comes, saving the facts and the copies saves the quests.
 
 ```json
 { "id": "lamps_errand",
-  "title": "An errand for {giver.first_name}",
+  "title": "An errand for {giver.first_name}", "days": 2,
   "roles": { "giver": ["job pad_warden"], "contact": ["job station_master"] },
   "stages": [
     { "text": "Tell {contact.name}, at Lantern station above Ember, ...", "by": "contact" },
@@ -19,6 +19,9 @@ comes, saving the facts and the copies saves the quests.
 
 - `roles`: each with conditions about the person only (`job`, `trait`,
   `faction`, `place`, `age`, as in a conversation's `for`). The first is the giver.
+- `days`: how long the player has, if they give their word to do it
+  (`interaction.md`, step 2b). Over 1, so that they are reminded a day before.
+  Without it, it cannot be promised.
 - `stages`, in order: the `text` shown, and either `by` a role (done once the
   player has talked it through with them) or `done` a fact (done once known).
 - Titles and texts may say `{ROLE.name}`, `{ROLE.first_name}` and
@@ -71,6 +74,7 @@ conversations name only quests there are.
   on, else in the first one going.
 - The pause menu's **Quests** page (`menu.md`): the quests going, each with what
   to do next, then those done ("Done: ..."). With none: "No quests yet".
+  Above them, the promises still to keep.
 
 ## The quests
 

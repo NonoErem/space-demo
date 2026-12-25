@@ -108,6 +108,11 @@ func slower() -> void:
 	level = maxi(level - 1, 0)
 
 
+# Back to normal speed, for something the player should know of.
+func stop() -> void:
+	level = 0
+
+
 # Moves the ship and planets on by dt seconds of real time. Arguments from dt on
 # are those of Ship.step. stop_turning counts as steering. The shells of gunnery
 # move along. With travel, planets and stations must be those of its system: if

@@ -237,7 +237,7 @@ func _test_between_places() -> bool:
 			and not NEWS in talk.call(grower).replies(), "nothing to say yet")
 	_check(not quests.offers("seedlings", cast.find("firn/0"), cast, relations.memory)
 			and not quests.offers("seedlings", cast.find(grower), cast, relations.memory), "the storekeeper's only")
-	_pick(talk.call(keeper), ["Do you need anything taken to Cradle?", "I will ask them."])
+	_pick(talk.call(keeper), ["Do you need anything taken to Cradle?", "I will ask them. You have my word."])
 	_check(quests.copies.size() == 1 and quests.copies[0]["roles"] == {"giver": keeper, "contact": "firn/0"},
 			"Firn's warden, from Bobbin: %s" % [quests.copies])
 	if quests.copies.is_empty():
@@ -288,7 +288,7 @@ func _test_offended() -> bool:
 	const SORRY := "I was rude before. Sorry."
 	_pick(talk.call(ids[1]), [SORRY])
 	_check(relations.opinion(ids[1]) < 0, "still cold")
-	_pick(talk.call(ids[1]), ["Do you need anything taken to Cradle?", "I will ask them."])
+	_pick(talk.call(ids[1]), ["Do you need anything taken to Cradle?", "I will ask them. You have my word."])
 	_check("Where was I to ask about the seedlings?" in talk.call(ids[1]).replies(), "reminded, coldly")
 	_pick(talk.call(ids[0]), ["I have a question from Bobbin, up on Thimble.", "I will tell them."])
 	_check(relations.standing("firn") == 1, "Firn is glad all the same")

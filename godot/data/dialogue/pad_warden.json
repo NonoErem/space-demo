@@ -7,6 +7,7 @@
 		{"when": ["opinion < 0"], "node": "cold"},
 		{"when": ["fact shot_down:raiders", "standing >= 2", "not fact self.praised_fighting"], "node": "raiders_gone"},
 		{"when": ["opinion > 0"], "node": "welcome_back"},
+		{"when": ["quest lamps_errand"], "node": "waiting"},
 		{"node": "hello"}
 	],
 	"nodes": {
@@ -32,10 +33,22 @@
 				{"text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "when": ["offers find_gunner", "not fact crew_joined:gunner"]}
 			]
 		},
+		"waiting": {
+			"ask": true,
+			"text": "You again. I still have a box of lamps that fit nothing.",
+			"replies": [
+				{"text": "I passed your message to Marr.", "next": "heard", "when": ["quest lamps_errand giver"], "do": ["opinion +2 you passed on my message", "standing +2 you ran Hamlet's errand to Lantern", "advance lamps_errand giver"]},
+				{"text": "About that message...", "next": "reminder", "when": ["quest lamps_errand", "not quest lamps_errand giver"]},
+				{"text": "How is the village?", "next": "village"},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
 		"cold": {
 			"text": "Busy, are you? Then do not let me keep you.",
 			"replies": [
 				{"text": "I was short with you. Sorry.", "next": "forgiven", "do": ["opinion +2 you apologised"]},
+				{"text": "I passed your message to Marr.", "next": "heard", "when": ["quest lamps_errand giver"], "do": ["opinion +2 you passed on my message", "standing +2 you ran Hamlet's errand to Lantern", "advance lamps_errand giver"]},
+				{"text": "About that message...", "next": "reminder", "when": ["quest lamps_errand", "not quest lamps_errand giver"]},
 				{"text": "Right."}
 			]
 		},
@@ -73,12 +86,13 @@
 		"favour": {
 			"text": "Now you mention it, you have a ship. Tell Ilse Marr, up at Lantern station above Ember, that the pad lamps they sent are the wrong size.",
 			"replies": [
-				{"text": "I will tell Marr.", "next": "thanks", "do": ["opinion +1 you agreed to carry my message", "start lamps_errand"]},
+				{"text": "I will tell Marr. You have my word.", "next": "thanks", "do": ["opinion +1 you agreed to carry my message", "start lamps_errand", "promise lamps_errand"]},
+				{"text": "I will see what I can do.", "next": "thanks", "do": ["start lamps_errand"]},
 				{"text": "Not now.", "next": "bye"}
 			]
 		},
 		"thanks": {
-			"text": "Obliged. Lantern is a long way up, so no hurry.",
+			"text": "Obliged. Lantern is a long way up, so give it a day or two.",
 			"replies": [
 				{"text": "(End the conversation)"}
 			]

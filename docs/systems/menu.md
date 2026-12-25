@@ -27,7 +27,8 @@ crew, enemies and shells. The menu itself runs while paused.
   to or heard of, and what you were told of them and by whom,
   and whom you could tell of it
   (`interaction.md`). It scrolls, as it grows with everyone met.
-- **Quests** opens the quests page, filled the same way: the quests going, with
+- **Quests** opens the quests page, filled the same way: the promises still to
+  keep, with the time left (`interaction.md`), the quests going, with
   what to do next, then those done (`quests.md`).
 - **Factions** opens the factions page, filled the same way: the player's
   standing with each faction, and why (`characters.md`).

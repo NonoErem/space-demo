@@ -212,6 +212,14 @@ func _physics_process(_delta: float) -> bool:
 			_main.set("_landed_seen", null)
 			_main.call("_update_shown_people")
 			_check(_is_shown(sought), "there once heard of")
+			# A promise about to run out brings time back to normal, and is on the quests page.
+			var relations := _relations()
+			relations.give_word(WARDEN, "word", "x", "to come back", 0.5)
+			_ship.time_warp().level = 2
+			_main.call("_update_promises")
+			_check(_ship.time_warp().level == 0 and String(_main.get("_warp_message")).contains("to come back: 12 hours left"),
+					"reminded: %s" % _main.get("_warp_message"))
+			_check(String(_main.call("_quests_lines")[0]).contains("to come back"), "on the page")
 			_check(_errors.count == 0, "%d error(s)" % _errors.count)
 			print("OK" if _failures == 0 else "FAIL: %d check(s)" % _failures)
 			quit(0 if _failures == 0 else 1)

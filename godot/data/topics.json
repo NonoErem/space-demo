@@ -141,6 +141,8 @@
 	},
 	"news": {
 		"good": ["They say you were good to {about}. That goes a long way.", "I heard about you and {about}. It was well done.", "You treated {about} decently. People noticed."],
-		"bad": ["I heard how you were with {about}. I would not be proud of it.", "They are talking about you and {about}. It is not flattering.", "You were hard on {about}. That sort of thing gets about."]
+		"bad": ["I heard how you were with {about}. I would not be proud of it.", "They are talking about you and {about}. It is not flattering.", "You were hard on {about}. That sort of thing gets about."],
+		"kept": ["You gave {about} your word, and you kept it. That is what I heard.", "They say you do what you say you will. Ask {about}.", "{about} says your word is good. I will remember that."],
+		"broken": ["You gave {about} your word. And then you did not keep it. I heard.", "They say your word is worth very little. Ask {about}.", "{about} waited for you. That is what I heard about you."]
 	}
 }

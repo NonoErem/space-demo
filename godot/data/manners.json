@@ -6,7 +6,10 @@
 			"ask": ["Ask.", "You can ask. I may not answer."],
 			"more": ["What else?", "Well?", "Go on, then."],
 			"afraid": ["Fine. {text} Now get out of my face.", "You want it that badly? {text}"],
-			"defy": ["No. Do what you like.", "You do not scare me."]
+			"defy": ["No. Do what you like.", "You do not scare me."],
+			"accept": ["Good. Do it, then.", "Your word. Fine. I will be counting."],
+			"release": ["At least you said so.", "Then somebody else will. Better now than never."],
+			"let_down": ["You said you would. You did not.", "I waited. You did not come. That is all I need to know."]
 		},
 		"cautious": {
 			"tell": ["You did not hear this from me. {text}", "Let me see who is about. Good. {text}", "I would sooner this stayed here. {text}"],
@@ -14,7 +17,10 @@
 			"ask": ["That depends what it is.", "You can ask. Quietly."],
 			"more": ["Was there something else?", "And what else did you want to know?", "Is that all you came for?"],
 			"afraid": ["Keep your voice down. {text} There. Nobody heard, I think.", "Slowly. I am talking. {text}"],
-			"defy": ["There are people about. I would think again.", "I do not think you want to do this here."]
+			"defy": ["There are people about. I would think again.", "I do not think you want to do this here."],
+			"accept": ["I would not say it to everyone, but I believe you.", "Then I will leave it with you. Carefully."],
+			"release": ["I did wonder. Thank you for telling me in time.", "Well. Better to know. I will be a little slower to ask, next time."],
+			"let_down": ["I should have known better than to count on it. You gave me your word.", "I told myself not to rely on you. I did, a little."]
 		},
 		"curious": {
 			"tell": ["Nobody ever asks me that! {text}", "Funny you should say so. {text}", "Now, tell me what you make of this. {text}"],
@@ -22,7 +28,10 @@
 			"ask": ["Only if I can ask you something back.", "Oh, please. Ask me something hard."],
 			"more": ["What else? I have questions too.", "Go on. Tell me something I do not know.", "And now what?"],
 			"afraid": ["You only had to ask. {text}", "Is it worth all this to you? {text}"],
-			"defy": ["What would you do if I said no? Because I am saying no.", "Does this work, usually? It is not working."]
+			"defy": ["What would you do if I said no? Because I am saying no.", "Does this work, usually? It is not working."],
+			"accept": ["You will? Then you must tell me how it goes.", "Your word? I wonder what that is worth. I am about to find out."],
+			"release": ["Oh. What got in the way? No, never mind.", "A pity. I had been wondering how it would turn out."],
+			"let_down": ["What happened? You gave me your word, and then nothing. I kept wondering.", "I made up five reasons why you did not do it. None of them were good."]
 		},
 		"greedy": {
 			"tell": ["For you, no charge. {text}", "This is worth something, you know. {text}", "You owe me one for this. {text}"],
@@ -30,7 +39,10 @@
 			"ask": ["Asking is free.", "Ask. I will tell you what it costs."],
 			"more": ["Buying anything?", "Anything else? I am not getting richer.", "What else can I do for you?"],
 			"afraid": ["Take it. {text} That one is free.", "{text} There. We are even. We are even, yes?"],
-			"defy": ["Not at that price.", "Nobody robs me. Not even of a word."]
+			"defy": ["Not at that price.", "Nobody robs me. Not even of a word."],
+			"accept": ["A promise is a debt, you know.", "I will write that down. You owe me one promise."],
+			"release": ["You are lucky I do not charge for that.", "Paid back early. It still cost me something."],
+			"let_down": ["You owed me that. You gave your word.", "Bad debts. I remember every one."]
 		},
 		"kind": {
 			"tell": ["That is good of you to ask. {text}", "You are kind to listen. {text}", "Sit with me a moment. {text}"],
@@ -38,7 +50,10 @@
 			"ask": ["Of course you can.", "Anything at all."],
 			"more": ["Now, what do you need?", "What else can I help with?", "Is there anything I can do for you?"],
 			"afraid": ["You do not have to be like this. {text}", "{text} You could have asked me nicely."],
-			"defy": ["No. And I am sorry for you, that you ask like that.", "I will not. Go home. Sleep."]
+			"defy": ["No. And I am sorry for you, that you ask like that.", "I will not. Go home. Sleep."],
+			"accept": ["Thank you. That takes a weight off me.", "You are good to do it. I know you will."],
+			"release": ["Do not be hard on yourself. You told me, that is what matters.", "That is all right. It was a lot to ask."],
+			"let_down": ["I thought something had happened to you. You gave me your word, you see.", "I am not angry. I did count on you, though."]
 		},
 		"loyal": {
 			"tell": ["You have been straight with me. {text}", "I would tell a friend, so I will tell you. {text}", "This goes no further than us. {text}"],
@@ -46,7 +61,10 @@
 			"ask": ["Ask. If it is mine to tell, I will tell it.", "You can ask me."],
 			"more": ["What else, then?", "Something else I can do?", "I am listening."],
 			"afraid": ["Leave the others out of it. {text}", "{text} They will hear that you made me say it."],
-			"defy": ["You will get nothing from me about anybody.", "I do not sell people."]
+			"defy": ["You will get nothing from me about anybody.", "I do not sell people."],
+			"accept": ["Then we understand each other.", "A word is a word. I will hold you to it, and you may hold me to mine."],
+			"release": ["I would sooner hear it from you than find out. Still.", "You do not take your word back lightly, I hope."],
+			"let_down": ["I would have kept mine. I want you to know that.", "You gave me your word. Where I am from, that means something."]
 		},
 		"nervous": {
 			"tell": ["You will not repeat this? {text} You will not, will you?", "It is silly. It is probably silly. {text}", "I should not say. {text} There. I have said it."],
@@ -54,7 +72,10 @@
 			"ask": ["Me? Ask me? What about?", "Is it bad? Go on. Is it bad?"],
 			"more": ["Was that all? Was it?", "Is there more? There is more.", "Oh. Yes? What?"],
 			"afraid": ["All right, all right! {text} Please.", "Do not, please. {text} It is true. I swear it is."],
-			"defy": ["I... no. No! I said no.", "My hands are shaking, look. And it is still no."]
+			"defy": ["I... no. No! I said no.", "My hands are shaking, look. And it is still no."],
+			"accept": ["You will? You really will? Thank you. Do not forget.", "Good. Good. I will try not to think about it."],
+			"release": ["I knew it. No, thank you, thank you for saying. I knew it, though.", "Oh. All right. I will manage. I expect I will manage."],
+			"let_down": ["I waited. You said you would. I should not have counted on it.", "You did not do it. I knew you would not. I hoped you would."]
 		},
 		"proud": {
 			"tell": ["I do not complain, as anyone will tell you. {text}", "I do not say this to everybody. {text}", "Do not pity me for it. {text}"],
@@ -62,7 +83,10 @@
 			"ask": ["You have come to the right person.", "You may."],
 			"more": ["Was there anything more?", "Was there anything else you wished to know?", "Yes?"],
 			"afraid": ["{text} I will remember this.", "You will not see me beg. {text}"],
-			"defy": ["I have been threatened by better.", "Say it louder, so that everyone can hear what you are."]
+			"defy": ["I have been threatened by better.", "Say it louder, so that everyone can hear what you are."],
+			"accept": ["I do not ask twice. See that I do not have to.", "I accept your word. I do not accept everyone's."],
+			"release": ["I should not have asked. I shall not do so again.", "Very well. I will see to it myself, as I should have."],
+			"let_down": ["You gave me your word. I do not forget that kind of thing.", "I told people it was in hand. You made a liar of me."]
 		},
 		"stern": {
 			"tell": ["Listen, then. {text}", "I will tell you, and you will keep it to yourself. {text}", "Very well. {text}"],
@@ -70,7 +94,10 @@
 			"ask": ["Briefly.", "If it is sensible."],
 			"more": ["Anything further?", "Be quick.", "Continue."],
 			"afraid": ["{text} You should be ashamed.", "I will say it once, and not for you. {text}"],
-			"defy": ["That is enough. Go.", "You forget yourself."]
+			"defy": ["That is enough. Go.", "You forget yourself."],
+			"accept": ["See that you do.", "Then it is settled. I expect it done."],
+			"release": ["You should have thought of that before you gave your word.", "Noted. You were in time to say so. Only just."],
+			"let_down": ["You gave me your word, and you broke it. There is no more to say about that.", "I expected better. That was my mistake."]
 		},
 		"warm": {
 			"tell": ["Come here, I will tell you. {text}", "Oh, where do I start? {text}", "Ha! You asked for it. {text}"],
@@ -78,7 +105,10 @@
 			"ask": ["Ask away!", "Ha! Sit down, sit down. Ask."],
 			"more": ["What else, my friend?", "Now, where were we?", "Go on, I have all day."],
 			"afraid": ["And I was going to offer you a drink. {text}", "{text} There. Are you happy now? You do not look it."],
-			"defy": ["Oh, no. No, you do not get to do that.", "I would laugh, if it were funny."]
+			"defy": ["Oh, no. No, you do not get to do that.", "I would laugh, if it were funny."],
+			"accept": ["Look at you! Thank you. Truly.", "You promise? Come here. No, all right, I will only shake your hand."],
+			"release": ["Oh, what a shame. Never mind. You came and told me.", "These things happen. I will not hold it against you. Much."],
+			"let_down": ["There you are. You said you would, and I waited, you know.", "I told everyone you would do it. I felt a bit of a fool."]
 		}
 	}
 }

@@ -19,9 +19,12 @@
 # placed now, is nowhere.
 extends RefCounted
 
+const KEPT := "kept"
+const BROKEN := "broken"
 const SPREAD_TIME := 7200.0  # s in a place, with the news, before it passes on
 
-# What the player did, in order: {"about": character id, "change": opinion}.
+# What the player did, in order: {"about": character id, "change": opinion,
+# "kind": KEPT or BROKEN for a promise made to them, else ""}.
 var deeds: Array[Dictionary] = []
 var now := 0.0  # s of game time, as last given to update()
 var changes := 0  # goes up whenever anyone or any place learns anything
@@ -42,8 +45,8 @@ static func home_of(id: String) -> String:
 
 # Records a deed done now, which changed the opinion of the one it was done to.
 # Returns who learnt of it: they, then the witnesses, each once.
-func tell(about: String, change: int, witnesses: Array[String]) -> Array[String]:
-	deeds.append({"about": about, "change": change})
+func tell(about: String, change: int, witnesses: Array[String], kind := "") -> Array[String]:
+	deeds.append({"about": about, "change": change, "kind": kind})
 	var learnt: Array[String] = []
 	for id: String in [about] + witnesses:
 		if not id in learnt:

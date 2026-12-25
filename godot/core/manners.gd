@@ -7,13 +7,17 @@
 #     "ask": ["Ask.", ...],
 #     "more": ["What else?", ...],
 #     "afraid": ["All right! {text}", ...],
-#     "defy": ["No.", ...] } } }
+#     "defy": ["No.", ...],
+#     "accept": ["Good.", ...],
+#     "release": ["At least you said so.", ...],
+#     "let_down": ["You said you would.", ...] } } }
 #
 # "tell" is for something said to one they are friendly with, "hold" for what a
 # stranger is told, "ask" for letting the player ask something, and "more" for
 # turning to something else, "afraid" for what is said under a threat, and
-# "defy" for refusing to. Every trait there is (Character.TRAITS) has all six.
-# The formula picks one of each for a person, so they always speak the
+# "defy" for refusing to. "accept" is for being given the player's word,
+# "release" for giving it back to them, and "let_down" for its being broken.
+# Every trait there is (Character.TRAITS) has all of them. The formula picks one of each for a person, so they always speak the
 # same way.
 extends RefCounted
 
@@ -23,7 +27,8 @@ const Dialogue := preload("res://core/dialogue.gd")
 const Population := preload("res://core/population.gd")
 const Seeded := preload("res://core/seeded.gd")
 const FILE := "res://data/manners.json"
-const KINDS: Array[String] = ["tell", "hold", "ask", "more", "afraid", "defy"]
+const KINDS: Array[String] = ["tell", "hold", "ask", "more", "afraid", "defy", "accept", "release",
+		"let_down"]
 const WITH_TEXT: Array[String] = ["tell", "hold", "afraid"]  # those that take what is said
 
 var all: Dictionary = {}  # trait -> kind -> the ways

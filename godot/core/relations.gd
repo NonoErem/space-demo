@@ -17,10 +17,12 @@ extends RefCounted
 
 const Cast := preload("res://core/cast.gd")
 const Character := preload("res://core/character.gd")
+const Concerns := preload("res://core/concerns.gd")
 const Factions := preload("res://core/factions.gd")
 const Looks := preload("res://core/looks.gd")
 const News := preload("res://core/news.gd")
 const Memory := preload("res://core/memory.gd")
+const Promises := preload("res://core/promises.gd")
 const Knowledge := preload("res://core/knowledge.gd")
 
 const LIMIT := 100  # neither opinion nor standing goes beyond this, either way
@@ -34,6 +36,13 @@ const MOST := 10  # neither trust, either way, nor fear goes beyond this
 const AFRAID := 2  # the fear from which someone gives in, and confides no more
 const FADES := 86400.0  # s of game time in which fear goes down by 1
 const FRIENDLY := 1  # the attitude from which someone confides
+const TRUSTING := 2  # the trust from which someone tells a secret
+const HEARSAY := 2  # the most that promises to others count in trust, either way
+# What a promise does to the trust and the opinion of the one it was made to.
+const KEPT_WORD: Array[int] = [2, 1]
+const BROKE_WORD: Array[int] = [-3, -2]
+const MADE_GOOD := 1    # trust, for doing it after all, too late
+const RETURNED := -1    # trust, for giving one's word back in time
 const TRUST := "trust:"  # before a character's id where reasons for trust are kept
 const FACTION := "faction:"  # before a faction's id where reasons are kept
 
@@ -43,6 +52,7 @@ var looks := Looks.new()  # the player's, as others see them now
 var news := News.new()
 var memory := Memory.new()  # who of the people from the formula is remembered
 var knowledge := Knowledge.new()  # what people have told the player
+var promises := Promises.new()  # what the player gave their word to do
 var earshot: Array[String] = []  # who hears what the player does now; the game says
 var _opinions: Dictionary[String, int] = {}   # character id -> opinion
 var _standings: Dictionary[String, int] = {}  # faction id -> standing
@@ -102,17 +112,115 @@ func describe(character: String) -> String:
 	return text
 
 
+# From -MOST to MOST: what the player's promises to them came to, and what they
+# have heard of those to others.
 func trust(character: String) -> int:
-	return _trust.get(character, 0)
+	return clampi(_trust.get(character, 0) + _hearsay(character), -MOST, MOST)
+
+
+# 1 for each promise to somebody else they know was kept, -1 for each broken,
+# HEARSAY at most.
+func _hearsay(character: String) -> int:
+	if promises.all.is_empty():
+		return 0
+	var total := 0
+	for deed: int in news.known_by(character):
+		if news.deeds[deed]["about"] != character:
+			total += {News.KEPT: 1, News.BROKEN: -1}.get(news.deeds[deed]["kind"], 0)
+	return clampi(total, -HEARSAY, HEARSAY)
+
+
+# The player gives this person their word (promises.gd). Returns whether they
+# had not already.
+func give_word(to: String, kind: String, what: String, text: String, days: float) -> bool:
+	memory.remember(to, Memory.DEED)
+	return promises.give(to, kind, what, text, news.now + days * Promises.DAY)
+
+
+# What was promised is done, and the one it was promised to knows. Nothing if
+# it was not promised.
+func word_kept(kind: String, what: String) -> void:
+	var promise := promises.find(kind, what)
+	if promise == null:
+		return
+	if promise.state == Promises.State.OPEN:
+		promise.state = Promises.State.KEPT
+		change_trust(promise.to, "", KEPT_WORD[0], "you kept your word")
+		apply(promise.to, "", KEPT_WORD[1], "you kept your word", "", News.KEPT)
+	elif promise.state == Promises.State.BROKEN and not promise.made_good:
+		promise.made_good = true
+		change_trust(promise.to, "", MADE_GOOD, "you did it in the end")
+
+
+# The player tells the one this person worries about.
+func carry_word(teller: String) -> void:
+	knowledge.carry_word(teller)
+	for id in _settled_with(teller):
+		var promise := promises.find(Promises.WORD, id)
+		if promise != null:
+			promise.done = true
+
+
+# The one who worried knows by now that their word was carried.
+func settle_word(teller: String) -> void:
+	for id in _settled_with(teller):
+		knowledge.settle(id, news.now)
+		word_kept(Promises.WORD, id)
+
+
+# With the same worry about each other, one word does for both.
+func _settled_with(teller: String) -> Array[String]:
+	var both: Array[String] = [teller]
+	var concern := Concerns.shared().of(teller, cast)
+	if concern != null and concern.about != "":
+		var theirs := Concerns.shared().of(concern.about, cast)
+		if theirs != null and theirs.id == concern.id and theirs.about == teller:
+			both.append(concern.about)
+	return both
+
+
+# The player says in time that they cannot do it.
+func return_word(promise: Promises.Promise) -> void:
+	promise.state = Promises.State.RETURNED
+	change_trust(promise.to, "", RETURNED, "you gave me your word, and took it back")
+
+
+# Breaks the promises whose time is up, wherever the player is, and says what
+# the player should know: those broken, and those with a day left. Call it as
+# time goes, after update_news().
+func update_promises() -> PackedStringArray:
+	var notices := PackedStringArray()
+	var hearing := earshot
+	earshot = []  # nobody around the player sees any of it happen
+	for promise in promises.open():
+		if promise.state != Promises.State.OPEN:
+			continue  # settled with the one before
+		var whom := cast.find(promise.to).name.get_slice(",", 0)
+		if promise.until <= news.now and promise.done:
+			# They have found out by now.
+			if promise.kind == Promises.WORD:
+				settle_word(promise.what)
+			else:
+				word_kept(promise.kind, promise.what)
+		elif promise.until <= news.now:
+			promise.state = Promises.State.BROKEN
+			change_trust(promise.to, "", BROKE_WORD[0], "you broke your word")
+			apply(promise.to, "", BROKE_WORD[1], "you broke your word", "", News.BROKEN)
+			notices.append("You broke your word to %s, %s" % [whom, promise.text])
+		elif not promise.done and not promise.warned and promise.until - news.now <= Promises.WARNED:
+			promise.warned = true
+			notices.append("You gave %s your word %s: %s" % [whom, promise.text, Promises.left(promise.until - news.now)])
+	earshot = hearing
+	return notices
 
 
 # Each choice counts once, "" every time, as for apply().
 func change_trust(character: String, choice: String, change: int, reason: String) -> void:
 	if change == 0 or (choice != "" and not _first_time("%s%s/%s" % [TRUST, character, choice], change)):
 		return
-	var before := trust(character)
+	var before: int = _trust.get(character, 0)
 	_trust[character] = clampi(before + change, -MOST, MOST)
-	_note(TRUST + character, reason, trust(character) - before)
+	_note(TRUST + character, reason, _trust[character] - before)
 	memory.remember(character, Memory.DEED)
 
 
@@ -129,6 +237,11 @@ func is_afraid(character: String) -> bool:
 # Whether they would tell the player what they tell a friend.
 func confides(character: String) -> bool:
 	return attitude(character) >= FRIENDLY and not is_afraid(character)
+
+
+# Whether they would tell even a secret of theirs.
+func confides_secrets(character: String) -> bool:
+	return confides(character) and trust(character) >= TRUSTING
 
 
 # Makes them more afraid by this much: by one more or less for some
@@ -162,8 +275,9 @@ func _set_fear(character: String, value: int) -> void:
 # given twice adds up under one entry. The one it was done to and those
 # in earshot know of it at once; others hear of it later (update_news()). With
 # `news_once`, only the first deed of that name done to them is news, so that
-# repeating it cannot pile up what others make of it.
-func apply(character: String, choice: String, change: int, reason: String, news_once := "") -> void:
+# repeating it cannot pile up what others make of it. `kind` is the deed's
+# (news.gd).
+func apply(character: String, choice: String, change: int, reason: String, news_once := "", kind := "") -> void:
 	if change == 0 or (choice != "" and not _first_time("%s/%s" % [character, choice], change)):
 		return
 	var done := _change_opinion(character, change, reason)
@@ -172,7 +286,7 @@ func apply(character: String, choice: String, change: int, reason: String, news_
 		return  # at the limit already: nothing happened to tell of
 	if news_once != "" and not _first_time("news %s/%s" % [character, news_once], change):
 		return
-	for learnt: String in news.tell(character, done, earshot):
+	for learnt: String in news.tell(character, done, earshot, kind):
 		if learnt != character:
 			memory.remember(learnt, Memory.WITNESS)
 		_take_to_heart(learnt, news.deeds.size() - 1)
@@ -279,9 +393,12 @@ func summary(character: String) -> String:
 	var why := ", ".join(reasons(character))
 	if why != "":
 		text += ". " + why.left(1).to_upper() + why.substr(1)
-	var trusted := ", ".join(reasons(TRUST + character))
-	if trusted != "":
-		text += ". Trust %d: %s" % [trust(character), trusted]
+	var trusted := reasons(TRUST + character)
+	var hearsay := _hearsay(character)
+	if hearsay != 0:
+		trusted.append("what they heard of your word %+d" % hearsay)
+	if not trusted.is_empty():
+		text += ". Trust %d: %s" % [trust(character), ", ".join(trusted)]
 	return text
 
 

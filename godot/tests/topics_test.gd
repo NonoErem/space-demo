@@ -343,6 +343,7 @@ func _test_page() -> bool:
 	_check("%s, pad warden, Firn" % Cast.shared().find("firn/0").name in page, "met: %s" % [page])
 	_check("\n".join(page).contains("Said only: \"%s\"" % Concerns.shared().of("firn/0", Cast.shared()).hint), "a hint")
 	relations.apply("firn/0", "", 1, "you were kind")
+	relations.change_trust("firn/0", "", 2, "you kept your word")  # it is a secret
 	_answer("firn/0", Topics.SELF, "", relations)
 	_check("\n".join(relations.knowledge.page(Cast.shared())).contains("Told you: %s" % Concerns.shared().of("firn/0", Cast.shared()).of),
 			"then all of it")

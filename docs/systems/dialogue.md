@@ -87,6 +87,7 @@ conditions hold.
 | `standing N REASON` | changes the player's standing with the character's faction, and so with those tied to it |
 | `trust N REASON` | changes how far they trust the player's word |
 | `fear +N` | frightens them, more or less by their traits |
+| `promise QUEST` | the player gives the character, who gave that quest, their word to do it (`interaction.md`, step 2b); after `start QUEST` |
 | `holster` | the player puts a drawn gun away |
 | `start QUEST` | starts a copy of the quest, the character its giver |
 | `advance QUEST ROLE` | the stage now of the copy where it is the character's turn, in that role, is done |

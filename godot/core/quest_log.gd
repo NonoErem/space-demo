@@ -7,11 +7,12 @@
 # "done" fact is shared, so it ends that stage in every copy. So where a
 # copy is comes from the facts; the log keeps only who is in it.
 #
-# { "quests": [ { "id": "...", "title": "...",
+# { "quests": [ { "id": "...", "title": "...", "days": 2,
 #     "roles": { role: [condition, ...], ... },
 #     "stages": [ { "text": "...", "by": role } or { "text": "...", "done": fact } ] } ] }
 #
-# The first role is the giver's. A role's conditions are about the person only
+# "days" is how long the player has if they promise to do it (promises.gd);
+# without it, it cannot be promised. The first role is the giver's. A role's conditions are about the person only
 # (Dialogue.ABOUT_THE_PERSON). Titles and texts may say {ROLE.name},
 # {ROLE.first_name} and {ROLE.place}.
 extends RefCounted
@@ -63,7 +64,7 @@ static func _problem(data: Variant) -> String:
 		if not quest is Dictionary:
 			return "a quest must be an object"
 		for part: String in quest:
-			if not part in ["id", "title", "roles", "stages"]:
+			if not part in ["id", "title", "days", "roles", "stages"]:
 				return "a quest has an unknown part, %s" % part
 		for part: String in ["id", "title"]:
 			if not quest.get(part) is String or (quest[part] as String).is_empty():
@@ -72,6 +73,9 @@ static func _problem(data: Variant) -> String:
 		if ids.has(id) or id.contains("/") or id.contains(":") or id.contains(" "):
 			return "two quests are called %s, or the id is not one word" % id
 		ids[id] = true
+		var days: Variant = quest.get("days", 2.0)
+		if not days is float or days <= 1.0 or days > 30.0:
+			return "%s: days must be a number over 1, to 30 at most" % id
 		var roles: Variant = quest.get("roles")
 		if not roles is Dictionary or (roles as Dictionary).is_empty():
 			return "%s needs roles, the giver's first" % id
@@ -127,7 +131,7 @@ func quest_named(id: String) -> Dictionary:
 # not given it before, and its other roles can be filled.
 func offers(id: String, giver: Character, cast: Cast, memory: Memory) -> bool:
 	var quest := quest_named(id)
-	return not quest.is_empty() and giver != null and _copy_of(id, giver.id).is_empty() \
+	return not quest.is_empty() and giver != null and copy_of(id, giver.id).is_empty() \
 			and not _cast_for(quest, giver, cast, memory).is_empty()
 
 
@@ -267,7 +271,8 @@ func unrecordable(recordable: Array[String]) -> Array[String]:
 	return missing
 
 
-func _copy_of(id: String, giver: String) -> Dictionary:
+# The copy this person gave, {} if they did not.
+func copy_of(id: String, giver: String) -> Dictionary:
 	for copy in copies:
 		if copy["id"] == "%s/%s" % [id, giver]:
 			return copy

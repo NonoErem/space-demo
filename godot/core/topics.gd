@@ -11,7 +11,7 @@
 #   "hides": ["...", ...],
 #   "own": { "family": ["... {names} ...", ...], "alone": ["...", ...], "friend": ["... {about} ...", ...],
 #       "waiting": ["...", ...] },
-#   "news": { "good": ["... {about} ...", ...], "bad": [...] } }
+#   "news": { "good": ["... {about} ...", ...], "bad": [...], "kept": [...], "broken": [...] } }
 #
 # A place's lines are by who speaks: of those that fit them, the ones with the
 # most conditions; the last line is for anyone. Other places a text names, the
@@ -19,7 +19,8 @@
 # ("strained": a friend or so they have fallen out with; "job": only that they
 # have one, {job}, in the same place),
 # "traits" what they are like, said by one who wishes them well or ill. "hides"
-# is for a concern that is a secret (concerns.gd). The formula picks among
+# is for a concern that is a secret (concerns.gd). In "news", "kept" and
+# "broken" are about the player's word. The formula picks among
 # texts, so a person always gives the same answer.
 #
 # Nobody speaks of someone they could not know: only of those they are tied to,
@@ -170,7 +171,9 @@ func _themselves(who: Character, relations: Relations, pressed: bool) -> String:
 		return concern.word["after"]  # good news, needing no manner of telling
 	if relations.knowledge.is_settled(who.id):
 		return _pick(words["own"]["waiting"], who, SELF)
-	var fully := not concern.secret if pressed else relations.confides(who.id)
+	var fully := not concern.secret
+	if not pressed:
+		fully = relations.confides_secrets(who.id) if concern.secret else relations.confides(who.id)
 	relations.knowledge.tell(who.id, concern, fully)
 	if fully and concern.about != "":
 		relations.knowledge.hear_of(concern.about)
@@ -257,7 +260,8 @@ func _news(who: Character, relations: Relations) -> String:
 	var deed: Dictionary = relations.news.deeds[_deed(who.id, relations)]
 	relations.knowledge.hear_of(deed["about"])
 	var about := relations.cast.find(deed["about"])
-	return _pick(words["news"]["good" if deed["change"] > 0 else "bad"], who, "news").replace("{about}", _full_name(about))
+	var side: String = deed["kind"] if deed["kind"] != "" else ("good" if deed["change"] > 0 else "bad")
+	return _pick(words["news"][side], who, "news").replace("{about}", _full_name(about))
 
 
 # Which deed that is, or -1.
@@ -311,9 +315,9 @@ static func _problem(data: Variant) -> String:
 	for own: Array in [["family", ["names"]], ["alone", []], ["friend", ["about"]]]:
 		lists.append(["own, " + own[0], data["own"].get(own[0]), own[1]])
 	lists.append(["own, waiting", data["own"].get("waiting"), []])
-	for side: String in ["good", "bad"]:
+	for side: String in ["good", "bad", "kept", "broken"]:
 		lists.append(["news, " + side, data["news"].get(side), ["about"]])
-	for part: Array in [["ties", Character.TIES.size() + 2], ["traits", Character.TRAITS.size()], ["own", 4], ["news", 2]]:
+	for part: Array in [["ties", Character.TIES.size() + 2], ["traits", Character.TRAITS.size()], ["own", 4], ["news", 4]]:
 		if data[part[0]].size() > part[1]:
 			return "%s has an unknown part" % part[0]
 	for list: Array in lists:

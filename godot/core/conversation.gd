@@ -14,6 +14,11 @@
 # There too, the player can pass on what somebody told them about the speaker,
 # and tell that somebody so (knowledge.gd, concerns.gd). Each is once, and helps.
 #
+# The player can give their word: to do an errand, where a reply says so, or to
+# pass on what they were just told. And take it back while there is time, where
+# they can ask things, or at a greeting where they cannot. Someone let down
+# brings it up first, once, unless they have something else to say.
+#
 # With a gun drawn, or someone afraid already, the player can press them: the
 # same topics, answered as to a friend, but for secrets. Someone not afraid
 # enough refuses, and is not asked again in that conversation. Either way, each
@@ -27,11 +32,11 @@ const Crew := preload("res://core/crew.gd")
 const Resident := preload("res://core/resident.gd")
 const Character := preload("res://core/character.gd")
 const Looks := preload("res://core/looks.gd")
+const Promises := preload("res://core/promises.gd")
 const Memory := preload("res://core/memory.gd")
 const Population := preload("res://core/population.gd")
 const QuestLog := preload("res://core/quest_log.gd")
 const Topics := preload("res://core/topics.gd")
-const Concerns := preload("res://core/concerns.gd")
 const Manners := preload("res://core/manners.gd")
 
 const GUNPOINT := -3  # opinion, the first time someone is talked to at gunpoint
@@ -53,6 +58,10 @@ const ASK_DONE := "Thank you."  # the same, once answered
 const WORD_BACK := "I told %s."
 const WORD_DONE := "I thought you should know."  # instead of ASK_DONE
 const WORD_HELPS := 1  # opinion, for bringing word, and for saying so
+const GIVE_WORD := "I will tell them. You have my word."
+const WORD_DAYS := 2.0  # to do so
+const TAKE_BACK := "I gave you my word %s. I cannot do it."
+const COLD := "cold"  # the greeting, in every file, of one put out with the player
 const ASK_END := "Look after yourself."
 
 var dialogue: Dialogue
@@ -77,6 +86,7 @@ var _topics: Array[Topics.Topic] = []  # what there is to ask, where the player 
 var _asked: Array[String] = []  # the topics asked about in this conversation, by key
 var _pressed: Array[String] = []  # and those pressed for
 var _pressing := false  # whether the asking is a threat
+var _may_promise := false  # they have just told a worry with a word to carry
 var _refused := false  # to answer under a threat
 var _opening := ""  # the node of the greeting
 var _said := ""  # what they say instead of the node's text, being asked or just after
@@ -125,6 +135,12 @@ func _init(spoken: Dialogue, relations: Relations, facts: Facts, crew: Crew = nu
 			_opening = _node
 			_node_found = _finding.duplicate()
 			break
+	var broken := relations.promises.to_answer_for(_id)
+	# Only where the replies would do as an answer to it.
+	var ordinary: bool = _node == COLD or (not is_over() and dialogue.nodes[_node].has("ask"))
+	if broken != null and _who != null and ordinary and relations.looks.weapon != Looks.Weapon.DRAWN:
+		broken.spoken_of = true
+		_said = Manners.shared().say(_who, "let_down")
 
 
 func is_over() -> bool:
@@ -143,10 +159,14 @@ func replies() -> Array[String]:
 	if _asking == Asking.CHOOSING:
 		for topic in _topics:
 			texts.append(topic.question)
+		if not _pressing and _take_back() != "":
+			texts.append(_take_back())
 		texts.append(ASK_BACK)
 		return texts
 	if _asking == Asking.ANSWERED:
-		if not _topics.is_empty():
+		if _may_promise:
+			texts.append(GIVE_WORD)
+		if not _topics.is_empty() and (_pressing or dialogue.nodes[_node].has("ask")):
 			texts.append(PRESS_MORE if _pressing else ASK_MORE)
 		texts.append(_done)
 		texts.append(PRESS_END if _pressing else ASK_END)
@@ -157,6 +177,8 @@ func replies() -> Array[String]:
 		texts.append(_word())
 	if _can_ask():
 		texts.append(ASK)
+	elif _can_talk_business() and _take_back() != "":
+		texts.append(_take_back())
 	if _can_press():
 		texts.append(PRESS)
 	return texts
@@ -176,7 +198,11 @@ func choose(index: int) -> bool:
 		_asking = Asking.CHOOSING
 		_said = Manners.shared().say(_who, "ask")
 		return true
-	if _can_press() and index == offered.size() + word + (1 if _can_ask() else 0):
+	var returning := not _can_ask() and _can_talk_business() and _take_back() != ""
+	if returning and index == offered.size() + word:
+		_return_word()
+		return true
+	if _can_press() and index == offered.size() + word + (1 if _can_ask() or returning else 0):
 		_press()
 		return true
 	if index < 0 or index >= offered.size():
@@ -207,6 +233,14 @@ func choose(index: int) -> bool:
 			"advance":
 				if _quests != null:
 					_quests.advance(effect["name"], _id, effect["role"], _facts)
+					for copy in _quests.copies:
+						if copy["quest"]["id"] == effect["name"] and _quests.is_done(copy, _facts):
+							_relations.word_kept(Promises.QUEST, copy["id"])
+			"promise":
+				var copy := {} if _quests == null else _quests.copy_of(effect["name"], _id)
+				if not copy.is_empty():
+					_relations.give_word(_id, Promises.QUEST, copy["id"], "about \"%s\"" % copy["title"],
+							copy["quest"]["days"])
 			"trust":
 				_relations.change_trust(_id, "%s/%s/%d" % [dialogue.id, _node, written], effect["value"], effect["reason"])
 			"fear":
@@ -225,10 +259,33 @@ func choose(index: int) -> bool:
 	return true
 
 
+# Where the player can bring word, or give theirs back: where they could ask
+# something, or at the greeting, however cold, but not at gunpoint.
+func _can_talk_business() -> bool:
+	if is_over() or _who == null:
+		return false
+	return dialogue.nodes[_node].has("ask") \
+			or (_node == _opening and _relations.looks.weapon != Looks.Weapon.DRAWN)
+
+
+# The reply that gives back the player's word to them, the first given if there
+# are several. "" for none.
+func _take_back() -> String:
+	var promise := _relations.promises.to_do_for(_id)
+	return "" if promise == null else TAKE_BACK % promise.text
+
+
+func _return_word() -> void:
+	_relations.return_word(_relations.promises.to_do_for(_id))
+	_done = ASK_DONE
+	_said = Manners.shared().say(_who, "release")
+	_asking = Asking.ANSWERED
+
+
 # What the player can tell them here: that their own word was carried, or
 # somebody else's word about them. "" for nothing.
 func _word() -> String:
-	if is_over() or _who == null or not dialogue.nodes[_node].has("ask"):
+	if not _can_talk_business():
 		return ""
 	var known := _relations.knowledge
 	if known.awaits_word(_id):
@@ -242,22 +299,25 @@ func _pass_on() -> void:
 	if known.awaits_word(_id):
 		var concern := known.of(_id).concern
 		_said = concern.word["back"]
-		var now: float = _relations.news.now
-		known.settle(_id, now)
-		# With the same worry about each other, one word does for both.
-		var theirs := Concerns.shared().of(concern.about, _relations.cast)
-		if theirs != null and theirs.id == concern.id and theirs.about == _id:
-			known.settle(concern.about, now)
+		_relations.settle_word(_id)
 		_relations.apply(_id, "word back", WORD_HELPS,
 				"you took my word to %s" % _relations.cast.find(concern.about).short_name())
 	else:
 		var teller := known.word_for(_id)
 		_said = known.of(teller).concern.word["reply"]
-		known.carry_word(teller)
+		_relations.carry_word(teller)
 		_relations.apply(_id, "word:" + teller, WORD_HELPS,
 				"you brought me word from %s" % _relations.cast.find(teller).short_name())
 	_done = WORD_DONE
 	_asking = Asking.ANSWERED
+
+
+# Whether they have told a worry with a word to carry, which the player has
+# neither carried nor promised to.
+func _could_carry() -> bool:
+	var told := _relations.knowledge.of(_id)
+	return told != null and told.fully and not told.concern.word.is_empty() \
+			and not _relations.knowledge.has_carried(_id) and _relations.promises.find(Promises.WORD, _id) == null
 
 
 func _can_ask() -> bool:
@@ -303,7 +363,15 @@ func _choose_asking(index: int) -> bool:
 	var offered := replies()
 	if index < 0 or index >= offered.size():
 		return false
-	if offered[index] in [ASK_END, PRESS_END]:
+	var could_promise := _may_promise
+	_may_promise = false
+	if could_promise and index == 0:
+		var about := _relations.cast.find(_relations.knowledge.of(_id).concern.about)
+		_relations.give_word(_id, Promises.WORD, _id, "to talk to %s" % about.short_name(), WORD_DAYS)
+		_said = Manners.shared().say(_who, "accept")
+	elif _asking == Asking.CHOOSING and not _pressing and offered[index] == _take_back():
+		_return_word()
+	elif offered[index] in [ASK_END, PRESS_END]:
 		_stop_asking()
 		_said = ""
 		_node = ""
@@ -329,6 +397,7 @@ func _choose_asking(index: int) -> bool:
 		_done = ASK_DONE
 		_asked.append(_topics[index].key())
 		_said = Topics.shared().answer(_topics[index], _id, _relations)
+		_may_promise = _topics[index].kind == Topics.SELF and _relations.confides(_id) and _could_carry()
 		# Whom the answer named can be asked about next.
 		_topics = Topics.shared().offered(_id, _relations, _asked)
 		_asking = Asking.ANSWERED
