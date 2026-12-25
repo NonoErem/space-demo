@@ -36,7 +36,7 @@
 34. [x] People from a formula: millions possible, few remembered, content by conditions (`systems/population.md`)
 35. [x] Towns from a formula: streets, districts, buildings with homes and jobs, places to visit; Hamlet becomes a town (`systems/towns.md`)
 36. [x] Biomes from a formula: climate and biomes, colours, plants and rocks, places that follow them (`systems/biomes.md`)
-37. [ ] Buildings and infrastructure, realistic and futuristic: meeting the ground, a modern kit, services, climate, sealed outposts (`systems/towns.md`)
+37. [x] Buildings and infrastructure, realistic and futuristic: meeting the ground, a modern kit, services, climate, sealed outposts (`systems/towns.md`)
 38. [x] Clouds on Cradle: thick clouds, following the climate, from space, their shadows (`systems/atmosphere.md`)
 39. [x] Weather on Cradle: storms that form and fade, rain clouds, being in the rain, wet ground (`systems/atmosphere.md`)
 

@@ -1,0 +1,54 @@
+{
+	"id": "bobbin_mechanic",
+	"for": ["place bobbin", "job mechanic"],
+	"greetings": [
+		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["opinion < 0"], "node": "cold"},
+		{"node": "hello"}
+	],
+	"nodes": {
+		"hello": {
+			"text": "{first_name}. If it broke in {place}, I have had it in pieces. If it has not broken, I am listening to it.",
+			"replies": [
+				{"text": "What breaks most?", "next": "breaks"},
+				{"text": "You keep it all running.", "next": "bye", "do": ["opinion +1 you saw who keeps things running"]},
+				{"text": "Everything here looks broken.", "do": ["opinion -1 you said it all looks broken"]},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"breaks": {
+			"text": "Seals. The dust is as sharp as glass, and every boot brings some in. That is what the airlocks are really for: keeping the dust out.",
+			"replies": [
+				{"text": "I will wipe my feet.", "next": "bye", "do": ["opinion +1 you promised to wipe your feet"]},
+				{"text": "And when there is no spare?", "next": "print"},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"print": {
+			"text": "Then we print one, and it is ugly, and it holds. Half of this place is ugly and holds.",
+			"replies": [
+				{"text": "Good to know.", "next": "bye"}
+			]
+		},
+		"cold": {
+			"text": "I am in the middle of something. I will be for as long as you are here.",
+			"replies": [
+				{"text": "I was rude before. Sorry.", "next": "bye", "do": ["opinion +2 you apologised"]},
+				{"text": "Goodbye."}
+			]
+		},
+		"bye": {
+			"text": "If your ship makes a noise, listen to it.",
+			"replies": [
+				{"text": "(End the conversation)"}
+			]
+		},
+		"gunpoint": {
+			"text": "You know what I would have to do to patch that hole? With you in here? Put it away.",
+			"replies": [
+				{"text": "(Holster the gun) Sorry.", "next": "bye", "do": ["holster", "opinion +1 you put the gun away"]},
+				{"text": "(Leave)"}
+			]
+		}
+	}
+}

@@ -261,8 +261,9 @@ func _test_bad_dialogue() -> bool:
 func _test_game_data() -> bool:
 	var cast := Cast.shared()
 	var factions := Factions.shared()
-	_check(factions.names.keys() == ["hamlet", "lantern", "cistern", "firn", "raiders"], "the factions: %s" % [factions.names.keys()])
-	_check(factions.tie("raiders", "hamlet") == "enemy" and factions.tie("lantern", "hamlet") == "ally", "their ties")
+	_check(factions.names.keys() == ["hamlet", "lantern", "cistern", "firn", "bobbin", "raiders"], "the factions: %s" % [factions.names.keys()])
+	_check(factions.tie("raiders", "hamlet") == "enemy" and factions.tie("lantern", "hamlet") == "ally"
+			and factions.tie("bobbin", "lantern") == "ally" and factions.tie("bobbin", "hamlet") == "", "their ties")
 	_check(cast.characters.keys() == ["station_master"], "the notables: %s" % [cast.characters.keys()])
 	for id: String in cast.characters:
 		var dialogue := Dialogue.load_file(cast.find(id).dialogue_path())

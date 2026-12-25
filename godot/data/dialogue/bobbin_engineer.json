@@ -1,0 +1,61 @@
+{
+	"id": "bobbin_engineer",
+	"for": ["place bobbin", "job engineer"],
+	"greetings": [
+		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["opinion < 0"], "node": "cold"},
+		{"node": "hello"}
+	],
+	"nodes": {
+		"hello": {
+			"text": "{first_name}. I look after the air, the heat and the power. If you never think about me, I am doing it right.",
+			"replies": [
+				{"text": "How long would the air last?", "next": "air"},
+				{"text": "Then thank you for the air.", "next": "bye", "do": ["opinion +1 you thanked me for the air"]},
+				{"text": "I have seen better bases.", "do": ["opinion -1 you had seen better bases"]},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"air": {
+			"text": "If everything stopped now? Two days, and we would be cold before we were short of breath. So nothing stops. The reactor is as far off as the cable would reach.",
+			"replies": [
+				{"text": "Why so far?", "next": "far"},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"far": {
+			"text": "Because I sleep here. There is a bank of soil between it and us, and I am still glad of the walk.",
+			"replies": [
+				{"text": "Sensible.", "next": "bye"},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"cold": {
+			"text": "You are breathing my air. Be quick.",
+			"replies": [
+				{"text": "I was rude before. Sorry.", "next": "bye", "do": ["opinion +2 you apologised"]},
+				{"text": "Goodbye."}
+			]
+		},
+		"bye": {
+			"text": "Doors shut behind you. Every time.",
+			"replies": [
+				{"text": "(End the conversation)"}
+			]
+		},
+		"gunpoint": {
+			"text": "Do you know what is on the other side of these walls? Nothing. That is the trouble with it. Put that away.",
+			"replies": [
+				{"text": "(Holster the gun) Sorry.", "next": "bye", "do": ["holster", "opinion +1 you put the gun away"]},
+				{"text": "I could let the air out.", "next": "threat", "do": ["opinion -2 you threatened our air", "standing -1 you threatened Bobbin's air"]},
+				{"text": "(Leave)"}
+			]
+		},
+		"threat": {
+			"text": "Then you will be the first to notice, because I know where the masks are. Get off my moon.",
+			"replies": [
+				{"text": "(Leave)"}
+			]
+		}
+	}
+}

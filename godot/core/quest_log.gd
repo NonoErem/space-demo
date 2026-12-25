@@ -276,8 +276,9 @@ func _copy_of(id: String, giver: String) -> Dictionary:
 
 # Who would fill each role, the giver first: role -> person id; {} if a role
 # cannot be filled. Each other role takes the first who fits and is not in
-# another, looking in turn at: job holders of the giver's place, by number (at
-# most LOOK_AT), the notables, and the remembered. Never a search of everyone.
+# another, looking in turn at: job holders of the place its conditions name,
+# else of the giver's, by number (at most LOOK_AT), the notables, and the
+# remembered. Never a search of everyone.
 func _cast_for(quest: Dictionary, giver: Character, cast: Cast, memory: Memory) -> Dictionary:
 	var giver_role: String = quest["giver"]
 	if not Dialogue.fits_all(quest["roles"][giver_role], giver):
@@ -306,10 +307,15 @@ func _cast_for(quest: Dictionary, giver: Character, cast: Cast, memory: Memory) 
 	return roles
 
 
-# The first of the giver's place with a job the conditions name who is wanted.
+# The first with a job the conditions name who is wanted, of the place they
+# name, else of the giver's.
 func _job_holder(conditions: Array[Dictionary], giver: Character, cast: Cast, wanted: Callable) -> String:
-	var people: Population = cast.populations.get(giver.id.get_slice("/", 0))
-	if people == null or not giver.id.contains("/"):
+	var place := giver.place()
+	for condition in conditions:
+		if condition["kind"] == "place" and not condition["not"]:
+			place = condition["name"]
+	var people: Population = cast.populations.get(place)
+	if people == null:
 		return ""
 	for condition in conditions:
 		if condition["kind"] == "job" and not condition["not"]:

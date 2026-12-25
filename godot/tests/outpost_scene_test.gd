@@ -249,6 +249,14 @@ func _walk() -> bool:
 		13:
 			if _walk_frames == 60:
 				_check(_character.is_on_floor() and _says("to talk") and _hud("Inside Bobbin"), "one can talk to who is inside")
+				_key(KEY_E, true)
+				_key(KEY_E, false)
+				_walked += 1
+		14:
+			if _walk_frames == 5:
+				var screen: CanvasLayer = _main.get("_talk_screen")
+				_check(screen.visible and (screen.get("_line") as Label).text.contains("I cook for forty"),
+						"in Bobbin's own words: %s" % (screen.get("_line") as Label).text)
 				return true
 		_:
 			return true

@@ -37,6 +37,12 @@ func short_name() -> String:
 	return name.get_slice(",", 0).get_slice(" ", 0)
 
 
+# The id of the place they live in, such as "bobbin": the first part of their
+# own id. "" for a notable.
+func place() -> String:
+	return id.get_slice("/", 0) if number >= 0 else ""
+
+
 # What their traits make of these tags.
 func reaction(tags: Array[String]) -> int:
 	var total := 0

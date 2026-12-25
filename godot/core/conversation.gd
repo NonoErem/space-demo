@@ -182,6 +182,8 @@ func _holds(condition: Dictionary) -> bool:
 			found = _who != null and _who.traits.has(condition["name"])
 		"faction":
 			found = _relations.faction_of(_id) == condition["name"]
+		"place":
+			found = _who != null and _who.place() == condition["name"]
 		"weapon":
 			found = _relations.looks.weapon_name() == condition["name"]
 		"wearing":

@@ -14,7 +14,9 @@
 			"replies": [
 				{"text": "Thank you for keeping the pad clear.", "next": "town", "do": ["opinion +1 you thanked me for clearing the pad"]},
 				{"text": "What is this place?", "next": "town"},
-				{"text": "Is it always this miserable?", "next": "miserable", "do": ["opinion -1 you called our home miserable"]}
+				{"text": "Is it always this miserable?", "next": "miserable", "do": ["opinion -1 you called our home miserable"]},
+				{"text": "I have a question from Bobbin, up on Thimble.", "next": "seedlings", "when": ["quest seedlings contact"], "do": ["opinion +1 you brought us word from Bobbin", "standing +1 you brought Firn word from Bobbin", "advance seedlings contact"]},
+				{"text": "Bobbin is packing your seedlings.", "next": "packed", "when": ["fact seedlings_promised", "not fact self.told_packed"], "do": ["set self.told_packed", "opinion +1 you told me the seedlings are coming"]}
 			]
 		},
 		"welcome_back": {
@@ -23,14 +25,18 @@
 				{"text": "How is the town?", "next": "town"},
 				{"text": "What do you do here?", "next": "job"},
 				{"text": "Do you know anyone who could crew my ship?", "next": "crew_hint", "when": ["offers find_gunner", "not fact crew_joined:gunner"]},
-				{"text": "Just passing through.", "next": "bye"}
+				{"text": "Just passing through.", "next": "bye"},
+				{"text": "I have a question from Bobbin, up on Thimble.", "next": "seedlings", "when": ["quest seedlings contact"], "do": ["opinion +1 you brought us word from Bobbin", "standing +1 you brought Firn word from Bobbin", "advance seedlings contact"]},
+				{"text": "Bobbin is packing your seedlings.", "next": "packed", "when": ["fact seedlings_promised", "not fact self.told_packed"], "do": ["set self.told_packed", "opinion +1 you told me the seedlings are coming"]}
 			]
 		},
 		"cold": {
 			"text": "Pad is clear. That is all I owe you.",
 			"replies": [
 				{"text": "I was rude. Sorry.", "next": "forgiven", "do": ["opinion +2 you apologised"]},
-				{"text": "Right."}
+				{"text": "Right."},
+				{"text": "I have a question from Bobbin, up on Thimble.", "next": "seedlings", "when": ["quest seedlings contact"], "do": ["opinion +1 you brought us word from Bobbin", "standing +1 you brought Firn word from Bobbin", "advance seedlings contact"]},
+				{"text": "Bobbin is packing your seedlings.", "next": "packed", "when": ["fact seedlings_promised", "not fact self.told_packed"], "do": ["set self.told_packed", "opinion +1 you told me the seedlings are coming"]}
 			]
 		},
 		"town": {
@@ -75,6 +81,20 @@
 			"text": "Done, then. It is too cold up here to stay angry for long.",
 			"replies": [
 				{"text": "Thanks."}
+			]
+		},
+		"seedlings": {
+			"text": "Tomatoes. In {place}. We have a warm windowsill in every house and nothing to stand on it. Say yes, to all of them. And say we will send drill bits back: if they dig up there, they will have worn theirs flat.",
+			"replies": [
+				{"text": "I will tell them."},
+				{"text": "What do you do here?", "next": "job"}
+			]
+		},
+		"packed": {
+			"text": "Then I had better go and tell four hundred people that they are gardeners now.",
+			"replies": [
+				{"text": "Tell them not to drown the roots.", "next": "bye", "when": ["fact seedlings_advice"]},
+				{"text": "Goodbye.", "next": "bye"}
 			]
 		},
 		"crew_hint": {

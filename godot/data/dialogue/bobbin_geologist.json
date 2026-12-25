@@ -1,0 +1,62 @@
+{
+	"id": "bobbin_geologist",
+	"for": ["place bobbin", "job geologist"],
+	"greetings": [
+		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["opinion < 0"], "node": "cold"},
+		{"node": "hello"}
+	],
+	"nodes": {
+		"hello": {
+			"text": "{first_name}, from the laboratory. Have you brought me a rock? No? People never do.",
+			"replies": [
+				{"text": "What are you looking for?", "next": "looking", "do": ["opinion +1 you asked about my work"]},
+				{"text": "Firn is sending you drill bits.", "next": "news", "when": ["fact seedlings_promised", "not fact self.told_of_firn"], "do": ["set self.told_of_firn", "opinion +1 you brought word of the drill bits"]},
+				{"text": "It is all grey dust.", "do": ["opinion -1 you called Thimble grey dust"]},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"looking": {
+			"text": "How old Thimble is, and whether it was ever part of Cradle. The rocks say yes on some days and no on others.",
+			"replies": [
+				{"text": "What do you think?", "next": "think"},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"think": {
+			"text": "I think it was, and that it left. But I would need to drill deeper to say so in front of the others, and we have worn our drills flat.",
+			"replies": [
+				{"text": "I hope you find out.", "next": "bye", "do": ["opinion +1 you hoped I was right"]},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"news": {
+			"text": "From miners? They will be better than anything Lantern ever sent us. Now I have to be right about something.",
+			"replies": [
+				{"text": "Good luck.", "next": "bye"},
+				{"text": "Goodbye."}
+			]
+		},
+		"cold": {
+			"text": "Oh. The one who does not care for rocks, or for us.",
+			"replies": [
+				{"text": "I was rude before. Sorry.", "next": "bye", "do": ["opinion +2 you apologised"]},
+				{"text": "Firn is sending you drill bits.", "next": "news", "when": ["fact seedlings_promised", "not fact self.told_of_firn"], "do": ["set self.told_of_firn", "opinion +1 you brought word of the drill bits"]},
+				{"text": "Goodbye."}
+			]
+		},
+		"bye": {
+			"text": "If you see an odd stone, pick it up.",
+			"replies": [
+				{"text": "(End the conversation)"}
+			]
+		},
+		"gunpoint": {
+			"text": "Four thousand million years nothing has happened here, and then you.",
+			"replies": [
+				{"text": "(Holster the gun) Sorry.", "next": "bye", "do": ["holster", "opinion +1 you put the gun away"]},
+				{"text": "(Leave)"}
+			]
+		}
+	}
+}

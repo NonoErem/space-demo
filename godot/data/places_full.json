@@ -21,6 +21,6 @@
 		"name": "Bobbin", "body": "Thimble", "direction": [0.73687, 0.40283, 0.54291], "radius": 270, "pad_radius": 20,
 		"id": "bobbin",
 		"outpost": {"people": 40},
-		"people": {"faction": "lantern", "names": "cradle", "jobs": [["pad_crew", 1]], "household": [1, 3]}
+		"people": {"faction": "bobbin", "names": "cradle", "jobs": [["pad_crew", 1]], "household": [1, 3]}
 	}
 ]

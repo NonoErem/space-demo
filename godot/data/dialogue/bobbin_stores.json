@@ -1,0 +1,97 @@
+{
+	"id": "bobbin_stores",
+	"for": ["place bobbin", "job storekeeper"],
+	"greetings": [
+		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["opinion < 0"], "node": "cold"},
+		{"when": ["opinion > 0"], "node": "welcome_back"},
+		{"node": "hello"}
+	],
+	"nodes": {
+		"hello": {
+			"text": "{first_name}, stores. If it came to {place} in a crate, I signed for it. If it leaves in one, I sign for that too.",
+			"replies": [
+				{"text": "What do you keep?", "next": "stock"},
+				{"text": "Do you need anything taken to Cradle?", "next": "favour", "when": ["offers seedlings"]},
+				{"text": "Firn says yes, to all of them. They will send drill bits back.", "next": "heard", "when": ["quest seedlings giver"], "do": ["opinion +2 you brought me Firn's answer", "standing +2 you found a home for Bobbin's seedlings", "set seedlings_promised", "advance seedlings giver"]},
+				{"text": "Where was I to ask about the seedlings?", "next": "reminder", "when": ["quest seedlings", "not quest seedlings giver"]},
+				{"text": "That sounds dull.", "do": ["opinion -1 you called my work dull"]},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"welcome_back": {
+			"text": "You again. Nothing to sign this time, or is there?",
+			"replies": [
+				{"text": "Do you need anything taken to Cradle?", "next": "favour", "when": ["offers seedlings"]},
+				{"text": "Firn says yes, to all of them. They will send drill bits back.", "next": "heard", "when": ["quest seedlings giver"], "do": ["opinion +2 you brought me Firn's answer", "standing +2 you found a home for Bobbin's seedlings", "set seedlings_promised", "advance seedlings giver"]},
+				{"text": "Where was I to ask about the seedlings?", "next": "reminder", "when": ["quest seedlings", "not quest seedlings giver"]},
+				{"text": "What do you keep?", "next": "stock"},
+				{"text": "Just looking.", "next": "bye"}
+			]
+		},
+		"cold": {
+			"text": "We are out of whatever you want.",
+			"replies": [
+				{"text": "I was rude before. Sorry.", "next": "bye", "do": ["opinion +2 you apologised"]},
+				{"text": "Do you need anything taken to Cradle?", "next": "favour", "when": ["offers seedlings"]},
+				{"text": "Where was I to ask about the seedlings?", "next": "reminder", "when": ["quest seedlings", "not quest seedlings giver"]},
+				{"text": "Firn says yes, to all of them. They will send drill bits back.", "next": "heard", "when": ["quest seedlings giver"], "do": ["opinion +2 you brought me Firn's answer", "standing +2 you found a home for Bobbin's seedlings", "set seedlings_promised", "advance seedlings giver"]},
+				{"text": "Goodbye."}
+			]
+		},
+		"stock": {
+			"text": "Filters, seals, socks. Everything is counted twice, because the next supply run from Lantern is always later than they say.",
+			"replies": [
+				{"text": "Somebody has to count it.", "next": "bye", "do": ["opinion +1 you saw the point of counting"]},
+				{"text": "Do you need anything taken to Cradle?", "next": "favour", "when": ["offers seedlings"]},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"favour": {
+			"text": "A question, for once, not a crate. The greenhouse has more tomato seedlings than beds, and nobody here will put a living thing in the recycler. Ask the pad warden in Firn, down in Cradle's snow, whether the town would have them.",
+			"replies": [
+				{"text": "I will ask them.", "next": "thanks", "do": ["opinion +1 you agreed to ask Firn for me", "start seedlings", "set seedlings_asked"]},
+				{"text": "Not now.", "next": "bye"}
+			]
+		},
+		"thanks": {
+			"text": "Good. I have never written to Firn. I do not know that anybody here has.",
+			"replies": [
+				{"text": "(End the conversation)"}
+			]
+		},
+		"reminder": {
+			"text": "Firn, in the snow on Cradle. Ask the pad warden if they would have our seedlings. They grow while you stand here.",
+			"replies": [
+				{"text": "On my way."}
+			]
+		},
+		"heard": {
+			"text": "All of them? And drill bits. The lab has asked me for drill bits for a year. I will have the seedlings packed for the next supply run. Tell the greenhouse, would you? They will want to hear it from someone who was there.",
+			"replies": [
+				{"text": "I will."},
+				{"text": "Glad to help.", "next": "bye"}
+			]
+		},
+		"bye": {
+			"text": "Sign on your way out. I am joking. Mostly.",
+			"replies": [
+				{"text": "(End the conversation)"}
+			]
+		},
+		"gunpoint": {
+			"text": "I have one of everything here, and I would have to write down what you took. Put it away.",
+			"replies": [
+				{"text": "(Holster the gun) Sorry.", "next": "bye", "do": ["holster", "opinion +1 you put the gun away"]},
+				{"text": "Then write down that I took it all.", "next": "robbed", "do": ["opinion -2 you tried to rob the stores", "standing -1 you tried to rob Bobbin's stores"]},
+				{"text": "(Leave)"}
+			]
+		},
+		"robbed": {
+			"text": "Forty people's air filters are on that list. You carry them out past every one of us, then.",
+			"replies": [
+				{"text": "(Leave)"}
+			]
+		}
+	}
+}

@@ -69,6 +69,7 @@ Faction colours come from `godot/data/factions.json` and stay the source:
 | Lantern Authority | `#2f6fd6` blue | station stripes, uniforms, signs |
 | Cistern | `#1f8a8c` teal | doors, trim, the pad's ring, clothes |
 | Firn | `#f0c419` yellow | doors, trim, the pad's ring, clothes |
+| Bobbin | `#8e5bd0` violet | doors, stripes, bands on suits, clothes |
 | Raiders | `#b3261e` red | marks of paint on their hulls |
 
 Around them, a clean, light base so the faction colours stand out:

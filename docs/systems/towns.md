@@ -533,6 +533,11 @@ band in their faction's colour. The player's readouts say "helmet on" where
 there is no air: nothing else comes of it yet, as air and suits are not in the
 game.
 
+**Its life**: a faction of its own, Bobbin, violet, an ally of Lantern, which
+supplies it (`characters.md`). Everyone there has something of Bobbin's to say,
+by their job (`dialogue.md`), and its storekeeper an errand to Firn
+(`quests.md`).
+
 **Cost**: Bobbin's plan takes 0.3 ms and its view 22 ms, more with
 reading its models, once when the game loads: 292 pieces of 42 models, 55,000
 triangles. Its 990 solids take 8 ms, once after landing near it. Inside, a
@@ -566,13 +571,13 @@ Hamlet before: `art/previews/town_before.png`.
      windows, shade): "Climates". Hamlet stays as it is;
    - [x] a small town in the snow, Firn, with a look for cold, snowy places (steep
      roofs, raised floors, small windows, snow): "Climates".
-5. [ ] **Sealed outposts** where the air cannot be breathed: "Sealed
+5. [x] **Sealed outposts** where the air cannot be breathed: "Sealed
    outposts". In three parts (agreed 2026-12-23):
    - [x] the outside: the layout, the models, what is solid, and Bobbin, on
      Thimble;
    - [x] the inside: airlocks, rooms to walk through, their furniture, and most
      of its people;
-   - [ ] its life: a faction and conversations of its own, an errand to a town.
+   - [x] its life: a faction and conversations of its own, an errand to a town.
 
 ## Not yet
 

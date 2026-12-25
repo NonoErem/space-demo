@@ -11,10 +11,10 @@
 # }
 #
 # "id" is the file's name: for a notable, their id. A template says whom it is
-# for: conditions about the person only (job, trait, faction). Of the templates
-# that fit someone, the one with the most conditions is theirs; between
-# equals, the formula picks one from their id, so they always say the same
-# (for_character()). The conversation
+# for: conditions about the person only (job, trait, faction, place, age). Of
+# the templates that fit someone, the one with the most conditions is theirs;
+# between equals, the formula picks one from their id, so they always say the
+# same (for_character()). The conversation
 # opens on the first greeting whose conditions all hold; the last has none, so
 # one always does, and only the last. A reply is offered only while all its
 # conditions hold, and choosing it applies its effects in order. A reply without
@@ -29,6 +29,8 @@
 #                     (relations.gd)
 #   "trait NAME"      the character has the trait (Character.TRAITS)
 #   "faction NAME"    the character belongs to the faction
+#   "place NAME"      they live in the place with this id, whatever their faction
+#                     (some of a place's people come from its faction's allies)
 #   "weapon STATE"    the player's gun is "none", "holstered" or "drawn" (looks.gd)
 #   "wearing TAG"     the player's clothes say TAG (looks.gd)
 #   "crew"            the character is in the player's crew
@@ -87,7 +89,7 @@ const Seeded := preload("res://core/seeded.gd")
 const Population := preload("res://core/population.gd")
 const FOLDER := "res://data/dialogue"
 const PLACEHOLDERS: Array[String] = ["name", "first_name", "place", "faction", "family", "friend", "rival"]
-const ABOUT_THE_PERSON: Array[String] = ["job", "trait", "faction", "age"]  # what "for" may ask
+const ABOUT_THE_PERSON: Array[String] = ["job", "trait", "faction", "place", "age"]  # what "for" may ask
 const SELF := "self."  # before a fact that is the speaker's own
 const REPLY_PARTS: Array[String] = ["text", "next", "when", "do", "join", "full", "leave"]
 # Those that mean a reply is offered only now and then.
@@ -134,7 +136,7 @@ static func read_condition(text: String) -> Dictionary:
 	var negated := not words.is_empty() and words[0] == "not"
 	if negated:
 		words.remove_at(0)
-	if words.size() == 2 and words[0] in ["fact", "faction"]:
+	if words.size() == 2 and words[0] in ["fact", "faction", "place"]:
 		return {"not": negated, "kind": words[0], "name": words[1]}
 	if words.size() == 2 and words[0] == "trait" and words[1] in Character.TRAITS:
 		return {"not": negated, "kind": "trait", "name": words[1]}
@@ -175,6 +177,8 @@ static func fits_all(conditions: Array, who: Character) -> bool:
 				found = condition["name"] in who.traits
 			"faction":
 				found = who.faction == condition["name"]
+			"place":
+				found = who.place() == condition["name"]
 			"age":
 				found = compare(who.age, condition["op"], condition["value"])
 		if found == condition["not"]:

@@ -144,6 +144,7 @@ func _factions_page() -> void:
 			+ "Lantern Authority: 1 (friendly): you shot down a Raider ship +1\n" \
 			+ "Cistern: 1 (friendly): you shot down a Raider ship +1\n" \
 			+ "Firn: 1 (friendly): you shot down a Raider ship +1\n" \
+			+ "Bobbin: 1 (friendly): you shot down a Raider ship +1\n" \
 			+ "Raiders: -2 (hostile): you shot down a Raider ship -2"
 	_check(_pause_menu().showing_factions() and _pause_menu().factions_text.text == PAGE,
 			"the factions page: %s" % _pause_menu().factions_text.text)

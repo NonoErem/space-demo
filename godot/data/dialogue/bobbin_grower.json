@@ -1,0 +1,63 @@
+{
+	"id": "bobbin_grower",
+	"for": ["place bobbin", "job grower"],
+	"greetings": [
+		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["opinion < 0"], "node": "cold"},
+		{"node": "hello"}
+	],
+	"nodes": {
+		"hello": {
+			"text": "{first_name}. I grow things. On a rock with no air, that still pleases me every morning.",
+			"replies": [
+				{"text": "What grows here?", "next": "grows"},
+				{"text": "Your seedlings are going to Firn.", "next": "news", "when": ["fact seedlings_promised", "not fact self.told_of_firn"], "do": ["set self.told_of_firn", "opinion +2 you found our seedlings a home"]},
+				{"text": "Do people not miss real food?", "do": ["opinion -1 you said our food is not real"]},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"grows": {
+			"text": "Lettuces, and tomatoes on wires. They feed us and we feed them, one way or another. Do not ask about the water.",
+			"replies": [
+				{"text": "What about the water?", "next": "water"},
+				{"text": "They look well.", "next": "bye", "do": ["opinion +1 you admired the plants"]},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"water": {
+			"text": "You asked. All of it has been in all of us, more times than I can count. It is cleaner than anything on Cradle.",
+			"replies": [
+				{"text": "I believe you.", "next": "bye"},
+				{"text": "I am sorry I asked.", "next": "bye"}
+			]
+		},
+		"news": {
+			"text": "Tomatoes on a windowsill, with snow behind them. I would like to see that. Tell them not to drown the roots.",
+			"replies": [
+				{"text": "I will tell them.", "next": "bye", "do": ["set seedlings_advice"]},
+				{"text": "Goodbye."}
+			]
+		},
+		"cold": {
+			"text": "The plants are pleased to see you. They are not particular.",
+			"replies": [
+				{"text": "I was rude before. Sorry.", "next": "bye", "do": ["opinion +2 you apologised"]},
+				{"text": "Your seedlings are going to Firn.", "next": "news", "when": ["fact seedlings_promised", "not fact self.told_of_firn"], "do": ["set self.told_of_firn", "opinion +2 you found our seedlings a home"]},
+				{"text": "Goodbye."}
+			]
+		},
+		"bye": {
+			"text": "Eat something green.",
+			"replies": [
+				{"text": "(End the conversation)"}
+			]
+		},
+		"gunpoint": {
+			"text": "Not near my glass. Please. Not near my glass.",
+			"replies": [
+				{"text": "(Holster the gun) Sorry.", "next": "bye", "do": ["holster", "opinion +1 you put the gun away"]},
+				{"text": "(Leave)"}
+			]
+		}
+	}
+}

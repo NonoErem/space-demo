@@ -10,7 +10,7 @@
 		"lantern": {
 			"name": "Lantern Authority",
 			"about": "Runs Lantern station above Ember, and the supply runs down to Cradle.",
-			"ties": { "hamlet": "ally", "raiders": "enemy" },
+			"ties": { "hamlet": "ally", "bobbin": "ally", "raiders": "enemy" },
 			"reacts": { "gun_drawn": -2, "wealthy": 1 },
 			"colour": "#2f6fd6"
 		},
@@ -28,10 +28,17 @@
 			"reacts": { "gun_drawn": -2, "plain": 1 },
 			"colour": "#f0c419"
 		},
+		"bobbin": {
+			"name": "Bobbin",
+			"about": "A sealed outpost on Thimble, Cradle's moon. Forty people who study rocks, grow their own dinner and share one air, supplied from Lantern.",
+			"ties": { "lantern": "ally", "raiders": "enemy" },
+			"reacts": { "gun_drawn": -3, "plain": 1 },
+			"colour": "#8e5bd0"
+		},
 		"raiders": {
 			"name": "Raiders",
 			"about": "Armed ships that prey on anyone flying alone.",
-			"ties": { "hamlet": "enemy", "lantern": "enemy", "cistern": "enemy", "firn": "enemy" },
+			"ties": { "hamlet": "enemy", "lantern": "enemy", "cistern": "enemy", "firn": "enemy", "bobbin": "enemy" },
 			"colour": "#b3261e"
 		}
 	}

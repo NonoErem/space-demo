@@ -311,11 +311,12 @@ func _someone(job: String, traits: Array[String], number := 3) -> Character:
 	return who
 
 
-# A template fits by job, trait and faction; the one with most conditions wins;
+# A template fits by job, trait, faction and place; the one with most conditions wins;
 # a notable speaks from their own file.
 func _test_templates() -> bool:
 	var ids := Dialogue.templates().map(func(d: Dialogue) -> String: return d.id)
-	_check(ids == ["cistern_pilot", "cistern_villager", "cistern_warden", "elder", "firn_pilot", "firn_villager", "firn_warden",
+	_check(ids == ["bobbin_cook", "bobbin_elder", "bobbin_engineer", "bobbin_geologist", "bobbin_grower", "bobbin_mechanic",
+			"bobbin_medic", "bobbin_pad", "bobbin_resident", "bobbin_stores", "cistern_pilot", "cistern_villager", "cistern_warden", "elder", "firn_pilot", "firn_villager", "firn_warden",
 			"gunner", "pad_warden", "pilot", "proud_gunner", "villager"], "the templates: %s" % [ids])
 	_check(Dialogue.load_file(MARR).is_template == false, "Marr's is her own")
 	var cases: Array = [["gunner", ["blunt", "warm"], "gunner"], ["gunner", ["proud", "warm"], "proud_gunner"],
@@ -330,7 +331,20 @@ func _test_templates() -> bool:
 		who.age = case[3] if case.size() > 3 else 30
 		var says := Dialogue.for_character(who)
 		_check(says != null and says.id == case[2], "%s %s: %s" % [case[0], case[1], null if says == null else says.id])
+	# By place, whatever their faction: in Bobbin, a cook of an ally's says the
+	# same as one of its own, and a mechanic elsewhere what any villager does.
+	for case: Array in [["bobbin", "cook", 30, "bobbin_cook"], ["bobbin", "", 30, "bobbin_resident"],
+			["bobbin", "", 70, "bobbin_elder"], ["bobbin", "mechanic", 70, "bobbin_mechanic"],
+			["test", "mechanic", 30, "villager"], ["bobbin2", "cook", 30, "villager"]]:
+		for faction: String in ["bobbin", "lantern"]:
+			var who := _someone(case[1], ["warm", "loyal"])
+			who.id = "%s/3" % case[0]
+			who.age = case[2]
+			who.faction = faction
+			_check(Dialogue.for_character(who).id == case[3], "%s in %s, of %s: %s" % [case[1], case[0], faction,
+					Dialogue.for_character(who).id])
 	var marr := Cast.shared().find("station_master")
+	_check(marr.place() == "" and Dialogue.fits_all([Dialogue.read_condition("not place bobbin")], marr), "a notable has no place")
 	_check(Dialogue.for_character(marr).id == "station_master", "a notable, from her file")
 	_check(Dialogue.for_character(null) == null, "nobody says nothing")
 	var file := FileAccess.open(PATH, FileAccess.WRITE)

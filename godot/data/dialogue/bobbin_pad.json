@@ -1,0 +1,109 @@
+{
+	"id": "bobbin_pad",
+	"for": ["place bobbin", "job pad_crew"],
+	"greetings": [
+		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["heard family bad", "not fact self.spoke_for_family"], "node": "for_family"},
+		{"when": ["opinion < 0"], "node": "cold"},
+		{"when": ["opinion > 0"], "node": "welcome_back"},
+		{"node": "hello"}
+	],
+	"nodes": {
+		"hello": {
+			"text": "Radio check. Good, you hear me. {first_name}, pad crew. Welcome to {place}. Follow the lights to the hub, and shut the door behind you.",
+			"replies": [
+				{"text": "You keep a tidy pad.", "next": "place", "do": ["opinion +1 you noticed the pad is kept tidy"]},
+				{"text": "What is this place?", "next": "place"},
+				{"text": "Who would live out here?", "next": "insulted", "do": ["opinion -1 you asked who would live here"]}
+			]
+		},
+		"welcome_back": {
+			"text": "I know those landing marks. Welcome back. Same lights, same door.",
+			"replies": [
+				{"text": "Tell me about {place}.", "next": "place"},
+				{"text": "What do you do out here?", "next": "job"},
+				{"text": "Does anyone here need a ship?", "next": "hint", "when": ["not fact seedlings_asked"]},
+				{"text": "Just passing through.", "next": "bye"}
+			]
+		},
+		"cold": {
+			"text": "The hub is that way. You know how doors work.",
+			"replies": [
+				{"text": "I was rude. Sorry.", "next": "forgiven", "do": ["opinion +2 you apologised"]},
+				{"text": "Right."}
+			]
+		},
+		"place": {
+			"text": "Forty people under a bank of dust. We look at rocks, grow our dinner, and breathe the same air again and again. You stop noticing.",
+			"replies": [
+				{"text": "What do you do out here?", "next": "job"},
+				{"text": "Why {place}?", "next": "name"},
+				{"text": "Does anyone here need a ship?", "next": "hint", "when": ["not fact seedlings_asked"]},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"name": {
+			"text": "It is what thread is wound on, and the moon is called Thimble. Somebody at Lantern thought that was funny. They were not the one moving here.",
+			"replies": [
+				{"text": "It suits it.", "next": "bye", "do": ["opinion +1 you liked our name"]},
+				{"text": "What do you do out here?", "next": "job"}
+			]
+		},
+		"job": {
+			"text": "I sweep dust off a pad where the wind never blows. Every ship puts it straight back. That is called steady work.",
+			"replies": [
+				{"text": "Tell me about {place}.", "next": "place"},
+				{"text": "Does anyone here need a ship?", "next": "hint", "when": ["not fact seedlings_asked"]},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"hint": {
+			"text": "Ask whoever keeps the stores. The greenhouse has grown too much of something, and they are running out of places to put it.",
+			"replies": [
+				{"text": "I will ask them.", "next": "bye"},
+				{"text": "Maybe later.", "next": "bye"}
+			]
+		},
+		"insulted": {
+			"text": "Forty of us. We were asked, and we said yes. You can ask them why, inside.",
+			"replies": [
+				{"text": "I did not mean it like that. Sorry.", "next": "forgiven", "do": ["opinion +1 you took it back about living here"]},
+				{"text": "(Say nothing)"}
+			]
+		},
+		"forgiven": {
+			"text": "Said and done. It is too small a place to carry it around.",
+			"replies": [
+				{"text": "Thanks."}
+			]
+		},
+		"bye": {
+			"text": "Mind the dust. It gets into everything.",
+			"replies": [
+				{"text": "(End the conversation)"}
+			]
+		},
+		"gunpoint": {
+			"text": "I am wearing my air. So are you. Think about what that thing does to either of us, and put it away.",
+			"replies": [
+				{"text": "(Holster the gun) Sorry.", "next": "calmer", "do": ["holster", "opinion +1 you put the gun away"]},
+				{"text": "(Leave)"}
+			]
+		},
+		"calmer": {
+			"text": "Thank you. Now, was there something you wanted?",
+			"replies": [
+				{"text": "What is this place?", "next": "place"},
+				{"text": "What do you do out here?", "next": "job"},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"for_family": {
+			"text": "{family} told me how you spoke to them. We share a table, and there are forty of us in all. You will not find anyone here who did not hear about it at supper.",
+			"replies": [
+				{"text": "I was wrong. I will make it right.", "next": "bye", "do": ["set self.spoke_for_family", "opinion +1 you owned up to how you treated my family"]},
+				{"text": "None of your business.", "do": ["set self.spoke_for_family", "opinion -1 you shrugged off how you treated my family"]}
+			]
+		}
+	}
+}

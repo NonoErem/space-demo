@@ -16,6 +16,15 @@
 			"stages": [
 				{ "text": "Find someone in {giver.place} who will work your cannon. {giver.first_name} says some of the gunners have seen real fighting", "done": "crew_joined:gunner" }
 			]
+		},
+		{
+			"id": "seedlings",
+			"title": "Seedlings for {contact.place}",
+			"roles": { "giver": ["place bobbin", "job storekeeper"], "contact": ["place firn", "job pad_warden"] },
+			"stages": [
+				{ "text": "Ask {contact.name}, at {contact.place}'s landing pad in Cradle's snow, whether the town would have {giver.place}'s seedlings", "by": "contact" },
+				{ "text": "Take the answer back to {giver.first_name}, who keeps {giver.place}'s stores on Thimble", "by": "giver" }
+			]
 		}
 	]
 }

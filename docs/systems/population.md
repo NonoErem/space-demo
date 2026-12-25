@@ -161,7 +161,7 @@ character:
 ```
 
 - `for` takes conditions about the person only: `job NAME` (`job none` for
-  no job), `trait NAME`, `faction NAME`, `age OP N`, each maybe with `not`.
+  no job), `trait NAME`, `faction NAME`, `place NAME`, `age OP N`, each maybe with `not`.
   An empty list is for anyone (`villager.json`); `elder.json` is for those of
   65 or more without a job.
 - When the player talks to someone from the formula, the templates that fit
@@ -196,6 +196,7 @@ Today's files:
 | (new) | `villager.json`, for anyone else |
 | (new) | `cistern_warden.json`, for `job pad_warden`, `faction cistern`; `cistern_pilot.json`, for its pilot; `cistern_villager.json`, for its others but the gunner |
 | (new) | `firn_warden.json`, `firn_pilot.json` and `firn_villager.json`, the same for `faction firn` |
+| (new) | ten `bobbin_*.json`, for `place bobbin`: one for each job, `bobbin_resident.json` and `bobbin_elder.json` for those without one. By place, not faction, as some of its people come from Lantern |
 | `station_master.json` (Marr) | stays hers, as a notable |
 
 Their lines mostly stay, names made placeholders. The lines that named other
@@ -224,14 +225,14 @@ another role:
 
 - A quest is offered when someone who fits the first role is talked to
   (`offers QUEST`). The other roles are filled from people found without
-  searching: job holders of the giver's place, by number, the notables and
-  the remembered.
+  searching: job holders of the giver's place, or of the one the role names
+  (`place firn`), by number, the notables and the remembered.
 - Each quest taken is a copy with its own id (`lamps_errand/hamlet/0`); the
   people in it become remembered. Stages are done by talking to a role
   (`"by"`) or by a fact (`"done"`). See `quests.md`.
-- Places are not yet near or far from each other, so job holders of other
-  places are not looked at; a notable has no place, so "at Lantern station"
-  stays written in the text.
+- Places are not yet near or far from each other, so job holders of another
+  place are looked at only if the role names it; a notable has no place, so
+  "at Lantern station" stays written in the text.
 
 ## News, at scale
 

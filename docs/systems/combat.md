@@ -112,7 +112,7 @@ one on each side (78% left).
   time: a second enemy destroyed within the second moves it there.
 - Enemy ships are flown by the Raiders. Each one shot down lowers the
   player's standing with them by 2, and so raises it with Hamlet, Lantern,
-  Cistern and Firn by 1 (`characters.md`).
+  Cistern, Firn and Bobbin by 1 (`characters.md`).
 - When your ship is destroyed, the screen flashes, the fight is over and your hull
   is whole again, where you are. A smaller flash marks each hit. Nothing on the
   ship breaks yet.

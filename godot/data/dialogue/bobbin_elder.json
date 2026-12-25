@@ -1,0 +1,54 @@
+{
+	"id": "bobbin_elder",
+	"for": ["place bobbin", "job none", "age >= 65"],
+	"greetings": [
+		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["opinion < 0"], "node": "cold"},
+		{"node": "hello"}
+	],
+	"nodes": {
+		"hello": {
+			"text": "{first_name}. My knees brought me here. On Cradle they hurt. Here I weigh what a child does, and I take the long way round.",
+			"replies": [
+				{"text": "Have you been here long?", "next": "before", "do": ["opinion +1 you asked about the old days"]},
+				{"text": "Would you ever go back?", "next": "back"},
+				{"text": "Goodbye.", "next": "bye"},
+				{"text": "Out of my way, old one.", "do": ["opinion -2 you called me old and pushed past"]}
+			]
+		},
+		"before": {
+			"text": "Since there was one module and we slept in it by turns. The bunk was always warm. People are nostalgic about that who never did it.",
+			"replies": [
+				{"text": "Thank you, {first_name}.", "next": "bye"},
+				{"text": "Would you ever go back?", "next": "back"}
+			]
+		},
+		"back": {
+			"text": "To stairs? No. I can see all of it from the window, and none of it can make me climb anything.",
+			"replies": [
+				{"text": "Fair enough.", "next": "bye"},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"cold": {
+			"text": "Hmph. You. At least you are light on your feet.",
+			"replies": [
+				{"text": "I was rude before. Sorry.", "next": "bye", "do": ["opinion +2 you apologised"]},
+				{"text": "Goodbye."}
+			]
+		},
+		"bye": {
+			"text": "Go slowly. It is quicker, here.",
+			"replies": [
+				{"text": "(End the conversation)"}
+			]
+		},
+		"gunpoint": {
+			"text": "I have lived a long while one thin wall from dying. You will have to queue. Put it away.",
+			"replies": [
+				{"text": "(Holster the gun) Sorry.", "next": "bye", "do": ["holster", "opinion +1 you put the gun away"]},
+				{"text": "(Leave)"}
+			]
+		}
+	}
+}

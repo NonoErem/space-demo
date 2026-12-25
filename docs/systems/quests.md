@@ -18,7 +18,7 @@ comes, saving the facts and the copies saves the quests.
 ```
 
 - `roles`: each with conditions about the person only (`job`, `trait`,
-  `faction`, `age`, as in a conversation's `for`). The first is the giver.
+  `faction`, `place`, `age`, as in a conversation's `for`). The first is the giver.
 - `stages`, in order: the `text` shown, and either `by` a role (done once the
   player has talked it through with them) or `done` a fact (done once known).
 - Titles and texts may say `{ROLE.name}`, `{ROLE.first_name}` and
@@ -37,9 +37,9 @@ placeholder that does not exist, or two quests with one id.
   the giver. Its id is the quest's and the giver's: `lamps_errand/hamlet/0`.
   So each pad warden gives their own errand, once.
 - Each other role takes the first who fits and is in no other role, the
-  giver included, looking in turn at: job holders of the giver's place, by
-  number (at most 64), the notables, then the people remembered
-  (`population.md`). Never a search of everyone. A quest whose roles cannot
+  giver included, looking in turn at: job holders of the place its conditions
+  name (`place firn`), else of the giver's, by number (at most 64), the notables, then the
+  people remembered (`population.md`). Never a search of everyone. A quest whose roles cannot
   all be filled is not offered.
 - Everyone in a copy is remembered (`memory.gd`, `quest`).
 - A stage `by` a role is done when the conversation says so
@@ -78,11 +78,20 @@ conversations name only quests there are.
 |---|---|---|
 | An errand for (the pad warden) | giver: a pad warden; contact: a station master (Marr) | Tell Marr at Lantern (by the contact); go back to the warden (by the giver) |
 | Find a gunner | giver: a pad warden | Someone joins as a gunner (`crew_joined:gunner`) |
+| Seedlings for Firn | giver: Bobbin's storekeeper; contact: Firn's pad warden | Ask Firn's warden whether the town would have Bobbin's seedlings (by the contact); take the answer back (by the giver) |
 
 Hamlet's pad warden offers the errand when asked for a favour. Any pad warden
 offers the gunner quest when asked who could crew the ship, as long as no
 gunner has ever joined: it would be done as soon as it started. Marr has `"job": "station_master"`
 in `godot/data/characters.json`, so the contact role finds her.
+
+Bobbin's storekeeper offers the seedlings when asked what should go to Cradle;
+its pad crew sends the player to them. Firn's warden says yes, and
+promises drill bits: +1 with Firn. Bringing the answer back gives +2 with
+Bobbin, and so +1 with Lantern. Then the player can tell the greenhouse, the
+laboratory and Firn's warden: nobody hears of it by themselves. Someone
+the player has offended still offers the errand and hears the answers. Nothing
+is carried, only words: there is no cargo yet.
 
 Conversations still name some people in their own words: Marr's line says the
 message is "from the pad warden in Hamlet", the warden's names "Ilse Marr".

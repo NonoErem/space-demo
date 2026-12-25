@@ -1,0 +1,55 @@
+{
+	"id": "bobbin_resident",
+	"for": ["place bobbin", "job none"],
+	"greetings": [
+		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["opinion < 0"], "node": "cold"},
+		{"node": "hello"}
+	],
+	"nodes": {
+		"hello": {
+			"text": "{first_name}. I am off shift, or I would look busier. We do not get many new faces in {place}.",
+			"replies": [
+				{"text": "What is it like, living here?", "next": "life"},
+				{"text": "You came from Lantern?", "next": "lantern", "when": ["faction lantern"]},
+				{"text": "Nice to meet you, {first_name}.", "next": "bye", "do": ["opinion +1 you were friendly"]},
+				{"text": "It is like living in a tin.", "do": ["opinion -1 you said we live in a tin"]},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"life": {
+			"text": "Close. You know who is coming by how they breathe. When I want to be alone I go and look out of a window, and then somebody comes to look with me.",
+			"replies": [
+				{"text": "That does not sound so bad.", "next": "bye", "do": ["opinion +1 you saw what is good about it"]},
+				{"text": "Thanks.", "next": "bye"}
+			]
+		},
+		"lantern": {
+			"text": "For half a year, I said. That was some time ago. Lantern has better coffee and worse neighbours. Do not tell them about the neighbours.",
+			"replies": [
+				{"text": "I will tell them about the coffee.", "next": "bye"},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"cold": {
+			"text": "Oh. It is you. It is a small place to be unwelcome in.",
+			"replies": [
+				{"text": "I was rude before. Sorry.", "next": "bye", "do": ["opinion +2 you apologised"]},
+				{"text": "Goodbye."}
+			]
+		},
+		"bye": {
+			"text": "Come by again. We will still be here.",
+			"replies": [
+				{"text": "(End the conversation)"}
+			]
+		},
+		"gunpoint": {
+			"text": "There are walls on every side of me and nothing at all behind them. Please. Put it away.",
+			"replies": [
+				{"text": "(Holster the gun) Sorry.", "next": "bye", "do": ["holster", "opinion +1 you put the gun away"]},
+				{"text": "(Leave)"}
+			]
+		}
+	}
+}

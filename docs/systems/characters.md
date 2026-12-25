@@ -136,10 +136,11 @@ aboard to see it, reacted to by faction.
 | Faction | Allies | Enemies |
 |---|---|---|
 | Hamlet | Lantern Authority | Raiders |
-| Lantern Authority | Hamlet | Raiders |
+| Lantern Authority | Hamlet, Bobbin | Raiders |
 | Cistern | | Raiders |
 | Firn | | Raiders |
-| Raiders | | Hamlet, Lantern Authority, Cistern, Firn |
+| Bobbin | Lantern Authority | Raiders |
+| Raiders | | Hamlet, Lantern Authority, Cistern, Firn, Bobbin |
 
 Ties go both ways, and the file is refused if they do not match.
 
@@ -153,7 +154,7 @@ Ties go both ways, and the file is refused if they do not match.
 - What changes it:
   - a conversation (`standing N REASON`, `dialogue.md`), each reply once;
   - each enemy ship shot down: -2 with the Raiders, so +1 with Hamlet,
-    Lantern, Cistern and Firn.
+    Lantern, Cistern, Firn and Bobbin.
 - A character's **attitude** is their opinion, plus the standing with their
   faction, plus how they take the player's looks (below). Their mood, shown
   as they talk, and whether they would join the crew follow it. Greetings
@@ -162,7 +163,7 @@ Ties go both ways, and the file is refused if they do not match.
 - Neither opinion nor standing goes beyond -100 or 100. The ripple still
   spreads from a faction already at the limit: with the Raiders at -100, each
   ship shot down still pleases Hamlet, Lantern,
-  Cistern and Firn.
+  Cistern, Firn and Bobbin.
 - The pause menu's Factions page lists each standing and why. The crew page
   gives each member's attitude, opinion, standing and, if it counts, looks.
 - Not saved when the game closes.
@@ -189,6 +190,7 @@ What others see of the player, as tags:
 | Lantern Authority | `gun_drawn`, `wealthy` | -2, +1 |
 | Cistern | `gun_drawn`, `wealthy` | -2, +1 |
 | Firn | `gun_drawn`, `plain` | -2, +1 |
+| Bobbin | `gun_drawn`, `plain` | -3, +1 |
 | nervous | `armed`, `gun_drawn`, `armour` | -1, -2 more, -1 |
 | cautious, kind | `gun_drawn` | -1 |
 | stern | `armed`, `armour` | -1, -1 |
@@ -219,7 +221,7 @@ What others see of the player, as tags:
 
 Villagers and crew wear their faction's colour (`"colour"` in
 `data/factions.json`): orange for Hamlet, blue for Lantern, teal for
-Cistern, yellow for Firn, red for the Raiders.
+Cistern, yellow for Firn, violet for Bobbin, red for the Raiders.
 
 ### At gunpoint
 
@@ -235,6 +237,8 @@ Cistern, yellow for Firn, red for the Raiders.
     Cistern.
   - Firn's pad warden, told the reactor could be shut down: -2, and -1 with
     Firn.
+  - An engineer of Bobbin, told the air could be let out, or its storekeeper,
+    robbed: -2, and -1 with Bobbin.
   - A pilot, told to fly the player off at gunpoint: -2, they refuse.
   - A proud gunner, told to hand over their rifle: -3.
   - Marr, told to open the station stores: -3, and -3 with Lantern (so -1

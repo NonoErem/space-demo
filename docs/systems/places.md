@@ -14,8 +14,8 @@ from Hamlet over the ground, 4,455 m up and at -6 °C: 103 buildings, within
 The fourth is **Bobbin**, a sealed outpost of 40 people on Thimble, Cradle's
 moon, where there is no air (`towns.md`, "Sealed outposts"): a hub and nine
 modules under soil, 150 m from its pad, on dust level to 4 m within 300 m,
-below hills 1,800 m high. Cradle always hangs halfway up its sky. For now it is
-the Lantern Authority's, and its people say what any villager does.
+below hills 1,800 m high. Cradle always hangs halfway up its sky. It has
+a faction and conversations of its own, and an errand to Firn (`quests.md`).
 
 ## In the game
 

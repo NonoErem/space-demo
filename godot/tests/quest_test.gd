@@ -11,6 +11,10 @@ const Cast := preload("res://core/cast.gd")
 const Factions := preload("res://core/factions.gd")
 const Population := preload("res://core/population.gd")
 const Memory := preload("res://core/memory.gd")
+const Conversation := preload("res://core/conversation.gd")
+const Relations := preload("res://core/relations.gd")
+const Resident := preload("res://core/resident.gd")
+const SystemList := preload("res://core/system_list.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const QUESTS := "res://data/quests.json"
@@ -26,7 +30,7 @@ var _expected_errors := 0
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	for test: Callable in [_test_data, _test_all_can_happen, _test_errand, _test_two_wardens, _test_not_offered,
-			_test_from_the_place, _test_tracked, _test_at_once, _test_bad_data]:
+			_test_from_the_place, _test_between_places, _test_offended, _test_tracked, _test_at_once, _test_bad_data]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -57,7 +61,7 @@ func _cast(places: Array[String] = ["hamlet"]) -> Cast:
 
 func _test_data() -> bool:
 	var quests := QuestLog.load_file(QUESTS)
-	_check(quests != null and quests.quests.size() == 2 and quests.copies.is_empty(), "the quests load")
+	_check(quests != null and quests.quests.size() == 3 and quests.copies.is_empty(), "the quests load")
 	_check(quests.quest_named("lamps_errand")["giver"] == "giver", "the first role gives it")
 	_check(quests.page(Facts.new()) == PackedStringArray(["No quests yet"]), "none yet")
 	_check(quests.news(Facts.new()).is_empty() and quests.tracked(Facts.new()) == "", "nothing to say")
@@ -92,6 +96,18 @@ func _test_all_can_happen() -> bool:
 		_check(not quest.is_empty(), "a quest called %s" % named_text)
 		if not quest.is_empty() and named_text.contains(" "):
 			_check(quest["roles"].has(named_text.get_slice(" ", 1)), "%s has that role" % named_text)
+	# The places roles and templates name are there.
+	var places: Array = SystemList.load_file("res://data/systems_full.json")[0].places.map(
+			func(place: RefCounted) -> String: return place.id)
+	var asked: Array = []
+	for quest in quests.quests:
+		for role: String in quest["roles"]:
+			asked.append_array(quest["roles"][role])
+	for template in Dialogue.templates():
+		asked.append_array(template.for_whom)
+	asked = asked.filter(func(condition: Dictionary) -> bool: return condition["kind"] == "place")
+	_check(asked.size() >= 12 and asked.all(func(condition: Dictionary) -> bool: return condition["name"] in places),
+			"places that are not there: %s" % [asked])
 	for quest in quests.quests:
 		_check(quest["id"] in started, "something starts %s" % quest["id"])
 	return true
@@ -196,6 +212,102 @@ func _test_from_the_place() -> bool:
 			"other": "hamlet/2"}, "the gunners, by number: %s" % [quests.copies[0]["roles"] if quests.copies.size() else {}])
 	_check(not quests.offers("twice", warden, cast, memory), "the giver fills no other role")
 	return true
+
+
+# Bobbin's errand to Firn, through what its people say: a role filled from a
+# place other than the giver's, and what others say once it is done.
+func _test_between_places() -> bool:
+	SystemList.load_file("res://data/systems_full.json")  # its people join the cast
+	var cast := Cast.shared()
+	var quests := QuestLog.load_file(QUESTS)
+	var relations := Relations.new(cast, Factions.shared())
+	var facts := Facts.new()
+	var stores := cast.populations["bobbin"]
+	var keeper := stores.id_of(stores.with_job("storekeeper")[0])
+	var grower := stores.id_of(stores.with_job("grower")[0])
+	var talk := func(id: String) -> Conversation:
+		var speaker := Resident.new()
+		speaker.character = id
+		return Conversation.new(Dialogue.for_character(cast.find(id)), relations, facts, null, speaker, quests)
+	const ASK := "I have a question from Bobbin, up on Thimble."
+	const ANSWER := "Firn says yes, to all of them. They will send drill bits back."
+	const NEWS := "Your seedlings are going to Firn."
+	const PACKED := "Bobbin is packing your seedlings."
+	_check(not ASK in talk.call("firn/0").replies() and not ANSWER in talk.call(keeper).replies()
+			and not NEWS in talk.call(grower).replies(), "nothing to say yet")
+	_check(not quests.offers("seedlings", cast.find("firn/0"), cast, relations.memory)
+			and not quests.offers("seedlings", cast.find(grower), cast, relations.memory), "the storekeeper's only")
+	_pick(talk.call(keeper), ["Do you need anything taken to Cradle?", "I will ask them."])
+	_check(quests.copies.size() == 1 and quests.copies[0]["roles"] == {"giver": keeper, "contact": "firn/0"},
+			"Firn's warden, from Bobbin: %s" % [quests.copies])
+	if quests.copies.is_empty():
+		return true
+	_check(quests.copies[0]["title"] == "Seedlings for Firn"
+			and quests.copies[0]["texts"][0].begins_with("Ask %s, at Firn's landing pad" % cast.find("firn/0").name),
+			"named: %s" % [quests.copies[0]["texts"]])
+	_check(relations.memory.remembers("firn/0"), "and remembered")
+	_check("Where was I to ask about the seedlings?" in talk.call(keeper).replies(), "asked again, it is said again")
+	_check(not ASK in talk.call("cistern/0").replies(), "not another town's warden")
+	_pick(talk.call("firn/0"), [ASK, "I will tell them."])
+	_check(relations.standing("firn") == 1 and not ASK in talk.call("firn/0").replies(), "Firn is glad, once")
+	_check(not PACKED in talk.call("firn/0").replies(), "not packed before Bobbin knows")
+	_pick(talk.call(keeper), [ANSWER, "I will."])
+	_check(quests.is_done(quests.copies[0], facts), "done")
+	_check(relations.standing("bobbin") == 2 and relations.standing("lantern") == 1 and relations.standing("hamlet") == 0,
+			"Bobbin is glad, and its ally: %d %d" % [relations.standing("bobbin"), relations.standing("lantern")])
+	_pick(talk.call(grower), [NEWS, "I will tell them."])
+	_check(not NEWS in talk.call(grower).replies(), "told once")
+	_pick(talk.call("firn/0"), [PACKED, "Goodbye."])
+	_check(not PACKED in talk.call("firn/0").replies(), "Firn's warden too")
+	_check(not "Do you need anything taken to Cradle?" in talk.call(keeper).replies(), "and not again")
+	# With nobody in Firn, it is not offered.
+	var alone := Cast.new()
+	alone.add_people(stores)
+	_check(not QuestLog.load_file(QUESTS).offers("seedlings", alone.find(keeper), alone, Memory.new()), "nobody to ask")
+	return true
+
+
+# Threatened at gunpoint, then asked for pardon, the storekeeper is still cold:
+# the errand can be done all the same, and those it concerns can be told.
+func _test_offended() -> bool:
+	SystemList.load_file("res://data/systems_full.json")
+	var cast := Cast.shared()
+	var quests := QuestLog.load_file(QUESTS)
+	var relations := Relations.new(cast, Factions.shared())
+	var facts := Facts.new()
+	var stores := cast.populations["bobbin"]
+	var ids: Array[String] = ["firn/0"]
+	for job: String in ["storekeeper", "grower", "geologist"]:
+		ids.append(stores.id_of(stores.with_job(job)[0]))
+	var talk := func(id: String) -> Conversation:
+		var speaker := Resident.new()
+		speaker.character = id
+		return Conversation.new(Dialogue.for_character(cast.find(id)), relations, facts, null, speaker, quests)
+	for id in ids:
+		relations.apply(id, "test:threat", -9, "you threatened me")
+	const SORRY := "I was rude before. Sorry."
+	_pick(talk.call(ids[1]), [SORRY])
+	_check(relations.opinion(ids[1]) < 0, "still cold")
+	_pick(talk.call(ids[1]), ["Do you need anything taken to Cradle?", "I will ask them."])
+	_check("Where was I to ask about the seedlings?" in talk.call(ids[1]).replies(), "reminded, coldly")
+	_pick(talk.call(ids[0]), ["I have a question from Bobbin, up on Thimble.", "I will tell them."])
+	_check(relations.standing("firn") == 1, "Firn is glad all the same")
+	_pick(talk.call(ids[1]), ["Firn says yes, to all of them. They will send drill bits back.", "I will."])
+	_check(quests.is_done(quests.copies[0], facts), "done, coldly")
+	_pick(talk.call(ids[2]), ["Your seedlings are going to Firn.", "Goodbye."])
+	_pick(talk.call(ids[3]), ["Firn is sending you drill bits.", "Goodbye."])
+	_pick(talk.call(ids[0]), ["Bobbin is packing your seedlings."])
+	return true
+
+
+# Chooses these replies in turn.
+func _pick(talk: Conversation, texts: Array[String]) -> void:
+	for text in texts:
+		var at := talk.replies().find(text)
+		_check(at >= 0, "'%s' is offered among %s" % [text, talk.replies()])
+		if at < 0:
+			return
+		talk.choose(at)
 
 
 # The readouts follow the quest last moved on.

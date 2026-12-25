@@ -1,0 +1,67 @@
+{
+	"id": "bobbin_medic",
+	"for": ["place bobbin", "job medic"],
+	"greetings": [
+		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["opinion < 0"], "node": "cold"},
+		{"node": "hello"}
+	],
+	"nodes": {
+		"hello": {
+			"text": "{first_name}, the medic. You are standing up and you are the right colour. That is most of what I check.",
+			"replies": [
+				{"text": "Do people stay well up here?", "next": "well", "do": ["opinion +1 you asked how people are"]},
+				{"text": "Is there much to do, with forty?", "next": "work"},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"well": {
+			"text": "Their bones forget what weight is, so I make them exercise, and they hate me for it. The rest is homesickness. I have no pill for that.",
+			"replies": [
+				{"text": "What do you do for it?", "next": "homesick"},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"homesick": {
+			"text": "I send them to look at Cradle out of a window until they are bored of it. It takes some of them years.",
+			"replies": [
+				{"text": "And you?", "next": "you"},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"you": {
+			"text": "I am not bored of it yet.",
+			"replies": [
+				{"text": "Look after yourself, too.", "next": "bye", "do": ["opinion +1 you told me to look after myself"]},
+				{"text": "Goodbye."}
+			]
+		},
+		"work": {
+			"text": "Cut hands, sore backs, two sickbeds. We have never needed both at once, and I would like to keep it that way.",
+			"replies": [
+				{"text": "Do people stay well up here?", "next": "well"},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"cold": {
+			"text": "If you are hurt, I will see to it. If you are not, I am busy.",
+			"replies": [
+				{"text": "I was rude before. Sorry.", "next": "bye", "do": ["opinion +2 you apologised"]},
+				{"text": "Goodbye."}
+			]
+		},
+		"bye": {
+			"text": "Drink some water. Do not think about where it has been.",
+			"replies": [
+				{"text": "(End the conversation)"}
+			]
+		},
+		"gunpoint": {
+			"text": "Two sickbeds. Count us, and count them, and then put that away.",
+			"replies": [
+				{"text": "(Holster the gun) Sorry.", "next": "bye", "do": ["holster", "opinion +1 you put the gun away"]},
+				{"text": "(Leave)"}
+			]
+		}
+	}
+}

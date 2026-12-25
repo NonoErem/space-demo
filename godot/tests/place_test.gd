@@ -18,7 +18,7 @@ var _errors := ErrorCounter.new()
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	for test: Callable in [_test_data, _test_reach, _test_turning, _test_poles, _test_bad_data, _test_shown, _test_town,
-			_test_cistern, _test_firn]:
+			_test_cistern, _test_firn, _test_bobbin]:
 		if not test.call():
 			_check(false, "%s did not finish" % test.get_method())
 		if _errors.script_count > 0:
@@ -122,6 +122,25 @@ func _test_firn() -> bool:
 			"%d people of its own faction" % firn.people.count)
 	_check(firn.residents.size() == Place.SHOWN, "a few are shown: %d" % firn.residents.size())
 	_check_voices(firn, "Firn")
+	return true
+
+
+# The fourth, the outpost: a faction of its own, and everyone in it, those from
+# Lantern too, says what people of Bobbin do.
+func _test_bobbin() -> bool:
+	var bobbin := SystemList.load_file("res://data/systems_full.json")[0].places[3]
+	_check(bobbin.id == "bobbin" and bobbin.people.count == 40 and bobbin.people.faction == "bobbin", "forty, of its own faction")
+	var allies := 0
+	var voices: Dictionary[String, bool] = {}
+	for n in bobbin.people.count:
+		var who := bobbin.people.person(n)
+		_check(who.faction in ["bobbin", "lantern"], "of Bobbin or Lantern: %s" % who.faction)
+		allies += int(who.faction == "lantern")
+		var says := Dialogue.for_character(who)
+		_check(says.id.begins_with("bobbin_"), "%s, %s, speaks for Bobbin: %s" % [who.id, who.job, says.id])
+		voices[says.id] = true
+	_check(allies > 0 and allies < 10, "a few from Lantern: %d" % allies)
+	_check(voices.size() == 10, "every one of its conversations is somebody's: %s" % [voices.keys()])
 	return true
 
 

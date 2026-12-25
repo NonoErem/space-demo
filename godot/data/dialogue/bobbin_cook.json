@@ -1,0 +1,54 @@
+{
+	"id": "bobbin_cook",
+	"for": ["place bobbin", "job cook"],
+	"greetings": [
+		{"when": ["weapon drawn"], "node": "gunpoint"},
+		{"when": ["opinion < 0"], "node": "cold"},
+		{"node": "hello"}
+	],
+	"nodes": {
+		"hello": {
+			"text": "{first_name}. I cook for forty. There are no strangers at my table, only people who have not washed up yet.",
+			"replies": [
+				{"text": "What is for dinner?", "next": "dinner"},
+				{"text": "I could eat.", "next": "bye", "do": ["opinion +1 you were hungry at the right time"]},
+				{"text": "I have rations aboard, thanks.", "do": ["opinion -1 you would sooner eat rations"]},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"dinner": {
+			"text": "Tomatoes. Yesterday it was tomatoes. The greenhouse is very proud, and I am running out of names for soup.",
+			"replies": [
+				{"text": "What would you like instead?", "next": "wish", "do": ["opinion +1 you asked what I would cook"]},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"wish": {
+			"text": "An onion. A real one, grown in dirt with rain on it. I would cry, and not from cutting it.",
+			"replies": [
+				{"text": "I will remember that.", "next": "bye"},
+				{"text": "Goodbye.", "next": "bye"}
+			]
+		},
+		"cold": {
+			"text": "There is soup. There is not much of it, suddenly.",
+			"replies": [
+				{"text": "I was rude before. Sorry.", "next": "bye", "do": ["opinion +2 you apologised"]},
+				{"text": "Goodbye."}
+			]
+		},
+		"bye": {
+			"text": "Come back hungry.",
+			"replies": [
+				{"text": "(End the conversation)"}
+			]
+		},
+		"gunpoint": {
+			"text": "I have fed worse tempers than yours. Sit down, or go away, but put that down first.",
+			"replies": [
+				{"text": "(Holster the gun) Sorry.", "next": "bye", "do": ["holster", "opinion +1 you put the gun away"]},
+				{"text": "(Leave)"}
+			]
+		}
+	}
+}

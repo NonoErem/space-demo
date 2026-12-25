@@ -8,6 +8,7 @@
 | Hamlet's pad warden, gunners and pilot | on the pad of Hamlet, on full-size Cradle; aboard once they join | E, on foot or aboard |
 | Cistern's pad warden, gunner and pilot | on the pad of Cistern, in Cradle's desert; aboard once they join | E, on foot or aboard |
 | Firn's pad warden, gunner and pilot | on the pad of Firn, in Cradle's snow; aboard once they join | E, on foot or aboard |
+| Everyone in Bobbin, by their job, or as a resident or an elder | in the outpost on Thimble, inside and out | E, on foot |
 | Others of any town, from the formula | by their workplace's door, or by a home, near the pad (`towns.md`) | On foot: E |
 
 Who says what: a notable's own file, or for people from the formula the
@@ -51,6 +52,7 @@ easy to write:
 | `attitude OP N` | so does the character's attitude: opinion, standing and looks added |
 | `trait NAME` | the character has the trait (`characters.md`) |
 | `faction NAME` | the character belongs to the faction |
+| `place NAME` | the character lives in the place with this id, whatever their faction |
 | `weapon STATE` | the player's gun is `none`, `holstered` or `drawn` |
 | `wearing TAG` | the player's clothes say TAG (`characters.md`, Looks) |
 | `crew` | the character is in the player's crew |
