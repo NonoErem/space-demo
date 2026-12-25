@@ -6,10 +6,9 @@
 #
 # Talking to someone with a gun drawn costs their opinion, once.
 #
-# Where a node says so ("ask"), the player can also ask how they are, once in a
-# conversation. That part is not in the file: what is on their mind
-# (concerns.gd), put in their manner (manners.gd). A stranger is told only the
-# hint; one they are friendly with, all of it.
+# Where a node says so ("ask"), the player can also ask about things: a list of
+# topics, each once in a conversation, then back to the node. That part is not
+# in the file: what there is to ask, and what they answer, is in topics.gd.
 extends RefCounted
 
 const Dialogue := preload("res://core/dialogue.gd")
@@ -22,14 +21,15 @@ const Looks := preload("res://core/looks.gd")
 const Memory := preload("res://core/memory.gd")
 const Population := preload("res://core/population.gd")
 const QuestLog := preload("res://core/quest_log.gd")
-const Concerns := preload("res://core/concerns.gd")
+const Topics := preload("res://core/topics.gd")
 const Manners := preload("res://core/manners.gd")
 
 const GUNPOINT := -3  # opinion, the first time someone is talked to at gunpoint
 const GUNPOINT_REASON := "you drew a gun on me"
-const FRIENDLY := 1  # the attitude from which someone tells all that is on their mind
-const ASK := "How are things with you?"
-const ASK_MORE := "Can I ask you something else?"  # back to where the player asked
+const ASK := "Can I ask you something?"
+const ASK_MORE := "Can I ask you something else?"
+const ASK_BACK := "Never mind."  # back to where the player asked
+const ASK_DONE := "Thank you."  # the same, once answered
 const ASK_END := "Look after yourself."
 
 var dialogue: Dialogue
@@ -47,10 +47,11 @@ var _id := ""  # who is talking: the speaker's id, or the dialogue's for a notab
 var _node_found: Dictionary[String, String] = {}
 var _reply_found: Dictionary[int, Dictionary] = {}  # reply's place in the node -> its finds
 var _finding: Dictionary[String, String] = {}  # while a list of conditions is checked
-var _concern: Concerns.Concern  # what is on their mind; null if nothing, or for one not in the cast
-var _asked := false  # how they are: once in a conversation
-var _said := ""  # what they say instead of the node's text, asked how they are or just after
-var _answering := false  # the player has asked, and has the answer
+enum Asking { NO, CHOOSING, ANSWERED }
+var _asking := Asking.NO
+var _topics: Array[Topics.Topic] = []  # what there is to ask, where the player can
+var _asked: Array[String] = []  # the topics asked about in this conversation, by key
+var _said := ""  # what they say instead of the node's text, being asked or just after
 
 
 # The name to show: the cast's, with the job of one from the formula, or the
@@ -85,7 +86,10 @@ func _init(spoken: Dialogue, relations: Relations, facts: Facts, crew: Crew = nu
 	relations.meet(_id)  # what they have heard of those tied to them counts now
 	if relations.looks.weapon == Looks.Weapon.DRAWN:
 		relations.apply(_id, "gunpoint", GUNPOINT, GUNPOINT_REASON)
-	_concern = Concerns.shared().of(_id, relations.cast)
+	if _who != null:
+		relations.knowledge.meet(_id)
+		relations.knowledge.hear_of_place(Topics.home_of(_who))
+	_topics = Topics.shared().offered(_id, relations, _asked)
 	for greeting: Dictionary in dialogue.greetings:
 		if _all_hold(greeting["when"]):
 			_node = greeting["node"]
@@ -105,9 +109,18 @@ func line() -> String:
 
 # The replies offered now.
 func replies() -> Array[String]:
-	if _answering:
-		return [ASK_MORE, ASK_END]
 	var texts: Array[String] = []
+	if _asking == Asking.CHOOSING:
+		for topic in _topics:
+			texts.append(topic.question)
+		texts.append(ASK_BACK)
+		return texts
+	if _asking == Asking.ANSWERED:
+		if not _topics.is_empty():
+			texts.append(ASK_MORE)
+		texts.append(ASK_DONE)
+		texts.append(ASK_END)
+		return texts
 	for i in _offered():
 		texts.append(_filled(dialogue.nodes[_node]["replies"][i]["text"], _found_for(i)))
 	if _can_ask():
@@ -118,11 +131,12 @@ func replies() -> Array[String]:
 # Picks a reply by its position among those offered. Returns false if there is no
 # such reply.
 func choose(index: int) -> bool:
-	if _answering:
-		return _after_answer(index)
+	if _asking != Asking.NO:
+		return _choose_asking(index)
 	var offered := _offered()
 	if _can_ask() and index == offered.size():
-		_ask()
+		_asking = Asking.CHOOSING
+		_said = Manners.shared().say(_who, "ask")
 		return true
 	if index < 0 or index >= offered.size():
 		return false
@@ -167,26 +181,27 @@ func choose(index: int) -> bool:
 
 
 func _can_ask() -> bool:
-	return not is_over() and not _asked and _concern != null and dialogue.nodes[_node].has("ask")
+	return not is_over() and not _topics.is_empty() and dialogue.nodes[_node].has("ask")
 
 
-# They answer how they are, and the player knows it from then on.
-func _ask() -> void:
-	var fully := _relations.attitude(_id) >= FRIENDLY
-	_said = Manners.shared().say(_who, "tell" if fully else "hold", _concern.told if fully else _concern.hint)
-	_relations.knowledge.tell(_id, _concern, fully)
-	_asked = true
-	_answering = true
-
-
-# After the answer: back to the node the player asked from, or the end.
-func _after_answer(index: int) -> bool:
-	if index < 0 or index > 1:
+# While asking: picks a topic, goes on asking, goes back to the node, or ends.
+func _choose_asking(index: int) -> bool:
+	var offered := replies()
+	if index < 0 or index >= offered.size():
 		return false
-	_answering = false
-	_said = Manners.shared().say(_who, "more") if index == 0 else ""
-	if index == 1:
+	if offered[index] == ASK_END:
+		_asking = Asking.NO
+		_said = ""
 		_node = ""
+	elif offered[index] in [ASK_BACK, ASK_DONE, ASK_MORE]:
+		_asking = Asking.CHOOSING if offered[index] == ASK_MORE else Asking.NO
+		_said = Manners.shared().say(_who, "more")
+	else:
+		_asked.append(_topics[index].key())
+		_said = Topics.shared().answer(_topics[index], _id, _relations)
+		# Whom the answer named can be asked about next.
+		_topics = Topics.shared().offered(_id, _relations, _asked)
+		_asking = Asking.ANSWERED
 	return true
 
 
@@ -299,16 +314,7 @@ func _tied_one(condition: Dictionary) -> bool:
 func _tied_name(tie: String, found: Dictionary[String, String]) -> String:
 	var whom: String = found.get(tie, "")
 	if whom == "":
-		var mine := _id.get_slice("/", 1).to_int()
-		var best := -1
-		var ties := _relations.cast.ties_of(_id)
-		for other: String in ties:
-			if ties[other] != tie:
-				continue
-			var away := absi(other.get_slice("/", 1).to_int() - mine)
-			if best < 0 or away < best:
-				best = away
-				whom = other
+		whom = _relations.cast.nearest(_id, tie)
 	var someone := _relations.cast.find(whom)
 	return "someone" if someone == null else someone.short_name()
 

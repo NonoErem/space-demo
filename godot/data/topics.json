@@ -1,0 +1,145 @@
+{
+	"places": {
+		"hamlet": {
+			"name": "Hamlet",
+			"lines": [
+				{"for": ["place hamlet"], "texts": [
+					"It is home. It was a village when they named it, and nobody has had the heart to change the sign. Most of what we need comes down from Lantern, or up from Cistern.",
+					"People come for the pad and stay for the grass. You should see the ones from Cistern, the first time it rains.",
+					"Too many ships and not enough benches. But if Lantern forgot us tomorrow, we would still eat. Not everybody can say that."]},
+				{"for": ["place cistern"], "texts": [
+					"Hamlet? Water falls on them out of the sky, and they complain about it.",
+					"They wave at everyone, in Hamlet. It makes me check my pockets. But they pay on time."]},
+				{"for": ["place firn"], "texts": [
+					"Soft, in Hamlet. Kind, but soft. They leave their doors open at night. Open!",
+					"Our ore goes there and their bread comes here. I have never decided who does better out of it."]},
+				{"for": ["place bobbin"], "texts": [
+					"I think about the grass there. You can lie down on it. It is just lying about, on the ground, for anybody.",
+					"Hamlet is where ships go when they are not coming here. I have nothing against it."]},
+				{"for": ["faction lantern"], "texts": [
+					"A good, steady port. They answer when we call, and they send back the empty crates."]},
+				{"for": [], "texts": ["A big place, by the grass. Ships land there."]}
+			]
+		},
+		"cistern": {
+			"name": "Cistern",
+			"lines": [
+				{"for": ["place cistern"], "texts": [
+					"Everybody needs water, and we have it. People think that makes us rich. It makes us careful.",
+					"We sell shade by the hour and water by the cup, and nobody has ever been turned away for being thirsty. They have been charged.",
+					"Hamlet looks at the sky for its water. We look at the bottom of a tank. It gives you a different sort of mind."]},
+				{"for": ["place hamlet"], "texts": [
+					"Clever people. You shake hands with them, and on the way home you wonder what you agreed to.",
+					"I went to Cistern once. They sold me a glass of water, and it was worth every bit of it, and I am still annoyed."]},
+				{"for": ["place firn"], "texts": [
+					"They sell water. We knock it off our boots. There ought to be something in that, for somebody.",
+					"I could not live without a winter. How do they know when to stop working?"]},
+				{"for": ["place bobbin"], "texts": [
+					"I like them. They count every drop, as we do. The rest of Cradle has no idea."]},
+				{"for": ["faction lantern"], "texts": [
+					"They do not sign for things. They make a face, and you are meant to understand it."]},
+				{"for": [], "texts": ["A trading town, out in the sand. Drink before you go."]}
+			]
+		},
+		"firn": {
+			"name": "Firn",
+			"lines": [
+				{"for": ["place firn"], "texts": [
+					"You get used to it. No, that is what we tell people. You get good at it.",
+					"We dig, and Hamlet flies it away, and in Cistern they sell each other water. I would sooner dig.",
+					"Every house is a different colour, so that you can find your own in a storm. Mine has changed twice. I had a bad winter."]},
+				{"for": ["place hamlet"], "texts": [
+					"They have hands like shovels, up in Firn, and they will give you their last blanket. Do not try to refuse it.",
+					"Brr. Lovely people. I do not know how they get up in the morning. I do not know how they can tell."]},
+				{"for": ["place cistern"], "texts": [
+					"Do you know what they do with water, in Firn? They shovel it. Off the road. I had to sit down.",
+					"They sit on more water than I will sell in my life, and they burn fuel to be rid of it. Somebody should talk to them."]},
+				{"for": ["place bobbin"], "texts": [
+					"They close doors behind them in Firn. I would trust any of them with an airlock."]},
+				{"for": ["faction lantern"], "texts": [
+					"The ore comes up on time, whatever the weather, and it is always the weight they say."]},
+				{"for": [], "texts": ["A mining town, in the snow. Wear something."]}
+			]
+		},
+		"bobbin": {
+			"name": "Bobbin",
+			"lines": [
+				{"for": ["place bobbin"], "texts": [
+					"Forty of us, and one lot of air. You learn to apologise quickly.",
+					"It is a good place to think, and a bad place to change your mind. Lantern sends what we ask for. Late, but it sends it.",
+					"I came for the rocks. No. I came because nobody could ring my doorbell. Now I would give a good deal for a doorbell."]},
+				{"for": ["place hamlet"], "texts": [
+					"On a clear night you can see the moon they are on. I wave. It is foolish. I am sure one of them waves back.",
+					"No sky. No sky at all. I get up and look at ours, some mornings, only to be sure."]},
+				{"for": ["place cistern"], "texts": [
+					"They drink the same water over and over, up there. We thought of selling them some, but how would you put a price on it?"]},
+				{"for": ["place firn"], "texts": [
+					"They dig for the love of it, up on the moon. They do not even sell the rock. I respect that. I do not understand it."]},
+				{"for": ["faction lantern"], "texts": [
+					"Forty people, and every one of them alive because a list was checked twice. I check it a third time."]},
+				{"for": [], "texts": ["An outpost, on the moon. They study rocks."]}
+			]
+		},
+		"lantern": {
+			"name": "Lantern station",
+			"lines": [
+				{"for": ["place bobbin"], "texts": [
+					"We breathe because Lantern keeps its timetable. I do not joke about Lantern.",
+					"Everything I own came through there, in a crate, with a form. I have kept some of the forms."]},
+				{"for": ["place hamlet"], "texts": [
+					"They keep the supplies moving. They look after us, and Bobbin, up on the moon, as well. I would not like to do their sums.",
+					"Our friends upstairs, we say. They have rules for everything. But when the raiders came over, it was Lantern that called to ask if we were all right."]},
+				{"for": ["place cistern"], "texts": [
+					"They like everything written down. We like everything shaken on. Business with Lantern takes all day."]},
+				{"for": ["place firn"], "texts": [
+					"A light, some nights. I have never been. They tell me it is warm, and nobody has to shovel it."]},
+				{"for": ["faction lantern"], "texts": [
+					"We are a refuelling post, and we are the reason Hamlet has medicine and Bobbin has air. I prefer people to think of us as a refuelling post."]},
+				{"for": [], "texts": ["The station, above Ember. Supplies come from there."]}
+			]
+		}
+	},
+	"ties": {
+		"family": ["{about}? One of ours.", "{about} is family.", "You mean our {about}."],
+		"friend": ["{about}? A good friend of mine.", "{about} and I go back a long way.", "I would trust {about} with my keys."],
+		"strained": ["{about}. We are friends. We are not speaking, but we are friends.", "{about}? Ask me again when one of us has said sorry."],
+		"rival": ["{about}. Must we?", "Oh, {about}. Everybody likes {about}.", "I do not have much to say about {about}. Well."],
+		"job": ["You mean {about}, {job}.", "{about}, {job}. Everybody knows {about}.", "{about}? Yes. {about}, {job}."]
+	},
+	"traits": {
+		"blunt": {"well": ["They say what they think, and then it is over. I like that.", "You will always know where you stand with them.", "They told me my coat was ugly. It was. I have a better one now."],
+			"ill": ["They call it being honest. I call it having no manners.", "They have never had a thought they did not say aloud."]},
+		"cautious": {"well": ["They look twice before they sit down. They have never yet sat on anything.", "Careful. They will get there after you, and in one piece.", "They keep a spare of everything, and a spare of the spare."],
+			"ill": ["They would ask a door for its papers.", "By the time they have made up their mind, it is next year."]},
+		"curious": {"well": ["They want to know everything. Take a chair, if they start on your ship.", "They ask more questions than a child, and they remember the answers.", "They took my clock apart to see. They put it back, too, nearly all of it."],
+			"ill": ["Their nose arrives before they do.", "Tell them nothing you would not paint on a wall."]},
+		"greedy": {"well": ["They like to be paid. At least it is simple.", "They drive a hard bargain, but they keep it.", "They know the price of everything, and they are usually right."],
+			"ill": ["They would sell you your own hat.", "Count your fingers, after you shake hands."]},
+		"kind": {"well": ["You will not find a softer heart.", "They will feed you. Let them, it is quicker.", "They would give you their coat, and then ask if you wanted the other one."],
+			"ill": ["All that kindness. It makes you wonder what they want.", "They are so good to everybody. It is exhausting to watch."]},
+		"loyal": {"well": ["If they are on your side, they stay there.", "They have never let down anybody I know of.", "Once they have called you a friend, you will have a hard time losing them."],
+			"ill": ["They stand by their friends, right or wrong. Mostly wrong.", "They would follow a friend off a roof, and call it a virtue."]},
+		"nervous": {"well": ["Be gentle with them. They jump.", "They worry about everything, so the rest of us do not have to.", "They check the door is shut. Then they check that they checked."],
+			"ill": ["They would jump at their own shadow, and then report it.", "It is tiring only to stand next to them."]},
+		"proud": {"well": ["They hold their head high, and they have earned it.", "Do not offer to help them. Let them offer to be helped.", "They would sooner carry it alone than be seen to need a hand."],
+			"ill": ["They polish their own name every morning.", "They walk as if somebody were painting them."]},
+		"stern": {"well": ["They do not smile much. It is worth waiting for.", "Strict, but fair. Mostly strict.", "They told me off once, and I have been better for it."],
+			"ill": ["I have had warmer looks from a wall.", "They were born disappointed."]},
+		"warm": {"well": ["They will have an arm around you before you have said your name.", "The room is better with them in it.", "They laugh before you get to the end of the joke. It helps with my jokes."],
+			"ill": ["They hug people. Without asking.", "Everybody's best friend, for as long as they are looking at you."]}
+	},
+	"hides": [
+		"There is something on their mind. They will not tell me what.",
+		"Something is bothering them. I have asked. You might have better luck.",
+		"They are keeping something to themselves, and I wish they would not."
+	],
+	"own": {
+		"family": ["There is {names}. That is all of us.", "{names}. We have never been short of opinions.", "My family is {names}. I would not change them. Not today, anyway."],
+		"alone": ["Only me at home.", "I live by myself. It suits me.", "Nobody at home but me."],
+		"friend": ["Then there is {about}. We go back years.", "And I count {about} as one of mine.", "And {about}, who is as good as family."]
+	},
+	"news": {
+		"good": ["They say you were good to {about}. That goes a long way.", "I heard about you and {about}. It was well done.", "You treated {about} decently. People noticed."],
+		"bad": ["I heard how you were with {about}. I would not be proud of it.", "They are talking about you and {about}. It is not flattering.", "You were hard on {about}. That sort of thing gets about."]
+	}
+}

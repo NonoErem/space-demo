@@ -105,6 +105,23 @@ func ties_of(id: String) -> Dictionary[String, String]:
 	return ties
 
 
+# The one with this tie to them, nearest by number for one from the formula (for
+# a notable, the first in their ties), leaving out `but`; "" for none.
+func nearest(id: String, tied: String, but := "") -> String:
+	var mine := id.get_slice("/", 1).to_int()
+	var found := ""
+	var best := -1
+	var ties := ties_of(id)
+	for other: String in ties:
+		if ties[other] != tied or other == but:
+			continue
+		var away := absi(other.get_slice("/", 1).to_int() - mine)
+		if best < 0 or away < best:
+			best = away
+			found = other
+	return found
+
+
 # How the two are tied, one of Character.TIES, or "". For two people of the
 # same place, from its formula, friends and rivals included.
 func tie(id: String, other: String) -> String:

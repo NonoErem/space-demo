@@ -4,12 +4,14 @@
 # { "manners": { trait: {
 #     "tell": ["Since you ask. {text}", ...],
 #     "hold": ["{text} That is all.", ...],
+#     "ask": ["Ask.", ...],
 #     "more": ["What else?", ...] } } }
 #
 # "tell" is for something said to one they are friendly with, "hold" for what a
-# stranger is told, and "more" for turning to something else. Every trait there
-# is (Character.TRAITS) has all three. The formula picks one of each for a
-# person, so they always speak the same way.
+# stranger is told, "ask" for letting the player ask something, and "more" for
+# turning to something else. Every trait there is (Character.TRAITS) has all
+# four. The formula picks one of each for a person, so they always speak the
+# same way.
 extends RefCounted
 
 const Manners := preload("res://core/manners.gd")
@@ -18,7 +20,8 @@ const Dialogue := preload("res://core/dialogue.gd")
 const Population := preload("res://core/population.gd")
 const Seeded := preload("res://core/seeded.gd")
 const FILE := "res://data/manners.json"
-const KINDS: Array[String] = ["tell", "hold", "more"]
+const KINDS: Array[String] = ["tell", "hold", "ask", "more"]
+const WITH_TEXT: Array[String] = ["tell", "hold"]  # those that take what is said
 
 var all: Dictionary = {}  # trait -> kind -> the ways
 
@@ -46,11 +49,11 @@ static func load_file(path: String) -> Manners:
 	return manners
 
 
-# The text as this person would say it; kind is one of KINDS. "more" takes no
-# text.
+# The text as this person would say it; kind is one of KINDS. Only those
+# WITH_TEXT take a text.
 func say(who: Character, kind: String, text := "") -> String:
 	if who.traits.is_empty() or not all.has(who.traits[0]):
-		return text if kind != "more" else "Was there something else?"
+		return text if kind in WITH_TEXT else "What is it?"
 	var ways: Array = all[who.traits[0]][kind]
 	return String(ways[Seeded.pick(ways.size(), Population.GAME_SEED, [who.id, "manner", kind])]) \
 			.replace("{text}", text)
@@ -72,12 +75,12 @@ static func _problem(data: Variant) -> String:
 			if not ways is Array or ways.is_empty():
 				return "%s needs a list of ways to %s" % [named, kind]
 			var known: Array[String] = []
-			if kind != "more":
+			if kind in WITH_TEXT:
 				known.append("text")
 			for way: Variant in ways:
 				if not way is String or way == "":
 					return "%s, %s: a way must be text" % [named, kind]
-				if kind != "more" and not way.contains("{text}"):
+				if kind in WITH_TEXT and not way.contains("{text}"):
 					return "%s, %s: \"%s\" leaves out {text}" % [named, kind, way]
 				var wrong := Dialogue.placeholder_problem(way, known)
 				if wrong != "":

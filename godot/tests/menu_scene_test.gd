@@ -20,7 +20,8 @@ var _old: Node  # the screen before the last change
 func _initialize() -> void:
 	OS.add_logger(_errors)
 	DirAccess.remove_absolute(NO_FLOWN)
-	_steps = [_opens, _to_builder, _back_to_menu, _to_game, _after_a_fight, _pauses, _crew_page, _back_from_crew, _quests_page,
+	_steps = [_opens, _to_builder, _back_to_menu, _to_game, _after_a_fight, _pauses, _crew_page, _back_from_crew, _people_page,
+			_back_from_people, _quests_page,
 			_back_from_quests, _factions_page, _back_from_factions, _resumes, _pauses_again,
 			_to_menu_from_pause, _menu_unpaused, _plays_from_builder, _in_game]
 	var menu: Menu = load("res://menu.tscn").instantiate()
@@ -125,6 +126,18 @@ func _crew_page() -> void:
 func _back_from_crew() -> void:
 	_check(paused and _pause_menu().visible and not _pause_menu().showing_crew(), "Escape goes back from it")
 	_check(_pause_menu().crew_button.has_focus(), "to the Crew button")
+	_pause_menu().people_button.pressed.emit()
+
+
+func _people_page() -> void:
+	_check(_pause_menu().showing_people() and _pause_menu().people_text.text == "You have not talked to anybody yet",
+			"the people page: %s" % _pause_menu().people_text.text)
+	_escape()
+
+
+func _back_from_people() -> void:
+	_check(paused and _pause_menu().visible and not _pause_menu().showing_people(), "Escape goes back from people")
+	_check(_pause_menu().people_button.has_focus(), "to the People button")
 	_pause_menu().quests_button.pressed.emit()
 
 

@@ -1,6 +1,6 @@
 # Deeper interaction
 
-Status: step 1a is built. The rest of step 1 is planned in detail; step 2 only
+Status: steps 1a and 1b are built. Step 1c is planned in detail; step 2 only
 in outline. The rest of what is built today: `characters.md`, `dialogue.md`, `population.md`.
 The organisations that stand on this: `organisations.md`.
 
@@ -22,7 +22,7 @@ What stays true:
 
 1. [ ] **What is on their mind, and asking** (below).
    - [x] 1a. Concerns: everyone has one, and can be asked about it.
-   - [ ] 1b. Asking about people, places and news.
+   - [x] 1b. Asking about people, places and news.
    - [ ] 1c. Carrying word: telling someone what another said about them.
 2. [ ] **Trust, fear and promises** (outline at the end).
 
@@ -30,7 +30,7 @@ What stays true:
 
 A concern is one thing on someone's mind: a want or a worry. Everyone has one.
 
-`data/concerns.json`, 69 to start with:
+`data/concerns.json`, 71 of them:
 
 ```json
 {
@@ -49,6 +49,8 @@ A concern is one thing on someone's mind: a want or a worry. Everyone has one.
 |---|---|
 | `for` | whom it fits: the conditions of a conversation template |
 | `about` | someone it concerns, if anyone: a tie, and conditions on that person. Without such a person, the concern does not fit |
+| `secret` | `true` if nobody else knows it (step 1b) |
+| `strained` | `true` if they have fallen out with the one it is about: then they do not speak of them as a friend (step 1b) |
 | `weight` | how common it is next to others that fit; 1 if not given. Those of a town have about 3, so that a town sounds like itself, and those of a job more, as few have the job |
 | `hint` | what a stranger is told |
 | `told` | what someone they are friendly with is told (`attitude >= 1`, as for joining the crew) |
@@ -81,7 +83,7 @@ place.
 Two people with the same concern should not say it the same way. Each speaks in
 the manner of their first trait: `data/manners.json` gives each of the ten
 traits a few ways to tell something (`tell`), to hold it back (`hold`) and to
-turn to something else (`more`).
+turn to something else (`more`), and to let the player ask (`ask`).
 
 > *nervous*: "You will not repeat this? {told}"
 >
@@ -92,43 +94,62 @@ The formula picks which of the few, so a person always speaks the same way.
 ### In a conversation
 
 - A node of a conversation file can say `"ask": true`. Its replies are then
-  followed by "How are things with you?", once in a conversation. It is on the
+  followed by "Can I ask you something?". It is on the
   ordinary greetings of every file (`hello`, `welcome_back`), not on those at
   gunpoint or for someone put out with the player.
-- After the answer, the player ends the talk, or asks something else: back to
-  the same replies, without being greeted again.
+- After an answer, the player asks something else, goes back to the same
+  replies, without being greeted again, or ends the talk.
 - The answer is the hint or what they tell a friend. Being told is
   remembered: the player now knows that concern (`core/knowledge.gd`).
-- Knowing it does nothing more until 1b and 1c.
+- Knowing it does nothing more until 1c.
 
 ## Step 1b: asking about others
 
-"How are things with you?" becomes "Can I ask you something?", which opens a
-list of what the player can ask this person about:
+"How are things with you?" is one of several things now: "Can I ask you
+something?" opens a list, `core/topics.gd`:
 
 | Topic | On the list when | The answer |
 |---|---|---|
-| themselves | always | their concern (1a) |
-| a person | the player has talked to them, or been told of them, and they are tied to the speaker or have a job in the speaker's place | what they are to the speaker, and their job |
-| a place | the player has been there, or been told of it | how the speaker's town sees it |
-| news | the speaker has heard of something the player did | the latest of it, as they see it |
+| How are things with you? | always | their concern (1a) |
+| Who are your people? | for one from the formula | who they live with, by name; to one they are friendly with, a friend of theirs too |
+| What have you heard about me? | they have heard of something the player did to somebody else | the latest of it, and what they make of it |
+| What do you know about somebody? | the player has met or heard of them, and the speaker knows them | what they are to the speaker, what they are like, and maybe what is on their mind |
+| What do you make of a place? | the player has met somebody from there, or heard of it | how the speaker's town sees it |
 
-- At most seven topics, and "Never mind": the ones the player learnt of last
-  come first. Number keys keep working.
-- Of a person's concern: family and friends tell it only to someone they are
-  friendly with; a rival tells it to anyone.
-- A speaker knows those they are tied to and those with a job in their own
+- A speaker knows those they are tied to, and those with a job in their own
   place. The list never offers a person they could not know.
-- An answer that names someone new makes them a topic from then on. So one
-  conversation leads to the next.
-- Lines for places are in `data/topics.json`, by who speaks and what about,
-  with the same conditions.
-- News says only what `news.gd` says they know.
+- What someone is like goes by that person's first trait, put well by family,
+  friends and those who know them by their job, and badly by a rival.
+- What is on someone's mind, family and friends tell only to one they are
+  friendly with; a rival tells it to anyone; those who know them by their job
+  do not know it.
+- A concern marked `"secret"` (a dozen) is one nobody else knows. Family and
+  friends then say only that there is something, a rival nothing, so the player has to be told
+  by the person themselves.
+- Someone a concern is about does not speak of it: they may not know. That is
+  for 1c.
+- An answer that names someone, or another place, puts them on the list from
+  then on, there and in later conversations. So one conversation leads to the
+  next.
+- At most seven topics and "Never mind", so that the number keys do: the
+  first three above, then people and places in turn, those last mentioned
+  first. Each once in a conversation.
+- The lines are in `data/topics.json`: for places, by who speaks, with the
+  conditions of a conversation template; for people, by tie and by trait. News
+  says only what `news.gd` says they know.
 
-The pause menu gets a **People** page: those the player has talked to, where
-they live, and what the player has been told about them and by whom.
+The pause menu's **People** page (`core/knowledge.gd`) lists those the player
+has met or heard of, the last mentioned first, 30 at most: who they are, whose
+family or friend, what they said themselves, and what others said of them.
+
+A place shows twelve people of its hundreds, so somebody the player has heard
+of is most often not there to be met. Step 1c needs that: see below.
 
 ## Step 1c: carrying word
+
+**Meeting those one has heard of.** When a place chooses whom to show
+(`Place.show_people`), up to four of those the player has heard of there and
+not met come first. So somebody named in one visit is about in the next.
 
 When the player knows a concern that is about someone, and talks to that
 someone, a reply is offered: "{first_name} worries about you."
@@ -150,7 +171,8 @@ people said the same thing word for word, and hardly anyone in Firn spoke of
 the mine. Hence twice as many, and the weights of a town's own.
 
 - **By reading.** `tools/meet_people.gd` prints what the people shown in a
-  town say when asked, to a stranger and to a friend. If ten people in Firn do not read as ten people, we
+  town say when asked, to a stranger and to a friend, about themselves and
+  about the rest. If ten people in Firn do not read as ten people, we
   fix the lines, the manners or the number of concerns first.
 - **By test**, for the twelve people a town shows, at each hour of a day: at
   least 6 different concerns, and 8 on average (it is about 9); none held by
@@ -165,19 +187,19 @@ the mine. Hence twice as many, and the weights of a town's own.
 |---|---|
 | `core/concerns.gd` | reads and checks the file; whose concern is which |
 | `core/manners.gd` | reads and checks the file; dresses an answer |
-| `core/knowledge.gd` | what each person has told the player; kept by `relations.gd` (`knowledge`). About others, 1b |
-| `core/topics.gd` (new, 1b) | what someone can be asked, and what they answer |
+| `core/knowledge.gd` | what people have told the player, of themselves and of others, and the People page; kept by `relations.gd` (`knowledge`) |
+| `core/topics.gd` | what someone can be asked, and what they answer |
 | `core/dialogue.gd` | `"ask"` on a node |
 | `core/conversation.gd` | the asking part of a conversation, beside the file's nodes |
 | `core/cast.gd` | a notable's `concern`: Marr's is `late_supplies` |
-| `pause_menu.gd` (1b) | the People page |
+| `pause_menu.gd` | the People page |
 
 `talk_screen.gd` stays as it is: it shows a line and replies, wherever they
 come from.
 
 Tests: `tests/concerns_test.gd` for 1a (the same person always has the same
 one; everyone has one; adding one to the list changes only those it wins; the
-checks above; time taken), `tests/topics_test.gd` for 1b and 1c, and asking
+checks above; time taken), `tests/topics_test.gd` for 1b (and then 1c), and asking
 someone in the running game in `talk_scene_test.gd`.
 
 ## Step 2, in outline: trust, fear and promises

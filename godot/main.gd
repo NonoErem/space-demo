@@ -1027,14 +1027,14 @@ func _update_quests() -> void:
 		show_notice("\n".join(news))
 
 
-# Stops the game and opens the pause menu (pause_menu.gd), with its crew, quests
-# and factions pages.
+# Stops the game and opens the pause menu (pause_menu.gd), with its crew,
+# people, quests and factions pages.
 func pause() -> void:
 	_captured_before_pause = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	# The pilot flies while the AI pilot has the helm and the player is not in the seat.
 	var flying := _crew.pilot() != null and _ship.ai_pilot().on and not _seated
 	_pause_menu.open(_crew.roster(_gunner, flying, _relations), _quests.page(_facts),
-			_relations.standings_page())
+			_relations.standings_page(), _relations.knowledge.page(_relations.cast))
 
 
 func _resumed() -> void:

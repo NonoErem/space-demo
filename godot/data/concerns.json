@@ -1,7 +1,7 @@
 {
 	"concerns": {
 		"quarrel": {
-			"for": [], "about": {"tie": "friend"},
+			"for": [], "about": {"tie": "friend"}, "strained": true,
 			"hint": "I should go and see somebody. I keep not going.",
 			"told": "{about} and I had words, and neither of us remembers what about. I still walk the other way when I see them coming.",
 			"of": "They fell out with {about}, and want to make it up."
@@ -19,7 +19,7 @@
 			"of": "They are afraid {about} will leave home."
 		},
 		"wants_to_leave": {
-			"for": ["age < 35", "not job gunner", "not job pilot"], "weight": 1.5,
+			"for": ["age < 35", "not job gunner", "not job pilot"], "weight": 1.5, "secret": true,
 			"hint": "I watch the ships more than I should.",
 			"told": "I have a bag packed. It has been under the bed for a year. I tell myself I am waiting for the right ship.",
 			"of": "They want to leave, and have not told anyone at home."
@@ -55,7 +55,7 @@
 			"of": "They are learning the fiddle, badly, and love it."
 		},
 		"hands": {
-			"for": ["age >= 55"], "weight": 1.5,
+			"for": ["age >= 55"], "weight": 1.5, "secret": true,
 			"hint": "My hands are slow this morning.",
 			"told": "My hands shake. Only a little, only early. I have not told anybody, because the next thing they say is that I should stop.",
 			"of": "Their hands shake, and they are hiding it."
@@ -80,13 +80,13 @@
 			"of": "They paint one hill, over and over."
 		},
 		"secret_song": {
-			"for": ["age < 45"],
+			"for": ["age < 45"], "secret": true,
 			"hint": "What? Was I humming?",
 			"told": "I wrote a song. People have started singing it, and nobody knows whose it is. I like it better this way. I think I do.",
 			"of": "They wrote a song everyone sings, and have told nobody."
 		},
 		"in_love": {
-			"for": ["age >= 25", "age < 45"], "about": {"tie": "friend", "when": ["age >= 25", "age < 45"]},
+			"for": ["age >= 25", "age < 45"], "about": {"tie": "friend", "when": ["age >= 25", "age < 45"]}, "secret": true,
 			"hint": "I am in a good mood. It will pass.",
 			"told": "It is {about}. We have been friends for years, and one day they laughed at something, and that was that. I have been careful not to be funny since.",
 			"of": "They are in love with {about}, who does not know."
@@ -98,7 +98,7 @@
 			"of": "{about} saved their life, and they never thanked them."
 		},
 		"old_wrong": {
-			"for": ["age >= 35"], "about": {"tie": "rival", "when": ["age >= 35"]},
+			"for": ["age >= 35"], "about": {"tie": "rival", "when": ["age >= 35"]}, "secret": true,
 			"hint": "There is one person here I would sooner not meet.",
 			"told": "I told a lie about {about}, a long time ago, and people believed it. They still do. I could put it right with one sentence, and I have had years to say it.",
 			"of": "They spread a lie about {about}, and regret it."
@@ -178,7 +178,7 @@
 			"of": "They sit on the roof all night, naming stars."
 		},
 		"free_water": {
-			"for": ["place cistern", "age < 50"], "weight": 3,
+			"for": ["place cistern", "age < 50"], "weight": 3, "secret": true,
 			"hint": "Are you thirsty? No. Forget I asked.",
 			"told": "I give water away. After dark, at the back. If the others knew, they would say I was ruining the price. I am. That is why I do it after dark.",
 			"of": "They give water away behind the town's back."
@@ -233,7 +233,7 @@
 			"of": "They live in fear of the mine's whistle."
 		},
 		"left_outside": {
-			"for": ["place firn", "age >= 40"], "about": {"tie": "friend"}, "weight": 4,
+			"for": ["place firn", "age >= 40"], "about": {"tie": "friend"}, "weight": 4, "secret": true,
 			"hint": "I count people. It is only a habit.",
 			"told": "We say that nobody was ever left outside. There was one night I counted wrong, and we were nearly not able to say it. I have never told {about} that it was them.",
 			"of": "They once nearly left {about} out in the snow, and have never said so."
@@ -300,7 +300,7 @@
 			"of": "They stole a tomato, and everybody knows."
 		},
 		"the_drill": {
-			"for": ["place bobbin"], "weight": 3,
+			"for": ["place bobbin"], "weight": 3, "secret": true,
 			"hint": "We had a drill last week. An alarm, I mean. It went well.",
 			"told": "The last time the alarm went, I got to the door and shut it. That is the rule. I shut it, and then I looked to see who was on the other side. Nobody was. I had not looked first.",
 			"of": "They shut a door in a drill without looking who was behind it."
@@ -318,7 +318,7 @@
 			"of": "They say good night to their town on Cradle, every day."
 		},
 		"own_soup": {
-			"for": ["place bobbin", "not job cook"], "weight": 3,
+			"for": ["place bobbin", "not job cook"], "weight": 3, "secret": true,
 			"hint": "Is it soup again? It is soup again.",
 			"told": "I had a pot of my grandmother's sauce, brought from home. One spoon a month, to make it last. Last week it was empty. I had not finished it. I have said nothing. I am watching people eat.",
 			"of": "Somebody finished their grandmother's sauce, and they are watching who."
@@ -361,10 +361,22 @@
 		},
 
 		"empty_shelves": {
-			"for": ["job shopkeeper"], "weight": 8,
+			"for": ["job shopkeeper"], "weight": 8, "secret": true,
 			"hint": "We are waiting on a delivery.",
 			"told": "Half those boxes are empty. I turn the good side out, so that nobody starts to worry. If they worry, they buy, and then it is all empty.",
 			"of": "Half the boxes on their shelves are empty."
+		},
+		"on_account": {
+			"for": ["job shopkeeper"], "weight": 8,
+			"hint": "I write everything down. Well, most things.",
+			"told": "I let people pay me later. There is a book of it, under the till. If they all paid tomorrow, I could retire. If I asked them to, I would never sell another loaf.",
+			"of": "Half the town owes them money, and they will not ask for it."
+		},
+		"the_thief": {
+			"for": ["job shopkeeper"], "weight": 8,
+			"hint": "Something keeps going missing. Small things.",
+			"told": "Somebody takes one tin a week. Always the same shelf. I know who, and I know they need it. So now I put it near the door.",
+			"of": "Somebody steals from their shop, and they let them."
 		},
 		"last_drink": {
 			"for": ["job barkeeper"], "weight": 8,
@@ -385,13 +397,13 @@
 			"of": "They have medicine for twelve, if everybody falls ill at once."
 		},
 		"wrong_plot": {
-			"for": ["job clerk"], "weight": 25,
+			"for": ["job clerk"], "weight": 25, "secret": true,
 			"hint": "There is a paper I cannot find. It will turn up.",
 			"told": "I wrote a line in the wrong book, years ago, and two families have the same piece of land. Neither has noticed. I go past with my head down.",
 			"of": "They made a mistake in the town's books, and have told nobody."
 		},
 		"near_miss": {
-			"for": ["job controller"], "weight": 25,
+			"for": ["job controller"], "weight": 25, "secret": true,
 			"hint": "Quiet up there today. I like quiet.",
 			"told": "I put two ships on the same way in, once. They missed by the length of this street. Both of them thanked me for the landing.",
 			"of": "They nearly brought two ships together, and nobody knows."

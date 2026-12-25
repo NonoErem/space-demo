@@ -29,7 +29,8 @@ template with `"for"`, for people from the formula who fit it; see
 
 `concerns.json`: what is on people's minds, and whom each concern fits
 (`core/concerns.gd`). `manners.json`: how people put things, by trait
-(`core/manners.gd`). Both in `docs/systems/interaction.md`.
+(`core/manners.gd`). `topics.json`: what people say of places and of each other
+(`core/topics.gd`). All in `docs/systems/interaction.md`.
 
 `ship_cells.json`: the kinds of cell ships are built from; `ships/`: ship
 designs (`docs/systems/ship_builder.md`).

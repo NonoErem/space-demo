@@ -31,8 +31,8 @@ template that fits them (`population.md`, Conversations from templates).
 - A file is refused, with the reason, if a node is missing, has no reply, or
   cannot lead to the end of the conversation.
 - Replies are chosen with the mouse or the number keys.
-- A node with `"ask": true` also offers "How are things with you?". The answer
-  is what is on the speaker's mind, not in the file (`interaction.md`).
+- A node with `"ask": true` also offers "Can I ask you something?": a list of
+  things to ask, whose answers are not in the file (`interaction.md`).
 
 ## Conditions and effects
 

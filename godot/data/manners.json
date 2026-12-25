@@ -3,51 +3,61 @@
 		"blunt": {
 			"tell": ["Since you ask. {text}", "You want to know? {text}", "I will say it once. {text}"],
 			"hold": ["{text}", "{text} Next question.", "Fine. {text}"],
+			"ask": ["Ask.", "You can ask. I may not answer."],
 			"more": ["What else?", "Well?", "Go on, then."]
 		},
 		"cautious": {
 			"tell": ["You did not hear this from me. {text}", "Let me see who is about. Good. {text}", "I would sooner this stayed here. {text}"],
 			"hold": ["Why do you ask? {text}", "{text} I would leave it there.", "Hm. {text}"],
+			"ask": ["That depends what it is.", "You can ask. Quietly."],
 			"more": ["Was there something else?", "And what else did you want to know?", "Is that all you came for?"]
 		},
 		"curious": {
 			"tell": ["Nobody ever asks me that! {text}", "Funny you should say so. {text}", "Now, tell me what you make of this. {text}"],
 			"hold": ["{text} And you? What is on your mind?", "Me? {text} You must have better stories.", "{text} Why, what have you heard?"],
+			"ask": ["Only if I can ask you something back.", "Oh, please. Ask me something hard."],
 			"more": ["What else? I have questions too.", "Go on. Tell me something I do not know.", "And now what?"]
 		},
 		"greedy": {
 			"tell": ["For you, no charge. {text}", "This is worth something, you know. {text}", "You owe me one for this. {text}"],
 			"hold": ["What is it worth to you? {text}", "{text} The rest costs more.", "{text} Time is money, friend."],
+			"ask": ["Asking is free.", "Ask. I will tell you what it costs."],
 			"more": ["Buying anything?", "Anything else? I am not getting richer.", "What else can I do for you?"]
 		},
 		"kind": {
 			"tell": ["That is good of you to ask. {text}", "You are kind to listen. {text}", "Sit with me a moment. {text}"],
 			"hold": ["Do not you worry about me. {text}", "{text} But how are you? Have you eaten?", "Bless you for asking. {text}"],
+			"ask": ["Of course you can.", "Anything at all."],
 			"more": ["Now, what do you need?", "What else can I help with?", "Is there anything I can do for you?"]
 		},
 		"loyal": {
 			"tell": ["You have been straight with me. {text}", "I would tell a friend, so I will tell you. {text}", "This goes no further than us. {text}"],
 			"hold": ["That is for my own people. {text}", "{text} My people know the rest.", "I do not know you yet. {text}"],
+			"ask": ["Ask. If it is mine to tell, I will tell it.", "You can ask me."],
 			"more": ["What else, then?", "Something else I can do?", "I am listening."]
 		},
 		"nervous": {
 			"tell": ["You will not repeat this? {text} You will not, will you?", "It is silly. It is probably silly. {text}", "I should not say. {text} There. I have said it."],
 			"hold": ["Why? Did somebody say something? {text}", "Me? Fine. Fine. {text}", "{text} Sorry. It is nothing. Sorry."],
+			"ask": ["Me? Ask me? What about?", "Is it bad? Go on. Is it bad?"],
 			"more": ["Was that all? Was it?", "Is there more? There is more.", "Oh. Yes? What?"]
 		},
 		"proud": {
 			"tell": ["I do not complain, as anyone will tell you. {text}", "I do not say this to everybody. {text}", "Do not pity me for it. {text}"],
 			"hold": ["Never better. {text}", "{text} I manage.", "I have no complaints. {text}"],
-			"more": ["You may ask me something else.", "Was there anything else you wished to know?", "Yes?"]
+			"ask": ["You have come to the right person.", "You may."],
+			"more": ["Was there anything more?", "Was there anything else you wished to know?", "Yes?"]
 		},
 		"stern": {
 			"tell": ["Listen, then. {text}", "I will tell you, and you will keep it to yourself. {text}", "Very well. {text}"],
 			"hold": ["That is my own business. {text}", "{text} That will do.", "{text} Have you nothing to be getting on with?"],
+			"ask": ["Briefly.", "If it is sensible."],
 			"more": ["Anything further?", "Be quick.", "Continue."]
 		},
 		"warm": {
 			"tell": ["Come here, I will tell you. {text}", "Oh, where do I start? {text}", "Ha! You asked for it. {text}"],
 			"hold": ["All the better for seeing you! {text}", "{text} But never mind me!", "Oh, you know. {text}"],
+			"ask": ["Ask away!", "Ha! Sit down, sit down. Ask."],
 			"more": ["What else, my friend?", "Now, where were we?", "Go on, I have all day."]
 		}
 	}

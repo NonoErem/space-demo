@@ -73,15 +73,18 @@ func _physics_process(_delta: float) -> bool:
 			_hold(KEY_W, true)
 			_key(KEY_Q)
 		255:
-			_key(KEY_4)  # how are things with you?
+			_key(KEY_4)  # can I ask you something?
+		257:
+			_check((_screen.get("_choices") as VBoxContainer).get_child(0).text.contains("How are things"), "what there is to ask")
+			_key(KEY_1)  # how are things with you?
 		260:
 			var line: Label = _screen.get("_line")
 			_check(line.text.contains(Concerns.shared().of(WARDEN, Cast.shared()).hint), "a stranger gets a hint: %s" % line.text)
-			_check((_screen.get("_choices") as VBoxContainer).get_child_count() == 2, "go back, or end")
-			_key(KEY_1)  # something else
+			_check((_screen.get("_choices") as VBoxContainer).get_child_count() == 3, "ask more, go back, or end")
+			_key(KEY_2)  # never mind
 		265:
 			var buttons: VBoxContainer = _screen.get("_choices")
-			_check(buttons.get_child_count() == 3, "back, and asked only once: %d" % buttons.get_child_count())
+			_check(buttons.get_child_count() == 4, "back to what was said: %d" % buttons.get_child_count())
 		280:
 			_hold(KEY_W, false)
 			_check(_character.position == _stood, "no walking")

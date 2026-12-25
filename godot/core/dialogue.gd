@@ -70,8 +70,8 @@
 # in the crew. Every node must be able to reach the end by replies that are
 # always offered.
 #
-# "ask" on a node also offers to ask how the speaker is: what they answer comes
-# from what is on their mind (concerns.gd), not from the file (conversation.gd).
+# "ask" on a node also offers to ask the speaker about things. What there is to
+# ask, and what they answer, is not in the file (topics.gd).
 #
 # Texts may say {name}, {first_name}, {place} (where the speaker lives),
 # {faction} (the name of their place's faction, else their own), and {family},

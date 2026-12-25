@@ -18,6 +18,7 @@ const SystemList := preload("res://core/system_list.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 const PATH := "user://concerns_test.json"
+const HOW := "How are things with you?"
 const ENTRY := '"hint": "h", "told": "t", "of": "o"'
 
 var _failures := 0
@@ -207,21 +208,26 @@ func _test_asking() -> bool:
 	var concern := Concerns.shared().of("firn/20", Cast.shared())
 	_check(offered[-1] == Conversation.ASK, "offered last: %s" % [offered])
 	_check(relations.knowledge.of("firn/20") == null, "nothing known yet")
-	_check(not talk.choose(offered.size()) and talk.choose(offered.size() - 1), "asked")
+	_check(not talk.choose(offered.size()) and talk.choose(offered.size() - 1), "asking")
+	_check(talk.line() != opening and talk.replies()[0] == HOW and talk.replies()[-1] == Conversation.ASK_BACK,
+			"what there is to ask: %s" % [talk.replies()])
+	_check(not talk.choose(-1) and not talk.choose(talk.replies().size()), "one of those")
+	talk.choose(0)
 	_check(talk.line().contains(concern.hint) and not talk.line().contains(concern.told), "the hint: %s" % talk.line())
 	_check(relations.knowledge.of("firn/20").concern.id == concern.id and not relations.knowledge.of("firn/20").fully,
 			"known, not all of it")
-	_check(talk.replies() == [Conversation.ASK_MORE, Conversation.ASK_END] and not talk.choose(2) and not talk.choose(-1),
-			"go back, or end")
+	_check(talk.replies() == [Conversation.ASK_MORE, Conversation.ASK_DONE, Conversation.ASK_END] and not talk.choose(3)
+			and not talk.choose(-1), "ask more, go back, or end")
 	talk.choose(0)
+	_check(not HOW in talk.replies(), "each once: %s" % [talk.replies()])
+	talk.choose(talk.replies().size() - 1)
 	_check(talk.line() != opening and not talk.line().contains(concern.hint), "not greeted again: %s" % talk.line())
-	_check(talk.replies() == offered.slice(0, -1), "the same replies, but asking: %s" % [talk.replies()])
+	_check(talk.replies() == offered, "the same replies: %s" % [talk.replies()])
 	talk.choose(0)
 	_check(talk.line() == talk.dialogue.nodes["life"]["text"], "and the file goes on: %s" % talk.line())
 	_check(relations.opinion("firn/20") == 0, "asking changes no opinion")
-	talk = _talk("firn/20", relations)
-	talk.choose(talk.replies().find(Conversation.ASK))
-	talk.choose(1)
+	talk = _how(relations)
+	talk.choose(2)
 	_check(talk.is_over() and talk.line() == "" and talk.replies().is_empty(), "or ends")
 	return true
 
@@ -230,15 +236,20 @@ func _test_asking() -> bool:
 func _test_friend() -> bool:
 	var relations := Relations.new(Cast.shared(), Factions.shared())
 	relations.apply("firn/20", "test", 1, "you were kind")
-	var talk := _talk("firn/20", relations)
-	talk.choose(talk.replies().find(Conversation.ASK))
-	_check(talk.line().contains(Concerns.shared().of("firn/20", Cast.shared()).told), "all of it: %s" % talk.line())
+	_check(_how(relations).line().contains(Concerns.shared().of("firn/20", Cast.shared()).told), "all of it")
 	_check(relations.knowledge.of("firn/20").fully, "known")
 	relations.apply("firn/20", "test 2", -1, "you were not")
-	talk = _talk("firn/20", relations)
-	talk.choose(talk.replies().find(Conversation.ASK))
+	_how(relations)
 	_check(relations.knowledge.of("firn/20").fully, "still known after a hint")
 	return true
+
+
+# firn/20, asked how they are.
+func _how(relations: Relations) -> Conversation:
+	var talk := _talk("firn/20", relations)
+	talk.choose(talk.replies().find(Conversation.ASK))
+	talk.choose(talk.replies().find(HOW))
+	return talk
 
 
 # Every conversation lets the player ask, but not at gunpoint or to one put out.
@@ -258,6 +269,7 @@ func _test_where() -> bool:
 	var marr := Conversation.new(Dialogue.for_character(Cast.shared().find("station_master")),
 			Relations.new(Cast.shared(), Factions.shared()), Facts.new())
 	marr.choose(marr.replies().find(Conversation.ASK))
+	marr.choose(marr.replies().find(HOW))
 	_check(marr.line().contains("timetables"), "Marr too: %s" % marr.line())
 	# One not in the cast has nothing to say of it.
 	var nobody := Conversation.new(Dialogue.for_character(Cast.shared().find("station_master")), Relations.new(), Facts.new())
@@ -274,6 +286,8 @@ func _test_bad_concerns() -> bool:
 			'"a": {"for": ["nonsense"], %s}' % ENTRY,
 			'"a": {"for": [], "extra": 1, %s}' % ENTRY,
 			'"a": {"for": [], "weight": 0, %s}' % ENTRY,
+			'"a": {"for": [], "secret": false, %s}' % ENTRY,
+			'"a": {"for": [], "strained": true, %s}' % ENTRY,
 			'"a": {"for": [], "about": {"tie": "aunt"}, %s}' % ENTRY,
 			'"a": {"for": [], "about": {"tie": "friend", "who": 1}, %s}' % ENTRY,
 			'"a": {"for": [], "about": {"tie": "friend", "when": ["crew"]}, %s}' % ENTRY,

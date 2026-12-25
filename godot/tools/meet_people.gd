@@ -1,5 +1,5 @@
 # Prints what the people shown in each place say when asked how they are, to a
-# stranger and to a friend, to read whether they sound like different people
+# stranger and to a friend, and about the rest (topics.gd), to read whether they sound like different people
 # (docs/systems/interaction.md). Run by hand, for one place or all:
 # godot --headless --path godot --script res://tools/meet_people.gd -- firn
 extends SceneTree
@@ -7,6 +7,8 @@ extends SceneTree
 const Cast := preload("res://core/cast.gd")
 const Concerns := preload("res://core/concerns.gd")
 const Manners := preload("res://core/manners.gd")
+const Relations := preload("res://core/relations.gd")
+const Topics := preload("res://core/topics.gd")
 const SystemList := preload("res://core/system_list.gd")
 
 
@@ -24,4 +26,22 @@ func _initialize() -> void:
 					", ".join(who.traits), concern.id])
 			print("  To a stranger: ", Manners.shared().say(who, "hold", concern.hint))
 			print("  To a friend:   ", Manners.shared().say(who, "tell", concern.told))
+			_ask(who.id, place)
 	quit()
+
+
+# As a friend, who has heard of the first person shown there and of two places.
+func _ask(id: String, place: RefCounted) -> void:
+	var relations := Relations.new(Cast.shared())
+	relations.apply(place.residents[0].character, "", 1, "you were kind")
+	relations.news.tell(place.residents[0].character, 1, [id] as Array[String])
+	relations.apply(id, "", 1, "you were kind")
+	for heard: String in ["cistern", place.id]:
+		relations.knowledge.hear_of_place(heard)
+	var asked: Array[String] = ["self:"]
+	while asked.size() < 8:
+		var topics := Topics.shared().offered(id, relations, asked)
+		if topics.is_empty():
+			break
+		asked.append(topics[0].key())
+		print("  ", topics[0].question, " ", Topics.shared().answer(topics[0], id, relations))
