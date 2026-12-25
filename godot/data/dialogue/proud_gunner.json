@@ -56,7 +56,7 @@
 			"text": "I do not miss, and there is a rifle by my door. Think about that.",
 			"replies": [
 				{"text": "(Holster the gun) Sorry.", "next": "calmer", "do": ["holster", "opinion +1 you put the gun away"]},
-				{"text": "Hand over that rifle.", "next": "never", "do": ["opinion -3 you tried to take my rifle"]},
+				{"text": "Hand over that rifle.", "next": "never", "do": ["opinion -3 you tried to take my rifle", "fear +1"]},
 				{"text": "(Leave)"}
 			]
 		},

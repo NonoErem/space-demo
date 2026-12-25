@@ -6,6 +6,10 @@
 # with their faction, and how they take what they see of the player now
 # (looks.gd), by their faction and their traits.
 #
+# Apart from what they think of the player are two more things. Trust: whether
+# they take the player's word. Fear: whether they dare refuse; it fades with
+# game time. Neither counts in the attitude, but nobody afraid confides.
+#
 # What the player does to someone, those tied to them take to heart, half as
 # much (the other way for a rival), once they have heard of it (news.gd): the
 # witnesses at once, others when the player meets them (meet()), each deed once.
@@ -26,6 +30,11 @@ const SHOT_DOWN := -2  # the standing with a faction for each of its ships shot 
 const SAW_OWN_SHOT_DOWN := -3
 const SAW_ALLY_SHOT_DOWN := -1
 const SAW_ENEMY_SHOT_DOWN := 1
+const MOST := 10  # neither trust, either way, nor fear goes beyond this
+const AFRAID := 2  # the fear from which someone gives in, and confides no more
+const FADES := 86400.0  # s of game time in which fear goes down by 1
+const FRIENDLY := 1  # the attitude from which someone confides
+const TRUST := "trust:"  # before a character's id where reasons for trust are kept
 const FACTION := "faction:"  # before a faction's id where reasons are kept
 
 var cast: Cast          # who is who; empty without one
@@ -37,7 +46,10 @@ var knowledge := Knowledge.new()  # what people have told the player
 var earshot: Array[String] = []  # who hears what the player does now; the game says
 var _opinions: Dictionary[String, int] = {}   # character id -> opinion
 var _standings: Dictionary[String, int] = {}  # faction id -> standing
-# Character id, or FACTION and faction id -> reason -> what it changed, in the order first given.
+var _trust: Dictionary[String, int] = {}      # character id -> trust
+var _fear: Dictionary[String, int] = {}       # character id -> fear, when last changed
+var _feared_at: Dictionary[String, float] = {}  # and when that was, s of game time
+# Character id, TRUST and character id, or FACTION and faction id -> reason -> what it changed, in the order first given.
 var _reasons: Dictionary[String, Dictionary] = {}
 var _counted: Dictionary[String, bool] = {}  # choices that have already had their effect
 var _taken: Dictionary[String, Dictionary] = {}  # character id -> deed index -> true: looked at, taken or not
@@ -80,17 +92,86 @@ func mood(character: String) -> String:
 	return _mood(attitude(character))
 
 
+# Their mood, and whether they trust or fear the player: "hostile, afraid of you".
+func describe(character: String) -> String:
+	var text := mood(character)
+	if trust(character) != 0:
+		text += ", trusts you" if trust(character) > 0 else ", does not trust you"
+	if is_afraid(character):
+		text += ", afraid of you"
+	return text
+
+
+func trust(character: String) -> int:
+	return _trust.get(character, 0)
+
+
+# Each choice counts once, "" every time, as for apply().
+func change_trust(character: String, choice: String, change: int, reason: String) -> void:
+	if change == 0 or (choice != "" and not _first_time("%s%s/%s" % [TRUST, character, choice], change)):
+		return
+	var before := trust(character)
+	_trust[character] = clampi(before + change, -MOST, MOST)
+	_note(TRUST + character, reason, trust(character) - before)
+	memory.remember(character, Memory.DEED)
+
+
+# From 0 to MOST, faded since it last changed.
+func fear(character: String) -> int:
+	var days := int((news.now - _feared_at.get(character, 0.0)) / FADES)
+	return maxi(_fear.get(character, 0) - days, 0)
+
+
+func is_afraid(character: String) -> bool:
+	return fear(character) >= AFRAID
+
+
+# Whether they would tell the player what they tell a friend.
+func confides(character: String) -> bool:
+	return attitude(character) >= FRIENDLY and not is_afraid(character)
+
+
+# Makes them more afraid by this much: by one more or less for some
+# (Character.fright()). A choice counts once, "" every time.
+func frighten(character: String, choice: String, change: int) -> void:
+	if change > 0 and (choice == "" or _first_time("fear %s/%s" % [character, choice], change)):
+		_set_fear(character, fear(character) + change + _fright(character))
+
+
+# The same, but up to this much, not by it: what still frightens them no
+# more the second time, such as a gun in hand.
+func frighten_to(character: String, level: int) -> void:
+	_set_fear(character, maxi(fear(character), level + _fright(character)))
+
+
+func _fright(character: String) -> int:
+	var someone := cast.find(character)
+	return 0 if someone == null else someone.fright()
+
+
+func _set_fear(character: String, value: int) -> void:
+	if value <= fear(character):
+		return  # fades as it did
+	_fear[character] = mini(value, MOST)
+	_feared_at[character] = news.now
+	memory.remember(character, Memory.DEED)
+
+
 # Each choice counts once, so repeating it cannot pile up opinion, but ""
 # counts every time: for deeds such as shooting down a ship. The same reason
 # given twice adds up under one entry. The one it was done to and those
-# in earshot know of it at once; others hear of it later (update_news()).
-func apply(character: String, choice: String, change: int, reason: String) -> void:
+# in earshot know of it at once; others hear of it later (update_news()). With
+# `news_once`, only the first deed of that name done to them is news, so that
+# repeating it cannot pile up what others make of it.
+func apply(character: String, choice: String, change: int, reason: String, news_once := "") -> void:
 	if change == 0 or (choice != "" and not _first_time("%s/%s" % [character, choice], change)):
 		return
 	var done := _change_opinion(character, change, reason)
 	memory.remember(character, Memory.DEED)
 	if done == 0:
 		return  # at the limit already: nothing happened to tell of
+	if news_once != "" and not _first_time("news %s/%s" % [character, news_once], change):
+		return
 	for learnt: String in news.tell(character, done, earshot):
 		if learnt != character:
 			memory.remember(learnt, Memory.WITNESS)
@@ -188,7 +269,7 @@ func reasons(id: String) -> PackedStringArray:
 # looks comes after the standing, if it counts: "looks -1". Why the faction
 # thinks as it does is on the factions page.
 func summary(character: String) -> String:
-	var text := "Attitude %d (%s): opinion %d" % [attitude(character), mood(character), opinion(character)]
+	var text := "Attitude %d (%s): opinion %d" % [attitude(character), describe(character), opinion(character)]
 	var faction := faction_of(character)
 	if factions.has(faction):
 		text += ", %s %d" % [factions.names[faction], standing(faction)]
@@ -198,6 +279,9 @@ func summary(character: String) -> String:
 	var why := ", ".join(reasons(character))
 	if why != "":
 		text += ". " + why.left(1).to_upper() + why.substr(1)
+	var trusted := ", ".join(reasons(TRUST + character))
+	if trusted != "":
+		text += ". Trust %d: %s" % [trust(character), trusted]
 	return text
 
 

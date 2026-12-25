@@ -20,6 +20,10 @@ const REACTIONS: Dictionary[String, Dictionary] = {
 	"proud": {"plain": -1},
 }
 
+# How much more, or less, someone with a trait is frightened (relations.gd).
+# One less, and neither a gun nor threats are enough to make them give in.
+const NERVE: Dictionary[String, int] = {"nervous": 1, "proud": -1, "stern": -1, "blunt": -1}
+
 var id := ""
 var name := ""
 var faction := ""  # one of the factions' ids (factions.gd)
@@ -52,6 +56,14 @@ func reaction(tags: Array[String]) -> int:
 			if tag in tags:
 				total += REACTIONS[trait_name][tag]
 	return total
+
+
+# How much more they are frightened than most, by their traits: -1, 0 or 1.
+func fright() -> int:
+	var total := 0
+	for trait_name in traits:
+		total += NERVE.get(trait_name, 0)
+	return clampi(total, -1, 1)
 
 
 # Their conversation: dialogue/<id>.json.

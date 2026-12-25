@@ -28,6 +28,8 @@
 #   "standing OP N"   so does the player's standing with their faction
 #   "attitude OP N"   so does their attitude: opinion, standing and looks added
 #                     (relations.gd)
+#   "trust OP N"      so does their trust in the player's word
+#   "fear OP N"       so does their fear of the player, as it is now
 #   "trait NAME"      the character has the trait (Character.TRAITS)
 #   "faction NAME"    the character belongs to the faction
 #   "place NAME"      they live in the place with this id, whatever their faction
@@ -59,6 +61,8 @@
 #                         faction, and so with those tied to it (relations.gd).
 #                         The reason is about the player: "you carried Tam's
 #                         message". At most one, too.
+#   "trust N REASON"      changes how far they trust the player's word; at most one
+#   "fear +N"             frightens them by N, more or less by their traits
 #   "holster"             the player puts a drawn gun away
 #   "start QUEST"         starts a copy of the quest, the character its giver
 #   "advance QUEST ROLE"  the stage now, the character's turn in that role, is
@@ -99,8 +103,8 @@ const REPLY_PARTS: Array[String] = ["text", "next", "when", "do", "join", "full"
 # Those that mean a reply is offered only now and then.
 const CONDITIONS: Array[String] = ["when", "join", "leave"]
 const COMPARISONS: Array[String] = ["<", "<=", ">", ">="]
-const MEASURES: Array[String] = ["opinion", "standing", "attitude", "age"]  # compared to a number
-const CHANGES: Array[String] = ["opinion", "standing"]  # effects by a number, with a reason
+const MEASURES: Array[String] = ["opinion", "standing", "attitude", "age", "trust", "fear"]  # compared to a number
+const CHANGES: Array[String] = ["opinion", "standing", "trust"]  # effects by a number, with a reason
 const LIMIT := 100  # the largest opinion a condition or an effect may name
 
 var id := ""
@@ -254,6 +258,8 @@ static func read_effect(text: String) -> Dictionary:
 		return {"kind": "start", "name": words[1], "role": ""}
 	if words.size() == 3 and words[0] == "advance":
 		return {"kind": "advance", "name": words[1], "role": words[2]}
+	if words.size() == 2 and words[0] == "fear" and _is_whole(words[1], true) and words[1].to_int() > 0:
+		return {"kind": "fear", "value": words[1].to_int()}
 	if words.size() >= 3 and words[0] in CHANGES and _is_whole(words[1], true) and words[1].to_int() != 0:
 		return {"kind": words[0], "value": words[1].to_int(),
 				"reason": " ".join(words.slice(2))}
@@ -413,7 +419,7 @@ static func _reply_problem(reply: Variant, all: Dictionary) -> String:
 	var problem := _list_problem(reply, "when", read_condition, "condition")
 	if problem == "":
 		problem = _list_problem(reply, "do", read_effect, "effect")
-	for kind: String in CHANGES:
+	for kind: String in CHANGES + (["fear"] as Array[String]):
 		if problem == "" and reply.get("do", []).filter(func(text: String) -> bool:
 				return read_effect(text)["kind"] == kind).size() > 1:
 			problem = "a reply changes the %s twice; each reply counts once, so give it one change" % kind

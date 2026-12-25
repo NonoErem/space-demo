@@ -116,7 +116,7 @@
 			"text": "Your hands will freeze to that before I am frightened of it. Put it away and come inside.",
 			"replies": [
 				{"text": "(Holster the gun) Sorry.", "next": "calmer", "do": ["holster", "opinion +1 you put the gun away"]},
-				{"text": "I could shut your reactor down.", "next": "threat", "do": ["opinion -2 you threatened our heat", "standing -1 you threatened Firn's heat"]},
+				{"text": "I could shut your reactor down.", "next": "threat", "do": ["opinion -2 you threatened our heat", "fear +1", "standing -1 you threatened Firn's heat"]},
 				{"text": "(Leave)"}
 			]
 		},

@@ -119,7 +119,7 @@
 			"text": "Easy! Easy. I sweep the pad and count who lands. There is nothing here worth shooting.",
 			"replies": [
 				{"text": "(Holster the gun) Sorry.", "next": "calmer", "do": ["holster", "opinion +1 you put the gun away"]},
-				{"text": "Then tell me who here is worth robbing.", "next": "robbing", "do": ["opinion -2 you talked of robbing us", "standing -1 you threatened Hamlet's pad warden"]},
+				{"text": "Then tell me who here is worth robbing.", "next": "robbing", "do": ["opinion -2 you talked of robbing us", "fear +1", "standing -1 you threatened Hamlet's pad warden"]},
 				{"text": "(Leave)"}
 			]
 		},

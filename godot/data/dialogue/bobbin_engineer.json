@@ -48,7 +48,7 @@
 			"text": "Do you know what is on the other side of these walls? Nothing. That is the trouble with it. Put that away.",
 			"replies": [
 				{"text": "(Holster the gun) Sorry.", "next": "bye", "do": ["holster", "opinion +1 you put the gun away"]},
-				{"text": "I could let the air out.", "next": "threat", "do": ["opinion -2 you threatened our air", "standing -1 you threatened Bobbin's air"]},
+				{"text": "I could let the air out.", "next": "threat", "do": ["opinion -2 you threatened our air", "fear +1", "standing -1 you threatened Bobbin's air"]},
 				{"text": "(Leave)"}
 			]
 		},

@@ -4,7 +4,8 @@
 # relations' cast), what they see of the player (the relations' looks) and the
 # crew.
 #
-# Talking to someone with a gun drawn costs their opinion, once.
+# Talking to someone with a gun drawn costs their opinion, once, and frightens
+# them.
 #
 # Where a node says so ("ask"), the player can also ask about things: a list of
 # topics, each once in a conversation, then back to the node. That part is not
@@ -12,6 +13,11 @@
 #
 # There too, the player can pass on what somebody told them about the speaker,
 # and tell that somebody so (knowledge.gd, concerns.gd). Each is once, and helps.
+#
+# With a gun drawn, or someone afraid already, the player can press them: the
+# same topics, answered as to a friend, but for secrets. Someone not afraid
+# enough refuses, and is not asked again in that conversation. Either way, each
+# time costs their opinion; the first is news.
 extends RefCounted
 
 const Dialogue := preload("res://core/dialogue.gd")
@@ -30,6 +36,16 @@ const Manners := preload("res://core/manners.gd")
 
 const GUNPOINT := -3  # opinion, the first time someone is talked to at gunpoint
 const GUNPOINT_REASON := "you drew a gun on me"
+const GUN_FRIGHTENS := 2  # fear, up to this, of a drawn gun
+const PRESS := "You are going to answer me."
+const PRESSED := "What do you want to know?"  # what one who is afraid says to that
+const PRESS_MORE := "And another thing."
+const PRESS_DONE := "That is all."
+const PRESS_END := "(Leave)"
+const PRESS_OVER := "Are you finished?"  # what they say after that, without a gun to speak of
+const PRESSING := -2  # opinion, each time
+const PRESSING_REASON := "you tried to frighten answers out of me"
+const PRESSING_FRIGHTENS := 1
 const ASK := "Can I ask you something?"
 const ASK_MORE := "Can I ask you something else?"
 const ASK_BACK := "Never mind."  # back to where the player asked
@@ -59,6 +75,10 @@ var _asking := Asking.NO
 var _done := ASK_DONE  # what leads back from an answer
 var _topics: Array[Topics.Topic] = []  # what there is to ask, where the player can
 var _asked: Array[String] = []  # the topics asked about in this conversation, by key
+var _pressed: Array[String] = []  # and those pressed for
+var _pressing := false  # whether the asking is a threat
+var _refused := false  # to answer under a threat
+var _opening := ""  # the node of the greeting
 var _said := ""  # what they say instead of the node's text, being asked or just after
 
 
@@ -94,6 +114,7 @@ func _init(spoken: Dialogue, relations: Relations, facts: Facts, crew: Crew = nu
 	relations.meet(_id)  # what they have heard of those tied to them counts now
 	if relations.looks.weapon == Looks.Weapon.DRAWN:
 		relations.apply(_id, "gunpoint", GUNPOINT, GUNPOINT_REASON)
+		relations.frighten_to(_id, GUN_FRIGHTENS)
 	if _who != null:
 		relations.knowledge.meet(_id)
 		relations.knowledge.hear_of_place(Topics.home_of(_who))
@@ -101,6 +122,7 @@ func _init(spoken: Dialogue, relations: Relations, facts: Facts, crew: Crew = nu
 	for greeting: Dictionary in dialogue.greetings:
 		if _all_hold(greeting["when"]):
 			_node = greeting["node"]
+			_opening = _node
 			_node_found = _finding.duplicate()
 			break
 
@@ -125,9 +147,9 @@ func replies() -> Array[String]:
 		return texts
 	if _asking == Asking.ANSWERED:
 		if not _topics.is_empty():
-			texts.append(ASK_MORE)
+			texts.append(PRESS_MORE if _pressing else ASK_MORE)
 		texts.append(_done)
-		texts.append(ASK_END)
+		texts.append(PRESS_END if _pressing else ASK_END)
 		return texts
 	for i in _offered():
 		texts.append(_filled(dialogue.nodes[_node]["replies"][i]["text"], _found_for(i)))
@@ -135,6 +157,8 @@ func replies() -> Array[String]:
 		texts.append(_word())
 	if _can_ask():
 		texts.append(ASK)
+	if _can_press():
+		texts.append(PRESS)
 	return texts
 
 
@@ -151,6 +175,9 @@ func choose(index: int) -> bool:
 	if _can_ask() and index == offered.size() + word:
 		_asking = Asking.CHOOSING
 		_said = Manners.shared().say(_who, "ask")
+		return true
+	if _can_press() and index == offered.size() + word + (1 if _can_ask() else 0):
+		_press()
 		return true
 	if index < 0 or index >= offered.size():
 		return false
@@ -180,6 +207,10 @@ func choose(index: int) -> bool:
 			"advance":
 				if _quests != null:
 					_quests.advance(effect["name"], _id, effect["role"], _facts)
+			"trust":
+				_relations.change_trust(_id, "%s/%s/%d" % [dialogue.id, _node, written], effect["value"], effect["reason"])
+			"fear":
+				_relations.frighten(_id, "%s/%s/%d" % [dialogue.id, _node, written], effect["value"])
 			"opinion":
 				_relations.apply(_id, "%s/%s/%d" % [dialogue.id, _node, written], effect["value"], effect["reason"])
 			"standing":
@@ -233,18 +264,67 @@ func _can_ask() -> bool:
 	return not is_over() and not _topics.is_empty() and dialogue.nodes[_node].has("ask")
 
 
+# At the greeting, however cold, or where one could ask.
+func _can_press() -> bool:
+	if is_over() or _refused or _who == null or not (_node == _opening or dialogue.nodes[_node].has("ask")):
+		return false
+	return (_relations.looks.weapon == Looks.Weapon.DRAWN or _relations.is_afraid(_id)) \
+			and not Topics.shared().offered(_id, _relations, _pressed).is_empty()
+
+
+# One who is afraid gives in; another refuses. A gun is enough for most, but not
+# for those with nerve (Character.NERVE).
+func _press() -> void:
+	if not _relations.is_afraid(_id):
+		_refused = true
+		_said = Manners.shared().say(_who, "defy")
+		_threaten()
+		return
+	_pressing = true
+	_topics = Topics.shared().offered(_id, _relations, _pressed)
+	_asking = Asking.CHOOSING
+	_said = PRESSED
+
+
+func _threaten() -> void:
+	_relations.apply(_id, "", PRESSING, PRESSING_REASON, "pressed")
+	_relations.frighten(_id, "", PRESSING_FRIGHTENS)
+
+
+# Back to the node, where one could ask politely again.
+func _stop_asking() -> void:
+	_asking = Asking.NO
+	_pressing = false
+	_topics = Topics.shared().offered(_id, _relations, _asked)
+
+
 # While asking: picks a topic, goes on asking, goes back to the node, or ends.
 func _choose_asking(index: int) -> bool:
 	var offered := replies()
 	if index < 0 or index >= offered.size():
 		return false
-	if offered[index] == ASK_END:
-		_asking = Asking.NO
+	if offered[index] in [ASK_END, PRESS_END]:
+		_stop_asking()
 		_said = ""
 		_node = ""
-	elif offered[index] in [ASK_BACK, _done, ASK_MORE]:
-		_asking = Asking.CHOOSING if offered[index] == ASK_MORE else Asking.NO
-		_said = Manners.shared().say(_who, "more")
+	elif offered[index] in [ASK_MORE, PRESS_MORE]:
+		_asking = Asking.CHOOSING
+		_said = PRESSED if _pressing else Manners.shared().say(_who, "more")
+	elif offered[index] in [ASK_BACK, _done]:
+		if not _pressing:
+			_said = Manners.shared().say(_who, "more")
+		else:
+			_said = "" if _relations.looks.weapon == Looks.Weapon.DRAWN else PRESS_OVER
+		_stop_asking()
+	elif _pressing:
+		_done = PRESS_DONE
+		_pressed.append(_topics[index].key())
+		_said = Topics.shared().answer(_topics[index], _id, _relations, true)
+		if _pressed.size() == 1:
+			_said = Manners.shared().say(_who, "afraid", _said)
+		_threaten()
+		_topics = Topics.shared().offered(_id, _relations, _pressed)
+		_asking = Asking.ANSWERED
 	else:
 		_done = ASK_DONE
 		_asked.append(_topics[index].key())
@@ -293,8 +373,8 @@ func _holds(condition: Dictionary) -> bool:
 	match condition["kind"]:
 		"fact":
 			found = _facts.knows(_fact(condition["name"]))
-		"opinion", "standing", "attitude", "age":
-			found = Dialogue.compare(_measure(condition["kind"]), condition["op"], condition["value"])
+		var kind when kind in Dialogue.MEASURES:
+			found = Dialogue.compare(_measure(kind), condition["op"], condition["value"])
 		"trait":
 			found = _who != null and _who.traits.has(condition["name"])
 		"faction":
@@ -333,6 +413,10 @@ func _measure(kind: String) -> int:
 			return 0 if _who == null else _who.age
 		"opinion":
 			return _relations.opinion(_id)
+		"trust":
+			return _relations.trust(_id)
+		"fear":
+			return _relations.fear(_id)
 		"standing":
 			return _relations.standing(_relations.faction_of(_id))
 	return _relations.attitude(_id)

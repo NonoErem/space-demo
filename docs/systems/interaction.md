@@ -1,6 +1,6 @@
 # Deeper interaction
 
-Status: step 1 is built. Step 2 is only in outline. The rest of what is built today: `characters.md`, `dialogue.md`, `population.md`.
+Status: steps 1 and 2a are built. The rest of step 2 is planned in detail. The rest of what is built today: `characters.md`, `dialogue.md`, `population.md`.
 The organisations that stand on this: `organisations.md`.
 
 ## The idea
@@ -23,7 +23,11 @@ What stays true:
    - [x] 1a. Concerns: everyone has one, and can be asked about it.
    - [x] 1b. Asking about people, places and news.
    - [x] 1c. Carrying word: telling someone what another said about them.
-2. [ ] **Trust, fear and promises** (outline at the end).
+2. [ ] **Trust, fear and promises** (at the end).
+   - [x] 2a. Trust and fear: two more things a person can feel, and pressing.
+   - [ ] 2b. Promises: errands and word to carry, kept, late or broken.
+   - [ ] 2c. Helping: some concerns ask something of the player.
+   - [ ] 2d. Confidences: keeping a secret, or not.
 
 ## Step 1a: concerns
 
@@ -218,19 +222,156 @@ one; everyone has one; adding one to the list changes only those it wins; the
 checks above; time taken), `tests/topics_test.gd` for 1b and 1c, and asking
 someone in the running game in `talk_scene_test.gd`.
 
-## Step 2, in outline: trust, fear and promises
+## Step 2: trust, fear and promises
 
-- **Liking, trust, fear.** Opinion stays as liking. Trust is whether they take
-  the player's word, and moves with promises. Fear moves with threats. Some
-  replies then ask for one and not another: a threat gets an answer from
-  someone who fears the player, and costs liking for good.
-- **Promises.** What was promised, to whom, and by when in game time. Errands
-  become promises. Kept or broken, a promise is a deed, so others hear of it
-  through witnesses, over time.
-- **Settling a concern.** Some can be helped by a promise kept; the person
-  then has their second one on their mind.
-- **Confidences.** Someone can ask that a thing go no further. Telling it is
-  a deed too, but the one betrayed learns of it only once word reaches them,
-  unlike other deeds, which the one concerned knows at once.
+Today a person has one number for the player, their opinion. So someone the
+player was charming to and then let down feels the same as someone they never
+met, and a threat only ever backfires. Step 2 makes three of it:
 
-To settle when we get there: how much fear fades, and how long promises run.
+| | What it is | Moves with | What it opens |
+|---|---|---|---|
+| liking | the opinion there is | what the player says and does | as now: they confide, they join the crew |
+| trust | whether they take the player's word | promises only | secrets, requests that matter to them |
+| fear | whether they dare refuse | threats and a drawn gun | answers under pressure |
+
+They are apart on purpose: one can like somebody and not count on them, or
+count on somebody one does not like.
+
+### 2a. Trust and fear
+
+Built, in `core/relations.gd`. Neither counts in the attitude.
+
+**Trust** goes from -10 to 10, from 0, with its reasons. Nothing moves it until
+2b, which also adds a second part: what they have heard, +1 or -1 for promises
+to others they know of by news, 2 at most either way. So a name for keeping
+one's word goes from town to town at the speed of news, not by magic.
+
+**Fear** goes from 0 to 10.
+
+- Talking with a gun drawn brings it up to 2, however often; pressing (below)
+  and the threats written in conversations add 1. Each is one more for a
+  nervous person, and one less for a proud, stern or blunt one
+  (`Character.NERVE`). So those three, about half of all people, are uneasy
+  (1) but never afraid: nothing there is today makes them give in, on purpose.
+- It fades by 1 a day of game time. Kept as a value and when it last grew, and
+  worked out when read, so nothing runs for anyone.
+- From 2 they are afraid (`Relations.AFRAID`). Nobody afraid confides:
+  somebody who likes the player still gives only a hint.
+- It has no list of reasons: it fades, so they would not add up.
+
+**Pressing.** With a gun drawn, or with somebody afraid already, there is one
+reply more: "You are going to answer me." It is there at the greeting, however
+cold, as at gunpoint nobody can be asked politely.
+
+- One who is afraid asks what the player wants to know: the topics of 1b, each
+  once in a conversation, even one just answered with a hint. They answer as
+  they would a friend, but keep a secret one.
+- One who is not afraid refuses, and is not pressed again in that conversation.
+- Each answer, and each refusal, costs 2 of their opinion. The first is a
+  deed, so their family and friends hold it against the player once they hear;
+  doing it again is no more news, or a rival could be won over by it.
+- How they give in or refuse goes by their first trait (`data/manners.json`,
+  `afraid` and `defy`).
+
+In conversation files: conditions `trust OP N` and `fear OP N`, effects
+`trust N REASON` and `fear +N`. The threats already written (robbing Bobbin's
+stores and so on) keep backfiring, and add fear to those without nerve.
+
+The talk screen and the crew page say it beside the mood, in words: "Yani
+Varrel, gunner (hostile, afraid of you)". The crew page also says why they
+trust the player or not.
+
+### 2b. Promises
+
+A promise is to whom, what, and by when. From here on, somebody tells their own
+`"secret"` concern in full only from trust 1, not from liking alone.
+
+- **Making one is a choice.** Taking an errand, the player can say "I give you
+  my word" or "I will see what I can do". The second promises nothing: it can
+  be done or dropped for free, and earns no trust.
+- "I will tell them", when someone has told a worry with a word to carry (1c),
+  is one too.
+
+| | Trust | Opinion |
+|---|---|---|
+| kept in time | +2 | +1 |
+| kept late | 0 | 0 |
+| given back in time: "I cannot do it after all" | -1 | 0 |
+| broken: the time is up | -3 | -2 |
+
+- **How long.** Each errand says (`"days"` in `quests.json`): 3 to 10 days of
+  game time, to be set by how long the trip takes. Word to carry in the same
+  town, 3.
+- **No surprise.** The Quests page lists promises with the time left. A notice
+  comes a day before the end, and faster time stops there, so that nobody
+  breaks their word by holding a key.
+- **News.** Kept or broken, it is a deed: the one concerned knows, at the
+  moment the time is up wherever the player is, and others hear through them.
+  A confidence is the exception (2d).
+- Only promises still open are looked at, a handful at a time.
+
+### 2c. Helping
+
+A concern can ask something of the player: a `"help"` part, beside `"word"`.
+From liking 1, and trust 1 if it is a secret, the person asks: "Would you ask
+in Cistern if anyone knew my mother?"
+
+- It is an errand built from what there is (`quests.md`): someone to talk to,
+  in this town or another, and an answer to bring back. No goods and no money:
+  the game has neither yet.
+- Eight to begin with, two for each town with people. Then more, if they are
+  good to play.
+- Done, it settles the concern as a word does. Three days after a concern is
+  settled, by either way, they have another on their mind: the next in their own order
+  (`Concerns.of()` gives the first), so the player's help changes somebody
+  for good and they do not run dry.
+
+### 2d. Confidences
+
+- Someone who tells a secret asks the player to keep it. Saying yes is a
+  promise with no end. Saying no is honest: they say no more.
+- Family and friends who see that something is wrong (1b) can be told: "I know
+  what it is." They are glad to know: +1 from them. It breaks the promise.
+- **The one betrayed does not know at once.** Unlike other deeds, they learn
+  of it as others do, by news: two hours in the same town, or never if the one told is
+  on the ship and far away. Until then they greet the player as before. The
+  player may own up first, which costs trust 2 rather than the 3 of a broken promise.
+- A rival can be told as well: +2 from them, and the secret then goes round
+  the town, so others speak of it.
+
+### Order, and saving
+
+2a, then 2b, 2c and 2d, each reviewed and committed apart. Nothing is saved
+yet, and a promise that runs for days outlasts most sessions. So saving and
+loading a game is best built between 2a and 2b, earlier than the roadmap
+needs it (step 43). What step 2 adds is kept as plain data to make that easy.
+
+### In code
+
+| File | Change |
+|---|---|
+| `core/relations.gd` | trust and fear, beside opinion (2a) |
+| `core/manners.gd` | giving in, and refusing (2a) |
+| `core/promises.gd` (new) | the promises: made, kept, given back, broken as time goes |
+| `core/news.gd` | a deed says what kind it is; one can be kept from the one it was done to |
+| `core/dialogue.gd`, `core/conversation.gd` | the conditions and effects; pressing; giving one's word |
+| `core/quest_log.gd` | an errand's days; its end keeps the promise |
+| `core/concerns.gd` | `"help"`, and the next concern once one is settled |
+| `core/topics.gd` | what is told by trust and fear; telling a secret |
+| `main.gd`, `pause_menu.gd` | notices, stopping faster time, the promises on the Quests page |
+
+### How we will know it works
+
+- **By test** (`tests/trust_test.gd` for 2a). Fear fades by the clock; a broken promise reaches another town
+  only once somebody carried it there; the one betrayed greets the player as
+  before until news reaches them; the numbers above; every errand's days are
+  enough for its trip.
+- **By playing**, one question for each part. 2a: does pressing somebody feel
+  worse than asking? 2b: is "I will see what I can do" ever the better reply?
+  If not, the numbers are wrong. 2d: is one tempted to tell?
+
+### Left for later
+
+Threats that get a thing done rather than an answer, and what fear does to a
+vote, wait for organisations (step 3): only then is there something to
+force. People promising things to the player, too.

@@ -53,6 +53,7 @@ easy to write:
 | `opinion OP N` | the character's opinion compares so to N; OP is `<`, `<=`, `>` or `>=` |
 | `standing OP N` | so does the player's standing with the character's faction |
 | `attitude OP N` | so does the character's attitude: opinion, standing and looks added |
+| `trust OP N`, `fear OP N` | so does their trust in the player's word, or their fear of the player (`interaction.md`, step 2a) |
 | `trait NAME` | the character has the trait (`characters.md`) |
 | `faction NAME` | the character belongs to the faction |
 | `place NAME` | the character lives in the place with this id, whatever their faction |
@@ -84,6 +85,8 @@ conditions hold.
 | `set NAME` | records the fact |
 | `opinion N REASON` | changes the opinion by N (written `+1`, `-2`), for a reason in the character's words |
 | `standing N REASON` | changes the player's standing with the character's faction, and so with those tied to it |
+| `trust N REASON` | changes how far they trust the player's word |
+| `fear +N` | frightens them, more or less by their traits |
 | `holster` | the player puts a drawn gun away |
 | `start QUEST` | starts a copy of the quest, the character its giver |
 | `advance QUEST ROLE` | the stage now of the copy where it is the character's turn, in that role, is done |

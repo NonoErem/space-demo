@@ -4,61 +4,81 @@
 			"tell": ["Since you ask. {text}", "You want to know? {text}", "I will say it once. {text}"],
 			"hold": ["{text}", "{text} Next question.", "Fine. {text}"],
 			"ask": ["Ask.", "You can ask. I may not answer."],
-			"more": ["What else?", "Well?", "Go on, then."]
+			"more": ["What else?", "Well?", "Go on, then."],
+			"afraid": ["Fine. {text} Now get out of my face.", "You want it that badly? {text}"],
+			"defy": ["No. Do what you like.", "You do not scare me."]
 		},
 		"cautious": {
 			"tell": ["You did not hear this from me. {text}", "Let me see who is about. Good. {text}", "I would sooner this stayed here. {text}"],
 			"hold": ["Why do you ask? {text}", "{text} I would leave it there.", "Hm. {text}"],
 			"ask": ["That depends what it is.", "You can ask. Quietly."],
-			"more": ["Was there something else?", "And what else did you want to know?", "Is that all you came for?"]
+			"more": ["Was there something else?", "And what else did you want to know?", "Is that all you came for?"],
+			"afraid": ["Keep your voice down. {text} There. Nobody heard, I think.", "Slowly. I am talking. {text}"],
+			"defy": ["There are people about. I would think again.", "I do not think you want to do this here."]
 		},
 		"curious": {
 			"tell": ["Nobody ever asks me that! {text}", "Funny you should say so. {text}", "Now, tell me what you make of this. {text}"],
 			"hold": ["{text} And you? What is on your mind?", "Me? {text} You must have better stories.", "{text} Why, what have you heard?"],
 			"ask": ["Only if I can ask you something back.", "Oh, please. Ask me something hard."],
-			"more": ["What else? I have questions too.", "Go on. Tell me something I do not know.", "And now what?"]
+			"more": ["What else? I have questions too.", "Go on. Tell me something I do not know.", "And now what?"],
+			"afraid": ["You only had to ask. {text}", "Is it worth all this to you? {text}"],
+			"defy": ["What would you do if I said no? Because I am saying no.", "Does this work, usually? It is not working."]
 		},
 		"greedy": {
 			"tell": ["For you, no charge. {text}", "This is worth something, you know. {text}", "You owe me one for this. {text}"],
 			"hold": ["What is it worth to you? {text}", "{text} The rest costs more.", "{text} Time is money, friend."],
 			"ask": ["Asking is free.", "Ask. I will tell you what it costs."],
-			"more": ["Buying anything?", "Anything else? I am not getting richer.", "What else can I do for you?"]
+			"more": ["Buying anything?", "Anything else? I am not getting richer.", "What else can I do for you?"],
+			"afraid": ["Take it. {text} That one is free.", "{text} There. We are even. We are even, yes?"],
+			"defy": ["Not at that price.", "Nobody robs me. Not even of a word."]
 		},
 		"kind": {
 			"tell": ["That is good of you to ask. {text}", "You are kind to listen. {text}", "Sit with me a moment. {text}"],
 			"hold": ["Do not you worry about me. {text}", "{text} But how are you? Have you eaten?", "Bless you for asking. {text}"],
 			"ask": ["Of course you can.", "Anything at all."],
-			"more": ["Now, what do you need?", "What else can I help with?", "Is there anything I can do for you?"]
+			"more": ["Now, what do you need?", "What else can I help with?", "Is there anything I can do for you?"],
+			"afraid": ["You do not have to be like this. {text}", "{text} You could have asked me nicely."],
+			"defy": ["No. And I am sorry for you, that you ask like that.", "I will not. Go home. Sleep."]
 		},
 		"loyal": {
 			"tell": ["You have been straight with me. {text}", "I would tell a friend, so I will tell you. {text}", "This goes no further than us. {text}"],
 			"hold": ["That is for my own people. {text}", "{text} My people know the rest.", "I do not know you yet. {text}"],
 			"ask": ["Ask. If it is mine to tell, I will tell it.", "You can ask me."],
-			"more": ["What else, then?", "Something else I can do?", "I am listening."]
+			"more": ["What else, then?", "Something else I can do?", "I am listening."],
+			"afraid": ["Leave the others out of it. {text}", "{text} They will hear that you made me say it."],
+			"defy": ["You will get nothing from me about anybody.", "I do not sell people."]
 		},
 		"nervous": {
 			"tell": ["You will not repeat this? {text} You will not, will you?", "It is silly. It is probably silly. {text}", "I should not say. {text} There. I have said it."],
 			"hold": ["Why? Did somebody say something? {text}", "Me? Fine. Fine. {text}", "{text} Sorry. It is nothing. Sorry."],
 			"ask": ["Me? Ask me? What about?", "Is it bad? Go on. Is it bad?"],
-			"more": ["Was that all? Was it?", "Is there more? There is more.", "Oh. Yes? What?"]
+			"more": ["Was that all? Was it?", "Is there more? There is more.", "Oh. Yes? What?"],
+			"afraid": ["All right, all right! {text} Please.", "Do not, please. {text} It is true. I swear it is."],
+			"defy": ["I... no. No! I said no.", "My hands are shaking, look. And it is still no."]
 		},
 		"proud": {
 			"tell": ["I do not complain, as anyone will tell you. {text}", "I do not say this to everybody. {text}", "Do not pity me for it. {text}"],
 			"hold": ["Never better. {text}", "{text} I manage.", "I have no complaints. {text}"],
 			"ask": ["You have come to the right person.", "You may."],
-			"more": ["Was there anything more?", "Was there anything else you wished to know?", "Yes?"]
+			"more": ["Was there anything more?", "Was there anything else you wished to know?", "Yes?"],
+			"afraid": ["{text} I will remember this.", "You will not see me beg. {text}"],
+			"defy": ["I have been threatened by better.", "Say it louder, so that everyone can hear what you are."]
 		},
 		"stern": {
 			"tell": ["Listen, then. {text}", "I will tell you, and you will keep it to yourself. {text}", "Very well. {text}"],
 			"hold": ["That is my own business. {text}", "{text} That will do.", "{text} Have you nothing to be getting on with?"],
 			"ask": ["Briefly.", "If it is sensible."],
-			"more": ["Anything further?", "Be quick.", "Continue."]
+			"more": ["Anything further?", "Be quick.", "Continue."],
+			"afraid": ["{text} You should be ashamed.", "I will say it once, and not for you. {text}"],
+			"defy": ["That is enough. Go.", "You forget yourself."]
 		},
 		"warm": {
 			"tell": ["Come here, I will tell you. {text}", "Oh, where do I start? {text}", "Ha! You asked for it. {text}"],
 			"hold": ["All the better for seeing you! {text}", "{text} But never mind me!", "Oh, you know. {text}"],
 			"ask": ["Ask away!", "Ha! Sit down, sit down. Ask."],
-			"more": ["What else, my friend?", "Now, where were we?", "Go on, I have all day."]
+			"more": ["What else, my friend?", "Now, where were we?", "Go on, I have all day."],
+			"afraid": ["And I was going to offer you a drink. {text}", "{text} There. Are you happy now? You do not look it."],
+			"defy": ["Oh, no. No, you do not get to do that.", "I would laugh, if it were funny."]
 		}
 	}
 }

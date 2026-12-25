@@ -56,7 +56,7 @@
 			"text": "I land on ice in the dark for a living. You will have to do better than that.",
 			"replies": [
 				{"text": "(Holster the gun) Sorry.", "next": "calmer", "do": ["holster", "opinion +1 you put the gun away"]},
-				{"text": "Fly me out of here. Now.", "next": "refused", "do": ["opinion -2 you tried to make me fly at gunpoint"]},
+				{"text": "Fly me out of here. Now.", "next": "refused", "do": ["opinion -2 you tried to make me fly at gunpoint", "fear +1"]},
 				{"text": "(Leave)"}
 			]
 		},

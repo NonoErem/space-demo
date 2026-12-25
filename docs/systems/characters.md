@@ -229,11 +229,12 @@ Cistern, yellow for Firn, violet for Bobbin, red for the Raiders.
 
 - E talks with the gun drawn, and it stays drawn.
 - The first time each character is talked to at gunpoint, their opinion drops
-  by 3: "you drew a gun on me". Every greeting at gunpoint comes before the
+  by 3: "you drew a gun on me". It frightens about half of them, and those
+  can be pressed for answers (`interaction.md`, step 2a). Every greeting at gunpoint comes before the
   others, and each character has their own.
 - Each can be answered by holstering the gun and apologising (+1, then the
   conversation carries on), or by leaving.
-- Threats, which backfire:
+- Threats, which backfire, and frighten those who can be frightened:
   - Hamlet's pad warden, asked who is worth robbing: -2, and -1 with Hamlet.
   - Cistern's pad warden, asked the price of the water tank: -2, and -1 with
     Cistern.

@@ -85,7 +85,7 @@
 			"text": "I have one of everything here, and I would have to write down what you took. Put it away.",
 			"replies": [
 				{"text": "(Holster the gun) Sorry.", "next": "bye", "do": ["holster", "opinion +1 you put the gun away"]},
-				{"text": "Then write down that I took it all.", "next": "robbed", "do": ["opinion -2 you tried to rob the stores", "standing -1 you tried to rob Bobbin's stores"]},
+				{"text": "Then write down that I took it all.", "next": "robbed", "do": ["opinion -2 you tried to rob the stores", "fear +1", "standing -1 you tried to rob Bobbin's stores"]},
 				{"text": "(Leave)"}
 			]
 		},

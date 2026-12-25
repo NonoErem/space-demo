@@ -56,7 +56,7 @@
 			"text": "Someone waved a gun at me once, over a mail sack. It did not impress me then either.",
 			"replies": [
 				{"text": "(Holster the gun) Sorry.", "next": "calmer", "do": ["holster", "opinion +1 you put the gun away"]},
-				{"text": "Fly me off this rock. Now.", "next": "refused", "do": ["opinion -2 you tried to make me fly at gunpoint"]},
+				{"text": "Fly me off this rock. Now.", "next": "refused", "do": ["opinion -2 you tried to make me fly at gunpoint", "fear +1"]},
 				{"text": "(Leave)"}
 			]
 		},

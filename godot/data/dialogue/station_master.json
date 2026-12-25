@@ -80,7 +80,7 @@
 			"text": "Lower that weapon. Station security watches every dock, and my hand is on the alarm.",
 			"replies": [
 				{"text": "(Holster the gun) Sorry.", "next": "calmer", "do": ["holster", "opinion +1 you put the gun away"]},
-				{"text": "Open the station stores for me.", "next": "security", "do": ["opinion -3 you tried to rob my station", "standing -3 you threatened Lantern's station master"]},
+				{"text": "Open the station stores for me.", "next": "security", "do": ["opinion -3 you tried to rob my station", "fear +1", "standing -3 you threatened Lantern's station master"]},
 				{"text": "(Leave)"}
 			]
 		},

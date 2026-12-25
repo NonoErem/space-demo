@@ -36,7 +36,6 @@ const Relations := preload("res://core/relations.gd")
 const Seeded := preload("res://core/seeded.gd")
 
 const FILE := "res://data/topics.json"
-const FRIENDLY := 1  # the attitude from which someone tells all, and speaks of others' worries
 const MOST := 7      # topics offered at once
 const LOOKED_AT := 60  # of the people the player knows of, the last this many
 const SELF := "self"
@@ -133,17 +132,19 @@ func knows(who: Character, other: String, relations: Relations) -> bool:
 
 
 # What they answer. The player then knows it, and has heard of those it names.
-func answer(topic: Topic, id: String, relations: Relations) -> String:
+# Pressed (conversation.gd), they say what they would tell a friend, but no
+# secret, and in no manner of their own.
+func answer(topic: Topic, id: String, relations: Relations, pressed := false) -> String:
 	var who := relations.cast.find(id)
 	match topic.kind:
 		SELF:
-			return _themselves(who, relations)
+			return _themselves(who, relations, pressed)
 		OWN:
-			return _their_people(who, relations)
+			return _their_people(who, relations, pressed)
 		NEWS:
 			return _news(who, relations)
 		PERSON:
-			return _person(who, relations.cast.find(topic.id), relations)
+			return _person(who, relations.cast.find(topic.id), relations, pressed)
 		PLACE:
 			return _place(who, topic.id, relations)
 	return ""
@@ -163,21 +164,23 @@ func _add(list: Array[Topic], asked: Array[String], kind: String, id: String, qu
 		list.append(topic)
 
 
-func _themselves(who: Character, relations: Relations) -> String:
+func _themselves(who: Character, relations: Relations, pressed: bool) -> String:
 	var concern := Concerns.shared().of(who.id, relations.cast)
 	if relations.knowledge.is_talked_over(who.id, relations.news.now):
 		return concern.word["after"]  # good news, needing no manner of telling
 	if relations.knowledge.is_settled(who.id):
 		return _pick(words["own"]["waiting"], who, SELF)
-	var fully := relations.attitude(who.id) >= FRIENDLY
+	var fully := not concern.secret if pressed else relations.confides(who.id)
 	relations.knowledge.tell(who.id, concern, fully)
 	if fully and concern.about != "":
 		relations.knowledge.hear_of(concern.about)
+	if pressed:
+		return concern.told if fully else concern.hint
 	return Manners.shared().say(who, "tell" if fully else "hold", concern.told if fully else concern.hint)
 
 
 # Who they live with; to a friend, the nearest of their friends too.
-func _their_people(who: Character, relations: Relations) -> String:
+func _their_people(who: Character, relations: Relations, pressed: bool) -> String:
 	var ties := relations.cast.ties_of(who.id)
 	var names := PackedStringArray()
 	var friend := relations.cast.nearest(who.id, "friend", _fallen_out(who, relations))
@@ -187,7 +190,7 @@ func _their_people(who: Character, relations: Relations) -> String:
 			_name_tied(other, who, "family", relations)
 	var text := _pick(words["own"]["alone"], who, OWN) if names.is_empty() \
 			else _pick(words["own"]["family"], who, OWN).replace("{names}", _listed(names))
-	if friend != "" and relations.attitude(who.id) >= FRIENDLY:
+	if friend != "" and (pressed or relations.confides(who.id)):
 		text += " " + _pick(words["own"]["friend"], who, "own friend") \
 				.replace("{about}", relations.cast.find(friend).short_name())
 		_name_tied(friend, who, "friend", relations)
@@ -208,7 +211,7 @@ func _name_tied(other: String, who: Character, tie: String, relations: Relations
 # What someone is to them, what they are like, and what is on their mind.
 # Family and friends say that last only to one they are friendly with, a rival
 # to anyone; one who only knows them by their job does not know.
-func _person(who: Character, about: Character, relations: Relations) -> String:
+func _person(who: Character, about: Character, relations: Relations, pressed: bool) -> String:
 	relations.knowledge.hear_of(about.id)
 	var tie := relations.cast.tie(who.id, about.id)
 	var how := "strained" if _fallen_out(who, relations) == about.id else ("job" if tie == "" else tie)
@@ -219,7 +222,7 @@ func _person(who: Character, about: Character, relations: Relations) -> String:
 	if not about.traits.is_empty():
 		parts.append(_pick(words["traits"][about.traits[0]]["ill" if tie == "rival" else "well"], who, "trait " + about.id))
 	var concern := Concerns.shared().of(about.id, relations.cast)
-	var confides := tie == "rival" or (tie != "" and relations.attitude(who.id) >= FRIENDLY)
+	var confides := tie == "rival" or (tie != "" and (pressed or relations.confides(who.id)))
 	# One it is about does not know, or says so themselves (their own part).
 	# Nor is there anything to say once it is off their mind.
 	if concern == null or not confides or concern.about == who.id \

@@ -96,7 +96,7 @@
 			"text": "Put that away. If you put a hole in the water tank, this whole town will come for you, and so will I.",
 			"replies": [
 				{"text": "(Holster the gun) Sorry.", "next": "calmer", "do": ["holster", "opinion +1 you put the gun away"]},
-				{"text": "How much for the tank?", "next": "threat", "do": ["opinion -2 you threatened our water", "standing -1 you threatened Cistern's water"]},
+				{"text": "How much for the tank?", "next": "threat", "do": ["opinion -2 you threatened our water", "fear +1", "standing -1 you threatened Cistern's water"]},
 				{"text": "(Leave)"}
 			]
 		},
