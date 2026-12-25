@@ -29,6 +29,7 @@ var age := 0       # years; 0 for one not from the formula (population.gd)
 var number := -1   # their number in their place, for one from the formula
 var home := ""     # the name of the place they live in, for one from the formula
 var traits: Array[String] = []
+var concern := ""  # what is on a notable's mind (concerns.gd); "" for nothing, and for those from the formula
 var ties: Dictionary[String, String] = {}  # character id -> one of TIES
 
 

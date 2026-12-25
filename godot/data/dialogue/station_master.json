@@ -9,6 +9,7 @@
 	],
 	"nodes": {
 		"hello": {
+			"ask": true,
 			"text": "New transponder. You came a long way from Cradle. What brings you to Lantern?",
 			"replies": [
 				{"text": "Looking for honest work.", "next": "work", "do": ["opinion +1 you came looking for honest work"]},
@@ -18,6 +19,7 @@
 			]
 		},
 		"welcome_back": {
+			"ask": true,
 			"text": "Good to see you again, pilot. What can I do for you?",
 			"replies": [
 				{"text": "Any work going?", "next": "work"},

@@ -8,6 +8,7 @@
 	],
 	"nodes": {
 		"hello": {
+			"ask": true,
 			"text": "{first_name}. I am off shift, or I would look busier. We do not get many new faces in {place}.",
 			"replies": [
 				{"text": "What is it like, living here?", "next": "life"},

@@ -10,6 +10,7 @@
 	],
 	"nodes": {
 		"hello": {
+			"ask": true,
 			"text": "Shut your intakes before the sand does it for you. Welcome to {place}. Landing is free. Water is not.",
 			"replies": [
 				{"text": "Good to be out of the sky. Thank you.", "next": "town", "do": ["opinion +1 you thanked me for the pad"]},
@@ -18,6 +19,7 @@
 			]
 		},
 		"welcome_back": {
+			"ask": true,
 			"text": "Back again, and your engines still turn. You listened about the sand.",
 			"replies": [
 				{"text": "How is the town?", "next": "town"},

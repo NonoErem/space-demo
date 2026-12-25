@@ -8,6 +8,7 @@
 	],
 	"nodes": {
 		"hello": {
+			"ask": true,
 			"text": "{first_name}. I grow things. On a rock with no air, that still pleases me every morning.",
 			"replies": [
 				{"text": "What grows here?", "next": "grows"},

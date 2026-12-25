@@ -8,6 +8,7 @@
 	],
 	"nodes": {
 		"hello": {
+			"ask": true,
 			"text": "{first_name}. I look after the air, the heat and the power. If you never think about me, I am doing it right.",
 			"replies": [
 				{"text": "How long would the air last?", "next": "air"},

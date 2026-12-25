@@ -8,6 +8,7 @@
 	],
 	"nodes": {
 		"hello": {
+			"ask": true,
 			"text": "{first_name}. My knees brought me here. On Cradle they hurt. Here I weigh what a child does, and I take the long way round.",
 			"replies": [
 				{"text": "Have you been here long?", "next": "before", "do": ["opinion +1 you asked about the old days"]},

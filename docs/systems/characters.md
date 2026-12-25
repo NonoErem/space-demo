@@ -3,7 +3,8 @@
 The game is partly about meeting people, so how characters react should feel
 well rounded. Their reactions depend on what they see and on who they are. This
 file is the plan for the whole system. `dialogue.md` and `crew.md` describe what
-is built today.
+is built today. What comes next, wants, trust and promises, is planned in
+`interaction.md`, and organisations in `organisations.md`.
 
 ## The idea
 
@@ -56,7 +57,8 @@ chosen by job and traits. The file lists only the notables:
 
 - A notable has a conversation of their own, `data/dialogue/<id>.json`, and
   may have a `job`, one word, that conversations and quest roles ask about:
-  Marr's is `station_master` (`quests.md`).
+  Marr's is `station_master` (`quests.md`). `concern` is what is on their mind
+  (`interaction.md`).
   Places and stations name who is there by id, so where someone lives is the
   places' data, not theirs.
 - Traits come from a fixed list (`Character.TRAITS`): blunt, cautious,

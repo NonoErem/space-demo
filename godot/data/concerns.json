@@ -1,0 +1,424 @@
+{
+	"concerns": {
+		"quarrel": {
+			"for": [], "about": {"tie": "friend"},
+			"hint": "I should go and see somebody. I keep not going.",
+			"told": "{about} and I had words, and neither of us remembers what about. I still walk the other way when I see them coming.",
+			"of": "They fell out with {about}, and want to make it up."
+		},
+		"rival_ahead": {
+			"for": [], "about": {"tie": "rival"},
+			"hint": "Some people have all the luck. I will not say who.",
+			"told": "{about} got something I had been waiting two years for. I smiled and shook their hand. My face still hurts.",
+			"of": "They cannot forgive {about} for getting what they wanted."
+		},
+		"family_leaving": {
+			"for": ["age >= 40"], "about": {"tie": "family", "when": ["age < 30"]},
+			"hint": "It may be about to get quiet at home. We will see.",
+			"told": "{about} wants to leave {place} and see somewhere else. I said it was a fine idea. Then I went and counted the plates.",
+			"of": "They are afraid {about} will leave home."
+		},
+		"wants_to_leave": {
+			"for": ["age < 35", "not job gunner", "not job pilot"], "weight": 1.5,
+			"hint": "I watch the ships more than I should.",
+			"told": "I have a bag packed. It has been under the bed for a year. I tell myself I am waiting for the right ship.",
+			"of": "They want to leave, and have not told anyone at home."
+		},
+		"old_parent": {
+			"for": ["age < 60", "not place bobbin", "not job gunner", "not job pilot"], "about": {"tie": "family", "when": ["age >= 70"]}, "weight": 1.5,
+			"hint": "I have to be home before dark these days.",
+			"told": "{about} forgets things. The stove, twice this month. They laugh about it, so I laugh, and then I check the stove.",
+			"of": "They worry that {about} is getting forgetful."
+		},
+		"debt": {
+			"for": ["not place bobbin", "age >= 28"],
+			"hint": "I am a bit short this month. Everyone is.",
+			"told": "I borrowed for a roof, and then I borrowed to pay for the roof. The roof is very good. I lie under it and add things up.",
+			"of": "They owe more than they let on."
+		},
+		"bad_sleep": {
+			"for": [],
+			"hint": "I am only tired.",
+			"told": "I wake at the same hour every night, wide awake, as if someone had said my name. Nobody has. I have asked.",
+			"of": "They do not sleep."
+		},
+		"unsent_letter": {
+			"for": ["age >= 30"],
+			"hint": "There is a letter I ought to write.",
+			"told": "There is somebody at the other end of the system I treated badly, years back. I have written the letter nine times. I am good at the first line now.",
+			"of": "They have an apology to make, a long way from here."
+		},
+		"learning": {
+			"for": ["age >= 25"],
+			"hint": "I have taken something up. Do not ask how it is going.",
+			"told": "I am learning the fiddle. I started too late and I have no ear, and it is the best hour of my day.",
+			"of": "They are learning the fiddle, badly, and love it."
+		},
+		"hands": {
+			"for": ["age >= 55"], "weight": 1.5,
+			"hint": "My hands are slow this morning.",
+			"told": "My hands shake. Only a little, only early. I have not told anybody, because the next thing they say is that I should stop.",
+			"of": "Their hands shake, and they are hiding it."
+		},
+		"lost_someone": {
+			"for": ["age >= 60"],
+			"hint": "Some days are quieter than others.",
+			"told": "I still lay two places at the table. I know. It is three years. I put the second one back in the cupboard, and it is no trouble.",
+			"of": "They lost somebody three years ago, and still lay two places."
+		},
+		"proud_of": {
+			"for": [], "about": {"tie": "family", "when": ["not job none"]}, "weight": 1.5,
+			"hint": "We have had some good news at home.",
+			"told": "{about} has steady work, and is good at it. People stop me to say so. I pretend I had not heard.",
+			"of": "They are proud of {about}, and will not say it to their face."
+		},
+
+		"painting": {
+			"for": ["age >= 25"],
+			"hint": "You have paint on you now. Sorry. That was me.",
+			"told": "I paint the same hill over and over. I cannot get it right, and I would be sorry to finish. Where would I go then?",
+			"of": "They paint one hill, over and over."
+		},
+		"secret_song": {
+			"for": ["age < 45"],
+			"hint": "What? Was I humming?",
+			"told": "I wrote a song. People have started singing it, and nobody knows whose it is. I like it better this way. I think I do.",
+			"of": "They wrote a song everyone sings, and have told nobody."
+		},
+		"in_love": {
+			"for": ["age >= 25", "age < 45"], "about": {"tie": "friend", "when": ["age >= 25", "age < 45"]},
+			"hint": "I am in a good mood. It will pass.",
+			"told": "It is {about}. We have been friends for years, and one day they laughed at something, and that was that. I have been careful not to be funny since.",
+			"of": "They are in love with {about}, who does not know."
+		},
+		"owed_life": {
+			"for": [], "about": {"tie": "friend"},
+			"hint": "I owe somebody. Not money.",
+			"told": "{about} pulled me out of a fire once, and has never mentioned it. Not once. I wish they would. I do not know how to thank someone who will not bring it up.",
+			"of": "{about} saved their life, and they never thanked them."
+		},
+		"old_wrong": {
+			"for": ["age >= 35"], "about": {"tie": "rival", "when": ["age >= 35"]},
+			"hint": "There is one person here I would sooner not meet.",
+			"told": "I told a lie about {about}, a long time ago, and people believed it. They still do. I could put it right with one sentence, and I have had years to say it.",
+			"of": "They spread a lie about {about}, and regret it."
+		},
+		"too_young": {
+			"for": ["age < 24"],
+			"hint": "Everybody here still thinks I am ten.",
+			"told": "They send me for things. Fetch this, hold that. I did a whole day's work on my own last week, and they thanked the person standing next to me.",
+			"of": "They want to be taken seriously."
+		},
+		"wasted_time": {
+			"for": ["age >= 45", "age < 65"],
+			"hint": "Do you ever count things? Do not start.",
+			"told": "I worked it out. If I live as long as my family does, I am past the middle. I was going to do something first. I have forgotten what it was, and that is what bothers me.",
+			"of": "They feel that time is running out on them."
+		},
+		"bad_news": {
+			"for": ["age >= 25", "not place bobbin", "not job doctor", "not job nurse"], "weight": 0.7,
+			"hint": "I had some news. It will keep.",
+			"told": "The doctor wants to see me again. They said there was no hurry, and then they gave me the first place in the morning.",
+			"of": "They are waiting for bad news from the doctor."
+		},
+
+		"noisy_pad": {
+			"for": ["place hamlet"], "weight": 3,
+			"hint": "Loud, was it, your landing? It sounded loud.",
+			"told": "My house is under the way in. Every ship, the cups move a little to the left. By the end of the week they are on the floor.",
+			"of": "Every ship that lands shakes their cups off the shelf."
+		},
+		"last_farm": {
+			"for": ["place hamlet", "age >= 35"], "weight": 3,
+			"hint": "That used to be a field, where you are standing.",
+			"told": "My family farmed here before there was a pad. We sold it, a piece at a time, for good money. I bought a very nice table. I look at the table.",
+			"of": "They sold the family's land, and miss it."
+		},
+		"the_dog": {
+			"for": ["place hamlet"], "weight": 3,
+			"hint": "You have not seen a dog, have you?",
+			"told": "My dog goes to meet the ships. Every one. I think it is waiting for somebody, and it is not me, and I am the one who feeds it.",
+			"of": "Their dog waits for somebody else."
+		},
+		"wants_a_vote": {
+			"for": ["place hamlet", "age < 60", "not job clerk"], "weight": 3,
+			"hint": "Ask the town hall. They know everything.",
+			"told": "They decide things in the town hall, and we hear about it when the digging starts. I have been to complain. They gave me a number. It was a big number.",
+			"of": "They think the town hall does not listen."
+		},
+		"raiders_dream": {
+			"for": ["place hamlet"], "weight": 3,
+			"hint": "I do not like it when a ship comes in low.",
+			"told": "Raiders came over once, low, with their lights off. They did not even stop. I still sit up whenever an engine sounds wrong.",
+			"of": "They have been afraid of raiders since the night they flew over."
+		},
+		"too_big": {
+			"for": ["place hamlet", "age >= 45"], "weight": 4,
+			"hint": "There are more faces than there used to be.",
+			"told": "When I was small I knew every door in {place}. Yesterday a stranger gave me directions to my own street. They were very polite about it.",
+			"of": "They think Hamlet has grown too big."
+		},
+		"garden": {
+			"for": ["place hamlet"], "weight": 3,
+			"hint": "It could do with raining.",
+			"told": "Something is eating my beans. I have sat up three nights with a lamp. Whatever it is, it is cleverer than I am and it likes beans.",
+			"of": "Something is eating their beans."
+		},
+
+		"the_cousin_route": {
+			"for": ["place cistern"], "about": {"tie": "family", "when": ["job none", "age < 60"]}, "weight": 3,
+			"hint": "Some people are late. It happens, in the sand.",
+			"told": "{about} takes water out to the far wells, alone. They are never late. If they are ever late, it will be too late to go looking.",
+			"of": "They fear for {about}, who goes out into the desert alone."
+		},
+		"night_sky": {
+			"for": ["place cistern"], "weight": 3,
+			"hint": "I am better at night. Everybody is, here.",
+			"told": "I go up on the roof when it cools. I have given names to the stars I like. One of them moves. I looked it up. It is a station, and I have not changed its name.",
+			"of": "They sit on the roof all night, naming stars."
+		},
+		"free_water": {
+			"for": ["place cistern", "age < 50"], "weight": 3,
+			"hint": "Are you thirsty? No. Forget I asked.",
+			"told": "I give water away. After dark, at the back. If the others knew, they would say I was ruining the price. I am. That is why I do it after dark.",
+			"of": "They give water away behind the town's back."
+		},
+		"old_road": {
+			"for": ["place cistern", "age >= 50"], "weight": 4,
+			"hint": "The desert moves, you know. It is in no hurry.",
+			"told": "There was a street behind mine. I was born in it. You can still walk on it, if you do not mind that it is four metres down.",
+			"of": "The desert has buried the street they were born in."
+		},
+		"dry_well": {
+			"for": ["place cistern"], "weight": 4,
+			"hint": "I would not pour that away, if I were you.",
+			"told": "I put a mark on the side of the tank where the water stood last year. This year the mark is dry. When I showed people, they told me to stop making marks.",
+			"of": "They think the water under Cistern is running down."
+		},
+		"never_seen_rain": {
+			"for": ["place cistern", "age < 40", "not job gunner", "not job pilot"], "weight": 3,
+			"hint": "What is it like, where it is green?",
+			"told": "I have lived off water my whole life and I have never stood in rain. People tell me it is unpleasant. I would like to find out.",
+			"of": "They have never seen rain, and would like to."
+		},
+		"sand_in_everything": {
+			"for": ["place cistern"], "weight": 3,
+			"hint": "Did you shut that door?",
+			"told": "It is in the bread. It is in the bed. I found sand inside a clock that has no opening. I am not a person who gives up, but the desert is not either.",
+			"of": "They are at war with the sand."
+		},
+		"bad_bargain": {
+			"for": ["place cistern", "age >= 25"], "weight": 3,
+			"hint": "I made a deal last month. It is done now.",
+			"told": "I sold a family their water dear, because I could. They paid, and thanked me. I would have liked it better if they had shouted.",
+			"of": "They overcharged a family for water, and it troubles them."
+		},
+
+		"orange": {
+			"for": ["place firn"], "weight": 3,
+			"hint": "Do you have any fruit aboard? I only wondered.",
+			"told": "A pilot gave me an orange when I was small. I kept the peel until it was dust. I have had a hundred since, and none of them was that orange.",
+			"of": "They have been looking for one orange all their life."
+		},
+		"empty_seam": {
+			"for": ["place firn", "age >= 30"], "weight": 4,
+			"hint": "There is plenty of ore. Everybody says so.",
+			"told": "We dig further for less every year. Nobody says it aloud. We say the ore is shy. When it is gone, there is no reason for a town to be here at all.",
+			"of": "They think the mine is running out."
+		},
+		"the_whistle": {
+			"for": ["place firn"], "weight": 3,
+			"hint": "Listen. No, it is the wind.",
+			"told": "The mine blows a whistle when something is wrong. It has blown twice in my life. Now every kettle in {place} makes me put my coat on.",
+			"of": "They live in fear of the mine's whistle."
+		},
+		"left_outside": {
+			"for": ["place firn", "age >= 40"], "about": {"tie": "friend"}, "weight": 4,
+			"hint": "I count people. It is only a habit.",
+			"told": "We say that nobody was ever left outside. There was one night I counted wrong, and we were nearly not able to say it. I have never told {about} that it was them.",
+			"of": "They once nearly left {about} out in the snow, and have never said so."
+		},
+		"stove": {
+			"for": ["place firn"], "weight": 3,
+			"hint": "Shut the door behind you. Please.",
+			"told": "The stove went out while everybody was asleep. An hour, no more. I have not been to bed before two since. Somebody has to sit with it.",
+			"of": "They sit up every night to watch the stove."
+		},
+		"wants_underground": {
+			"for": ["place firn", "job none", "age < 25"], "about": {"tie": "family", "when": ["job none", "age >= 25", "age < 65"]}, "weight": 4,
+			"hint": "I would sooner be at work, if you want to know.",
+			"told": "They will not let me go down the mine yet. They say it is not safe. {about} goes down every day, and comes up and tells me it is not safe.",
+			"of": "They want to work in the mine, and {about} will not have it."
+		},
+		"night_shift": {
+			"for": ["place firn"], "about": {"tie": "family", "when": ["job none", "age >= 25", "age < 50"]}, "weight": 5,
+			"hint": "I sleep badly. It is nothing.",
+			"told": "{about} is on the night shift down the mine. I lie there and count the hours until I hear the door.",
+			"of": "They cannot sleep while {about} is down the mine."
+		},
+		"the_crack": {
+			"for": ["place firn", "job none", "age < 65"], "weight": 6,
+			"hint": "We had a noise at work. Rock makes noises.",
+			"told": "There is a crack in the roof of the lower gallery. I put my hand in it up to the wrist. The next day it took my arm. They have written it down.",
+			"of": "They say there is a crack in the mine that grows."
+		},
+		"long_dark": {
+			"for": ["place firn"], "weight": 3,
+			"hint": "It gets to some people, the weather.",
+			"told": "It is the white I cannot stand. I painted my kitchen orange, then the chairs, then the cat's dish. It helps until I open the door.",
+			"of": "The snow is getting to them. Their kitchen is very orange."
+		},
+		"buried_door": {
+			"for": ["place firn", "age >= 55"], "weight": 4,
+			"hint": "I keep a shovel indoors. You learn.",
+			"told": "One winter the snow took my door, and it was two days before they dug me out. I was fine. I sang. I do not sing now.",
+			"of": "They were snowed in for two days once, and have not sung since."
+		},
+
+		"heavy": {
+			"for": ["place bobbin", "age < 60"], "weight": 3,
+			"hint": "I do my exercises. Mostly.",
+			"told": "You go soft up here. I weighed myself the way they do on Cradle, and then I tried the ladder in the hub with that on my back. I do not think I could go home now. I have not told home.",
+			"of": "They fear they have grown too weak to go home."
+		},
+		"sent_away": {
+			"for": ["place bobbin", "age >= 30"], "weight": 3,
+			"hint": "Did you bring any letters? No. I see.",
+			"told": "I came for two years. That was a while ago. At first they wrote and asked when I was coming back. Now they write and tell me the news.",
+			"of": "They have stayed too long, and home has stopped asking."
+		},
+		"wants_a_window": {
+			"for": ["place bobbin"], "weight": 3,
+			"hint": "Is it raining, where you came from?",
+			"told": "The windows here only ever show the same grey rock. So I drew one of my own, over my bunk. I change the weather in it on Sundays.",
+			"of": "They drew a window over their bunk, and change its weather."
+		},
+		"stolen_tomato": {
+			"for": ["place bobbin", "not job grower"], "weight": 3,
+			"hint": "I have not been near the greenhouse.",
+			"told": "I took a tomato. Off the wire, warm. They count them, so somebody knows. Nobody has said a word, and they all look at me very kindly.",
+			"of": "They stole a tomato, and everybody knows."
+		},
+		"the_drill": {
+			"for": ["place bobbin"], "weight": 3,
+			"hint": "We had a drill last week. An alarm, I mean. It went well.",
+			"told": "The last time the alarm went, I got to the door and shut it. That is the rule. I shut it, and then I looked to see who was on the other side. Nobody was. I had not looked first.",
+			"of": "They shut a door in a drill without looking who was behind it."
+		},
+		"borrowed_socks": {
+			"for": ["place bobbin"], "about": {"tie": "friend"}, "weight": 3,
+			"hint": "If you see a green sock, it is mine.",
+			"told": "Somebody is wearing my socks. Forty people. I have looked at a great many ankles. I am starting to think it is {about}, and I do not want to know.",
+			"of": "They suspect {about} of wearing their socks."
+		},
+		"cradle_view": {
+			"for": ["place bobbin", "age >= 30"], "weight": 3,
+			"hint": "She is very bright just now. Cradle.",
+			"told": "My town comes round once a day. When it goes over the edge I say good night. I have not missed one. I was late once, and I said it anyway.",
+			"of": "They say good night to their town on Cradle, every day."
+		},
+		"own_soup": {
+			"for": ["place bobbin", "not job cook"], "weight": 3,
+			"hint": "Is it soup again? It is soup again.",
+			"told": "I had a pot of my grandmother's sauce, brought from home. One spoon a month, to make it last. Last week it was empty. I had not finished it. I have said nothing. I am watching people eat.",
+			"of": "Somebody finished their grandmother's sauce, and they are watching who."
+		},
+		"first_steps": {
+			"for": ["place bobbin"], "weight": 3,
+			"hint": "I went for a walk outside. It was fine.",
+			"told": "I went out to look at a lamp, and I turned round, and for a moment I could not see the door. Only grey, all the way. It was behind me. It was four steps. I send somebody else now.",
+			"of": "They lost sight of the door once, outside, and have not gone out since."
+		},
+		"snores": {
+			"for": ["place bobbin"], "about": {"tie": "family"}, "weight": 3,
+			"hint": "I have had a bad night. Several.",
+			"told": "{about} snores. The whole module hums with it. When they were ill last month it stopped, and I lay awake all night listening for it.",
+			"of": "They complain that {about} snores, and cannot sleep without it."
+		},
+		"thin_wall": {
+			"for": ["place bobbin"], "weight": 3,
+			"hint": "Did you hear that? No. Nor did I.",
+			"told": "I listen to the walls. A tick, when the lamps go down. It is only the metal cooling. I know what it is and I count them anyway.",
+			"of": "They lie awake listening to the walls."
+		},
+		"misses_wind": {
+			"for": ["place bobbin"], "weight": 3,
+			"hint": "It is very still in here.",
+			"told": "I miss wind. I found a vent by the stores that blows on your face if you stand on a crate. There is a queue, some evenings. We do not talk about it.",
+			"of": "They miss the wind, and stand by a vent for it."
+		},
+		"same_forty": {
+			"for": ["place bobbin"], "weight": 3,
+			"hint": "Say something. Anything. You have a new voice.",
+			"told": "I know how each of the forty of us chews. I love them all. Some nights I eat in a cupboard.",
+			"of": "They love everybody here, and need an hour away from them."
+		},
+		"the_wager": {
+			"for": ["place bobbin"], "about": {"tie": "friend"}, "weight": 4,
+			"hint": "I am winning something. I cannot say what.",
+			"told": "{about} and I have a bet on who asks to go home first. We both want to go home. Neither of us can afford to lose.",
+			"of": "They have a bet with {about} over who goes home first, and both want to."
+		},
+
+		"empty_shelves": {
+			"for": ["job shopkeeper"], "weight": 8,
+			"hint": "We are waiting on a delivery.",
+			"told": "Half those boxes are empty. I turn the good side out, so that nobody starts to worry. If they worry, they buy, and then it is all empty.",
+			"of": "Half the boxes on their shelves are empty."
+		},
+		"last_drink": {
+			"for": ["job barkeeper"], "weight": 8,
+			"hint": "I hear a lot. I say less.",
+			"told": "There is one who comes in every night and I pour, because it is my living. Last week I poured water. They drank it, and looked at me, and said nothing.",
+			"of": "They worry about somebody who drinks too much at their bar."
+		},
+		"the_one_lost": {
+			"for": ["job doctor"], "weight": 25,
+			"hint": "It was a long night. They are not all long.",
+			"told": "I had a patient I should have sent up to the station. I thought I could manage it here. I think about that ship not leaving.",
+			"of": "They lost a patient, and blame themselves."
+		},
+		"two_beds": {
+			"for": ["job medic"], "weight": 80,
+			"hint": "Wash your hands. That is all I ask of anyone.",
+			"told": "One cough, in here, is forty coughs by the end of the week. I have medicine for twelve. I have been counting who the twelve would be, and I hate that I have.",
+			"of": "They have medicine for twelve, if everybody falls ill at once."
+		},
+		"wrong_plot": {
+			"for": ["job clerk"], "weight": 25,
+			"hint": "There is a paper I cannot find. It will turn up.",
+			"told": "I wrote a line in the wrong book, years ago, and two families have the same piece of land. Neither has noticed. I go past with my head down.",
+			"of": "They made a mistake in the town's books, and have told nobody."
+		},
+		"near_miss": {
+			"for": ["job controller"], "weight": 25,
+			"hint": "Quiet up there today. I like quiet.",
+			"told": "I put two ships on the same way in, once. They missed by the length of this street. Both of them thanked me for the landing.",
+			"of": "They nearly brought two ships together, and nobody knows."
+		},
+		"borrowed_part": {
+			"for": ["job mechanic"], "weight": 6.4,
+			"hint": "It will hold. It should hold.",
+			"told": "I fixed one machine with a piece out of another. Then I fixed the other. There is a piece missing somewhere, and I have forgotten where.",
+			"of": "They have lost track of a part that matters."
+		},
+		"good_season": {
+			"for": ["job farmer"], "weight": 25,
+			"hint": "I will not say it is going well. I will not say it.",
+			"told": "It is the best crop I have ever had, and I am sick with worry. I never minded losing a bad one.",
+			"of": "They have the best crop of their life, and are terrified for it."
+		},
+		"thin_air": {
+			"for": ["job engineer"], "weight": 300,
+			"hint": "The numbers are good. I looked just now.",
+			"told": "One of the pumps has a sound it did not have last month. I have had it apart twice, and it is perfect. I do not trust perfect.",
+			"of": "They do not trust one of the air pumps."
+		},
+		"late_supplies": {
+			"for": ["job station_master"],
+			"hint": "Supply is a matter of timetables. I keep them.",
+			"told": "Every place below counts on the next run being on time. I sign that it will be. Lately I have been signing before I know.",
+			"of": "They have been promising supply runs they are not sure of."
+		}
+	}
+}

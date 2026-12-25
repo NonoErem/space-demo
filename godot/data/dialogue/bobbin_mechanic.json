@@ -8,6 +8,7 @@
 	],
 	"nodes": {
 		"hello": {
+			"ask": true,
 			"text": "{first_name}. If it broke in {place}, I have had it in pieces. If it has not broken, I am listening to it.",
 			"replies": [
 				{"text": "What breaks most?", "next": "breaks"},

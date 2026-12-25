@@ -11,6 +11,7 @@
 	],
 	"nodes": {
 		"hello": {
+			"ask": true,
 			"text": "That was you coming down? Nobody uses the pad much. Welcome to {place}.",
 			"replies": [
 				{"text": "Glad to be here.", "next": "village", "do": ["opinion +1 you were glad to be here"]},
@@ -19,6 +20,7 @@
 			]
 		},
 		"welcome_back": {
+			"ask": true,
 			"text": "There you are again. The pad has not gone anywhere.",
 			"replies": [
 				{"text": "How is the village?", "next": "village"},

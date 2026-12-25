@@ -27,6 +27,10 @@ ties (`core/cast.gd`). Everyone else comes from a formula, from each place's
 template with `"for"`, for people from the formula who fit it; see
 `core/dialogue.gd`.
 
+`concerns.json`: what is on people's minds, and whom each concern fits
+(`core/concerns.gd`). `manners.json`: how people put things, by trait
+(`core/manners.gd`). Both in `docs/systems/interaction.md`.
+
 `ship_cells.json`: the kinds of cell ships are built from; `ships/`: ship
 designs (`docs/systems/ship_builder.md`).
 

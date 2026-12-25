@@ -8,6 +8,7 @@
 	],
 	"nodes": {
 		"hello": {
+			"ask": true,
 			"text": "{first_name}, from the laboratory. Have you brought me a rock? No? People never do.",
 			"replies": [
 				{"text": "What are you looking for?", "next": "looking", "do": ["opinion +1 you asked about my work"]},

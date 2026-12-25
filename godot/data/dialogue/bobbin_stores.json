@@ -9,6 +9,7 @@
 	],
 	"nodes": {
 		"hello": {
+			"ask": true,
 			"text": "{first_name}, stores. If it came to {place} in a crate, I signed for it. If it leaves in one, I sign for that too.",
 			"replies": [
 				{"text": "What do you keep?", "next": "stock"},
@@ -20,6 +21,7 @@
 			]
 		},
 		"welcome_back": {
+			"ask": true,
 			"text": "You again. Nothing to sign this time, or is there?",
 			"replies": [
 				{"text": "Do you need anything taken to Cradle?", "next": "favour", "when": ["offers seedlings"]},

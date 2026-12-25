@@ -1,0 +1,85 @@
+# How people put things, by the first of their traits, read from a JSON file and
+# checked when loaded:
+#
+# { "manners": { trait: {
+#     "tell": ["Since you ask. {text}", ...],
+#     "hold": ["{text} That is all.", ...],
+#     "more": ["What else?", ...] } } }
+#
+# "tell" is for something said to one they are friendly with, "hold" for what a
+# stranger is told, and "more" for turning to something else. Every trait there
+# is (Character.TRAITS) has all three. The formula picks one of each for a
+# person, so they always speak the same way.
+extends RefCounted
+
+const Manners := preload("res://core/manners.gd")
+const Character := preload("res://core/character.gd")
+const Dialogue := preload("res://core/dialogue.gd")
+const Population := preload("res://core/population.gd")
+const Seeded := preload("res://core/seeded.gd")
+const FILE := "res://data/manners.json"
+const KINDS: Array[String] = ["tell", "hold", "more"]
+
+var all: Dictionary = {}  # trait -> kind -> the ways
+
+static var _shared: Manners
+
+
+# The game's manners, read once. Without the file, people say things plainly.
+static func shared() -> Manners:
+	if _shared == null:
+		_shared = load_file(FILE)
+		if _shared == null:
+			_shared = Manners.new()
+	return _shared
+
+
+# Returns null, and reports why, if the file cannot be used.
+static func load_file(path: String) -> Manners:
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var problem := _problem(data)
+	if problem != "":
+		push_error("%s: %s" % [path, problem])
+		return null
+	var manners := Manners.new()
+	manners.all = data["manners"]
+	return manners
+
+
+# The text as this person would say it; kind is one of KINDS. "more" takes no
+# text.
+func say(who: Character, kind: String, text := "") -> String:
+	if who.traits.is_empty() or not all.has(who.traits[0]):
+		return text if kind != "more" else "Was there something else?"
+	var ways: Array = all[who.traits[0]][kind]
+	return String(ways[Seeded.pick(ways.size(), Population.GAME_SEED, [who.id, "manner", kind])]) \
+			.replace("{text}", text)
+
+
+# What is wrong with the data, or "" if nothing is.
+static func _problem(data: Variant) -> String:
+	if not data is Dictionary or not data.get("manners") is Dictionary:
+		return "expected an object with the manners"
+	for named: String in data["manners"]:
+		if not named in Character.TRAITS:
+			return "%s is not a trait" % named
+	for named in Character.TRAITS:
+		var manner: Variant = data["manners"].get(named)
+		if not manner is Dictionary or manner.size() != KINDS.size():
+			return "%s needs %s, only" % [named, ", ".join(KINDS)]
+		for kind in KINDS:
+			var ways: Variant = manner.get(kind)
+			if not ways is Array or ways.is_empty():
+				return "%s needs a list of ways to %s" % [named, kind]
+			var known: Array[String] = []
+			if kind != "more":
+				known.append("text")
+			for way: Variant in ways:
+				if not way is String or way == "":
+					return "%s, %s: a way must be text" % [named, kind]
+				if kind != "more" and not way.contains("{text}"):
+					return "%s, %s: \"%s\" leaves out {text}" % [named, kind, way]
+				var wrong := Dialogue.placeholder_problem(way, known)
+				if wrong != "":
+					return "%s, %s: %s" % [named, kind, wrong]
+	return ""

@@ -2,11 +2,12 @@
 #
 # { "characters": { id: { "name": "...", "faction": faction id,
 #     "role": "gunner", "job": "station_master", "traits": ["blunt", ...],
-#     "ties": { id: "friend" } } } }
+#     "concern": "late_supplies", "ties": { id: "friend" } } } }
 #
 # "role" (one of Crew.ROLES) is for those who would join a crew, "job" is what
 # they do, one word, for conversations and quest roles to ask, "traits"
-# come from Character.TRAITS, and "ties" name others in the cast with one of
+# come from Character.TRAITS, "concern" is what is on their mind
+# (concerns.gd), and "ties" name others in the cast with one of
 # Character.TIES, the same both ways; all are optional. Each has a conversation, in
 # dialogue/<id>.json. Places and stations name who is there by id.
 #
@@ -57,6 +58,7 @@ static func load_file(path: String, factions: Factions) -> Cast:
 		someone.role = entry.get("role", "")
 		someone.job = entry.get("job", "")
 		someone.traits.assign(entry.get("traits", []))
+		someone.concern = entry.get("concern", "")
 		someone.ties.assign(entry.get("ties", {}))
 		cast.characters[id] = someone
 	return cast
@@ -125,7 +127,7 @@ static func _problem(data: Variant, factions: Factions) -> String:
 		if not entry is Dictionary or not entry.get("name") is String or entry["name"] == "":
 			return "character %s needs a name" % id
 		for part: String in entry:
-			if not part in ["name", "faction", "role", "job", "traits", "ties"]:
+			if not part in ["name", "faction", "role", "job", "traits", "concern", "ties"]:
 				return "character %s has an unknown part, %s" % [id, part]
 		if not entry.get("faction") is String or not factions.has(entry["faction"]):
 			return "character %s needs one of the factions" % id
@@ -141,6 +143,8 @@ static func _problem(data: Variant, factions: Factions) -> String:
 		for name: Variant in traits:
 			if not name is String or not name in Character.TRAITS or traits.count(name) > 1:
 				return "character %s has an unknown or repeated trait, %s" % [id, name]
+		if not entry.get("concern", "") is String:
+			return "character %s: a concern is the id of one" % id
 		var ties: Variant = entry.get("ties", {})
 		if not ties is Dictionary:
 			return "character %s: ties must be an object" % id

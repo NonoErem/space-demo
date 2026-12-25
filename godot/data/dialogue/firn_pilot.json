@@ -9,6 +9,7 @@
 	],
 	"nodes": {
 		"hello": {
+			"ask": true,
 			"text": "{name}. I fly ore down and oranges up. The oranges are the part people thank me for.",
 			"replies": [
 				{"text": "Where did you learn to fly?", "next": "story", "do": ["opinion +1 you asked how I learned to fly"]},

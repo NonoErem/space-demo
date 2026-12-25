@@ -10,6 +10,7 @@
 	],
 	"nodes": {
 		"hello": {
+			"ask": true,
 			"text": "Radio check. Good, you hear me. {first_name}, pad crew. Welcome to {place}. Follow the lights to the hub, and shut the door behind you.",
 			"replies": [
 				{"text": "You keep a tidy pad.", "next": "place", "do": ["opinion +1 you noticed the pad is kept tidy"]},
@@ -18,6 +19,7 @@
 			]
 		},
 		"welcome_back": {
+			"ask": true,
 			"text": "I know those landing marks. Welcome back. Same lights, same door.",
 			"replies": [
 				{"text": "Tell me about {place}.", "next": "place"},

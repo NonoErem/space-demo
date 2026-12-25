@@ -9,6 +9,7 @@
 	],
 	"nodes": {
 		"hello": {
+			"ask": true,
 			"text": "{name}. I hunt birds in the hills. Never miss, if you were wondering.",
 			"replies": [
 				{"text": "Never?", "next": "story", "do": ["opinion +1 you asked about my life"]},

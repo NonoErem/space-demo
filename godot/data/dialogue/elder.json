@@ -8,6 +8,7 @@
 	],
 	"nodes": {
 		"hello": {
+			"ask": true,
 			"text": "I am {first_name}, and I have lived in {place} longer than the trees. What brings you down?",
 			"replies": [
 				{"text": "What was {place} like before?", "next": "before", "do": ["opinion +1 you asked about the old days"]},

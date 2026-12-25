@@ -5,6 +5,11 @@
 # crew.
 #
 # Talking to someone with a gun drawn costs their opinion, once.
+#
+# Where a node says so ("ask"), the player can also ask how they are, once in a
+# conversation. That part is not in the file: what is on their mind
+# (concerns.gd), put in their manner (manners.gd). A stranger is told only the
+# hint; one they are friendly with, all of it.
 extends RefCounted
 
 const Dialogue := preload("res://core/dialogue.gd")
@@ -17,9 +22,15 @@ const Looks := preload("res://core/looks.gd")
 const Memory := preload("res://core/memory.gd")
 const Population := preload("res://core/population.gd")
 const QuestLog := preload("res://core/quest_log.gd")
+const Concerns := preload("res://core/concerns.gd")
+const Manners := preload("res://core/manners.gd")
 
 const GUNPOINT := -3  # opinion, the first time someone is talked to at gunpoint
 const GUNPOINT_REASON := "you drew a gun on me"
+const FRIENDLY := 1  # the attitude from which someone tells all that is on their mind
+const ASK := "How are things with you?"
+const ASK_MORE := "Can I ask you something else?"  # back to where the player asked
+const ASK_END := "Look after yourself."
 
 var dialogue: Dialogue
 var _relations: Relations
@@ -36,6 +47,10 @@ var _id := ""  # who is talking: the speaker's id, or the dialogue's for a notab
 var _node_found: Dictionary[String, String] = {}
 var _reply_found: Dictionary[int, Dictionary] = {}  # reply's place in the node -> its finds
 var _finding: Dictionary[String, String] = {}  # while a list of conditions is checked
+var _concern: Concerns.Concern  # what is on their mind; null if nothing, or for one not in the cast
+var _asked := false  # how they are: once in a conversation
+var _said := ""  # what they say instead of the node's text, asked how they are or just after
+var _answering := false  # the player has asked, and has the answer
 
 
 # The name to show: the cast's, with the job of one from the formula, or the
@@ -70,6 +85,7 @@ func _init(spoken: Dialogue, relations: Relations, facts: Facts, crew: Crew = nu
 	relations.meet(_id)  # what they have heard of those tied to them counts now
 	if relations.looks.weapon == Looks.Weapon.DRAWN:
 		relations.apply(_id, "gunpoint", GUNPOINT, GUNPOINT_REASON)
+	_concern = Concerns.shared().of(_id, relations.cast)
 	for greeting: Dictionary in dialogue.greetings:
 		if _all_hold(greeting["when"]):
 			_node = greeting["node"]
@@ -82,23 +98,35 @@ func is_over() -> bool:
 
 
 func line() -> String:
+	if _said != "":
+		return _said
 	return "" if is_over() else _filled(dialogue.nodes[_node]["text"], _node_found)
 
 
 # The replies offered now.
 func replies() -> Array[String]:
+	if _answering:
+		return [ASK_MORE, ASK_END]
 	var texts: Array[String] = []
 	for i in _offered():
 		texts.append(_filled(dialogue.nodes[_node]["replies"][i]["text"], _found_for(i)))
+	if _can_ask():
+		texts.append(ASK)
 	return texts
 
 
 # Picks a reply by its position among those offered. Returns false if there is no
 # such reply.
 func choose(index: int) -> bool:
+	if _answering:
+		return _after_answer(index)
 	var offered := _offered()
+	if _can_ask() and index == offered.size():
+		_ask()
+		return true
 	if index < 0 or index >= offered.size():
 		return false
+	_said = ""
 	# Where it is in the file: opinion counts each reply once, shown or not.
 	var written := offered[index]
 	var reply: Dictionary = dialogue.nodes[_node]["replies"][written]
@@ -135,6 +163,30 @@ func choose(index: int) -> bool:
 	_reply_found.clear()
 	var next: Variant = reply.get("next")
 	_node = "" if next == null else next
+	return true
+
+
+func _can_ask() -> bool:
+	return not is_over() and not _asked and _concern != null and dialogue.nodes[_node].has("ask")
+
+
+# They answer how they are, and the player knows it from then on.
+func _ask() -> void:
+	var fully := _relations.attitude(_id) >= FRIENDLY
+	_said = Manners.shared().say(_who, "tell" if fully else "hold", _concern.told if fully else _concern.hint)
+	_relations.knowledge.tell(_id, _concern, fully)
+	_asked = true
+	_answering = true
+
+
+# After the answer: back to the node the player asked from, or the end.
+func _after_answer(index: int) -> bool:
+	if index < 0 or index > 1:
+		return false
+	_answering = false
+	_said = Manners.shared().say(_who, "more") if index == 0 else ""
+	if index == 1:
+		_node = ""
 	return true
 
 

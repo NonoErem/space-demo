@@ -17,6 +17,7 @@ const Factions := preload("res://core/factions.gd")
 const Looks := preload("res://core/looks.gd")
 const News := preload("res://core/news.gd")
 const Memory := preload("res://core/memory.gd")
+const Knowledge := preload("res://core/knowledge.gd")
 
 const LIMIT := 100  # neither opinion nor standing goes beyond this, either way
 const SHOT_DOWN := -2  # the standing with a faction for each of its ships shot down
@@ -32,6 +33,7 @@ var factions: Factions  # empty without them
 var looks := Looks.new()  # the player's, as others see them now
 var news := News.new()
 var memory := Memory.new()  # who of the people from the formula is remembered
+var knowledge := Knowledge.new()  # what people have told the player
 var earshot: Array[String] = []  # who hears what the player does now; the game says
 var _opinions: Dictionary[String, int] = {}   # character id -> opinion
 var _standings: Dictionary[String, int] = {}  # faction id -> standing

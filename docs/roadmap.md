@@ -39,6 +39,13 @@
 37. [x] Buildings and infrastructure, realistic and futuristic: meeting the ground, a modern kit, services, climate, sealed outposts (`systems/towns.md`)
 38. [x] Clouds on Cradle: thick clouds, following the climate, from space, their shadows (`systems/atmosphere.md`)
 39. [x] Weather on Cradle: storms that form and fade, rain clouds, being in the rain, wet ground (`systems/atmosphere.md`)
+40. [ ] What is on people's minds, and asking about it (`systems/interaction.md`)
+41. [ ] Trust, fear and promises (`systems/interaction.md`)
+42. [ ] Organisations that decide: posts, needs, and a water deal between Firn and Cistern (`systems/organisations.md`)
+43. [ ] Joining an organisation (`systems/organisations.md`)
+44. [ ] An organisation of your own (`systems/organisations.md`)
 
-Later, not in scope yet: organisation management, politics, planet exploration
+Saving and loading a game must come before step 43.
+
+Later, not in scope yet: planet exploration
 (beyond the village of step 19), commanding ships in combat, RPG progression.

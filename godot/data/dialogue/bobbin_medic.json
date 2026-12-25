@@ -8,6 +8,7 @@
 	],
 	"nodes": {
 		"hello": {
+			"ask": true,
 			"text": "{first_name}, the medic. You are standing up and you are the right colour. That is most of what I check.",
 			"replies": [
 				{"text": "Do people stay well up here?", "next": "well", "do": ["opinion +1 you asked how people are"]},

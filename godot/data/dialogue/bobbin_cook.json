@@ -8,6 +8,7 @@
 	],
 	"nodes": {
 		"hello": {
+			"ask": true,
 			"text": "{first_name}. I cook for forty. There are no strangers at my table, only people who have not washed up yet.",
 			"replies": [
 				{"text": "What is for dinner?", "next": "dinner"},

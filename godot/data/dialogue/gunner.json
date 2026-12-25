@@ -9,6 +9,7 @@
 	],
 	"nodes": {
 		"hello": {
+			"ask": true,
 			"text": "{name}. I worked the turret on an ore hauler for twelve years, until they sold her for scrap.",
 			"replies": [
 				{"text": "What was that like?", "next": "story", "do": ["opinion +1 you asked about my years on the hauler"]},

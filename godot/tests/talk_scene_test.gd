@@ -6,6 +6,8 @@ const Place := preload("res://core/place.gd")
 const Resident := preload("res://core/resident.gd")
 const Relations := preload("res://core/relations.gd")
 const Looks := preload("res://core/looks.gd")
+const Cast := preload("res://core/cast.gd")
+const Concerns := preload("res://core/concerns.gd")
 const ErrorCounter := preload("res://tests/error_counter.gd")
 
 var _failures := 0
@@ -70,6 +72,16 @@ func _physics_process(_delta: float) -> bool:
 			_stood = _character.position
 			_hold(KEY_W, true)
 			_key(KEY_Q)
+		255:
+			_key(KEY_4)  # how are things with you?
+		260:
+			var line: Label = _screen.get("_line")
+			_check(line.text.contains(Concerns.shared().of(WARDEN, Cast.shared()).hint), "a stranger gets a hint: %s" % line.text)
+			_check((_screen.get("_choices") as VBoxContainer).get_child_count() == 2, "go back, or end")
+			_key(KEY_1)  # something else
+		265:
+			var buttons: VBoxContainer = _screen.get("_choices")
+			_check(buttons.get_child_count() == 3, "back, and asked only once: %d" % buttons.get_child_count())
 		280:
 			_hold(KEY_W, false)
 			_check(_character.position == _stood, "no walking")

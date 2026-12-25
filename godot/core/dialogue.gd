@@ -7,7 +7,8 @@
 #   "greetings": [ { "when": [condition, ...], "node": node }, ..., { "node": node } ],
 #   "nodes": { node: { "text": "...", "replies": [
 #       { "text": "...", "next": node, "when": [condition, ...], "do": [effect, ...],
-#         "join": true, "full": node, "leave": true } ] } }
+#         "join": true, "full": node, "leave": true } ],
+#       "ask": true } }
 # }
 #
 # "id" is the file's name: for a notable, their id. A template says whom it is
@@ -68,6 +69,9 @@
 # "next", and the effects do not apply. "leave" lets them go, offered only to one
 # in the crew. Every node must be able to reach the end by replies that are
 # always offered.
+#
+# "ask" on a node also offers to ask how the speaker is: what they answer comes
+# from what is on their mind (concerns.gd), not from the file (conversation.gd).
 #
 # Texts may say {name}, {first_name}, {place} (where the speaker lives),
 # {faction} (the name of their place's faction, else their own), and {family},
@@ -357,15 +361,20 @@ static func _problem(data: Variant) -> String:
 		var node: Variant = all[key]
 		if not node is Dictionary or not node.get("text") is String:
 			return "node %s needs a text" % key
-		var wrong := _placeholder_problem(node["text"])
+		for part: String in node:
+			if not part in ["text", "replies", "ask"]:
+				return "node %s has an unknown part, %s" % [key, part]
+		if node.has("ask") and not (node["ask"] is bool and node["ask"]):
+			return "node %s: \"ask\" is not true" % key
+		var wrong := placeholder_problem(node["text"])
 		if wrong != "":
 			return "node %s: %s" % [key, wrong]
 		var replies: Variant = node.get("replies")
 		if not replies is Array or replies.is_empty():
 			return "node %s needs at least one reply" % key
 		for reply: Variant in replies:
-			if reply is Dictionary and reply.get("text") is String and _placeholder_problem(reply["text"]) != "":
-				return "node %s: %s" % [key, _placeholder_problem(reply["text"])]
+			if reply is Dictionary and reply.get("text") is String and placeholder_problem(reply["text"]) != "":
+				return "node %s: %s" % [key, placeholder_problem(reply["text"])]
 		for reply: Variant in replies:
 			var problem := _reply_problem(reply, all)
 			if problem != "":
@@ -373,13 +382,13 @@ static func _problem(data: Variant) -> String:
 	return _trap(all)
 
 
-# Every {word} in the text must be one of PLACEHOLDERS.
-static func _placeholder_problem(text: String) -> String:
+# Every {word} in the text must be one of those known.
+static func placeholder_problem(text: String, known := PLACEHOLDERS) -> String:
 	var at := text.find("{")
 	while at >= 0:
 		var end := text.find("}", at)
-		if end < 0 or not text.substr(at + 1, end - at - 1) in PLACEHOLDERS:
-			return "unknown placeholder in %s; known: %s" % [text, ", ".join(PLACEHOLDERS)]
+		if end < 0 or not text.substr(at + 1, end - at - 1) in known:
+			return "unknown placeholder in %s; known: %s" % [text, ", ".join(known)]
 		at = text.find("{", end)
 	return ""
 

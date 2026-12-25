@@ -10,6 +10,7 @@
 	],
 	"nodes": {
 		"hello": {
+			"ask": true,
 			"text": "Down in one piece. Good. Welcome to {place}. Keep your engines warm or they will not start again.",
 			"replies": [
 				{"text": "Thank you for keeping the pad clear.", "next": "town", "do": ["opinion +1 you thanked me for clearing the pad"]},
@@ -20,6 +21,7 @@
 			]
 		},
 		"welcome_back": {
+			"ask": true,
 			"text": "You again, by choice. The stove is on, and you know where the door is.",
 			"replies": [
 				{"text": "How is the town?", "next": "town"},
